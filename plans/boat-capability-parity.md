@@ -215,16 +215,20 @@ Depends on: none
 
 Add the shared pieces that later milestones need, with no new behaviour.
 
-- [ ] Add the validated Boat conventions value with every field from the
+- [x] Add the validated Boat conventions value with every field from the
       design calls, and fix the `BoatProfile` comment in `config.rs`.
-- [ ] Add `PATCH` and the routes for host, stop, stop read, resume, sandbox
+- [x] Add `PATCH` and the routes for host, stop, stop read, resume, sandbox
       update, and network read to the Boat transport and control API.
-- [ ] Add matching fake-server routes, and split the router so that each
+- [x] Add matching fake-server routes, and split the router so that each
       file stays under 300 lines.
-- [ ] Add one empty module per new capability, so that later milestones edit
+- [x] Add one empty module per new capability, so that later milestones edit
       separate files.
-- [ ] Update the smoke test and the crate README for the new configuration.
-- [ ] Run the targeted tests and the early check.
+- [x] Update the smoke test for the new configuration. The crate README
+      text for it moves to Milestone 14.
+- [x] Run the targeted tests and the early check.
+
+Milestone completed after the orchestrator checked the routes, the
+redaction, and the stubs. Evidence: the M2 session report.
 
 ## Milestone 3: Typed port credential
 
@@ -385,6 +389,7 @@ Depends on: 13
 - [ ] Make `docs/boat-adapter.md`, `crates/sandbox-boat/README.md`, and the
       capability text of `README.md` state the same rule. Remove the status
       lines of built behaviour.
+- [ ] Document the Boat conventions value in the crate README.
 - [ ] Check them against each other and the code.
 
 ## Milestone 15: Verification, commit, review, and pull request

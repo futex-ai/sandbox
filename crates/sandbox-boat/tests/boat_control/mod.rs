@@ -8,6 +8,8 @@ mod deletion_request_tests;
 mod lifecycle_tests;
 mod recovery_tests;
 mod refusal_tests;
+mod scaffolding_fault_tests;
+mod scaffolding_tests;
 mod shared_snapshot_tests;
 mod snapshot_tests;
 mod support;

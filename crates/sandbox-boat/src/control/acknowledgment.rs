@@ -32,3 +32,10 @@ pub(super) fn read_status(status: u16) -> Error {
         _ => Error::Unavailable,
     }
 }
+
+pub(super) fn mutation_status(status: u16) -> Error {
+    match status {
+        400 | 401 | 402 | 403 | 404 | 409 => read_status(status),
+        _ => Error::DeliveryAmbiguous,
+    }
+}

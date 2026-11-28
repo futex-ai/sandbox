@@ -1,0 +1,1 @@
+//! Boat image preparation.

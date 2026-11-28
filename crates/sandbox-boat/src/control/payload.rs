@@ -85,6 +85,13 @@ pub(super) fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
     }
 }
 
+pub(super) fn decode_mutation<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
+    match decode(body) {
+        Ok(value) => Ok(value),
+        Err(_) => Err(Error::DeliveryAmbiguous),
+    }
+}
+
 pub(super) fn create_route() -> BoatRoute {
     BoatRoute::Sandboxes {
         labels: BoatLabels::new(),

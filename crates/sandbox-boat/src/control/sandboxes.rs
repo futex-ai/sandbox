@@ -6,6 +6,7 @@ use crate::{
     catalogue,
     config::canonical,
     error::{Error, Result},
+    runtime_conventions::valid_ttl_seconds,
     transport::request::{BoatHttpMethod, BoatHttpRequest, BoatRoute, valid_snapshot_source},
 };
 
@@ -43,10 +44,7 @@ pub(super) async fn create(
         }
         return Err(Error::DeliveryAmbiguous);
     }
-    let created: CreateEnvelope = match payload::decode(&response.body) {
-        Ok(created) => created,
-        Err(_) => return Err(Error::DeliveryAmbiguous),
-    };
+    let created: CreateEnvelope = payload::decode_mutation(&response.body)?;
     if !created.ok
         || created.kind != "sandbox.created"
         || !matches!(created.status.as_str(), "provisioning" | "ready")
@@ -170,7 +168,7 @@ fn create_request(request: &BoatCreateSandbox) -> Result<BoatHttpRequest> {
 
 fn validate_create(request: &BoatCreateSandbox) -> Result<()> {
     if catalogue::offer(&request.machine_type).is_none()
-        || !(1..=2_592_000).contains(&request.ttl_seconds)
+        || !valid_ttl_seconds(request.ttl_seconds)
         || !request.no_env
         || request.snapshots
         || request.monitoring

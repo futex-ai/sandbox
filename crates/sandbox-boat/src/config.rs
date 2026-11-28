@@ -8,6 +8,7 @@ use url::Url;
 use crate::{
     catalogue,
     error::{Error, Result},
+    runtime_conventions::BoatRuntimeConventions,
 };
 
 /// Deployment-owned Boat size and network requirements.
@@ -15,7 +16,7 @@ use crate::{
 pub struct BoatProfile {
     /// Published default size used when a request has no explicit selection.
     pub provider_size: String,
-    /// Boat supports only unrestricted public egress.
+    /// The adapter supports only `Open` because a Boat policy needs the admin-only `network.write` action.
     pub allow_public_egress: bool,
     /// Deployment deny rules; Boat rejects nonempty rules it cannot enforce.
     pub denied_destinations: Vec<String>,
@@ -30,6 +31,7 @@ pub struct BoatAdapterConfig {
     org: Option<String>,
     profiles: BTreeMap<String, BoatProfile>,
     workload_user: String,
+    runtime_conventions: BoatRuntimeConventions,
 }
 
 impl fmt::Debug for BoatAdapterConfig {
@@ -41,6 +43,7 @@ impl fmt::Debug for BoatAdapterConfig {
             .field("api_key", &"[redacted]")
             .field("org", &self.org)
             .field("profiles", &self.profiles)
+            .field("runtime_conventions", &self.runtime_conventions)
             .finish()
     }
 }
@@ -90,6 +93,7 @@ impl BoatAdapterConfig {
             org: None,
             profiles,
             workload_user: "sandbox-workload".to_owned(),
+            runtime_conventions: BoatRuntimeConventions::default(),
         })
     }
 
@@ -127,6 +131,19 @@ impl BoatAdapterConfig {
 
     pub(crate) fn workload_user(&self) -> &str {
         &self.workload_user
+    }
+
+    /// Sets the validated deployment values used by the Boat runtime.
+    #[must_use]
+    pub fn with_runtime_conventions(mut self, conventions: BoatRuntimeConventions) -> Self {
+        self.runtime_conventions = conventions;
+        self
+    }
+
+    /// Validated deployment values used by the Boat runtime.
+    #[must_use]
+    pub fn runtime_conventions(&self) -> &BoatRuntimeConventions {
+        &self.runtime_conventions
     }
 
     /// Stable backend identity used by the consumer registry.

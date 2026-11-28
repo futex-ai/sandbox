@@ -5,7 +5,9 @@ pub(super) mod requests;
 pub(super) mod state;
 pub(super) mod wire;
 
+mod capability_routes;
 mod routes;
+mod snapshot_routes;
 mod tls;
 
 mod runtime_frames;

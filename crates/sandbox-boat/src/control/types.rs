@@ -1,8 +1,10 @@
 //! Typed Boat request, inventory, and resource data.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt};
 
 use serde::{Deserialize, Serialize};
+
+use super::stop::BoatStopOperation;
 
 /// Stable labels preserved through Boat create, inspection, and inventory.
 pub type BoatLabels = BTreeMap<String, String>;
@@ -52,6 +54,65 @@ pub struct BoatSandbox {
     pub snapshots: Option<bool>,
     /// Whether monitoring is enabled.
     pub monitoring: Option<bool>,
+    /// Stable routing label, when assigned.
+    pub subdomain: Option<String>,
+    /// Provider timestamp for the next auto-stop, when scheduled.
+    pub archive_after: Option<String>,
+    /// Most recent requested stop, if there is one.
+    pub stop: Option<BoatStopOperation>,
+    /// Provider timestamp for deletion of the retained disk data, if expired.
+    pub data_expired_at: Option<String>,
+    /// Whether the sandbox still holds its creator's personal logins.
+    pub holds_creator_logins: Option<bool>,
+}
+
+impl fmt::Debug for BoatSandbox {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("BoatSandbox")
+            .field("state", &self.state)
+            .field("ttl_seconds", &self.ttl_seconds)
+            .field("snapshots", &self.snapshots)
+            .field("holds_creator_logins", &self.holds_creator_logins)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Options for a resume that keeps the existing disk.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoatResumeRequest {
+    /// Must be true to withhold account secrets and environment data.
+    pub no_env: bool,
+    /// Positive bounded auto-stop timeout for the resumed sandbox.
+    pub ttl_seconds: u32,
+}
+
+/// Provider acknowledgment of a resume.
+#[derive(Clone, Debug, Deserialize)]
+pub struct BoatResumeResponse {
+    /// Progress of the resume when Boat answered.
+    pub status: BoatResumeStatus,
+    /// Updated sandbox, when present.
+    pub sandbox: Option<BoatSandbox>,
+}
+
+/// Status in a resume acknowledgment.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum BoatResumeStatus {
+    /// Resume started on a new machine.
+    Resuming,
+    /// The machine was running when Boat answered.
+    Running,
+}
+
+/// Withholds changes to fields other than the sandbox auto-stop timeout.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoatUpdateSandboxRequest {
+    /// Positive bounded auto-stop timeout.
+    pub ttl_seconds: u32,
 }
 
 /// Boat sandbox states, including terminal cancelled creates.

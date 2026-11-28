@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use super::wire::{CapturedRequest, Reply};
 
 pub const CAPTURE_SOURCE: &str = "bx_abcdefgh";
+pub const STOP_ID: &str = "stop_0123456789abcdef";
 
 pub struct Override {
     pub method: String,
