@@ -1,7 +1,5 @@
 # Sandbox Contract
 
-Status: planned and not yet implemented: the cookie kind of the port-ingress credential ([Milestone 3](../plans/boat-capability-parity.md#milestone-3-typed-port-credential)).
-
 This contract defines the boundary between a trusted consumer and a sandbox
 provider. Application persistence and orchestration remain with the consumer.
 

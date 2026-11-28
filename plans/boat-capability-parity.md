@@ -412,6 +412,9 @@ and reserve three seconds for cleanup. Evidence: the M11 session report.
 Depends on: 5, 6, 8, 10, 11
 
 - [ ] Run `exercise_backend` against the Boat fake server.
+- [ ] Share the pause and resume transition checks of the resumable probe
+      with the complete harness, so that both inspect the sandbox after each
+      transition. Review item 6 of PR #19, wider fix.
 - [ ] Run the targeted tests and the early check.
 
 ## Milestone 13: Live Boat tests
