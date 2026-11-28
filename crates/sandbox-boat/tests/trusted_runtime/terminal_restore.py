@@ -4,12 +4,13 @@ import json
 import os
 import pwd
 import select
+import shutil
 import signal
 import subprocess
 import sys
 import time
 
-mount_kind, loader, storage, terminal_id, workload_name, drive, mount, *attempts = sys.argv[1:]
+scenario, loader, storage, terminal_id, workload_name, drive, mount, *attempts = sys.argv[1:]
 python = ['/usr/bin/python3', '-I', '-S', '-c']
 launch = [*python, loader, *attempts[:7]]
 restore = [*python, loader, *attempts[7:]]
@@ -36,6 +37,32 @@ def retry_after_drive_failure(supervisor, helper):
     return os.path.join(drive_target, 'keep')
 
 
+def assert_drive_retained_on_helper_check_failure(supervisor, helper):
+    pgrep = '/usr/bin/pgrep'
+    saved = os.path.join(os.path.dirname(drive), 'pgrep-real')
+    wrapper = os.path.join(os.path.dirname(drive), 'pgrep-wrapper')
+    shutil.copy2(pgrep, saved)
+    with open(wrapper, 'w') as output:
+        output.write(f'''#!/usr/bin/python3 -I
+import os
+import sys
+if os.path.basename(sys.argv[0]) == 'pkill':
+    os.execv({saved!r}, sys.argv)
+sys.exit(2)
+''')
+    os.chmod(wrapper, 0o700)
+    subprocess.run(['/usr/bin/mount', '--bind', wrapper, pgrep], check=True)
+
+    result = subprocess.run(restore, capture_output=True, timeout=10)
+    completion = (result.returncode, result.stdout, result.stderr)
+    assert completion == (49, b'', b''), completion
+    assert supervisor.poll() == 143, 'drive helper check failure left the terminal supervisor running'
+    assert not os.path.lexists(storage), 'drive helper check failure left terminal storage behind'
+    assert os.path.isdir(drive), 'drive directory was removed before the helper stop check completed'
+    assert select.select([helper.stdout], [], [], 10)[0], 'drive helper did not receive TERM'
+    assert helper.stdout.read(1) == b'T'
+
+
 profile = os.path.join(os.path.dirname(drive), 'restored-profile')
 with open(profile, 'w') as output:
     output.write("""exec /usr/bin/python3 -I -S -c '
@@ -51,7 +78,7 @@ with open(sentinel, 'w') as output:
     output.write('keep')
 os.symlink(sentinel, os.path.join(drive, 'keep'))
 subprocess.run(['/usr/bin/mount', '--bind', profile, '/etc/profile'], check=True)
-if mount_kind == 'symlink':
+if scenario == 'symlink':
     os.symlink(drive, mount)
 else:
     bind_drive(drive)
@@ -118,8 +145,11 @@ while True: signal.pause()
         assert select.select([probe.stdout], [], [], 10)[0]
         assert probe.stdout.read(1) == b'R'
 
+    if scenario == 'pgrep_failure':
+        assert_drive_retained_on_helper_check_failure(supervisor, helper)
+        sys.exit(0)
     retained_drive_entries = []
-    if mount_kind == 'symlink':
+    if scenario == 'symlink':
         retained_drive_entries.append(retry_after_drive_failure(supervisor, helper))
     for _ in range(2):
         result = subprocess.run(restore, capture_output=True, timeout=10)

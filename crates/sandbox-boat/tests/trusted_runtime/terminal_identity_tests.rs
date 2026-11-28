@@ -1,8 +1,9 @@
 //! Real-UID request selection, input delivery, and retained terminal state.
 
 use std::{
+    fs,
     io::Read,
-    process::{Child, Stdio},
+    process::{Child, Command, Stdio},
 };
 
 use serde_json::{Value, json};
@@ -130,8 +131,11 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     for conflict in [&wrong_boot, &wrong_start] {
         write_record(&terminal, &serde_json::to_vec(conflict).unwrap());
         assert_result(&terminal.identity(terminal.manifest()), 49, b"");
-        let close = terminal.fixture.attempt(terminal.mutation(conflict));
-        assert_result(&close.run("terminal-close"), 49, b"");
+        let mutation = terminal.fixture.attempt(terminal.mutation(conflict));
+        mutation.stage(INPUT_FILE, b"stale selector");
+        assert_result(&mutation.run("terminal-input"), 49, b"");
+        assert_upload_removed(&terminal, &mutation.id);
+        assert_result(&mutation.run("terminal-close"), 49, b"");
         let supervisor = root_python(
             "import os,select,sys\npid=int(sys.argv[1]);fd=os.pidfd_open(pid)\nstart=open(f'/proc/{pid}/stat').read().rsplit(') ',1)[1].split()[19]\nassert start==sys.argv[2]\np=select.poll();p.register(fd,select.POLLIN);assert not p.poll(0)",
         )
@@ -182,8 +186,14 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     .unwrap();
     wait_for_ready(&mut additional);
     let duplicate = terminal.identity(terminal.manifest());
+    let mutation = terminal.fixture.attempt(terminal.mutation(&record));
+    mutation.stage(INPUT_FILE, b"duplicate tag");
+    let rejected_input = mutation.run("terminal-input");
+    let rejected_close = mutation.run("terminal-close");
     assert_eq!(additional.wait().unwrap().code(), Some(0));
     assert_result(&duplicate, 49, b"");
+    assert_result(&rejected_input, 49, b"");
+    assert_result(&rejected_close, 49, b"");
 
     let input = terminal.fixture.attempt(terminal.mutation(&record));
     input.stage(INPUT_FILE, b"\n");
@@ -196,6 +206,30 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
         let close = terminal.fixture.attempt(terminal.mutation(exited));
         assert_result(&close.run("terminal-close"), 0, b"");
     }
+    assert_untagged_conflict(&terminal, record);
+}
+
+fn assert_untagged_conflict(terminal: &TerminalFixture, mut record: Value) {
+    let mut untagged = Command::new("/usr/bin/cat")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = untagged.id();
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+    let (_, fields) = stat.rsplit_once(") ").unwrap();
+    let start = fields.split_whitespace().nth(19).unwrap();
+    let boot_id = fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap();
+    record["pid"] = json!(pid);
+    record["start"] = json!(start);
+    record["boot_id"] = json!(boot_id.trim());
+    write_record(terminal, &serde_json::to_vec(&record).unwrap());
+
+    let inspection = terminal.identity(terminal.manifest());
+    let close = terminal.fixture.attempt(terminal.mutation(&record));
+    let rejected_close = close.run("terminal-close");
+    assert_eq!(untagged.wait().unwrap().code(), Some(0));
+    assert_result(&inspection, 49, b"");
+    assert_result(&rejected_close, 49, b"");
 }
 
 fn wait_for_ready(child: &mut Child) {

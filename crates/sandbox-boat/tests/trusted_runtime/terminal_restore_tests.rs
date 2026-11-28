@@ -15,13 +15,18 @@ fn terminal_restored_cleanup_finishes_terminal_work_before_a_drive_failure() {
     run_restore_fixture("symlink");
 }
 
-fn run_restore_fixture(mount_kind: &str) {
+#[test]
+fn terminal_restored_cleanup_keeps_drive_on_helper_check_failure() {
+    run_restore_fixture("pgrep_failure");
+}
+
+fn run_restore_fixture(scenario: &str) {
     let terminal = TerminalFixture::new();
     let supervisor = terminal.start_attempt(8192);
     let manifest = terminal.restore_manifest();
     let restore = terminal.fixture.attempt(manifest.clone());
     let output = namespace_python(include_str!("terminal_restore.py"), true)
-        .arg(mount_kind)
+        .arg(scenario)
         .arg(LOADER)
         .arg(&terminal.storage)
         .arg(&terminal.terminal_id)

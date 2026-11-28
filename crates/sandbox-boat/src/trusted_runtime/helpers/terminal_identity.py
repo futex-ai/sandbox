@@ -167,6 +167,6 @@ def terminal_selector(record):
         if matches and len(tagged) == 1 and pid in tagged:
             yield TerminalSelection.READY, pidfd
         elif tagged or matches:
-            yield TerminalSelection.CONFLICT, tagged
+            yield TerminalSelection.CONFLICT, None
         else:
             yield TerminalSelection.EXITED, None
