@@ -58,10 +58,25 @@ def terminal_stop_drive_helpers():
         raise TimeoutError()
 
 
+def terminal_remove_drive(path):
+    try:
+        parent, name = terminal_path_parent(path)
+    except FileNotFoundError:
+        return
+    try:
+        try:
+            info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        terminal_remove_entry(parent, name, info)
+        os.fsync(parent)
+    finally:
+        os.close(parent)
+
+
 def terminal_restore_cleanup():
     prefix = terminal_tag_prefix().encode('ascii')
     with terminal_storage(manifest['storage'], exclusive=True, absent=True) as storage, \
-            terminal_cleanup_target(manifest['drive_directory']) as drive, \
             contextlib.ExitStack() as selected:
         parent, name, directory = storage
         pidfds = []
@@ -81,17 +96,10 @@ def terminal_restore_cleanup():
             # Check liveness after the /proc reads to rule out PID reuse during validation.
             if terminal_process_tag(pid) == tag and not terminal_pid_exited(pidfd):
                 pidfds.append(pidfd)
-        terminal_unmount_drive(manifest['drive_mount'])
         terminal_stop_supervisors(pidfds)
-        terminal_stop_drive_helpers()
-        drive_parent, drive_name, drive_info = drive
-        if drive_info is not None:
-            current = terminal_entry(drive_parent, drive_name)
-            if current is not None:
-                if not terminal_same_inode(drive_info, current):
-                    raise ValueError()
-                terminal_remove_entry(drive_parent, drive_name, current)
-                os.fsync(drive_parent)
         if directory is not None:
             terminal_remove_entry(parent, name, os.fstat(directory))
             os.fsync(parent)
+        terminal_unmount_drive(manifest['drive_mount'])
+        terminal_stop_drive_helpers()
+        terminal_remove_drive(manifest['drive_directory'])

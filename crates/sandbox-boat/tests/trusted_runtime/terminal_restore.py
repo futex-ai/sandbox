@@ -9,10 +9,33 @@ import subprocess
 import sys
 import time
 
-loader, storage, terminal_id, workload_name, drive, mount, *attempts = sys.argv[1:]
+mount_kind, loader, storage, terminal_id, workload_name, drive, mount, *attempts = sys.argv[1:]
 python = ['/usr/bin/python3', '-I', '-S', '-c']
 launch = [*python, loader, *attempts[:7]]
 restore = [*python, loader, *attempts[7:]]
+
+
+def bind_drive(source):
+    os.mkdir(mount)
+    subprocess.run(['/usr/bin/mount', '--bind', source, mount], check=True)
+
+
+def retry_after_drive_failure(supervisor, helper):
+    result = subprocess.run(restore, capture_output=True, timeout=10)
+    assert (result.returncode, result.stdout, result.stderr) == (46, b'', b'')
+    assert supervisor.poll() == 143, 'drive failure left the terminal supervisor running'
+    assert not os.path.lexists(storage)
+    assert helper.poll() is None
+    assert os.path.isdir(drive)
+    os.unlink(mount)
+
+    drive_target = drive + '-target'
+    os.rename(drive, drive_target)
+    os.symlink(drive_target, drive)
+    bind_drive(drive_target)
+    return os.path.join(drive_target, 'keep')
+
+
 profile = os.path.join(os.path.dirname(drive), 'restored-profile')
 with open(profile, 'w') as output:
     output.write("""exec /usr/bin/python3 -I -S -c '
@@ -23,13 +46,15 @@ signal.pause()
 """)
 os.chmod(profile, 0o644)
 os.mkdir(drive)
-os.mkdir(mount)
 sentinel = os.path.join(os.path.dirname(drive), 'keep')
 with open(sentinel, 'w') as output:
     output.write('keep')
 os.symlink(sentinel, os.path.join(drive, 'keep'))
 subprocess.run(['/usr/bin/mount', '--bind', profile, '/etc/profile'], check=True)
-subprocess.run(['/usr/bin/mount', '--bind', drive, mount], check=True)
+if mount_kind == 'symlink':
+    os.symlink(drive, mount)
+else:
+    bind_drive(drive)
 helper = subprocess.Popen(
     [*python, """import os,signal
 signal.signal(signal.SIGTERM, lambda *_: os.write(1,b'T'))
@@ -93,6 +118,9 @@ while True: signal.pause()
         assert select.select([probe.stdout], [], [], 10)[0]
         assert probe.stdout.read(1) == b'R'
 
+    retained_drive_entries = []
+    if mount_kind == 'symlink':
+        retained_drive_entries.append(retry_after_drive_failure(supervisor, helper))
     for _ in range(2):
         result = subprocess.run(restore, capture_output=True, timeout=10)
         assert (result.returncode, result.stdout, result.stderr) == (0, b'', b''), result.returncode
@@ -107,6 +135,8 @@ while True: signal.pause()
     assert subprocess.run(['/usr/bin/mountpoint', '-q', '--', mount]).returncode == 32
     with open(sentinel) as source:
         assert source.read() == 'keep'
+    for path in retained_drive_entries:
+        assert os.readlink(path) == sentinel
 finally:
     for child in children:
         if child.poll() is None:

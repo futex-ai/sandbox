@@ -3,6 +3,7 @@
 import concurrent.futures
 import resource
 import struct
+import threading
 
 
 def terminal_new_record():
@@ -70,17 +71,26 @@ def terminal_start_recorder(lifetime):
         return recorder, master, reader, gate
 
 
-def terminal_record_transcript(reader, transcript, limit):
+def terminal_record_transcript(reader, transcript, limit, write_failed):
     remaining = limit
+    write_error = None
     while chunk := os.read(reader, TERMINAL_READ_SIZE):
         if remaining:
             clipped = chunk[:remaining]
-            terminal_write_all(transcript, clipped)
-            remaining -= len(clipped)
+            try:
+                terminal_write_all(transcript, clipped)
+            except OSError as error:
+                write_error = error
+                remaining = 0
+                write_failed.set()
+            else:
+                remaining -= len(clipped)
+    if write_error is not None:
+        raise write_error
     os.fsync(transcript)
 
 
-def terminal_serve(listener, recorder, master, terminal_id, stopping, captured):
+def terminal_serve(listener, recorder, master, terminal_id, stopping, captured, write_failed):
     with contextlib.ExitStack() as held, selectors.DefaultSelector() as events:
         pidfd = os.pidfd_open(recorder)
         held.callback(os.close, pidfd)
@@ -88,7 +98,7 @@ def terminal_serve(listener, recorder, master, terminal_id, stopping, captured):
         events.register(listener, selectors.EVENT_READ)
         stop_deadline = None
         while True:
-            if stop_deadline is None and (stopping() or captured.done()):
+            if stop_deadline is None and (stopping() or write_failed.is_set() or captured.done()):
                 os.kill(recorder, signal.SIGTERM)
                 events.unregister(listener)
                 stop_deadline = time.monotonic() + TERMINAL_TERM_GRACE + TERMINAL_KILL_GRACE + 0.25
@@ -142,12 +152,14 @@ def terminal_supervise():
                 os.close(stage)
                 os.close(state_fd)
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as worker:
-            captured = worker.submit(terminal_record_transcript, reader, transcript, limit)
+            write_failed = threading.Event()
+            captured = worker.submit(terminal_record_transcript, reader, transcript, limit, write_failed)
             try:
                 if not stopping():
                     gate.write(b'1')
                 gate.close()
-                status = terminal_serve(listener, recorder, master, terminal_id, stopping, captured)
+                status = terminal_serve(listener, recorder, master, terminal_id, stopping,
+                                        captured, write_failed)
             finally:
                 terminal_dispose_recorder(recorder, gate)
             captured.result()

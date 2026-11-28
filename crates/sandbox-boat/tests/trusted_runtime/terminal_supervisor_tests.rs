@@ -6,7 +6,10 @@ use serde_json::json;
 
 use super::{
     fixture::{read_root_file, root_python},
-    terminal_fixture::{INPUT_FILE, PREFIX, TerminalFixture, assert_result},
+    helper_sources::LOADER,
+    terminal_fixture::{
+        INPUT_FILE, PREFIX, SUPERVISE, TerminalFixture, assert_result, namespace_python,
+    },
 };
 
 #[test]
@@ -142,6 +145,21 @@ exit 37"#,
         let wire = serde_json::to_string(&exited).unwrap() + "\n";
         assert_result(&terminal.identity(terminal.manifest()), 0, wire.as_bytes());
     }
+}
+
+#[test]
+fn terminal_supervisor_drains_the_recorder_after_a_transcript_write_error() {
+    let terminal = TerminalFixture::new();
+    let attempt = terminal.start_attempt(8 * 1024 * 1024);
+    let output = namespace_python(include_str!("terminal_transcript_failure.py"), true)
+        .arg(LOADER)
+        .arg(&terminal.storage)
+        .arg(&terminal.fixture.workspace)
+        .args(attempt.loader_args(SUPERVISE))
+        .arg(format!("{PREFIX}{}", terminal.terminal_id))
+        .output()
+        .unwrap();
+    assert_result(&output, 0, b"");
 }
 
 #[test]

@@ -106,8 +106,8 @@ def terminal_input():
         data = read_file_at(stage, TERMINAL_INPUT_FILE, CHUNK)
         with terminal_storage(manifest['storage']) as (_, _, directory):
             record = terminal_request_record(directory, mutation=True)
-            with terminal_selector(record) as pidfd:
-                if pidfd is None:
+            with terminal_selector(record) as (selection, pidfd):
+                if selection is not TerminalSelection.READY:
                     raise ValueError()
                 terminal_deliver(directory, record, pidfd, data)
     finally:
@@ -128,9 +128,10 @@ def terminal_init():
 def terminal_identity():
     with terminal_storage(manifest['storage'], create=True) as (_, _, directory):
         record = terminal_request_record(directory)
-        with terminal_selector(record) as pidfd:
-            state = 'exited' if pidfd is None else 'ready'
-            terminal_write_all(1, terminal_json({**record, 'state': state}))
+        with terminal_selector(record) as (selection, _):
+            if selection is TerminalSelection.CONFLICT:
+                raise ValueError()
+            terminal_write_all(1, terminal_json({**record, 'state': selection.value}))
 
 
 def terminal_stop_supervisors(pidfds):
@@ -148,8 +149,10 @@ def terminal_stop_supervisors(pidfds):
 def terminal_close():
     with terminal_storage(manifest['storage']) as (_, _, directory):
         record = terminal_request_record(directory, mutation=True)
-        with terminal_selector(record) as pidfd:
-            if pidfd is not None:
+        with terminal_selector(record) as (selection, pidfd):
+            if selection is TerminalSelection.CONFLICT:
+                raise ValueError()
+            if selection is TerminalSelection.READY:
                 terminal_stop_supervisors([pidfd])
 
 

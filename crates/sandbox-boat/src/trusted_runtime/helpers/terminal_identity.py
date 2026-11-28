@@ -2,6 +2,7 @@
 
 import re
 import select
+from enum import Enum
 
 TERMINAL_SCHEMA = 'sandbox-boat-terminal-identity-v1'
 TERMINAL_RECORD_MAX = 1024
@@ -9,6 +10,12 @@ TERMINAL_RECORD_SUFFIX = '.identity.json'
 TERMINAL_PROCESS_NAME = b'boat-terminal'
 TERMINAL_SELECTION_KEYS = {'pid', 'start', 'boot_id'}
 TERMINAL_RECORD_KEYS = TERMINAL_SELECTION_KEYS | {'schema', 'terminal_id', 'operation_id', 'tag'}
+
+
+class TerminalSelection(Enum):
+    READY = 'ready'
+    EXITED = 'exited'
+    CONFLICT = 'conflict'
 
 
 def terminal_uuid(value):
@@ -113,39 +120,53 @@ def terminal_pid_exited(pidfd):
     return bool(poll.poll(0))
 
 
-def terminal_same_process(record):
+def terminal_pin(pid, held):
     try:
-        return (record['boot_id'] == terminal_boot_id()
-                and child_identity(record['pid']) == record['start'])
+        pidfd = os.pidfd_open(pid)
+    except ProcessLookupError:
+        return None
+    held.callback(os.close, pidfd)
+    return pidfd
+
+
+def terminal_scan_exact_tag(tag, held):
+    tagged = {}
+    for pid in terminal_pids():
+        if terminal_process_tag(pid) != tag:
+            continue
+        pidfd = terminal_pin(pid, held)
+        if (pidfd is not None and terminal_process_tag(pid) == tag
+                and not terminal_pid_exited(pidfd)):
+            tagged[pid] = pidfd
+    return tagged
+
+
+def terminal_record_matches(record):
+    try:
+        start = child_identity(record['pid'])
+        boot_id = terminal_boot_id()
     except (FileNotFoundError, ProcessLookupError):
         return False
+    return start == record['start'] and boot_id == record['boot_id']
 
 
 @contextlib.contextmanager
 def terminal_selector(record):
-    """Pin the recorded process and recheck its identity before a mutation."""
-    tag = record['tag'].encode('ascii')
+    """Compare pinned exact-tag matches with the recorded process identity."""
     pid = record['pid']
-    for candidate in terminal_pids():
-        if candidate != pid and terminal_process_tag(candidate) == tag:
-            raise ValueError()
-    if not terminal_same_process(record):
-        yield None
-        return
-    try:
-        pidfd = os.pidfd_open(pid)
-    except ProcessLookupError:
-        yield None
-        return
-    try:
-        if terminal_pid_exited(pidfd) or not terminal_same_process(record):
-            yield None
+    with contextlib.ExitStack() as held:
+        tagged = terminal_scan_exact_tag(record['tag'].encode('ascii'), held)
+        pidfd = tagged.get(pid)
+        if pidfd is None:
+            pidfd = terminal_pin(pid, held)
+        matches = pidfd is not None and terminal_record_matches(record)
+        tagged = {candidate: fd for candidate, fd in tagged.items() if not terminal_pid_exited(fd)}
+        if pidfd is not None and terminal_pid_exited(pidfd):
+            matches = False
+            tagged.pop(pid, None)
+        if matches and len(tagged) == 1 and pid in tagged:
+            yield TerminalSelection.READY, pidfd
+        elif tagged or matches:
+            yield TerminalSelection.CONFLICT, tagged
         else:
-            if terminal_process_tag(pid) != tag:
-                if not terminal_pid_exited(pidfd):
-                    raise ValueError()
-                yield None
-                return
-            yield pidfd
-    finally:
-        os.close(pidfd)
+            yield TerminalSelection.EXITED, None

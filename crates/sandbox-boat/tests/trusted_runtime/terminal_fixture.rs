@@ -123,8 +123,6 @@ impl TerminalFixture {
             .arg(LOADER)
             .args(attempt.loader_args(SUPERVISE))
             .arg(format!("{PREFIX}{}", self.terminal_id))
-            .env("ASCII_TOKEN", "test-placeholder")
-            .env("SUDO_FIXTURE", "test-placeholder")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
