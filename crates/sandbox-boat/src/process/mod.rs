@@ -11,6 +11,8 @@ mod settings;
 mod stream;
 mod wait;
 
+pub(crate) use settings::validate;
+
 #[cfg(test)]
 #[path = "_tests_/timing_support.rs"]
 mod timing_support;

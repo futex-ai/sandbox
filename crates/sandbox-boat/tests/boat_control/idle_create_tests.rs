@@ -20,6 +20,7 @@ use super::support::{
 
 const CREATED_ID: &str = "bx_22222222";
 const CREATE_PATH: &str = "/api/v1/sandboxes";
+type SandboxEdit = fn(&mut Value);
 
 #[tokio::test]
 async fn idle_create_sends_configured_settings_and_verifies_snapshots() {
@@ -55,32 +56,37 @@ async fn idle_create_sends_configured_settings_and_verifies_snapshots() {
 
 #[tokio::test]
 async fn idle_create_snapshot_check_failures_are_delivery_ambiguous() {
-    let sandbox = |snapshots| {
-        Reply::json(
-            200,
-            json!({"ok":true,"type":"sandbox.info",
-            "sandbox":{"id":CREATED_ID,"state":"ready","snapshots":snapshots}}),
-        )
-    };
-    for (case, reply) in [
-        ("disabled", sandbox(json!(false))),
-        ("unknown", sandbox(Value::Null)),
-        ("read rejected", error(400, "invalid_request")),
-        ("not yet visible", error(404, "not_found")),
-        ("read unavailable", error(503, "unavailable")),
+    let disabled: SandboxEdit = |row| row["snapshots"] = json!(false);
+    let unknown: SandboxEdit = |row| row["snapshots"] = Value::Null;
+    for (case, edit, reply) in [
+        ("disabled", Some(disabled), None),
+        ("unknown", Some(unknown), None),
+        ("read rejected", None, Some(error(400, "invalid_request"))),
+        ("not yet visible", None, Some(error(404, "not_found"))),
+        ("read unavailable", None, Some(error(503, "unavailable"))),
     ] {
         let fixture = fixture().await;
-        fixture.state.lock().unwrap().overrides.push_back(Override {
-            method: "GET".to_owned(),
-            path: format!("{CREATE_PATH}/{CREATED_ID}"),
-            reply,
-        });
+        {
+            let mut state = fixture.state.lock().unwrap();
+            state.on_sandbox_read = edit;
+            if let Some(reply) = reply {
+                state.overrides.push_back(Override {
+                    method: "GET".to_owned(),
+                    path: format!("{CREATE_PATH}/{CREATED_ID}"),
+                    reply,
+                });
+            }
+        }
         let request = idle_request();
         let result = fixture.backend.create_sandbox(request.clone()).await;
         assert!(
             matches!(result, Err(Error::BackendUnavailable { ref backend_id }) if backend_id == "boat"),
             "{case}: {result:?}"
         );
+        {
+            let mut state = fixture.state.lock().unwrap();
+            state.sandboxes.get_mut(CREATED_ID).unwrap()["snapshots"] = json!(true);
+        }
         let recovered = fixture
             .backend
             .recover_sandbox_create(request)
@@ -101,17 +107,31 @@ async fn idle_create_snapshot_check_failures_are_delivery_ambiguous() {
 }
 
 #[tokio::test]
-async fn idle_create_follow_up_rejects_conflicting_settings() {
-    type SandboxEdit = fn(&mut Value);
-    let cases: [(&str, SandboxEdit); 4] = [
-        ("size", |sandbox| sandbox["type"] = json!("large")),
-        ("labels", |sandbox| {
-            sandbox["labels"]["sandbox.profile"] = json!("different-profile");
-        }),
-        ("monitoring", |sandbox| sandbox["monitoring"] = json!(true)),
-        ("TTL", |sandbox| sandbox["ttlSeconds"] = json!(1200)),
+async fn idle_create_follow_up_checks_identity_without_requiring_the_original_ttl() {
+    let cases: [(&str, SandboxEdit, bool); 5] = [
+        ("size", |sandbox| sandbox["type"] = json!("large"), false),
+        (
+            "labels",
+            |sandbox| {
+                sandbox["labels"]["sandbox.profile"] = json!("different-profile");
+            },
+            false,
+        ),
+        (
+            "monitoring",
+            |sandbox| sandbox["monitoring"] = json!(true),
+            false,
+        ),
+        ("TTL", |sandbox| sandbox["ttlSeconds"] = json!(1200), true),
+        (
+            "missing TTL",
+            |sandbox| {
+                sandbox.as_object_mut().unwrap().remove("ttlSeconds");
+            },
+            true,
+        ),
     ];
-    for (field, change) in cases {
+    for (field, change, accepted) in cases {
         let fixture = fixture().await;
         fixture.state.lock().unwrap().on_sandbox_read = Some(change);
 
@@ -126,7 +146,11 @@ async fn idle_create_follow_up_rejects_conflicting_settings() {
         assert_eq!(calls[1].method, "GET");
         assert_eq!(calls[1].path, format!("{CREATE_PATH}/{CREATED_ID}"));
         assert!(
-            matches!(result, Err(Error::BackendUnavailable { ref backend_id }) if backend_id == "boat"),
+            match &result {
+                Ok(sandbox) => accepted && sandbox.provider_ref.as_str() == CREATED_ID,
+                Err(Error::BackendUnavailable { backend_id }) => !accepted && backend_id == "boat",
+                Err(_) => false,
+            },
             "{field}: {result:?}"
         );
     }

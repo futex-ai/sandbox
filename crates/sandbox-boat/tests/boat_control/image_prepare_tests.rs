@@ -6,6 +6,38 @@ use serde_json::json;
 use super::{access_gate_tests::sandbox_path, support::image_fixture};
 
 #[tokio::test]
+async fn oversized_last_verification_command_prevents_all_provider_access() {
+    let fixture = image_fixture::start(&[(0, 0); 3]).await;
+    let script = format!(": #{}", "é".repeat(64_956));
+    let mut request = image_fixture::request();
+    request
+        .input_files
+        .push(image_fixture::input("file", b"staged"));
+    let mut oversized = request.clone();
+    oversized.verify_commands.push(format!("{script}x"));
+
+    let error = fixture.backend.prepare_image(oversized).await.unwrap_err();
+
+    let reported_limit = match error {
+        Error::CommandTooLarge { limit } => Some(limit),
+        _ => None,
+    };
+    assert_eq!(
+        (reported_limit, fixture.captured().len()),
+        (Some(129_915), 0),
+        "{error:?}"
+    );
+
+    request.verify_commands.push(script);
+    let error = fixture.backend.prepare_image(request).await.unwrap_err();
+    assert!(matches!(error, Error::ImageScrubFailed), "{error:?}");
+    let state = fixture.state.lock().unwrap();
+    let scripts = image_fixture::phase_scripts(&state.runtime.manifests);
+    assert_eq!(scripts.len(), 3);
+    assert_eq!(scripts[2].strip_prefix("set -eu\n").unwrap().len(), 129_915);
+}
+
+#[tokio::test]
 async fn files_commit_before_setup_and_all_checks_run_before_scrub_refusal() {
     let fixture = image_fixture::start(&[(4097, 0), (0, 0), (0, 0)]).await;
     let mut request = image_fixture::request();

@@ -21,6 +21,7 @@ mod resumable_pause_tests;
 mod resumable_probe_tests;
 mod resumable_refusal_tests;
 mod resumable_resume_tests;
+mod resumable_stop_identity_tests;
 mod resumable_stop_poll_tests;
 mod sandbox_state_tests;
 mod scaffolding_fault_tests;
