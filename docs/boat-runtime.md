@@ -1,6 +1,6 @@
 # Boat Runtime Contract
 
-Status: planned and not yet implemented: the access gate and the state map ([Milestone 4](../plans/boat-capability-parity.md#milestone-4-boat-access-gate-and-state-map)), port ingress ([Milestone 5](../plans/boat-capability-parity.md#milestone-5-boat-port-ingress)), stop and resume ([Milestone 6](../plans/boat-capability-parity.md#milestone-6-boat-resumable-lifecycle)), terminals ([Milestone 7](../plans/boat-capability-parity.md#milestone-7-boat-terminal-helpers) and [Milestone 8](../plans/boat-capability-parity.md#milestone-8-boat-terminal-capability)), image preparation ([Milestone 9](../plans/boat-capability-parity.md#milestone-9-boat-image-staging-and-setup) and [Milestone 10](../plans/boat-capability-parity.md#milestone-10-boat-image-scrub-and-measurement)), and screens ([Milestone 11](../plans/boat-capability-parity.md#milestone-11-boat-screens)).
+Status: planned and not yet implemented: the terminal capability ([Milestone 8](../plans/boat-capability-parity.md#milestone-8-boat-terminal-capability)) and the image scrub and size measurement ([Milestone 10](../plans/boat-capability-parity.md#milestone-10-boat-image-scrub-and-measurement)).
 
 These requirements apply to Boat processes, files, port ingress, stop and
 resume, terminals, image preparation, and screens. They are part of the
@@ -101,6 +101,16 @@ sends `force`, because a forced stop loses all data written after the last good
 snapshot. Pause waits, with a bound, until the stop completes. Boat reports the
 stopped state as `archived`.
 
+Pause confirms the stop that it identifies. The stop reply's operation, or a
+pending or failing stop summary with an ID, identifies that stop. A completed
+summary with an ID identifies it only when the sandbox is `archived`. A
+superseded summary never identifies a stop. Once pause identifies a stop, only
+that stop's completed and unforced record or summary confirms the pause. A
+different stop ID never confirms it. A stop route that answers 404 means that
+the record is not visible yet, and pause polls again. Only a sandbox read can
+report a missing sandbox. When pause identifies no stop, for example after a
+deadline stop, the archived state of the sandbox confirms the pause.
+
 Resume sends `noEnv: true` and the idle timeout as `ttlSeconds`. It waits, with
 a bound, until the sandbox is ready. Resume maps `sandbox_stopping`,
 `snapshot_data_expired`, and Boat's start refusals to typed errors. On a
@@ -162,7 +172,10 @@ source.
 
 Preparation requires a platform owner, as on E2B. It validates every staged
 file before provider access. It refuses a source with snapshots off and a
-source for which Boat reports `holdsCreatorLogins: true`. Setup and ordered
+source for which Boat reports `holdsCreatorLogins: true`. A source whose
+`holdsCreatorLogins` value is missing or null is refused too, because missing
+safety evidence never passes a check. Every image command is validated before
+provider access. Setup and ordered
 verification run as the workload through non-login shells. Setup and
 verification errors follow the E2B rules for the retained source.
 

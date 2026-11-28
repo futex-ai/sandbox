@@ -11,7 +11,10 @@ use sandbox_interface::{
 
 use crate::runtime::configured::BoatTrustedRuntime;
 
-use super::{execution, settings};
+use super::{
+    execution::{self, ProcessMode},
+    settings,
+};
 
 pub(crate) async fn run(
     runtime: &BoatTrustedRuntime,
@@ -37,7 +40,7 @@ pub(crate) async fn run(
         settings::validate(&check)?;
         return Ok(SandboxProcessOutput::default());
     }
-    let mut events = execution::stream(runtime, request, None).await?;
+    let mut events = execution::stream(runtime, request, ProcessMode::Collected).await?;
     let mut output = SandboxProcessOutput::default();
     while let Some(event) = events.next().await {
         match event {
@@ -85,8 +88,7 @@ pub(crate) async fn read_only(
         settings::validate(&check)?;
         return Err(runtime.unavailable());
     }
-    let combined = request.stdout_limit;
-    let mut events = execution::stream(runtime, request, Some(combined)).await?;
+    let mut events = execution::stream(runtime, request, ProcessMode::ReadOnly).await?;
     let mut bytes = Vec::new();
     let mut code = None;
     let mut completed = false;

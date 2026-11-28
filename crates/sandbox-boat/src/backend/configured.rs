@@ -25,7 +25,7 @@ pub struct BoatSandboxBackend {
 }
 
 impl BoatSandboxBackend {
-    /// Constructs the production HTTPS control transport without provider calls.
+    /// Constructs the production HTTPS clients without provider calls.
     pub fn new(config: BoatAdapterConfig) -> Result<Self> {
         let transport = mapping::control_result(
             ReqwestBoatHttpTransport::new(config.clone()),
@@ -33,9 +33,14 @@ impl BoatSandboxBackend {
             None,
         )?;
         let transport = Arc::new(transport);
-        let control = Arc::new(ReqwestBoatControlApi::with_transport(transport.clone()));
+        let control: Arc<dyn BoatControlApi> =
+            Arc::new(ReqwestBoatControlApi::with_transport(transport.clone()));
         let api: Arc<dyn BoatRuntimeApi> = Arc::new(HttpsBoatRuntimeApi::new(transport));
-        let runtime = Arc::new(BoatTrustedRuntime::new(config.clone(), api));
+        let runtime = Arc::new(BoatTrustedRuntime::new(
+            config.clone(),
+            control.clone(),
+            api,
+        ));
         Ok(Self {
             config,
             control,

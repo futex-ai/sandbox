@@ -4,7 +4,7 @@ use serde_json::json;
 use url::Url;
 
 use super::{
-    capability_routes, runtime_routes, snapshot_routes,
+    capability_routes, resumable_routes, runtime_routes, snapshot_routes,
     state::{State, error, sandbox},
     wire::{CapturedRequest, Reply},
 };
@@ -23,6 +23,9 @@ pub(super) fn handle(state: &mut State, request: &CapturedRequest) -> Reply {
     let url = Url::parse(&format!("https://fixture{}", request.path)).unwrap();
     let path = url.path();
     if let Some(reply) = runtime_routes::handle(&mut state.runtime, request, &url) {
+        return reply;
+    }
+    if let Some(reply) = resumable_routes::handle(state, request, path) {
         return reply;
     }
     if let Some(reply) = capability_routes::handle(state, request, path) {
@@ -54,6 +57,7 @@ fn create(state: &mut State, request: &CapturedRequest) -> Reply {
     value["ttlSeconds"] = request.body["ttlSeconds"].clone();
     value["monitoring"] = request.body["monitoring"].clone();
     state.sandboxes.insert(id, value.clone());
+    value.as_object_mut().unwrap().remove("snapshots");
     state.create_reply.take().unwrap_or_else(|| Reply::json(202, json!({"ok":true,"type":"sandbox.created","status":"ready","ttlSeconds":request.body["ttlSeconds"],"sandbox":value})))
 }
 
@@ -94,9 +98,14 @@ fn list(state: &State, url: &Url) -> Reply {
 fn resource(state: &mut State, request: &CapturedRequest, path: &str) -> Reply {
     if let Some(id) = path.strip_prefix("/api/v1/sandboxes/") {
         return match request.method.as_str() {
-            "GET" => state.sandboxes.get(id).map_or_else(
+            "GET" => state.sandboxes.get_mut(id).map_or_else(
                 || error(404, "not_found"),
-                |row| Reply::json(200, json!({"ok":true,"type":"sandbox.info","sandbox":row})),
+                |row| {
+                    if let Some(prepare) = state.on_sandbox_read {
+                        prepare(row);
+                    }
+                    Reply::json(200, json!({"ok":true,"type":"sandbox.info","sandbox":row}))
+                },
             ),
             "DELETE" => delete(state, request, id),
             _ => error(400, "invalid_request"),

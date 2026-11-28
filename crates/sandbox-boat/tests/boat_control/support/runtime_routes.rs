@@ -112,6 +112,9 @@ fn helper(state: &mut RuntimeState, attempt: &str, action: &str) -> Reply {
         }
         if action == "terminate" {
             state.terminated.notify_one();
+            if state.cleanup_failure {
+                return finished(49, "");
+            }
         }
         return finished(0, "");
     }

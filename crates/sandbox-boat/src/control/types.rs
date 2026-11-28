@@ -9,18 +9,23 @@ use super::stop::BoatStopOperation;
 /// Stable labels preserved through Boat create, inspection, and inventory.
 pub type BoatLabels = BTreeMap<String, String>;
 
-/// Fully validated disposable create payload.
+/// Label for the durable sandbox lifetime kind.
+pub(crate) const LIFETIME_LABEL: &str = "sandbox.lifetime";
+/// Label for the original one-shot timeout in seconds.
+pub(crate) const TTL_LABEL: &str = "sandbox.ttl";
+
+/// Settings for a Boat sandbox create.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BoatCreateSandbox {
     /// Published Boat machine type.
     #[serde(rename = "type")]
     pub machine_type: String,
-    /// Positive bounded one-shot timeout.
+    /// Positive bounded timeout before Boat stops the sandbox.
     pub ttl_seconds: u32,
     /// Excludes account credentials and account environment data.
     pub no_env: bool,
-    /// Disables automatic snapshot capture.
+    /// Enables automatic snapshots and disk retention after stop.
     pub snapshots: bool,
     /// Disables retained monitoring data.
     pub monitoring: bool,
@@ -32,6 +37,52 @@ pub struct BoatCreateSandbox {
     /// Durable create operation, sent only in the idempotency header.
     #[serde(skip)]
     pub operation: String,
+}
+
+/// Provider observations used to prove a sandbox matches the create settings.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum CreateIdentityCheck {
+    /// The create reply can omit fields from its embedded sandbox.
+    CreateReply,
+    /// The read after a resumable create confirms the settings in effect.
+    FollowUp,
+    /// Inventory confirms the durable settings for adoption.
+    Recovery,
+}
+
+impl BoatCreateSandbox {
+    /// Checks the settings a provider observation can confirm.
+    pub(crate) fn matches_sandbox(
+        &self,
+        sandbox: &BoatSandbox,
+        check: CreateIdentityCheck,
+    ) -> bool {
+        let create_reply = check == CreateIdentityCheck::CreateReply;
+        let recovery = check == CreateIdentityCheck::Recovery;
+        let size_matches = (create_reply && sandbox.machine_type.is_none())
+            || sandbox.machine_type.as_deref() == Some(self.machine_type.as_str());
+        let labels_match = (create_reply && sandbox.labels.is_empty())
+            || (self
+                .labels
+                .iter()
+                .all(|(key, value)| sandbox.labels.get(key) == Some(value))
+                && (!self.snapshots
+                    || sandbox.labels.get(TTL_LABEL) == self.labels.get(TTL_LABEL)));
+        let snapshots_match = match sandbox.snapshots {
+            Some(snapshots) => snapshots == self.snapshots,
+            None => create_reply || (recovery && !self.snapshots),
+        };
+        let ttl_matches = (recovery && self.snapshots)
+            || (create_reply && sandbox.ttl_seconds.is_none())
+            || sandbox.ttl_seconds == Some(self.ttl_seconds);
+        size_matches
+            && labels_match
+            && snapshots_match
+            && ttl_matches
+            && sandbox
+                .monitoring
+                .is_none_or(|monitoring| monitoring == self.monitoring)
+    }
 }
 
 /// Provider sandbox fields used by supported capabilities.
@@ -88,16 +139,16 @@ pub struct BoatResumeRequest {
     pub ttl_seconds: u32,
 }
 
-/// Provider acknowledgment of a resume.
+/// Acknowledgment or definite state refusal for a resume.
 #[derive(Clone, Debug, Deserialize)]
 pub struct BoatResumeResponse {
-    /// Progress of the resume when Boat answered.
+    /// Progress or a definite state conflict when Boat answered.
     pub status: BoatResumeStatus,
     /// Updated sandbox, when present.
     pub sandbox: Option<BoatSandbox>,
 }
 
-/// Status in a resume acknowledgment.
+/// Outcome identified in a Boat resume answer.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum BoatResumeStatus {
@@ -105,6 +156,12 @@ pub enum BoatResumeStatus {
     Resuming,
     /// The machine was running when Boat answered.
     Running,
+    /// Boat refused to resume while a stop was still in progress.
+    #[serde(skip_deserializing)]
+    SandboxStopping,
+    /// Boat refused to resume because the retained disk expired.
+    #[serde(skip_deserializing)]
+    SnapshotDataExpired,
 }
 
 /// Withholds changes to fields other than the sandbox auto-stop timeout.

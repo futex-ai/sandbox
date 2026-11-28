@@ -59,11 +59,15 @@ pub(super) async fn resolve(
             ));
         }
     };
-    Ok(PortIngress::new(
-        upstream.to_string(),
-        Some(PortIngressCredential::new(
-            TRAFFIC_ACCESS_HEADER,
-            traffic_access_token,
-        )),
-    ))
+    let credential =
+        match PortIngressCredential::header(TRAFFIC_ACCESS_HEADER, traffic_access_token) {
+            Ok(credential) => credential,
+            Err(source) => {
+                return Err(Error::internal_with(
+                    source,
+                    "build E2B port ingress credential",
+                ));
+            }
+        };
+    Ok(PortIngress::new(upstream.to_string(), Some(credential)))
 }

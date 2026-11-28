@@ -1,13 +1,27 @@
 //! Boundary envelopes for control operations.
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use sandbox_interface::SandboxLifetime;
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
 use crate::{
     error::{Error, Result},
     transport::request::BoatRoute,
 };
 
-use super::types::{BoatLabels, BoatSandbox, BoatSavedSnapshot};
+use super::types::{
+    BoatCreateSandbox, BoatLabels, BoatSandbox, BoatSavedSnapshot, LIFETIME_LABEL, TTL_LABEL,
+};
+
+/// Checks that the snapshot setting agrees with the durable lifetime label.
+pub(super) fn create_lifetime_matches_snapshots(request: &BoatCreateSandbox) -> bool {
+    let kind = request.labels.get(LIFETIME_LABEL).map(String::as_str);
+    if request.snapshots {
+        let ttl = request.labels.get(TTL_LABEL).map(String::as_str);
+        return kind.and_then(|kind| SandboxLifetime::from_metadata(kind, ttl))
+            == Some(SandboxLifetime::IdleAutoPause);
+    }
+    kind != Some(SandboxLifetime::IdleAutoPause.metadata_kind())
+}
 
 #[derive(Deserialize)]
 pub(super) struct SandboxEnvelope {
@@ -25,7 +39,33 @@ pub(super) struct CreateEnvelope {
     pub status: String,
     #[serde(rename = "ttlSeconds")]
     pub ttl_seconds: u32,
+    #[serde(deserialize_with = "create_sandbox")]
     pub sandbox: BoatSandbox,
+}
+
+/// Create permits an omitted snapshot flag. A flag that is present must be a boolean.
+fn create_sandbox<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<BoatSandbox, D::Error> {
+    #[derive(Deserialize)]
+    struct Sandbox {
+        #[serde(default, deserialize_with = "present_snapshots")]
+        snapshots: Option<bool>,
+        #[serde(flatten)]
+        sandbox: BoatSandbox,
+    }
+
+    let value = Sandbox::deserialize(deserializer)?;
+    Ok(BoatSandbox {
+        snapshots: value.snapshots,
+        ..value.sandbox
+    })
+}
+
+fn present_snapshots<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<bool>, D::Error> {
+    bool::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]

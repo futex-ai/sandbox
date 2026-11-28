@@ -20,11 +20,14 @@ mod capacity;
 pub mod conformance;
 mod conformance_files;
 mod conformance_image;
+mod conformance_ingress;
 mod conformance_network;
 mod conformance_probes;
 mod conformance_process;
 mod conformance_process_stream;
 mod conformance_resources;
+mod conformance_resumable;
+mod conformance_screens;
 mod constants;
 mod consumer;
 mod diagnostics;
@@ -78,6 +81,8 @@ pub use self::capacity::{
     ExactDecimal, ResourceAmount, ResourceUnit, SandboxPrice, SandboxPriceUnit, SandboxResources,
     SandboxSizeOffer, SandboxSizeSelection,
 };
+pub use self::conformance_ingress::exercise_port_ingress;
+pub use self::conformance_screens::exercise_screens;
 pub use self::constants::{
     FILE_TRANSFER_MAX_BYTES, FILE_TRANSFER_PATH_MAX_BYTES, IMAGE_COMMAND_OUTPUT_MAX_BYTES,
     SANDBOX_PROFILE_MAX_BYTES, SANDBOX_PROFILE_MAX_ITEMS, valid_sandbox_profile_name,
@@ -96,7 +101,8 @@ pub use self::network::{
     EGRESS_DESTINATION_MAX_ITEMS, EGRESS_DOMAIN_MAX_BYTES, EgressDestination, SandboxNetworkPolicy,
 };
 pub use self::port_ingress::{
-    BackendPortIngressRequest, PortIngress, PortIngressCredential, PortIngressRequest,
+    BackendPortIngressRequest, PortIngress, PortIngressCredential, PortIngressCredentialError,
+    PortIngressCredentialKind, PortIngressRequest,
 };
 pub use self::process_run::{
     BackendRunProcessRequest, PROCESS_RUN_MAX_ARGV_BYTES, PROCESS_RUN_MAX_DEADLINE,

@@ -39,6 +39,13 @@ pub struct BoatHostPortResponse {
     pub access: BoatHostPortAccess,
 }
 
+impl BoatHostPortResponse {
+    /// Checks the non-URL proof of a private registration for the requested port.
+    pub(crate) fn confirms_private_port(&self, port: u16) -> bool {
+        self.port == port && self.is_protected && self.access == BoatHostPortAccess::Private
+    }
+}
+
 impl fmt::Debug for BoatHostPortResponse {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
@@ -78,15 +85,15 @@ pub(super) async fn register(
             idempotency_key: None,
         })
         .await?;
-    if response.status != 200 {
-        return Err(acknowledgment::mutation_status(response.status));
+    match response.status {
+        200 => {}
+        400 => return Err(Error::HostPortRefused),
+        status => return Err(acknowledgment::mutation_status(status)),
     }
     let envelope: HostPortEnvelope = payload::decode_mutation(&response.body)?;
     if !envelope.ok
         || envelope.kind != "port.hosted"
-        || envelope.port.port != request.port
-        || !envelope.port.is_protected
-        || envelope.port.access != BoatHostPortAccess::Private
+        || !envelope.port.confirms_private_port(request.port)
     {
         return Err(Error::DeliveryAmbiguous);
     }

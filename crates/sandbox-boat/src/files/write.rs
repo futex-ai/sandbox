@@ -21,6 +21,13 @@ pub(crate) async fn write(
 ) -> Result<()> {
     validation::validate(&request.root, &request.path, request.bytes.len())?;
     let deadline = Instant::now() + Duration::from_secs(300);
+    if runtime
+        .access(&request.sandbox_provider_ref, deadline, None)
+        .await?
+        .is_none()
+    {
+        return Err(runtime.unavailable());
+    }
     let expected = digest(&request.bytes);
     let manifest = Manifest::Write {
         root: request.root,

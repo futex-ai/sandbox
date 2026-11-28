@@ -240,63 +240,84 @@ redaction, and the stubs. Evidence: the M2 session report.
 
 Depends on: 1
 
-- [ ] Replace the header-only `PortIngressCredential` with a typed header or
+- [x] Replace the header-only `PortIngressCredential` with a typed header or
       cookie credential. Keep the value redacted in `Debug`.
-- [ ] Move the E2B adapter, its unit test, the live E2B probes, and the
+- [x] Move the E2B adapter, its unit test, the live E2B probes, and the
       interface tests to the header kind. Delete the old accessors.
-- [ ] Run the targeted tests and the early check.
+- [x] Run the targeted tests and the early check.
+
+Milestone completed after the orchestrator checked the API, the cookie
+merge, and the E2B move. Evidence: the M3 session report.
 
 ## Milestone 4: Boat access gate and state map
 
 Depends on: 2
 
-- [ ] Parse both lifetime labels. An unknown or malformed label counts as
+- [x] Parse both lifetime labels. An unknown or malformed label counts as
       one-shot.
-- [ ] Map every Boat state, stop status, expired data, and `snapshots` value
+- [x] Map every Boat state, stop status, expired data, and `snapshots` value
       to the shared states. A conflict maps to `Failed`.
-- [ ] Add the access gate: read the sandbox, refuse a stopped sandbox with a
+- [x] Add the access gate: read the sandbox, refuse a stopped sandbox with a
       typed state error, and send `PATCH ttlSeconds` only for a running
       `IdleAutoPause` sandbox.
-- [ ] Apply the gate to processes and files, with the stream deadline rule.
+- [x] Apply the gate to processes and files, with the stream deadline rule.
       Count the gate's time in the call budget.
-- [ ] Add fake-server tests, including the one-shot paths that must not
+- [x] Add fake-server tests, including the one-shot paths that must not
       change.
-- [ ] Run the targeted tests and the early check.
+- [x] Run the targeted tests and the early check.
+
+Milestone completed after the orchestrator checked the state map against
+the old one-shot map and the unchanged one-shot labels. Implementor calls:
+the gate returns `SandboxStateConflict`, and an active stop maps to
+`Destroying`. Evidence: the M4 session report.
 
 ## Milestone 5: Boat port ingress
 
 Depends on: 3, 4
 
-- [ ] Implement `SandboxPortIngress` with the refused ports, port 0, the
+- [x] Implement `SandboxPortIngress` with the refused ports, port 0, the
       one-shot refusal, the subdomain check, the URL cross-check, and the
       cookie credential.
-- [ ] Map Boat's errors, including the 51st port.
-- [ ] Add an independent shared ingress probe in a new file.
-- [ ] Add fake-server tests: idempotent repeat, each refusal before any
+- [x] Map Boat's errors, including the 51st port.
+- [x] Add an independent shared ingress probe in a new file.
+- [x] Add fake-server tests: idempotent repeat, each refusal before any
       request, a null or malformed subdomain, a mismatched URL, a missing
       token, a redirect, and no secret in errors or `Debug`.
-- [ ] Run the targeted tests and the early check.
+- [x] Run the targeted tests and the early check.
+
+Milestone completed after the orchestrator read the ingress code and its
+tests. Implementor call: Boat HTTP 400 on `/host` maps to `InvalidPort`,
+because Boat documents a generic 400 for host refusals. A live check must
+confirm the 51st-port answer. Evidence: the M5 session report.
 
 ## Milestone 6: Boat resumable lifecycle
 
 Depends on: 4
 
-- [ ] Accept `IdleAutoPause` in create validation, with `snapshots: true`,
+- [x] Accept `IdleAutoPause` in create validation, with `snapshots: true`,
       the idle timeout, and the lifetime label. Keep one-shot creates as
       they are.
-- [ ] After an `IdleAutoPause` create, read the sandbox and require
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] After an `IdleAutoPause` create, read the sandbox and require
       `snapshots: true`. A mismatch is delivery-ambiguous.
-- [ ] Check the lifetime and `snapshots` in recovery.
-- [ ] Implement pause with the preconditions, no `force`, and bounded polling.
-- [ ] Implement resume with `noEnv: true` and the idle timeout, bounded
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Check the lifetime and `snapshots` in recovery.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Implement pause with the preconditions, no `force`, and bounded polling.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Implement resume with `noEnv: true` and the idle timeout, bounded
       polling, and the refusal mapping (`sandbox_stopping`,
       `snapshot_data_expired`, start refusals). On a one-shot sandbox, resume
       only verifies a running sandbox and pause refuses.
-- [ ] Add an independent shared resumable probe in a new file.
-- [ ] Add fake-server tests for create, recovery, pause, resume, every
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Add an independent shared resumable probe in a new file.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Add fake-server tests for create, recovery, pause, resume, every
       refusal, and the paths that must not send `force`, `PATCH`, or
       `/resume`.
-- [ ] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
 
 ## Milestone 7: Boat terminal helpers
 
@@ -347,12 +368,16 @@ Depends on: 4, 7
 
 Depends on: 6
 
-- [ ] Add the platform-owner check, early file validation, the
+- [x] Add the platform-owner check, early file validation, the
       capture-enabled check, and the `holdsCreatorLogins` check.
-- [ ] Stage files and run setup and ordered verification as the workload
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Stage files and run setup and ordered verification as the workload
       through non-login shells. Keep E2B's retained-source error rules.
-- [ ] Add fake-server and real-UID tests.
-- [ ] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Add fake-server and real-UID tests.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
 
 ## Milestone 10: Boat image scrub and measurement
 
@@ -370,19 +395,26 @@ Depends on: 9
 
 Depends on: 4, 5
 
-- [ ] Implement ensure and capability discovery through the trusted runtime.
-- [ ] Implement resize under the supervisor with the exact acknowledgment
+- [x] Implement ensure and capability discovery through the trusted runtime.
+- [x] Implement resize under the supervisor with the exact acknowledgment
       and the three proven outcomes.
-- [ ] Add an independent shared screen probe in a new file.
-- [ ] Add fake-server tests for ensure, capabilities, resize, and every
+- [x] Add an independent shared screen probe in a new file.
+- [x] Add fake-server tests for ensure, capabilities, resize, and every
       unconfirmed outcome.
-- [ ] Run the targeted tests and the early check.
+- [x] Run the targeted tests and the early check.
+
+Milestone completed after the orchestrator read the resize supervisor and
+its launch. Implementor call: both deadline modes use the same proof rule
+and reserve three seconds for cleanup. Evidence: the M11 session report.
 
 ## Milestone 12: Complete harness on the fake server
 
 Depends on: 5, 6, 8, 10, 11
 
 - [ ] Run `exercise_backend` against the Boat fake server.
+- [ ] Share the pause and resume transition checks of the resumable probe
+      with the complete harness, so that both inspect the sandbox after each
+      transition. Review item 6 of PR #19, wider fix.
 - [ ] Run the targeted tests and the early check.
 
 ## Milestone 13: Live Boat tests

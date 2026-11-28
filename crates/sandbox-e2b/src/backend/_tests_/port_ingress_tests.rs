@@ -2,7 +2,9 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use sandbox_interface::{BackendPortIngressRequest, Error, ProviderRef, SandboxPortIngress};
+use sandbox_interface::{
+    BackendPortIngressRequest, Error, PortIngressCredentialKind, ProviderRef, SandboxPortIngress,
+};
 use unimock::{MockFn, Unimock, matching};
 
 use crate::{ControlSandboxAccess, E2bAdapterConfig, E2bControlApiMock, E2bProfile};
@@ -29,8 +31,9 @@ async fn ingress_uses_the_exact_port_and_distinct_traffic_token() {
 
     assert_eq!(ingress.upstream_url(), "https://4173-provider.e2b.app/");
     let credential = ingress.credential().expect("traffic credential");
-    assert_eq!(credential.header_name(), "e2b-traffic-access-token");
-    assert_eq!(credential.header_value(), "traffic-token");
+    assert_eq!(credential.kind(), PortIngressCredentialKind::Header);
+    assert_eq!(credential.name(), "e2b-traffic-access-token");
+    assert_eq!(credential.value(), "traffic-token");
 }
 
 #[tokio::test]

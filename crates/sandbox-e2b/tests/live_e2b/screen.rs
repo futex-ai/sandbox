@@ -2,10 +2,11 @@
 
 use std::{io, time::Duration};
 
+use reqwest::header::HeaderValue;
 use sandbox_e2b::E2bSandboxBackend;
 use sandbox_interface::{
-    BackendEnsureScreenStackRequest, BackendPortIngressRequest, ResourceOwner, SandboxPortIngress,
-    SandboxScreens, ScreenStackOutcome,
+    BackendEnsureScreenStackRequest, BackendPortIngressRequest, PortIngressCredentialKind,
+    ProviderRef, ResourceOwner, SandboxPortIngress, SandboxScreens, ScreenStackOutcome,
 };
 
 use super::support::{
@@ -38,7 +39,7 @@ pub(super) async fn run(
 async fn assert_private_bridge(
     backend: &E2bSandboxBackend,
     client: &reqwest::Client,
-    sandbox_provider_ref: sandbox_interface::ProviderRef,
+    sandbox_provider_ref: ProviderRef,
     port: u16,
 ) -> LiveResult<()> {
     let ingress = backend
@@ -56,11 +57,14 @@ async fn assert_private_bridge(
     }
     let credential = ingress
         .credential()
-        .ok_or_else(|| io::Error::other("E2B omitted the private traffic credential"))?;
+        .filter(|credential| credential.kind() == PortIngressCredentialKind::Header)
+        .ok_or_else(|| io::Error::other("E2B omitted the private traffic header credential"))?;
+    let mut value = HeaderValue::from_str(credential.value())?;
+    value.set_sensitive(true);
     for _ in 0..20 {
         let response = client
             .get(ingress.upstream_url())
-            .header(credential.header_name(), credential.header_value())
+            .header(credential.name(), value.clone())
             .send()
             .await?;
         if response.status() != reqwest::StatusCode::FORBIDDEN
