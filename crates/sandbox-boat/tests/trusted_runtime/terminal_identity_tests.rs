@@ -101,10 +101,22 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
 
     let mut wrong_boot = record.clone();
     wrong_boot["boot_id"] = json!("00000000-0000-0000-0000-000000000000");
-    write_record(&terminal, &serde_json::to_vec(&wrong_boot).unwrap());
-    assert_exited(&terminal, &wrong_boot);
-    let close = terminal.fixture.attempt(terminal.mutation(&wrong_boot));
-    assert_result(&close.run("terminal-close"), 0, b"");
+    let mut wrong_start = record.clone();
+    wrong_start["start"] = json!("0");
+    for conflict in [&wrong_boot, &wrong_start] {
+        write_record(&terminal, &serde_json::to_vec(conflict).unwrap());
+        assert_result(&terminal.identity(terminal.manifest()), 49, b"");
+        let close = terminal.fixture.attempt(terminal.mutation(conflict));
+        assert_result(&close.run("terminal-close"), 49, b"");
+        let supervisor = root_python(
+            "import os,select,sys\npid=int(sys.argv[1]);fd=os.pidfd_open(pid)\nstart=open(f'/proc/{pid}/stat').read().rsplit(') ',1)[1].split()[19]\nassert start==sys.argv[2]\np=select.poll();p.register(fd,select.POLLIN);assert not p.poll(0)",
+        )
+        .arg(record["pid"].as_u64().unwrap().to_string())
+        .arg(record["start"].as_str().unwrap())
+        .output()
+        .unwrap();
+        assert_result(&supervisor, 0, b"");
+    }
 
     let mut reused_pid = record.clone();
     reused_pid["pid"] = json!(std::process::id());
@@ -154,10 +166,12 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     assert_result(&input.run("terminal-input"), 0, b"{}\n");
     child.wait(0);
 
-    write_record(&terminal, &serde_json::to_vec(&reused_pid).unwrap());
-    assert_exited(&terminal, &reused_pid);
-    let close = terminal.fixture.attempt(terminal.mutation(&reused_pid));
-    assert_result(&close.run("terminal-close"), 0, b"");
+    for exited in [&wrong_boot, &reused_pid] {
+        write_record(&terminal, &serde_json::to_vec(exited).unwrap());
+        assert_exited(&terminal, exited);
+        let close = terminal.fixture.attempt(terminal.mutation(exited));
+        assert_result(&close.run("terminal-close"), 0, b"");
+    }
 }
 
 fn wait_for_ready(child: &mut Child) {

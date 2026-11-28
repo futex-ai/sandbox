@@ -7,11 +7,21 @@ use super::{
 
 #[test]
 fn terminal_restored_cleanup_unmounts_drives_and_removes_terminal_state() {
+    run_restore_fixture("mounted");
+}
+
+#[test]
+fn terminal_restored_cleanup_finishes_terminal_work_before_a_drive_failure() {
+    run_restore_fixture("symlink");
+}
+
+fn run_restore_fixture(mount_kind: &str) {
     let terminal = TerminalFixture::new();
     let supervisor = terminal.start_attempt(8192);
     let manifest = terminal.restore_manifest();
     let restore = terminal.fixture.attempt(manifest.clone());
     let output = namespace_python(include_str!("terminal_restore.py"), true)
+        .arg(mount_kind)
         .arg(LOADER)
         .arg(&terminal.storage)
         .arg(&terminal.terminal_id)
