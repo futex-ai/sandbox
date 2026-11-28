@@ -6,11 +6,10 @@ use sandbox_boat::BoatRuntimeConventions;
 
 use super::{fixture::Fixture, image_fixture, runtime_routes::finished, wire::Reply};
 
-pub const STEPS: [&str; 6] = [
+pub const STEPS: [&str; 5] = [
     "image_scrub_entry",
-    "image_cache_entry",
+    "image_quiesce_entry",
     "image_token_entry",
-    "image_stop_workload",
     "image_staging_entry",
     "image_measure",
 ];
@@ -20,9 +19,8 @@ pub async fn start(phases: &[(usize, i32)], conventions: BoatRuntimeConventions)
     let fixture = image_fixture::start_with_conventions(phases, conventions).await;
     let acknowledgments = [
         "__SANDBOX_IMAGE_SCRUBBED__",
-        "__SANDBOX_IMAGE_CACHES_CLEANED__",
+        "__SANDBOX_IMAGE_QUIESCED__",
         "__SANDBOX_IMAGE_TOKEN_REMOVED__",
-        "__SANDBOX_IMAGE_WORKLOAD_STOPPED__",
         "__SANDBOX_IMAGE_STAGING_CLEANED__",
         SIZE,
     ];

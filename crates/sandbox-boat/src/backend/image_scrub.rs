@@ -10,15 +10,25 @@ use crate::runtime::configured::TrustedHelperCommand;
 
 use super::configured::BoatSandboxBackend;
 
-macro_rules! image_sources {
-    ($($name:literal),+ $(,)?) => {
-        concat!($(include_str!(concat!("../trusted_runtime/helpers/image_", $name, ".py")), "\n"),+)
-    };
-}
-
 const CONTROLLER: &str = "user";
+const LOADER: &str = include_str!("../trusted_runtime/helpers/image_loader.py");
 const SCRUB_TIMEOUT: Duration = Duration::from_secs(300);
 const SIZE_PREFIX: &str = "__SANDBOX_IMAGE_SIZE__=";
+
+impl BoatSandboxBackend {
+    /// The source sent to the image loader and exercised by the real-UID fixtures.
+    #[doc(hidden)]
+    pub const IMAGE_HELPER_SOURCE: &str = concat!(
+        include_str!("../trusted_runtime/helpers/image_accounts.py"),
+        include_str!("../trusted_runtime/helpers/image_paths.py"),
+        include_str!("../trusted_runtime/helpers/image_processes.py"),
+        include_str!("../trusted_runtime/helpers/image_scrub.py"),
+        include_str!("../trusted_runtime/helpers/image_cache_cleanup.py"),
+        include_str!("../trusted_runtime/helpers/image_token.py"),
+        include_str!("../trusted_runtime/helpers/image_staging.py"),
+        include_str!("../trusted_runtime/helpers/image_measure.py"),
+    );
+}
 
 /// Scrubs and measures the source under a shared deadline for all gated calls.
 pub(super) async fn scrub_and_measure(
@@ -38,45 +48,35 @@ pub(super) async fn scrub_and_measure(
     let controller_arguments = [CONTROLLER];
     let steps = [
         (
-            image_sources!("accounts", "paths", "processes", "scrub"),
             "image_scrub_entry",
             scrub_arguments.as_slice(),
             "__SANDBOX_IMAGE_SCRUBBED__",
         ),
         (
-            image_sources!("accounts", "paths", "cache_cleanup"),
-            "image_cache_entry",
+            "image_quiesce_entry",
             &workload_arguments,
-            "__SANDBOX_IMAGE_CACHES_CLEANED__",
+            "__SANDBOX_IMAGE_QUIESCED__",
         ),
         (
-            image_sources!("accounts", "paths", "token"),
             "image_token_entry",
             &controller_arguments,
             "__SANDBOX_IMAGE_TOKEN_REMOVED__",
         ),
         (
-            image_sources!("accounts", "processes"),
-            "image_stop_workload",
-            &workload_arguments,
-            "__SANDBOX_IMAGE_WORKLOAD_STOPPED__",
-        ),
-        (
-            image_sources!("accounts", "paths", "staging"),
             "image_staging_entry",
             &controller_arguments,
             "__SANDBOX_IMAGE_STAGING_CLEANED__",
         ),
     ];
-    for (script, entry, arguments, acknowledgment) in steps {
-        let command = root_command(script, entry, arguments);
+    for (entry, arguments, acknowledgment) in steps {
+        let command = root_command(entry, arguments);
         let stdout =
             run_helper(backend, source, deadline, command, Error::ImageScrubFailed).await?;
         if stdout != acknowledgment {
             return Err(Error::ImageScrubFailed);
         }
     }
-    let command = root_command(image_sources!("measure"), "image_measure", &[]);
+    let command = root_command("image_measure", &[]);
     let output = run_helper(
         backend,
         source,
@@ -88,9 +88,9 @@ pub(super) async fn scrub_and_measure(
     parse_size(&output)
 }
 
-fn root_command(source: &str, entry: &str, arguments: &[&str]) -> TrustedHelperCommand {
-    let loader = STANDARD.encode(image_sources!("loader"));
-    let source = STANDARD.encode(source);
+fn root_command(entry: &str, arguments: &[&str]) -> TrustedHelperCommand {
+    let loader = STANDARD.encode(LOADER);
+    let source = STANDARD.encode(BoatSandboxBackend::IMAGE_HELPER_SOURCE);
     let mut command = format!(
         "/usr/bin/sudo -n /usr/bin/env -i /usr/bin/python3 -I -S \
          -c 'import base64;exec(base64.b64decode(\"{loader}\"))' {source} {entry}"

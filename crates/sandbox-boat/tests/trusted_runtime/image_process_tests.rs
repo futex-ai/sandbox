@@ -23,7 +23,37 @@ fn image_scrub_refuses_workload_credential_files_and_environment() {
 }
 
 #[test]
+fn image_scrub_accepts_empty_workload_credentials_and_ignores_other_accounts() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "empty-credential");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_quiesce_checks_credential_file_targets_through_symlinks() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "credential-links");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
 fn image_quiesce_stops_the_workload_and_preserves_controller_and_root_processes() {
     let result = image_fixture::run(&Fixture::new(), SCRIPT, "quiesce");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_quiesce_checks_credentials_after_workload_term() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "credential-on-term");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_quiesce_cleans_caches_after_workload_term() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "cache-on-term");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_quiesce_kills_a_workload_fork_chain() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "fork-chain");
     assert_result(&result, 0, b"");
 }

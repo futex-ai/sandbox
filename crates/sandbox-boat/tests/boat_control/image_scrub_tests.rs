@@ -11,7 +11,7 @@ use super::{
         image_fixture,
         image_scrub_fixture::{self, SIZE, STEPS, entry_arguments},
         runtime_routes::finished,
-        state::CAPTURE_SOURCE,
+        state::{CAPTURE_SOURCE, Override},
         wire::{CapturedRequest, Reply},
     },
 };
@@ -66,7 +66,12 @@ async fn image_preparation_measures_after_verification_and_gates_every_helper() 
             (patch.method.as_str(), patch.path.as_str()),
             ("PATCH", source_path.as_str())
         );
-        assert_eq!(patch.body["ttlSeconds"], 20);
+        let reserved = patch.body["ttlSeconds"].as_u64().unwrap();
+        let helper_timeout = request.body["timeoutSeconds"].as_u64().unwrap();
+        assert!(
+            (20.max(helper_timeout)..=300).contains(&reserved),
+            "reserved {reserved} seconds for a {helper_timeout}-second helper"
+        );
         assert_eq!(
             (request.method.as_str(), request.path.as_str()),
             ("POST", command_path.as_str())
@@ -106,7 +111,7 @@ async fn image_preparation_measures_after_verification_and_gates_every_helper() 
 
 #[tokio::test]
 async fn each_image_scrub_refusal_stops_later_helpers_and_hides_diagnostics() {
-    for (index, step) in STEPS[..5].iter().enumerate() {
+    for (index, step) in STEPS[..4].iter().enumerate() {
         let fixture =
             image_scrub_fixture::start(&[(0, 0), (0, 0)], BoatRuntimeConventions::default()).await;
         image_scrub_fixture::set_reply(&fixture, step, finished(49, SECRET));
@@ -137,7 +142,7 @@ async fn image_measurement_rejects_a_partial_total_and_a_transport_failure() {
     ] {
         let fixture =
             image_scrub_fixture::start(&[(0, 0), (0, 0)], BoatRuntimeConventions::default()).await;
-        image_scrub_fixture::set_reply(&fixture, STEPS[5], reply);
+        image_scrub_fixture::set_reply(&fixture, STEPS[4], reply);
         let request = image_fixture::request();
         let error = fixture
             .backend
@@ -154,11 +159,23 @@ async fn image_measurement_rejects_a_partial_total_and_a_transport_failure() {
 async fn image_scrub_passes_through_a_gate_refusal_between_helpers() {
     let fixture =
         image_scrub_fixture::start(&[(0, 0), (0, 0)], BoatRuntimeConventions::default()).await;
-    fixture.state.lock().unwrap().on_sandbox_read = Some(|row| {
-        if row["ttlSeconds"] == 20 {
-            row["state"] = json!("archived");
-        }
-    });
+    let ready = image_fixture::source();
+    let mut archived = ready.clone();
+    archived["state"] = json!("archived");
+    let reads = std::iter::repeat_n(ready, 4).chain([archived]);
+    fixture
+        .state
+        .lock()
+        .unwrap()
+        .overrides
+        .extend(reads.map(|sandbox| Override {
+            method: "GET".to_owned(),
+            path: sandbox_path(),
+            reply: Reply::json(
+                200,
+                json!({"ok":true,"type":"sandbox.info","sandbox":sandbox}),
+            ),
+        }));
     let error = fixture
         .backend
         .prepare_image(image_fixture::request())

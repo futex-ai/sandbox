@@ -30,6 +30,7 @@ def token_rewrite():
     bind(home, controller.pw_dir)
     keep_start = (b'# export OTHER_TOKEN=comment\r\n'
                   b'printf "%s\\n" \'; export OTHER_TOKEN=literal\'\n'
+                  b"""alias report='printf "%s" "$(printf "nested()")"'\n"""
                   b'cat <<\'EXAMPLE\'\nexport OTHER_TOKEN=heredoc\nEXAMPLE\n')
     keep_end = b'export OTHER="OTHER_TOKEN=literal"\n# retain binary byte \xff'
     bashrc = home / '.bashrc'
@@ -38,13 +39,21 @@ def token_rewrite():
               b'ASCII_TOKEN=private-placeholder\n'
               b'export OTHER=abc#xyz ASCII_TOKEN=private-placeholder\n'
               b'export ASCII_TOKEN\n'
-              b'echo setup; export ASCII_TOKEN=private-placeholder\n' + keep_end,
+              b'echo setup; export ASCII_TOKEN=private-placeholder\n'
+              b'if true; then export ASCII_TOKEN=placeholder; fi\n'
+              b'fixture_setup() {\n\t  export ASCII_TOKEN=placeholder\n}\n'
+              b'function other_setup { export ASCII_TOKEN=placeholder; }\n'
+              b'true && export ASCII_TOKEN=placeholder && echo chain\n'
+              b'ASCII_TOKEN=placeholder echo prefixed\n'
+              b"export ASCII_TOKEN=placeholder <<'TABLE'\nkeep the body\nTABLE\n"
+              b'export ASCII_TOKEN=placeholder 2>&1\n' + keep_end,
               controller, mode=0o640, group=0)
     profile = home / '.profile'
-    expected = b'# other startup line\nexport KEPT=yes\n'
+    expected = b'# other startup line\n:\n:\ndeclare -x  KEPT=yes\nexport KEPT=yes\n'
     make_file(profile, b'# other startup line\n'
               b'export \\\n  ASCII_TOKEN="private\nplaceholder"\n'
               b'declare -x ASCII_TOKEN=private-placeholder\n'
+              b'declare -x ASCII_TOKEN=private-placeholder KEPT=yes\n'
               b'export KEPT=yes\n', controller, mode=0o751)
     with bashrc.open('rb') as old:
         previous = os.fstat(old.fileno())
@@ -52,7 +61,15 @@ def token_rewrite():
                       0, b'__SANDBOX_IMAGE_TOKEN_REMOVED__')
         assert bashrc.stat().st_ino != previous.st_ino
         assert b'private-placeholder' in old.read()
-    assert bashrc.read_bytes() == keep_start + keep_end
+    expected_bashrc = (keep_start + b':\r\n:\n:\nexport OTHER=abc#xyz \n:\necho setup; :\n'
+                       b'if true; then :; fi\n'
+                       b'fixture_setup() {\n\t  :\n}\n'
+                       b'function other_setup { :; }\n'
+                       b'true && : && echo chain\n'
+                       b' echo prefixed\n'
+                       b": <<'TABLE'\nkeep the body\nTABLE\n"
+                       b': 2>&1\n' + keep_end)
+    assert bashrc.read_bytes() == expected_bashrc, 'startup code outside token spans was lost'
     assert profile.read_bytes() == expected
     info = bashrc.stat()
     assert (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) == (controller.pw_uid, 0, 0o640)
@@ -68,6 +85,12 @@ def token_residue():
         b'printf -v ASCII_TOKEN %s abc\n',
         b'source <(echo ASCII_TOKEN=abc)\n',
         b'# ASCII_TOKEN=abc\n',
+        b'echo $(export ASCII_TOKEN=abc)\n',
+        b'echo "$(echo "x; export ASCII_TOKEN=abc; echo x")"\n',
+        b'echo $(cat <<EOF\n)\nexport ASCII_TOKEN=abc\nEOF\n)\n',
+        b'export ASCII_TOKEN=abc $maybe_name\n',
+        b'[[ ready && ASCII_TOKEN=placeholder ]]\n',
+        b'case value in ASCII_TOKEN=abc|other) echo pattern;; esac\n',
     )
     for name in ('.bashrc', '.profile'):
         startup = home / name
@@ -81,6 +104,22 @@ def token_residue():
             assert (after.st_ino, after.st_mtime_ns, after.st_ctime_ns) == (
                 before.st_ino, before.st_mtime_ns, before.st_ctime_ns)
             startup.unlink()
+
+
+def token_preflight():
+    bind(home, controller.pw_dir)
+    bashrc, profile = home / '.bashrc', home / '.profile'
+    bashrc_contents = b'export ASCII_TOKEN=placeholder\n'
+    profile_contents = b'printf -v ASCII_TOKEN %s placeholder\n'
+    make_file(bashrc, bashrc_contents, controller)
+    make_file(profile, profile_contents, controller)
+    before = bashrc.stat()
+    expect_output(image_helper('image_token_entry', controller_name), 49)
+    assert bashrc.read_bytes() == bashrc_contents, '.bashrc was replaced before .profile passed'
+    assert profile.read_bytes() == profile_contents
+    after = bashrc.stat()
+    assert (after.st_ino, after.st_mtime_ns, after.st_ctime_ns) == (
+        before.st_ino, before.st_mtime_ns, before.st_ctime_ns)
 
 
 def clean_caches():
@@ -135,4 +174,4 @@ def measure_size():
 
 
 {'token-symlink': token_symlink, 'token-rewrite': token_rewrite, 'token-residue': token_residue,
- 'cache': clean_caches, 'size': measure_size}[case]()
+ 'token-preflight': token_preflight, 'cache': clean_caches, 'size': measure_size}[case]()

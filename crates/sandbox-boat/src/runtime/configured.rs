@@ -152,7 +152,11 @@ impl BoatRuntime for BoatTrustedRuntime {
         let deadline = Instant::now()
             .checked_add(timeout)
             .ok_or_else(|| self.unavailable())?;
-        if self.access(provider_ref, deadline, None).await?.is_none() {
+        if self
+            .access(provider_ref, deadline, Some(timeout))
+            .await?
+            .is_none()
+        {
             return Err(self.unavailable());
         }
         let remaining = deadline.saturating_duration_since(Instant::now());

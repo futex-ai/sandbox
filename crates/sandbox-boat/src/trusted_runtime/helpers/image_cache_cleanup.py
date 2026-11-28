@@ -15,10 +15,3 @@ def image_cache_cleanup(home):
             if info is not None:
                 image_remove_entry(directory, name, info)
     return '__SANDBOX_IMAGE_CACHES_CLEANED__'
-
-
-def image_cache_entry(controller_name, workload_name):
-    controller = image_controller(controller_name)
-    workload = image_workload(controller, workload_name)
-    image_handoff(workload)
-    return image_cache_cleanup(workload.pw_dir)

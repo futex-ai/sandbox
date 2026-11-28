@@ -69,8 +69,9 @@ async fn files_commit_before_setup_and_all_checks_run_before_scrub_refusal() {
             }
         })
         .collect::<Vec<_>>();
+    let (scrub_refresh, phases) = activity.split_last().unwrap();
     assert_eq!(
-        activity,
+        phases,
         [
             ("GET", None),
             ("GET", None),
@@ -89,8 +90,16 @@ async fn files_commit_before_setup_and_all_checks_run_before_scrub_refusal() {
             ("PATCH", Some(300)),
             ("supervise", None),
             ("GET", None),
-            ("PATCH", Some(20)),
         ]
+    );
+    assert_eq!(scrub_refresh.0, "PATCH");
+    let helper_timeout = requests.last().unwrap().body["timeoutSeconds"]
+        .as_u64()
+        .unwrap();
+    let reserved = scrub_refresh.1.unwrap();
+    assert!(
+        (20.max(helper_timeout)..=300).contains(&reserved),
+        "reserved {reserved} seconds for a {helper_timeout}-second helper"
     );
     let state = fixture.state.lock().unwrap();
     assert_eq!(state.runtime.files["/workspace/first"], b"first bytes");

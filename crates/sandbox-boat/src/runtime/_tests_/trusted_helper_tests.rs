@@ -65,28 +65,33 @@ async fn runs_helper_on_exact_one_shot_sandbox_without_refresh() {
 
 #[tokio::test(start_paused = true)]
 async fn refreshes_idle_auto_pause_before_running_helper() {
-    let ready = sandbox("ready", SandboxLifetime::IdleAutoPause);
-    let mut refreshed = ready.clone();
-    refreshed.ttl_seconds = Some(IDLE_TTL);
-    let runtime = mocked_runtime((
-        BoatControlApiMock::get_sandbox
-            .next_call(matching!((id) if *id == SANDBOX_ID))
-            .returns(Ok(ready)),
-        BoatControlApiMock::update_sandbox
-            .next_call(
-                matching!((id, request) if *id == SANDBOX_ID && request.ttl_seconds == IDLE_TTL),
-            )
-            .returns(Ok(refreshed)),
-        BoatRuntimeApiMock::helper
-            .next_call(matching!((id, _, _) if *id == SANDBOX_ID))
-            .returns(Ok(HelperOutput {
-                exit_code: Some(1),
-                stdout: String::new(),
-                normal: true,
-            })),
-    ));
+    for (timeout, expected_ttl) in [
+        (Duration::from_secs(2), IDLE_TTL),
+        (TIMEOUT, 10),
+        (Duration::from_millis(10_001), 11),
+    ] {
+        let ready = sandbox("ready", SandboxLifetime::IdleAutoPause);
+        let runtime = mocked_runtime((
+            BoatControlApiMock::get_sandbox
+                .next_call(matching!((id) if *id == SANDBOX_ID))
+                .returns(Ok(ready.clone())),
+            BoatControlApiMock::update_sandbox
+                .next_call(matching!((id, _) if *id == SANDBOX_ID))
+                .answers_arc(Arc::new(move |_, _, request| {
+                    assert_eq!(request.ttl_seconds, expected_ttl);
+                    Ok(ready.clone())
+                })),
+            BoatRuntimeApiMock::helper
+                .next_call(matching!((id, _, _) if *id == SANDBOX_ID))
+                .returns(Ok(HelperOutput {
+                    exit_code: Some(1),
+                    stdout: String::new(),
+                    normal: true,
+                })),
+        ));
 
-    assert_eq!(run(&runtime, TIMEOUT).await.unwrap().exit_code, Some(1));
+        assert_eq!(run(&runtime, timeout).await.unwrap().exit_code, Some(1));
+    }
 }
 
 #[tokio::test(start_paused = true)]

@@ -23,11 +23,10 @@ const SANDBOX: &str = "private-image-source";
 const WORKLOAD: &str = "image-workload";
 const BUDGET: Duration = Duration::from_secs(300);
 const SECRET: &str = "private-token-in-provider-output";
-const STEPS: [(&str, &str); 6] = [
+const STEPS: [(&str, &str); 5] = [
     ("image_scrub_entry", "__SANDBOX_IMAGE_SCRUBBED__"),
-    ("image_cache_entry", "__SANDBOX_IMAGE_CACHES_CLEANED__"),
+    ("image_quiesce_entry", "__SANDBOX_IMAGE_QUIESCED__"),
     ("image_token_entry", "__SANDBOX_IMAGE_TOKEN_REMOVED__"),
-    ("image_stop_workload", "__SANDBOX_IMAGE_WORKLOAD_STOPPED__"),
     ("image_staging_entry", "__SANDBOX_IMAGE_STAGING_CLEANED__"),
     ("image_measure", "__SANDBOX_IMAGE_SIZE__=4294967297"),
 ];
@@ -38,21 +37,24 @@ async fn scrub_runs_in_order_with_configured_names_and_returns_measured_size() {
     let result = run(&backend).await.unwrap();
     assert_eq!(result, 4_294_967_297);
     let calls = calls.lock().unwrap();
-    assert_order(&calls, 6);
+    assert_order(&calls, 5);
+    assert!(
+        calls.iter().all(|call| call.source == calls[0].source),
+        "every step must receive the same image helper source"
+    );
     assert_eq!(
         calls[0].arguments,
         ["user", WORKLOAD, "image-helper_v2", "image.agent-v2"]
     );
     assert_eq!(calls[1].arguments, ["user", WORKLOAD]);
     assert_eq!(calls[2].arguments, ["user"]);
-    assert_eq!(calls[3].arguments, ["user", WORKLOAD]);
-    assert_eq!(calls[4].arguments, ["user"]);
-    assert!(calls[5].arguments.is_empty());
+    assert_eq!(calls[3].arguments, ["user"]);
+    assert!(calls[4].arguments.is_empty());
 }
 
 #[tokio::test(start_paused = true)]
 async fn each_scrub_failure_stops_later_helpers_and_hides_output() {
-    for (index, (name, acknowledgment)) in STEPS[..5].iter().enumerate() {
+    for (index, (name, acknowledgment)) in STEPS[..4].iter().enumerate() {
         for failure in [
             Ok(output(true, Some(49), SECRET)),
             Ok(output(false, Some(0), acknowledgment)),
@@ -80,9 +82,9 @@ async fn each_scrub_failure_stops_later_helpers_and_hides_output() {
 #[tokio::test(start_paused = true)]
 async fn measurement_rejects_partial_or_malformed_output_and_abnormal_exits() {
     for failure in [
-        Ok(output(true, Some(1), STEPS[5].1)),
-        Ok(output(false, Some(0), STEPS[5].1)),
-        Ok(output(false, None, STEPS[5].1)),
+        Ok(output(true, Some(1), STEPS[4].1)),
+        Ok(output(false, Some(0), STEPS[4].1)),
+        Ok(output(false, None, STEPS[4].1)),
         Ok(output(true, Some(0), "")),
         Ok(output(true, Some(0), "__SANDBOX_IMAGE_SIZE__=0")),
         Ok(output(true, Some(0), "__SANDBOX_IMAGE_SIZE__=+123")),
@@ -92,15 +94,15 @@ async fn measurement_rejects_partial_or_malformed_output_and_abnormal_exits() {
             Some(0),
             "__SANDBOX_IMAGE_SIZE__=18446744073709551616",
         )),
-        Ok(output(true, Some(0), &format!("{SECRET}\n{}", STEPS[5].1))),
+        Ok(output(true, Some(0), &format!("{SECRET}\n{}", STEPS[4].1))),
         Err(unavailable()),
     ] {
-        let mut replies = acks(5);
+        let mut replies = acks(4);
         replies.push(failure);
         let (backend, calls) = mock(replies);
         let error = run(&backend).await.unwrap_err();
         assert!(matches!(error, Error::ImageSizeUnavailable), "{error:?}");
-        assert_order(&calls.lock().unwrap(), 6);
+        assert_order(&calls.lock().unwrap(), 5);
         assert_redacted(&error);
     }
 }
@@ -110,7 +112,7 @@ async fn helpers_use_the_remaining_budget_and_refuse_dispatch_after_expiry() {
     let (backend, calls) = mock(acks(1));
     let source = ProviderRef::new(SANDBOX);
     let deadline = Instant::now() + BUDGET;
-    let command = || root_command("pass", STEPS[0].0, &[]);
+    let command = || root_command(STEPS[0].0, &[]);
 
     advance(Duration::from_secs(5)).await;
     let first = run_helper(
@@ -153,6 +155,7 @@ struct Call {
     timeout: Duration,
     isolated: bool,
     redacted: bool,
+    source: String,
     entry: String,
     arguments: Vec<String>,
 }
@@ -170,7 +173,7 @@ fn mock(replies: Vec<Result<HelperOutput>>) -> (BoatSandboxBackend, Arc<Mutex<Ve
                 let isolated = command
                     .starts_with("/usr/bin/sudo -n /usr/bin/env -i /usr/bin/python3 -I -S -c '");
                 let mut fields = command.split("' ").last().unwrap().split_ascii_whitespace();
-                let _source = fields.next();
+                let source = fields.next().unwrap_or_default().to_owned();
                 let entry = fields.next().unwrap_or_default().to_owned();
                 let arguments = fields
                     .map(|arg| String::from_utf8(STANDARD.decode(arg).unwrap()).unwrap())
@@ -180,6 +183,7 @@ fn mock(replies: Vec<Result<HelperOutput>>) -> (BoatSandboxBackend, Arc<Mutex<Ve
                     timeout,
                     isolated,
                     redacted,
+                    source,
                     entry,
                     arguments,
                 });

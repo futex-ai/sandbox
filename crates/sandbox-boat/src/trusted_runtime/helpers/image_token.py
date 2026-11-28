@@ -7,14 +7,28 @@ import stat
 
 IMAGE_ASSIGNMENT = re.compile(rb'([A-Za-z_][A-Za-z_0-9]*)(?:\[[^\]\n]+\])?\+?=')
 IMAGE_TOKEN = b'ASCII_TOKEN'
+IMAGE_SINGLE_QUOTE = rb"'[^']*'"
+IMAGE_DOUBLE_QUOTE = rb'"(?:[^"\\]|\\.)*"'
+IMAGE_BACKTICKS = rb'`(?:[^`\\]|\\.)*`'
+IMAGE_ESCAPE = rb'\\.'
 IMAGE_SHELL_WORDS = re.compile(rb"""
       (?P<comment>\#[^\n]*)
     | (?P<line>\n)
-    | (?P<operator><<<|<<-|<<|[;&|()<>])
-    | (?P<word>(?:[^ \t\r\n;&|()<>'"\\]+|'[^']*'|"(?:[^"\\]|\\.)*"|\\.)+)
+    | (?P<operator><<<|<<-|<<|&>>|&>|>>|>&|<&|<>|>\||;;&|;;|;&|[;&|()<>])
+    | (?P<word>(?:[^ \t\r\n;&|()<>'"`\\]+|%s|%s|%s|%s)+)
     | (?P<invalid>[^ \t\r])
-""", re.VERBOSE | re.DOTALL)
+""" % (IMAGE_SINGLE_QUOTE, IMAGE_DOUBLE_QUOTE, IMAGE_BACKTICKS, IMAGE_ESCAPE),
+    re.VERBOSE | re.DOTALL)
+IMAGE_WORD_QUOTES = re.compile(
+    rb'%s|(?P<double>%s)|(?P<backticks>%s)|%s'
+    % (IMAGE_SINGLE_QUOTE, IMAGE_DOUBLE_QUOTE, IMAGE_BACKTICKS, IMAGE_ESCAPE), re.DOTALL)
 IMAGE_SHELL_PREFIXES = {b'if', b'elif', b'then', b'else', b'while', b'until', b'do', b'{', b'!'}
+IMAGE_DECLARATIONS = {b'export', b'declare', b'typeset', b'local', b'readonly'}
+IMAGE_HEREDOCS = (b'<<', b'<<-')
+IMAGE_WORD_GAP = re.compile(rb'(?:[ \t\r]|\\\n)*')
+IMAGE_REDIRECT_FD = re.compile(rb'[0-9]+|\{[A-Za-z_][A-Za-z_0-9]*\}')
+IMAGE_VARIABLE_NAME = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*')
+IMAGE_SIMPLE_EXPANSION = re.compile(rb"""\$\((?:[^()"'`\\#\n]|'[^'\n]*')*\)|`[^`"\\\n]*`""")
 
 
 def image_shell_word(word):
@@ -24,17 +38,26 @@ def image_shell_word(word):
     return words[0].encode('latin-1')
 
 
-def image_declares_token(command, arguments):
-    if command not in (b'export', b'declare', b'typeset', b'local', b'readonly'):
-        return False
+def image_declaration_edits(script, words):
+    command = image_shell_word(words[0][0])
+    arguments = words[1:]
+    if command in (b'builtin', b'command') and arguments:
+        command = image_shell_word(arguments[0][0])
+        arguments = arguments[1:]
+    if command not in IMAGE_DECLARATIONS:
+        return
     exported = command == b'export'
     parsing_options = True
-    for raw in arguments:
-        word = image_shell_word(raw)
+    token_words = []
+    other_names = False
+    for argument in arguments:
+        word = image_shell_word(argument[0])
         if parsing_options and word == b'--':
             parsing_options = False
             continue
         if parsing_options and word.startswith((b'-', b'+')):
+            if any(option in word[1:] for option in (b'f', b'F', b'p')):
+                return
             if command == b'export' and word.startswith(b'-') and b'n' in word[1:]:
                 exported = False
             if command in (b'declare', b'typeset') and b'x' in word[1:]:
@@ -44,27 +67,54 @@ def image_declares_token(command, arguments):
         assignment = IMAGE_ASSIGNMENT.match(word)
         if (assignment is not None and assignment[1] == IMAGE_TOKEN
                 or exported and word == IMAGE_TOKEN):
-            return True
-    return False
+            token_words.append(argument)
+        else:
+            if assignment is None and not IMAGE_VARIABLE_NAME.fullmatch(word):
+                return
+            other_names = True
+    if token_words:
+        if other_names:
+            yield from image_remove_words(token_words)
+        else:
+            yield from image_noop_words(script, words)
 
 
-def image_command_sets_token(words):
+def image_remove_words(words):
+    for word in words:
+        yield word.start(), word.end(), b''
+
+
+def image_noop_words(script, words):
+    start, end = words[0].span()
+    replacement = b':'
+    for word in words[1:]:
+        if not IMAGE_WORD_GAP.fullmatch(script, end, word.start()):
+            yield start, end, replacement
+            start = word.start()
+            replacement = b''
+        end = word.end()
+    yield start, end, replacement
+
+
+def image_command_edits(script, words):
+    index = 0
+    while index < len(words) and words[index][0] in IMAGE_SHELL_PREFIXES:
+        index += 1
+    words = words[index:]
+    token_words = []
     for index, raw in enumerate(words):
-        word = raw.replace(b'\\\n', b'')
-        if word in IMAGE_SHELL_PREFIXES:
-            continue
+        word = raw[0].replace(b'\\\n', b'')
         assignment = IMAGE_ASSIGNMENT.match(word)
-        if assignment is not None:
-            if assignment[1] == IMAGE_TOKEN:
-                return True
-            continue
-        command = image_shell_word(word)
-        arguments = words[index + 1:]
-        if command in (b'builtin', b'command') and arguments:
-            command = image_shell_word(arguments[0])
-            arguments = arguments[1:]
-        return image_declares_token(command, arguments)
-    return False
+        if assignment is None:
+            yield from image_remove_words(token_words)
+            yield from image_declaration_edits(script, words[index:])
+            return
+        if assignment[1] == IMAGE_TOKEN:
+            token_words.append(raw)
+    if token_words and len(token_words) == len(words):
+        yield from image_noop_words(script, words)
+    else:
+        yield from image_remove_words(token_words)
 
 
 def image_skip_heredocs(script, position, heredocs):
@@ -81,18 +131,37 @@ def image_skip_heredocs(script, position, heredocs):
     return position
 
 
-def image_token_lines(script):
+def image_quoted_expansion(word):
+    """Return None when an expansion makes the matched word boundary uncertain."""
+    if b'$(' not in word and b'`' not in word:
+        return False
+    opaque = False
+    for quote in IMAGE_WORD_QUOTES.finditer(word):
+        if quote.lastgroup == 'backticks':
+            opaque = True
+        elif quote.lastgroup == 'double':
+            visible = re.sub(IMAGE_ESCAPE, b' ', quote[0], flags=re.DOTALL)
+            remainder = IMAGE_SIMPLE_EXPANSION.sub(b'', visible)
+            if (b'$(' in remainder or b'`' in remainder
+                    or b'$(' in visible and b'case ' in visible):
+                return None
+            opaque |= remainder != visible
+    return opaque
+
+
+def image_token_edits(script):
     words = []
     heredocs = []
-    heredoc = None
-    redirect = False
+    cases = []
+    redirect = None
     nested = 0
-    start = position = 0
+    conditional = opaque = False
+    position = 0
     while True:
         token = IMAGE_SHELL_WORDS.search(script, position)
         if token is None:
-            if image_command_sets_token(words):
-                yield start, len(script)
+            if not opaque:
+                yield from image_command_edits(script, words)
             return
         position = token.end()
         if token.lastgroup == 'invalid':
@@ -100,34 +169,77 @@ def image_token_lines(script):
         if token.lastgroup == 'comment':
             continue
         value = token[0]
+        if token.lastgroup == 'word' and redirect not in IMAGE_HEREDOCS:
+            expanded = image_quoted_expansion(value)
+            if expanded is None:
+                return
+            opaque |= expanded
+        if nested:
+            if value == b'case' or value in IMAGE_HEREDOCS:
+                return
+            nested += (value == b'(') - (value == b')')
+            continue
+        if conditional:
+            conditional = value != b']]'
+            continue
+        start = token.start()
+        if value == b'(' and (script[start:start + 2] == b'(('
+                              or start and script[start - 1] in b'$=<>@?*+!'):
+            # Keep expansions and compound values opaque to the command editor.
+            opaque = True
+            redirect = None
+            nested = 1
+            continue
         if token.lastgroup == 'word':
             if value == b'\\\n':
                 continue
-            if heredoc is not None:
-                heredocs.append((image_shell_word(value), heredoc == b'<<-'))
-                heredoc = None
-            elif not redirect and not nested:
-                if not words:
-                    start = script.rfind(b'\n', 0, token.start()) + 1
-                words.append(value)
-            redirect = False
+            if redirect is not None:
+                if redirect in IMAGE_HEREDOCS:
+                    heredocs.append((image_shell_word(value), redirect == b'<<-'))
+                redirect = None
+                continue
+            if cases and cases[-1] == 'subject':
+                cases[-1] = 'in'
+                continue
+            if cases and cases[-1] == 'in':
+                if value == b'in':
+                    cases[-1] = 'pattern'
+                continue
+            command_start = all(word[0] in IMAGE_SHELL_PREFIXES for word in words)
+            if cases and value == b'esac' and command_start:
+                cases.pop()
+                words.clear()
+                continue
+            if cases and cases[-1] == 'pattern':
+                continue
+            if command_start and value == b'case':
+                cases.append('subject')
+                words.clear()
+            elif command_start and value == b'[[':
+                conditional = opaque = True
+            elif (value == b'{' and len(words) >= 2 and words[-2][0] == b'function'
+                  and all(word[0] in IMAGE_SHELL_PREFIXES for word in words[:-2])):
+                words.clear()
+            else:
+                words.append(token)
             continue
-        if value == b'(' and (nested or words
-                              and words[-1].endswith((b'=', b'=$'))):
-            nested += 1
-        elif nested:
+        if cases and cases[-1] == 'pattern':
             if value == b')':
-                nested -= 1
-        elif value in (b'<<', b'<<-'):
-            heredoc = value
-        elif value in (b'<', b'>', b'<<<'):
-            redirect = True
+                cases[-1] = 'body'
+                opaque = False
+        elif value.startswith((b'<', b'>', b'&>')):
+            if (value[0] != ord('&') and words and words[-1].end() == start
+                    and IMAGE_REDIRECT_FD.fullmatch(words[-1][0])):
+                words.pop()
+            redirect = value
         else:
-            if image_command_sets_token(words):
-                end = script.find(b'\n', token.start())
-                yield start, len(script) if end < 0 else end + 1
+            if not opaque:
+                yield from image_command_edits(script, words)
             words.clear()
-            redirect = False
+            redirect = None
+            opaque = False
+            if cases and value in (b';;', b';&', b';;&'):
+                cases[-1] = 'pattern'
         if value == b'\n' and heredocs:
             position = image_skip_heredocs(script, position, heredocs)
             heredocs.clear()
@@ -136,10 +248,9 @@ def image_token_lines(script):
 def image_without_token(script):
     retained = []
     previous = 0
-    for start, end in image_token_lines(script):
-        if start > previous:
-            retained.append(script[previous:start])
-        previous = max(previous, end)
+    for start, end, replacement in image_token_edits(script):
+        retained.extend((script[previous:start], replacement))
+        previous = end
     retained.append(script[previous:])
     return b''.join(retained)
 
@@ -186,6 +297,7 @@ def image_remove_token(controller):
         directory = os.fstat(home)
         if directory.st_uid != controller.pw_uid or directory.st_mode & 0o022:
             raise ValueError()
+        checked = []
         for name in ('.bashrc', '.profile'):
             try:
                 contents, before = image_read_startup(home, name, controller.pw_uid)
@@ -194,6 +306,8 @@ def image_remove_token(controller):
             scrubbed = image_without_token(contents)
             if IMAGE_TOKEN in scrubbed:
                 raise ValueError()
+            checked.append((name, before, contents, scrubbed))
+        for name, before, contents, scrubbed in checked:
             if scrubbed != contents:
                 image_replace_startup(home, name, before, scrubbed)
             verified, after = image_read_startup(home, name, controller.pw_uid)

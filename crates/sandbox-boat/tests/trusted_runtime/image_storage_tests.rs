@@ -22,7 +22,7 @@ fn image_token_cleanup_refuses_a_startup_symlink_and_preserves_the_target() {
 }
 
 #[test]
-fn image_token_cleanup_replaces_only_token_lines_and_preserves_owner_and_mode() {
+fn image_token_cleanup_edits_token_words_and_preserves_owner_and_mode() {
     let result = image_fixture::run(&Fixture::new(), SCRIPT, "token-rewrite");
     assert_result(&result, 0, b"");
 }
@@ -30,6 +30,12 @@ fn image_token_cleanup_replaces_only_token_lines_and_preserves_owner_and_mode() 
 #[test]
 fn image_token_cleanup_refuses_residual_token_text_without_rewriting_startup_files() {
     let result = image_fixture::run(&Fixture::new(), SCRIPT, "token-residue");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_token_cleanup_checks_both_startup_files_before_replacing_either() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "token-preflight");
     assert_result(&result, 0, b"");
 }
 

@@ -28,3 +28,17 @@ def image_handoff(workload):
     libc = ctypes.CDLL(None, use_errno=True)
     if libc.prctl(38, 1, 0, 0, 0) != 0:
         raise OSError(ctypes.get_errno())
+
+
+def image_as_workload(workload, action, *arguments):
+    child = os.fork()
+    if child == 0:
+        try:
+            image_handoff(workload)
+            action(*arguments)
+        except BaseException:
+            os._exit(49)
+        os._exit(0)
+    _, status = os.waitpid(child, 0)
+    if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+        raise ValueError()

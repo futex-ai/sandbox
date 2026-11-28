@@ -8,6 +8,8 @@ import subprocess
 import sys
 
 loader, helpers, case, controller_home, workspace, controller_name, workload_name = sys.argv[1:]
+helpers = base64.b64decode(helpers)
+loader = f'import base64;exec(base64.b64decode("{loader}"))'
 controller = pwd.getpwnam(controller_name)
 workload = pwd.getpwnam(workload_name)
 home = Path(controller_home)
@@ -16,7 +18,7 @@ python = ['/usr/bin/python3', '-I', '-S', '-c']
 
 
 def image_helper_command(entry, *arguments, extra='', prefix=()):
-    source = base64.b64encode((helpers + '\n' + extra).encode('utf-8')).decode('ascii')
+    source = base64.b64encode(helpers + b'\n' + extra.encode('utf-8')).decode('ascii')
     args = [base64.b64encode(os.fsencode(argument)).decode('ascii') for argument in arguments]
     return [*prefix, '/usr/bin/env', '-i', *python, loader, source, entry, *args]
 

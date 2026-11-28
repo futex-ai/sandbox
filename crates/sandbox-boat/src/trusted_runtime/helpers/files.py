@@ -55,20 +55,24 @@ def assemble():
                           os.O_CLOEXEC, 0o600, dir_fd=state_fd)
     try:
         for index in range((expected + CHUNK - 1) // CHUNK):
-            chunk = read_file_at(stage, 'chunk-' + str(index), min(remaining, CHUNK))
-            if len(chunk) != min(remaining, CHUNK):
+            name = 'chunk-' + str(index)
+            length = min(remaining, CHUNK)
+            chunk = read_file_at(stage, name, length)
+            if len(chunk) != length:
                 raise SystemExit(51)
             digest.update(chunk)
             remaining -= len(chunk)
             view = memoryview(chunk)
             while view:
                 view = view[os.write(destination, view):]
+            os.unlink(name, dir_fd=stage)
         if remaining or digest.hexdigest() != manifest['expected_digest']:
             raise SystemExit(51)
         os.fsync(destination)
     finally:
         os.close(destination)
     os.fsync(state_fd)
+    os.fsync(stage)
 
 
 def writer(cleanup):

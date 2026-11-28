@@ -68,55 +68,43 @@ def image_remove_drive(path):
             image_remove_entry(directory, name, info)
 
 
-def image_workload_files(workload, temporary_dirs):
+def image_clean_workload(workload, temporary_dirs):
     for path in temporary_dirs:
         with image_directory(path) as directory:
             for name in os.listdir(directory):
+                if name.startswith('.'):
+                    continue
                 info = image_entry(directory, name)
                 if info is not None and info.st_uid == workload.pw_uid:
                     image_remove_entry(directory, name, info)
     for name in IMAGE_CREDENTIAL_FILES:
-        path = os.path.join(workload.pw_dir, name)
-        parent, leaf = os.path.split(path)
-        try:
-            with image_directory(parent) as directory:
-                if image_entry(directory, leaf) is not None:
-                    raise ValueError()
-        except FileNotFoundError:
-            pass
+        if os.path.exists(os.path.join(workload.pw_dir, name)):
+            raise ValueError()
+    image_cache_cleanup(workload.pw_dir)
 
 
-def image_scrub_workload_files(workload, temporary_dirs):
-    child = os.fork()
-    if child == 0:
-        try:
-            image_handoff(workload)
-            image_workload_files(workload, temporary_dirs)
-        except BaseException:
-            os._exit(49)
-        os._exit(0)
-    _, status = os.waitpid(child, 0)
-    if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
-        raise ValueError()
+def image_quiesce(workload, temporary_dirs=('/tmp', '/var/tmp')):
+    image_stop_workload(workload)
+    image_as_workload(workload, image_clean_workload, workload, temporary_dirs)
+    return '__SANDBOX_IMAGE_QUIESCED__'
 
 
 def image_credential_environment(process):
     with open(process + '/environ', 'rb') as environment:
-        return any(entry.partition(b'=')[0] in IMAGE_CREDENTIAL_VARS
-                   for entry in environment.read().split(b'\0'))
+        entries = (entry.partition(b'=') for entry in environment.read().split(b'\0'))
+        return any(name in IMAGE_CREDENTIAL_VARS and value for name, _, value in entries)
 
 
 def image_scrub(controller, workload, names, drive_mount='/drives/me',
-                drive_directory='/tmp/sandbox-drive', temporary_dirs=('/tmp', '/var/tmp')):
+                drive_directory='/tmp/sandbox-drive'):
     process_names = {name.encode('ascii') for name in names}
-    image_stop_processes(workload.pw_uid, lambda process: image_comm(process) in process_names)
+    image_stop_processes(lambda process: image_comm(process) in process_names, account_uid=None)
     image_unmount(drive_mount, controller.pw_uid)
-    image_stop_processes(workload.pw_uid, image_drive_helper)
+    image_stop_processes(image_drive_helper, account_uid=None)
     image_remove_drive(drive_directory)
-    image_scrub_workload_files(workload, temporary_dirs)
     with contextlib.ExitStack() as held:
         credentials = {}
-        image_processes(workload.pw_uid, image_credential_environment, held, credentials)
+        image_processes(image_credential_environment, held, credentials, account_uid=workload.pw_uid)
         if credentials:
             raise ValueError()
     return '__SANDBOX_IMAGE_SCRUBBED__'
@@ -126,3 +114,8 @@ def image_scrub_entry(controller_name, workload_name, helper_name, agent_name):
     controller = image_controller(controller_name)
     workload = image_workload(controller, workload_name)
     return image_scrub(controller, workload, (helper_name, agent_name))
+
+
+def image_quiesce_entry(controller_name, workload_name):
+    controller = image_controller(controller_name)
+    return image_quiesce(image_workload(controller, workload_name))
