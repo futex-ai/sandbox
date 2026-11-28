@@ -61,6 +61,7 @@ pub struct RuntimeState {
     pub cleanup_failure: bool,
     pub upload_tamper: bool,
     pub read_tamper: bool,
+    pub terminals: super::terminal_routes::Terminals,
 }
 
 impl Default for RuntimeState {
@@ -88,6 +89,7 @@ impl Default for RuntimeState {
             cleanup_failure: false,
             upload_tamper: false,
             read_tamper: false,
+            terminals: Default::default(),
         }
     }
 }

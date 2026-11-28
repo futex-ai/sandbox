@@ -10,7 +10,7 @@ use crate::{
     runtime::{
         api::BoatRuntimeApi,
         client::HttpsBoatRuntimeApi,
-        configured::{BoatRuntime, BoatTrustedRuntime},
+        configured::{BoatRuntime, BoatTrustedRuntime, terminals::BoatTerminalRuntime},
     },
     transport::http::ReqwestBoatHttpTransport,
 };
@@ -22,6 +22,7 @@ pub struct BoatSandboxBackend {
     pub(super) config: BoatAdapterConfig,
     pub(super) control: Arc<dyn BoatControlApi>,
     pub(crate) runtime: Arc<dyn BoatRuntime>,
+    pub(super) terminal_runtime: Option<Arc<dyn BoatTerminalRuntime>>,
 }
 
 impl BoatSandboxBackend {
@@ -44,6 +45,7 @@ impl BoatSandboxBackend {
         Ok(Self {
             config,
             control,
+            terminal_runtime: Some(runtime.clone()),
             runtime,
         })
     }
@@ -59,6 +61,7 @@ impl BoatSandboxBackend {
             config,
             control,
             runtime,
+            terminal_runtime: None,
         }
     }
 }

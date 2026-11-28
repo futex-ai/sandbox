@@ -28,6 +28,7 @@ mod conformance_process_stream;
 mod conformance_resources;
 mod conformance_resumable;
 mod conformance_screens;
+mod conformance_terminals;
 mod constants;
 mod consumer;
 mod diagnostics;
@@ -83,6 +84,7 @@ pub use self::capacity::{
 };
 pub use self::conformance_ingress::exercise_port_ingress;
 pub use self::conformance_screens::exercise_screens;
+pub use self::conformance_terminals::exercise_terminals;
 pub use self::constants::{
     FILE_TRANSFER_MAX_BYTES, FILE_TRANSFER_PATH_MAX_BYTES, IMAGE_COMMAND_OUTPUT_MAX_BYTES,
     SANDBOX_PROFILE_MAX_BYTES, SANDBOX_PROFILE_MAX_ITEMS, valid_sandbox_profile_name,

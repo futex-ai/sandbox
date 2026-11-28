@@ -1,10 +1,12 @@
 //! Typed private manifests and exact trusted helper source identities.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, num::NonZeroU32};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+use sandbox_interface::{OperationId, TerminalId};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 /// Immutable private command or file operation data.
 #[derive(Clone, Serialize)]
@@ -30,6 +32,52 @@ pub(crate) enum Manifest {
         expected_digest: String,
         retain_fence: bool,
     },
+    TerminalInit {
+        storage: &'static str,
+    },
+    TerminalSupervise {
+        storage: &'static str,
+        terminal_id: TerminalId,
+        operation_id: OperationId,
+        log_limit: usize,
+        cwd: Option<String>,
+        tag_prefix: String,
+    },
+    TerminalIdentity {
+        storage: &'static str,
+        terminal_id: TerminalId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        operation_id: Option<OperationId>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        expected: Option<TerminalSelector>,
+        tag_prefix: String,
+    },
+    TerminalInput {
+        storage: &'static str,
+        terminal_id: TerminalId,
+        expected: TerminalSelector,
+        tag_prefix: String,
+    },
+    TerminalClose {
+        storage: &'static str,
+        terminal_id: TerminalId,
+        expected: TerminalSelector,
+        tag_prefix: String,
+    },
+    TerminalRestoreCleanup {
+        storage: &'static str,
+        drive_directory: &'static str,
+        drive_mount: &'static str,
+        tag_prefix: String,
+    },
+}
+
+/// Boot and process identity checked by the trusted terminal helpers.
+#[derive(Clone, Eq, PartialEq, Serialize)]
+pub(crate) struct TerminalSelector {
+    pub(crate) boot_id: Uuid,
+    pub(crate) pid: NonZeroU32,
+    pub(crate) start: String,
 }
 
 #[derive(Serialize)]

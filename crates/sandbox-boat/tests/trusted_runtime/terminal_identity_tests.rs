@@ -88,6 +88,30 @@ os.write(1,received)
 }
 
 #[test]
+fn terminal_input_distinguishes_a_pty_timeout_from_an_identity_conflict() {
+    let terminal = TerminalFixture::new();
+    let attempt = terminal.start_attempt(8192);
+    let child = terminal.start(
+        &attempt,
+        r#"exec /usr/bin/python3 -I -S -c '
+import os,signal,tty
+tty.setraw(0)
+os.write(1,b"not-reading-input\n")
+while True: signal.pause()
+'"#,
+    );
+    terminal.wait_for_output(b"not-reading-input\n");
+    let input = terminal
+        .fixture
+        .attempt(terminal.mutation(&terminal.record()));
+    input.stage(INPUT_FILE, &vec![b'x'; 4 * 1024 * 1024]);
+    assert_result(&input.run("terminal-input"), 50, b"");
+    assert_upload_removed(&terminal, &input.id);
+    assert_result(&input.run("terminal-close"), 0, b"");
+    child.wait(143);
+}
+
+#[test]
 fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     let terminal = TerminalFixture::new();
     terminal.init();

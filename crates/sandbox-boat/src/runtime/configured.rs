@@ -20,6 +20,8 @@ use crate::{
 
 use super::api::{BoatRuntimeApi, HelperOutput};
 
+pub(crate) mod terminals;
+
 /// An adapter-generated command for the trusted root helper loader.
 pub struct TrustedHelperCommand(String);
 
