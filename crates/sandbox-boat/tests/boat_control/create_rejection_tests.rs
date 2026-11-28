@@ -31,7 +31,8 @@ async fn control_pre_dispatch_rejections_keep_their_typed_cause() {
     let control = ReqwestBoatControlApi::with_transport(Arc::new(Unimock::new(
         BoatHttpTransportMock::send
             .some_call(matching!(_))
-            .returns(Err(BoatAdapterError::InvalidRequest)),
+            .returns(Err(BoatAdapterError::InvalidRequest))
+            .once(),
     )));
     let result = control.create_sandbox(control_request()).await;
     assert!(
@@ -86,11 +87,7 @@ fn control_request() -> BoatCreateSandbox {
         no_env: true,
         snapshots: false,
         monitoring: false,
-        labels: [
-            ("sandbox.lifetime".to_owned(), "one_shot".to_owned()),
-            ("sandbox.ttl".to_owned(), "21600".to_owned()),
-        ]
-        .into(),
+        labels: Default::default(),
         from: None,
         operation: "synthetic-create-operation".to_owned(),
     }

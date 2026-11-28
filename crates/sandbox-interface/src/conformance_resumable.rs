@@ -12,6 +12,10 @@ use crate::{
     conformance_resources::{ConformanceResources, TokioRecoverySleeper, finish},
 };
 
+#[cfg(test)]
+#[path = "_tests_/conformance_resumable_tests.rs"]
+mod conformance_resumable_tests;
+
 const READINESS_TIMEOUT: Duration = Duration::from_secs(60);
 const READINESS_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -36,8 +40,12 @@ pub async fn exercise_resumable_lifecycle(
         let id = idle.provider_ref;
         let paused = resumable.pause_sandbox(id.clone()).await?;
         require_state(&paused, &id, SandboxState::Paused)?;
+        let inspected = lifecycle.inspect_sandbox(id.clone()).await?;
+        require_state(&inspected, &id, SandboxState::Paused)?;
         let resumed = resumable.resume_sandbox(id.clone()).await?;
         require_state(&resumed, &id, SandboxState::Ready)?;
+        let inspected = lifecycle.inspect_sandbox(id.clone()).await?;
+        require_state(&inspected, &id, SandboxState::Ready)?;
 
         let one_shot = resources
             .create_sandbox(

@@ -8,18 +8,19 @@ use crate::{
     transport::request::BoatRoute,
 };
 
-use super::types::{BoatCreateSandbox, BoatLabels, BoatSandbox, BoatSavedSnapshot};
+use super::types::{
+    BoatCreateSandbox, BoatLabels, BoatSandbox, BoatSavedSnapshot, LIFETIME_LABEL, TTL_LABEL,
+};
 
 /// Checks that the snapshot setting agrees with the durable lifetime label.
 pub(super) fn create_lifetime_matches_snapshots(request: &BoatCreateSandbox) -> bool {
-    let lifetime = request.labels.get("sandbox.lifetime").and_then(|kind| {
-        SandboxLifetime::from_metadata(kind, request.labels.get("sandbox.ttl").map(String::as_str))
-    });
-    matches!(
-        (lifetime, request.snapshots),
-        (Some(SandboxLifetime::IdleAutoPause), true)
-            | (Some(SandboxLifetime::OneShot { .. }), false)
-    )
+    let kind = request.labels.get(LIFETIME_LABEL).map(String::as_str);
+    if request.snapshots {
+        let ttl = request.labels.get(TTL_LABEL).map(String::as_str);
+        return kind.and_then(|kind| SandboxLifetime::from_metadata(kind, ttl))
+            == Some(SandboxLifetime::IdleAutoPause);
+    }
+    kind != Some(SandboxLifetime::IdleAutoPause.metadata_kind())
 }
 
 #[derive(Deserialize)]

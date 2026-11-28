@@ -1,13 +1,22 @@
-//! Rejects conflicting lifetime evidence and permits Boat's stream TTL update.
+//! Recovery keeps durable identity across changes to a resumable sandbox's TTL.
 
-use sandbox_boat::control::{api::BoatControlApi, types::BoatUpdateSandboxRequest};
+use std::sync::Arc;
+
+use sandbox_boat::{
+    BoatRuntimeConventions, BoatSandboxBackend,
+    control::{api::BoatControlApi, types::BoatUpdateSandboxRequest},
+};
 use sandbox_interface::{Error, SandboxLifecycle, SandboxLifetime, SandboxState};
 use serde_json::{Value, json};
+use unimock::Unimock;
 
-use super::support::{fixture::Fixture, requests};
+use super::support::{
+    fixture::{Fixture, config},
+    requests,
+};
 
 #[tokio::test]
-async fn idle_recovery_checks_lifetime_snapshots_and_the_possible_ttl_range() {
+async fn idle_recovery_checks_stable_settings_across_idle_timeout_changes() {
     let fixture = Fixture::start().await;
     let mut request = requests::create();
     request.lifetime = SandboxLifetime::IdleAutoPause;
@@ -37,15 +46,32 @@ async fn idle_recovery_checks_lifetime_snapshots_and_the_possible_ttl_range() {
     assert_eq!(recovered, Some(created.clone()));
 
     let original = fixture.state.lock().unwrap().sandboxes[id].clone();
+    let conventions = BoatRuntimeConventions::default()
+        .with_idle_timeout_seconds(4_200)
+        .unwrap();
+    let backend = BoatSandboxBackend::with_clients(
+        config(&fixture.origin).with_runtime_conventions(conventions),
+        Arc::new(fixture.control(Default::default())),
+        Arc::new(Unimock::new(())),
+    );
+    let after_config_change = backend.recover_sandbox_create(request.clone()).await;
+    fixture.state.lock().unwrap().sandboxes.get_mut(id).unwrap()["ttlSeconds"] = Value::Null;
+    let without_ttl = fixture
+        .backend
+        .recover_sandbox_create(request.clone())
+        .await;
+    assert!(
+        matches!(&after_config_change, Ok(Some(recovered)) if recovered == &created)
+            && matches!(&without_ttl, Ok(Some(recovered)) if recovered == &created),
+        "new idle timeout: {after_config_change:?}, null TTL: {without_ttl:?}"
+    );
+
     for (field, wrong) in [
         ("/labels/sandbox.lifetime", json!("one_shot")),
         ("/labels/sandbox.lifetime", json!("unknown")),
         ("/labels/sandbox.ttl", json!("900")),
         ("/snapshots", json!(false)),
         ("/snapshots", Value::Null),
-        ("/ttlSeconds", json!(899)),
-        ("/ttlSeconds", json!(3_601)),
-        ("/ttlSeconds", Value::Null),
     ] {
         let mut row = original.clone();
         if field == "/labels/sandbox.ttl" {

@@ -11,6 +11,8 @@ use super::{
 pub struct Progress {
     pub stop_pending_reads: Option<usize>,
     pub archive_pending_reads: usize,
+    pub deadline_archive_pending_reads: Option<usize>,
+    pub delete_sandbox_on_stop_read: bool,
     pub resume: Option<Resume>,
 }
 
@@ -22,8 +24,15 @@ pub enum Resume {
 pub(super) fn handle(state: &mut State, request: &CapturedRequest, path: &str) -> Option<Reply> {
     let resource = path.strip_prefix("/api/v1/sandboxes/")?;
     let (id, action) = resource.split_once('/').unwrap_or((resource, ""));
-    let sandbox = state.sandboxes.get_mut(id)?;
     let progress = &mut state.resumable;
+    if progress.delete_sandbox_on_stop_read
+        && request.method == "GET"
+        && action.starts_with("stops/")
+    {
+        state.sandboxes.remove(id);
+        return None;
+    }
+    let sandbox = state.sandboxes.get_mut(id)?;
     match (request.method.as_str(), action) {
         ("GET", "") => read_sandbox(sandbox, progress),
         ("GET", stop_path) => {
@@ -56,6 +65,15 @@ fn read_sandbox(sandbox: &mut Value, progress: &mut Progress) {
         && sandbox["state"] == "archiving"
         && sandbox["stop"]["status"] == "completed"
         && complete(&mut progress.archive_pending_reads)
+    {
+        sandbox["state"] = json!("archived");
+    }
+    if sandbox["state"] == "archiving"
+        && sandbox["stop"].is_null()
+        && progress
+            .deadline_archive_pending_reads
+            .as_mut()
+            .is_some_and(complete)
     {
         sandbox["state"] = json!("archived");
     }
