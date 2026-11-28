@@ -90,22 +90,26 @@ pub(super) async fn managed(
     Ok(rows
         .into_iter()
         .filter(|row| row.labels.get(identity::DEPLOYMENT) == Some(&deployment_id))
-        .map(|row| BackendManagedSandbox {
-            provider_ref: ProviderRef::new(row.id),
-            state: mapping::sandbox_state(row.state),
-            sandbox_id: row
-                .labels
-                .get(identity::SANDBOX)
-                .and_then(|value| value.parse().ok()),
-            operation_id: row
-                .labels
-                .get(identity::OPERATION)
-                .and_then(|value| value.parse().ok()),
-            consumer: row
-                .labels
-                .get(identity::CONSUMER)
-                .and_then(|value| SandboxConsumer::from_metadata(value)),
-            lifetime: identity::lifetime(&row.labels),
+        .map(|row| {
+            let lifetime = identity::lifetime(&row.labels);
+            let state = mapping::sandbox_state(&row, lifetime);
+            BackendManagedSandbox {
+                provider_ref: ProviderRef::new(row.id),
+                state,
+                sandbox_id: row
+                    .labels
+                    .get(identity::SANDBOX)
+                    .and_then(|value| value.parse().ok()),
+                operation_id: row
+                    .labels
+                    .get(identity::OPERATION)
+                    .and_then(|value| value.parse().ok()),
+                consumer: row
+                    .labels
+                    .get(identity::CONSUMER)
+                    .and_then(|value| SandboxConsumer::from_metadata(value)),
+                lifetime,
+            }
         })
         .collect())
 }

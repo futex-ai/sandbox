@@ -3,7 +3,10 @@
 use sandbox_interface::{BackendCreateSandboxRequest, SandboxLifetime, SandboxSizeSelection};
 use sha2::{Digest, Sha256};
 
-use crate::{control::types::BoatLabels, transport::request::shared_snapshot_reference};
+use crate::{
+    control::types::BoatLabels, runtime_conventions::valid_ttl_seconds,
+    transport::request::shared_snapshot_reference,
+};
 
 pub(super) const DEPLOYMENT: &str = "sandbox.deployment";
 pub(super) const OPERATION: &str = "sandbox.operation";
@@ -73,10 +76,10 @@ pub(super) fn lifetime(labels: &BoatLabels) -> Option<SandboxLifetime> {
     let lifetime =
         SandboxLifetime::from_metadata(labels.get(LIFETIME)?, labels.get(TTL).map(String::as_str))?;
     match lifetime {
-        SandboxLifetime::OneShot { max_lifetime } if max_lifetime.as_secs() <= 2_592_000 => {
-            Some(lifetime)
+        SandboxLifetime::IdleAutoPause => Some(lifetime),
+        SandboxLifetime::OneShot { max_lifetime } => {
+            valid_ttl_seconds(u32::try_from(max_lifetime.as_secs()).ok()?).then_some(lifetime)
         }
-        _ => None,
     }
 }
 

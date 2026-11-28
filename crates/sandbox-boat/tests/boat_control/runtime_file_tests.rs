@@ -7,7 +7,7 @@ use sandbox_interface::{
 
 use super::support::fixture::Fixture;
 
-fn write(bytes: Vec<u8>) -> BackendWriteFileRequest {
+pub(super) fn write(bytes: Vec<u8>) -> BackendWriteFileRequest {
     BackendWriteFileRequest {
         sandbox_provider_ref: ProviderRef::new("bx_abcdefgh"),
         root: "/workspace".to_owned(),
@@ -15,7 +15,7 @@ fn write(bytes: Vec<u8>) -> BackendWriteFileRequest {
         bytes,
     }
 }
-fn read(maximum: usize, offset: u64) -> BackendReadFileRequest {
+pub(super) fn read(maximum: usize, offset: u64) -> BackendReadFileRequest {
     BackendReadFileRequest {
         sandbox_provider_ref: ProviderRef::new("bx_abcdefgh"),
         root: "/workspace".to_owned(),

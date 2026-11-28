@@ -24,6 +24,13 @@ pub(crate) async fn read(
 ) -> Result<BackendFileContent> {
     validation::validate(&request.root, &request.path, request.max_bytes)?;
     let deadline = Instant::now() + Duration::from_secs(300);
+    if runtime
+        .access(&request.sandbox_provider_ref, deadline, None)
+        .await?
+        .is_none()
+    {
+        return Err(runtime.unavailable());
+    }
     let maximum = request.max_bytes;
     let offset = request.offset;
     let manifest = Manifest::Read {

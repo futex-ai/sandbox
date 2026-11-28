@@ -253,18 +253,23 @@ merge, and the E2B move. Evidence: the M3 session report.
 
 Depends on: 2
 
-- [ ] Parse both lifetime labels. An unknown or malformed label counts as
+- [x] Parse both lifetime labels. An unknown or malformed label counts as
       one-shot.
-- [ ] Map every Boat state, stop status, expired data, and `snapshots` value
+- [x] Map every Boat state, stop status, expired data, and `snapshots` value
       to the shared states. A conflict maps to `Failed`.
-- [ ] Add the access gate: read the sandbox, refuse a stopped sandbox with a
+- [x] Add the access gate: read the sandbox, refuse a stopped sandbox with a
       typed state error, and send `PATCH ttlSeconds` only for a running
       `IdleAutoPause` sandbox.
-- [ ] Apply the gate to processes and files, with the stream deadline rule.
+- [x] Apply the gate to processes and files, with the stream deadline rule.
       Count the gate's time in the call budget.
-- [ ] Add fake-server tests, including the one-shot paths that must not
+- [x] Add fake-server tests, including the one-shot paths that must not
       change.
-- [ ] Run the targeted tests and the early check.
+- [x] Run the targeted tests and the early check.
+
+Milestone completed after the orchestrator checked the state map against
+the old one-shot map and the unchanged one-shot labels. Implementor calls:
+the gate returns `SandboxStateConflict`, and an active stop maps to
+`Destroying`. Evidence: the M4 session report.
 
 ## Milestone 5: Boat port ingress
 

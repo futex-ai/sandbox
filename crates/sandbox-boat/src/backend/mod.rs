@@ -2,7 +2,7 @@
 
 pub mod configured;
 
-mod access_gate;
+pub(crate) mod access_gate;
 mod capabilities;
 mod capacity;
 mod identity;

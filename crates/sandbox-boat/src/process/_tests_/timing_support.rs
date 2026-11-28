@@ -18,6 +18,7 @@ use crate::{
     runtime::{
         api::{BoatRuntimeApiMock, DetachedProcess, HelperOutput},
         configured::BoatTrustedRuntime,
+        control_support::ready_control,
     },
     transport::runtime::BoatByteStream,
 };
@@ -152,7 +153,7 @@ pub(super) fn fixture(mode: Mode) -> Fixture {
     )
     .unwrap();
     Fixture {
-        runtime: BoatTrustedRuntime::new(config, Arc::new(api)),
+        runtime: BoatTrustedRuntime::new(config, ready_control(), Arc::new(api)),
         state,
         opened,
         terminated,

@@ -1,19 +1,26 @@
 //! Trusted runtime composition and capability orchestration.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use sandbox_interface::{
     BackendFileContent, BackendReadFileRequest, BackendReadOnlyExecRequest,
     BackendRunProcessRequest, BackendStreamProcessRequest, BackendWriteFileRequest,
-    ProcessEventStream, ReadOnlyExecOutput, Result, SandboxProcessOutput,
+    ProcessEventStream, ProviderRef, ReadOnlyExecOutput, Result, SandboxProcessOutput,
 };
+use tokio::time::Instant;
 
-use crate::{config::BoatAdapterConfig, files, process};
+use crate::{
+    backend::access_gate,
+    config::BoatAdapterConfig,
+    control::{api::BoatControlApi, types::BoatSandbox},
+    files,
+    process::{self, execution::ProcessMode},
+};
 
 use super::api::{BoatRuntimeApi, HelperOutput};
 
-/// Supported runtime operations, independent from lifecycle mutation.
+/// Supported runtime operations over a Boat sandbox.
 #[unimock::unimock(api = BoatRuntimeMock)]
 #[async_trait]
 pub trait BoatRuntime: Send + Sync {
@@ -39,13 +46,38 @@ pub trait BoatRuntime: Send + Sync {
 pub struct BoatTrustedRuntime {
     pub(crate) config: BoatAdapterConfig,
     pub(crate) api: Arc<dyn BoatRuntimeApi>,
+    control: Arc<dyn BoatControlApi>,
 }
 
 impl BoatTrustedRuntime {
     /// Composes a runtime without making provider calls.
     #[must_use]
-    pub fn new(config: BoatAdapterConfig, api: Arc<dyn BoatRuntimeApi>) -> Self {
-        Self { config, api }
+    pub fn new(
+        config: BoatAdapterConfig,
+        control: Arc<dyn BoatControlApi>,
+        api: Arc<dyn BoatRuntimeApi>,
+    ) -> Self {
+        Self {
+            config,
+            api,
+            control,
+        }
+    }
+    /// Applies the lifecycle gate within the existing runtime call budget.
+    pub(crate) async fn access(
+        &self,
+        provider_ref: &ProviderRef,
+        deadline: Instant,
+        stream_deadline: Option<Duration>,
+    ) -> Result<Option<BoatSandbox>> {
+        access_gate::open(
+            self.control.as_ref(),
+            &self.config,
+            provider_ref,
+            deadline,
+            stream_deadline,
+        )
+        .await
     }
     pub(crate) fn unavailable(&self) -> sandbox_interface::Error {
         sandbox_interface::Error::BackendUnavailable {
@@ -66,7 +98,7 @@ impl BoatRuntime for BoatTrustedRuntime {
         &self,
         request: BackendStreamProcessRequest,
     ) -> Result<ProcessEventStream> {
-        process::execution::stream(self, request, None).await
+        process::execution::stream(self, request, ProcessMode::Streaming).await
     }
     async fn read_only_exec(
         &self,
