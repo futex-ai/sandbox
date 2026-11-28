@@ -143,6 +143,9 @@ requirement in force or from a decision above. The plan check of
   as `ttlSeconds`. Before a stream starts on an `IdleAutoPause` sandbox, the
   deadline moves to the larger of the idle timeout and the stream deadline,
   as E2B does.
+  Orchestrator call, 28 November 2026, from review item 20 of PR #21: a
+  trusted maintenance helper also reserves the larger of the idle timeout and
+  its own remaining time.
 - The access gate reads the sandbox before each runtime call. An unknown or
   malformed lifetime label counts as one-shot: no `PATCH`, no `/resume`.
 - A state conflict, such as a lifetime label that disagrees with

@@ -123,7 +123,10 @@ has no idle timer, and commands in the sandbox do not move its deadline. So
 each adapter access to a running `IdleAutoPause` sandbox sets its deadline to
 now plus the idle timeout with `PATCH ttlSeconds`. Before a stream starts, the deadline
 moves to the larger of the idle timeout and the stream deadline, as on E2B.
-The time of these calls counts in the call budget.
+Before a trusted maintenance helper runs, such as an image scrub step, the
+deadline moves to the larger of the idle timeout and the helper's remaining
+time, so Boat does not stop the source during the step. The time of these
+calls counts in the call budget.
 
 Inspection maps every Boat state, stop status, expired data, and `snapshots`
 value to a shared state. A stopped `IdleAutoPause` sandbox that can resume is
