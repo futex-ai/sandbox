@@ -113,8 +113,8 @@ belong to the non-root workload and preserve an existing file's mode.
 An unresolved writer returns `FileWriteUnconfirmed` and retains its fence.
 Normal completion and confirmed cleanup remove transient attempt staging.
 
-This crate exposes no terminal, resumable lifecycle, image-preparation,
-ingress, or screen implementation.
+This crate also implements resumable lifecycle, image preparation, port
+ingress, and screens. It exposes no terminal implementation yet.
 
 ## Quick Start
 

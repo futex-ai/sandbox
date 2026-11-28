@@ -1,6 +1,6 @@
 # Boat Runtime Contract
 
-Status: planned and not yet implemented: the terminal capability ([Milestone 8](../plans/boat-capability-parity.md#milestone-8-boat-terminal-capability)) and the image scrub and size measurement ([Milestone 10](../plans/boat-capability-parity.md#milestone-10-boat-image-scrub-and-measurement)).
+Status: planned and not yet implemented: the terminal capability ([Milestone 8](../plans/boat-capability-parity.md#milestone-8-boat-terminal-capability)).
 
 These requirements apply to Boat processes, files, port ingress, stop and
 resume, terminals, image preparation, and screens. They are part of the
