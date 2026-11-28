@@ -11,6 +11,7 @@ mod ingress;
 mod lifecycle;
 mod mapping;
 mod resumable;
+mod resumable_stop;
 mod screens;
 mod snapshots;
 mod terminals;

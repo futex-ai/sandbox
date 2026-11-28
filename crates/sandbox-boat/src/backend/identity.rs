@@ -22,7 +22,7 @@ pub(super) fn labels(
     size: &str,
     ttl: u32,
 ) -> BoatLabels {
-    BoatLabels::from([
+    let mut labels = BoatLabels::from([
         ("sandbox.version".to_owned(), "1".to_owned()),
         ("sandbox.backend".to_owned(), backend.to_owned()),
         (DEPLOYMENT.to_owned(), request.deployment_id.clone()),
@@ -47,8 +47,10 @@ pub(super) fn labels(
         ),
         ("sandbox.size".to_owned(), size.to_owned()),
         (NETWORK.to_owned(), "open".to_owned()),
-        (LIFETIME.to_owned(), "one_shot".to_owned()),
-        (TTL.to_owned(), ttl.to_string()),
+        (
+            LIFETIME.to_owned(),
+            request.lifetime.metadata_kind().to_owned(),
+        ),
         (
             "sandbox.from".to_owned(),
             request.snapshot_provider_ref.as_ref().map_or_else(
@@ -56,7 +58,11 @@ pub(super) fn labels(
                 |source| snapshot_source(source.as_str()),
             ),
         ),
-    ])
+    ]);
+    if matches!(request.lifetime, SandboxLifetime::OneShot { .. }) {
+        labels.insert(TTL.to_owned(), ttl.to_string());
+    }
+    labels
 }
 
 fn snapshot_source(source: &str) -> String {

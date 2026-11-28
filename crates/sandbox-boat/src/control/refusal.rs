@@ -11,6 +11,8 @@ use serde::Deserialize;
 
 use crate::transport::http::BoatHttpResponse;
 
+use super::types::BoatResumeStatus;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ErrorEnvelope {
@@ -39,17 +41,7 @@ struct RetryDetail {
 }
 
 pub(super) fn start_refusal(response: &BoatHttpResponse) -> Option<SandboxStartRefusal> {
-    let error: ErrorEnvelope = serde_json::from_slice(&response.body).ok()?;
-    if error.ok
-        || error.kind != "sandbox.error"
-        || error.status != response.status
-        || error
-            .error
-            .as_ref()
-            .is_some_and(|detail| detail.code != error.code || detail.status != error.status)
-    {
-        return None;
-    }
+    let error = sandbox_error(response)?;
     let temporary = match (response.status, error.code.as_str()) {
         (429, "rate_limited") => Some(TemporaryStartRefusalReason::RateLimited),
         (429, "limit_reached") => Some(TemporaryStartRefusalReason::AccountConcurrencyLimit),
@@ -83,6 +75,33 @@ pub(super) fn start_refusal(response: &BoatHttpResponse) -> Option<SandboxStartR
         (400, "trial_auto_stop_required") => Some(SandboxStartRefusal::TrialAutoStopRequired),
         _ => None,
     }
+}
+
+/// Maps only exact, definitive resume state refusals.
+pub(super) fn resume_conflict(response: &BoatHttpResponse) -> Option<BoatResumeStatus> {
+    if response.status != 409 {
+        return None;
+    }
+    match sandbox_error(response)?.code.as_str() {
+        "sandbox_stopping" => Some(BoatResumeStatus::SandboxStopping),
+        "snapshot_data_expired" => Some(BoatResumeStatus::SnapshotDataExpired),
+        _ => None,
+    }
+}
+
+fn sandbox_error(response: &BoatHttpResponse) -> Option<ErrorEnvelope> {
+    let error: ErrorEnvelope = serde_json::from_slice(&response.body).ok()?;
+    if error.ok
+        || error.kind != "sandbox.error"
+        || error.status != response.status
+        || error
+            .error
+            .as_ref()
+            .is_some_and(|detail| detail.code != error.code || detail.status != error.status)
+    {
+        return None;
+    }
+    Some(error)
 }
 
 fn retry(error: &ErrorEnvelope, header: Option<&str>) -> SandboxStartRetry {

@@ -86,7 +86,11 @@ fn control_request() -> BoatCreateSandbox {
         no_env: true,
         snapshots: false,
         monitoring: false,
-        labels: Default::default(),
+        labels: [
+            ("sandbox.lifetime".to_owned(), "one_shot".to_owned()),
+            ("sandbox.ttl".to_owned(), "21600".to_owned()),
+        ]
+        .into(),
         from: None,
         operation: "synthetic-create-operation".to_owned(),
     }

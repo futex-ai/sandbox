@@ -52,10 +52,15 @@ pub(super) fn control_result<T>(
             | AdapterError::InvalidResponse
             | AdapterError::InvalidPagination
             | AdapterError::ResponseTooLarge,
-        ) => Err(Error::BackendUnavailable {
-            backend_id: backend_id.to_owned(),
-        }),
+        ) => Err(backend_unavailable(backend_id)),
         Err(error) => Err(Error::internal_with(error, "Boat control adapter")),
+    }
+}
+
+/// Maps provider failures that cannot confirm the requested outcome.
+pub(super) fn backend_unavailable(backend_id: &str) -> Error {
+    Error::BackendUnavailable {
+        backend_id: backend_id.to_owned(),
     }
 }
 

@@ -6,6 +6,8 @@ pub(super) mod state;
 pub(super) mod wire;
 
 mod capability_routes;
+pub(super) mod resumable_fixture;
+pub(super) mod resumable_routes;
 mod routes;
 mod snapshot_routes;
 mod tls;

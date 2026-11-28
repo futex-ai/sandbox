@@ -4,7 +4,10 @@ use std::collections::{BTreeMap, VecDeque};
 
 use serde_json::{Value, json};
 
-use super::wire::{CapturedRequest, Reply};
+use super::{
+    resumable_routes::Progress,
+    wire::{CapturedRequest, Reply},
+};
 
 pub const CAPTURE_SOURCE: &str = "bx_abcdefgh";
 pub const STOP_ID: &str = "stop_0123456789abcdef";
@@ -26,6 +29,7 @@ pub struct State {
     pub deletion_statuses: VecDeque<String>,
     pub create_reply: Option<Reply>,
     pub save_reply: Option<Reply>,
+    pub resumable: Progress,
     next_id: u32,
     pub runtime: super::runtime_state::RuntimeState,
 }
@@ -51,6 +55,7 @@ impl Default for State {
             deletion_statuses: VecDeque::new(),
             create_reply: None,
             save_reply: None,
+            resumable: Progress::default(),
             next_id: 0,
             runtime: Default::default(),
         }

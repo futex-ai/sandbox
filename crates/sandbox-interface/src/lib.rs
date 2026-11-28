@@ -25,6 +25,7 @@ mod conformance_probes;
 mod conformance_process;
 mod conformance_process_stream;
 mod conformance_resources;
+mod conformance_resumable;
 mod constants;
 mod consumer;
 mod diagnostics;

@@ -59,7 +59,10 @@ pub(super) async fn create(
             .sandbox
             .ttl_seconds
             .is_some_and(|value| value != request.ttl_seconds)
-        || created.sandbox.snapshots == Some(true)
+        || created
+            .sandbox
+            .snapshots
+            .is_some_and(|value| value != request.snapshots)
         || created.sandbox.monitoring == Some(true)
         || (!created.sandbox.labels.is_empty()
             && request
@@ -170,7 +173,7 @@ fn validate_create(request: &BoatCreateSandbox) -> Result<()> {
     if catalogue::offer(&request.machine_type).is_none()
         || !valid_ttl_seconds(request.ttl_seconds)
         || !request.no_env
-        || request.snapshots
+        || !payload::create_lifetime_matches_snapshots(request)
         || request.monitoring
         || request
             .from

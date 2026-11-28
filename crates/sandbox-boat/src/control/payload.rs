@@ -1,13 +1,26 @@
 //! Boundary envelopes for control operations.
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use sandbox_interface::SandboxLifetime;
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
 use crate::{
     error::{Error, Result},
     transport::request::BoatRoute,
 };
 
-use super::types::{BoatLabels, BoatSandbox, BoatSavedSnapshot};
+use super::types::{BoatCreateSandbox, BoatLabels, BoatSandbox, BoatSavedSnapshot};
+
+/// Checks that the snapshot setting agrees with the durable lifetime label.
+pub(super) fn create_lifetime_matches_snapshots(request: &BoatCreateSandbox) -> bool {
+    let lifetime = request.labels.get("sandbox.lifetime").and_then(|kind| {
+        SandboxLifetime::from_metadata(kind, request.labels.get("sandbox.ttl").map(String::as_str))
+    });
+    matches!(
+        (lifetime, request.snapshots),
+        (Some(SandboxLifetime::IdleAutoPause), true)
+            | (Some(SandboxLifetime::OneShot { .. }), false)
+    )
+}
 
 #[derive(Deserialize)]
 pub(super) struct SandboxEnvelope {
@@ -25,7 +38,33 @@ pub(super) struct CreateEnvelope {
     pub status: String,
     #[serde(rename = "ttlSeconds")]
     pub ttl_seconds: u32,
+    #[serde(deserialize_with = "create_sandbox")]
     pub sandbox: BoatSandbox,
+}
+
+/// Create permits an omitted snapshot flag. A flag that is present must be a boolean.
+fn create_sandbox<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<BoatSandbox, D::Error> {
+    #[derive(Deserialize)]
+    struct Sandbox {
+        #[serde(default, deserialize_with = "present_snapshots")]
+        snapshots: Option<bool>,
+        #[serde(flatten)]
+        sandbox: BoatSandbox,
+    }
+
+    let value = Sandbox::deserialize(deserializer)?;
+    Ok(BoatSandbox {
+        snapshots: value.snapshots,
+        ..value.sandbox
+    })
+}
+
+fn present_snapshots<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<bool>, D::Error> {
+    bool::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]
