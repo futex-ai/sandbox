@@ -1,6 +1,7 @@
 //! Shared local TLS fixture and typed consumer requests.
 
 pub(super) mod fixture;
+pub(super) mod image_fixture;
 pub(super) mod requests;
 pub(super) mod state;
 pub(super) mod wire;

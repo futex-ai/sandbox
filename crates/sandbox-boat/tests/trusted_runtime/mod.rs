@@ -4,6 +4,7 @@ mod account;
 mod bootstrap_tests;
 mod file_tests;
 mod fixture;
+mod image_phase_tests;
 mod process_tests;
 mod race_tests;
 mod reconciliation_tests;

@@ -8,6 +8,7 @@ use tokio::sync::Notify;
 use url::Url;
 
 use super::{
+    image_fixture::PhaseReply,
     runtime_state::{Fault, RuntimeState},
     wire::{Reply, Segment},
 };
@@ -32,8 +33,10 @@ pub(super) fn attach(state: &mut RuntimeState, url: &Url) -> Reply {
     process.connections += 1;
     let attempt = process.attempt.clone();
     let manifest = state.bundles[&attempt]["manifest"].clone();
-    let mut output = state.stdout.clone();
-    let mut error = state.stderr.clone();
+    let (mut output, mut error) = state.image_phases.get(process_id as usize - 1).map_or_else(
+        || (state.stdout.clone(), state.stderr.clone()),
+        PhaseReply::streams,
+    );
     if let Some(value) = manifest["envs"]["SANDBOX_PROBE"].as_str() {
         output = format!("/workspace\n{value}").into_bytes();
         error = if value == "environment-map" {
