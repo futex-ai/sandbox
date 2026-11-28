@@ -1,5 +1,7 @@
 # Sandbox Contract
 
+Status: planned and not yet implemented: the cookie kind of the port-ingress credential ([Milestone 3](../plans/boat-capability-parity.md#milestone-3-typed-port-credential)).
+
 This contract defines the boundary between a trusted consumer and a sandbox
 provider. Application persistence and orchestration remain with the consumer.
 
@@ -40,7 +42,7 @@ an interface that requires every capability.
 | Processes | Bounded direct-argv execution with collected or incremental stdout and stderr, plus stateless read-only execution. |
 | Files | Bounded regular-file reads and atomic replacement writes below a trusted root. |
 | Terminals | Create, recover, inspect exact identity, read bounded transcripts, send input, close, and clean restored terminals. |
-| Port ingress | Call-local HTTP ingress with an optional redacted credential. |
+| Port ingress | Call-local HTTP ingress with an optional redacted header or cookie credential. |
 | Screens | Idempotently ensure the screen stack and acknowledge an exact validated viewport resize. |
 | Account capacity | Report eligible provider sizes with resource amounts and hourly prices for the configured account. |
 
@@ -153,6 +155,22 @@ Create recovery receives the exact original policy. A backend must correlate
 the policy applied by create, revalidate the recovery value, and return
 `SandboxNetworkPolicyMismatch` when the correlated sandbox used a different
 policy. It must not silently adopt that sandbox or dispatch a replacement.
+
+## Port Ingress
+
+Port ingress returns a call-local upstream for one exact sandbox port. The
+upstream can carry one credential. The credential is a header or a cookie.
+A consumer sends a header credential as that header. A consumer adds a cookie
+credential to the cookies that it forwards. The cookie credential replaces a
+forwarded cookie with the same name. A consumer never replaces the whole
+`Cookie` header with a credential. The credential value stays redacted in
+`Debug` and diagnostics.
+
+The cookie kind is typed. A `Cookie` header credential with a merge rule for
+consumers is rejected, because a typed cookie cannot replace the browser
+cookies that a consumer forwards. The
+[transport contract](sandbox-transport-safety.md#credentials-and-routes)
+defines the private-port host.
 
 ## Creation And Recovery
 

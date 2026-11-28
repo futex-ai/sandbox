@@ -190,14 +190,14 @@ Depends on: none
 State the requirements and the decisions before the code changes. The docs
 implementor writes this milestone. It does not edit Rust files.
 
-- [ ] Correct the stale egress text in `docs/boat-adapter.md` and
+- [x] Correct the stale egress text in `docs/boat-adapter.md` and
       `crates/sandbox-boat/README.md` with the `network.write` reason. State
       that hosted ports and the desktop work in every outbound mode.
-- [ ] Add the typed cookie credential to the port-ingress rule in
+- [x] Add the typed cookie credential to the port-ingress rule in
       `docs/sandbox-contract.md` and the interface README.
-- [ ] Clarify in `docs/sandbox-transport-safety.md` that a private-port host
+- [x] Clarify in `docs/sandbox-transport-safety.md` that a private-port host
       combines the configured domain with one checked provider label.
-- [ ] Update `docs/boat-adapter.md`: creation for both lifetimes, the
+- [x] Update `docs/boat-adapter.md`: creation for both lifetimes, the
       capture source rule, the key actions (`host`, `sandbox.update`,
       `sandbox.stop`, `sandbox.resume`), data retention with snapshots on,
       the account setting "Snapshots off", `ASCII_TOKEN`, and the new
@@ -205,9 +205,15 @@ implementor writes this milestone. It does not edit Rust files.
       screens. Replace the "outside this adapter's supported capabilities"
       paragraph with the remaining gaps. Mark behaviour that later
       milestones build with a status line.
-- [ ] Update `docs/sandbox-conformance.md` and `docs/juno-adoption.md`.
-- [ ] Update `AGENTS.md` for the `live-boat` feature and the Boat conventions.
-- [ ] Check the local links and the Markdown.
+- [x] Update `docs/sandbox-conformance.md` and `docs/juno-adoption.md`.
+- [x] Update `AGENTS.md` for the `live-boat` feature and the Boat conventions.
+- [x] Check the local links and the Markdown.
+- [x] Split the Boat doc into `docs/boat-adapter.md` and
+      `docs/boat-runtime.md`, allow status lines in `AGENTS.md`, and add Boat
+      to the review-focus rules. Orchestrator call, 28 November 2026.
+
+Milestone completed after the orchestrator checked the egress text, the
+new rules, and the link check. Evidence: the M1 subagent report.
 
 ## Milestone 2: Shared Boat scaffolding
 

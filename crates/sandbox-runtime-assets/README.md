@@ -42,3 +42,4 @@ invoke the isolated production helpers under the Boat integration test target.
 - [File safety](../../docs/sandbox-file-safety.md).
 - [E2B adapter](../../docs/e2b-adapter.md).
 - [Boat adapter](../../docs/boat-adapter.md).
+- [Boat runtime](../../docs/boat-runtime.md).

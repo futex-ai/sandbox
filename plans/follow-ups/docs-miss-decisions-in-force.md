@@ -267,7 +267,7 @@
     apply only to `docs/sandbox-contract.md`. Agents can still propose the
     rejected alternatives. Effort: Medium.
   - **C.** Do A, but before the split, make the adapter doc state only E2B
-    behaviour, as `docs/boat-adapter.md:185-189` does. Effort: Large.
+    behaviour, as the first paragraph of "Processes And Files" in `docs/boat-runtime.md` does. Effort: Large.
     - Replace each passage of `docs/e2b-adapter.md` that restates a shared
       capability page with one summary sentence and a link to that page.
     - Example: the passage that starts "Inspection and output reads share

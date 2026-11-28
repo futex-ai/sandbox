@@ -49,7 +49,11 @@ Boat supports `OneShot` with positive whole seconds through 30 days.
 Six-hour requests remain six hours. A provider trial refusal stays typed.
 This crate supports `Open` egress. It rejects `Allowlist` before provider access.
 Configuration rejects deployment deny rules and profiles requiring restricted
-public egress because Boat cannot enforce them.
+public egress. A Boat create can set a network policy other than the inherited
+one only with the `network.write` action. Only Boat's `admin` preset holds that
+action, and this crate does not need account administration. The
+[network boundary](../../docs/boat-adapter.md#secrets-and-network-boundary)
+states the rule.
 
 Saved snapshots use their own exact names. Give each capture operation a unique
 durable correlation name. Capture requires a caller-owned source with snapshots
@@ -188,6 +192,7 @@ key and contact no Boat or E2B service.
 ### Related Docs
 
 - [Boat adapter contract](../../docs/boat-adapter.md).
+- [Boat runtime contract](../../docs/boat-runtime.md).
 - [Shared sandbox contract](../../docs/sandbox-contract.md).
 - [Transport safety](../../docs/sandbox-transport-safety.md).
 - [Capability conformance](../../docs/sandbox-conformance.md).

@@ -249,6 +249,8 @@ copy application orchestration or provider template infrastructure.
 - [`crates/sandbox-boat/README.md`](crates/sandbox-boat/README.md) documents the
   supported Boat capabilities, trusted runtime, and construction.
 - [`docs/boat-adapter.md`](docs/boat-adapter.md) defines Boat's adapter contract.
+- [`docs/boat-runtime.md`](docs/boat-runtime.md) defines Boat's process, file,
+  port-ingress, stop-and-resume, terminal, image, and screen requirements.
 - [`docs/process-diagnostics.md`](docs/process-diagnostics.md) separates exact
   sensitive process data from metadata-only diagnostics.
 - [`docs/juno-adoption.md`](docs/juno-adoption.md) describes the separate

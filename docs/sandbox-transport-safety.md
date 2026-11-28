@@ -9,6 +9,10 @@ Credentialed HTTP clients must not follow redirects. Attach credentials only
 after validating the exact destination host. Provider-returned routing fields
 are not authorities. Credentialed process, read-only, and private-port hosts
 come from validated adapter configuration, including with an injected transport.
+A private-port host combines the configured routing domain with one provider
+label that the adapter checks, such as a sandbox ID or a DNS label. A
+provider-returned URL can only confirm a private-port host. It never chooses
+the host.
 
 Public clients reject non-HTTPS origins and empty or padded API keys before
 constructing credentialed transport. E2B clients also reject a non-root API

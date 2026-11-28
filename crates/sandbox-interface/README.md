@@ -1,5 +1,7 @@
 # sandbox-interface
 
+Status: planned and not yet implemented: the cookie kind of `PortIngressCredential` ([Milestone 3](../../plans/boat-capability-parity.md#milestone-3-typed-port-credential)).
+
 `sandbox-interface` is the provider-neutral contract for sandbox lifecycle,
 files, processes, terminals, snapshots, private port ingress, screen-stack
 operations, and account capacity. Application services and provider adapters should share this crate
@@ -41,6 +43,15 @@ consumer. `SandboxRegistry` resolves each capability by stable backend ID.
 Its `lifecycle` method returns `Arc<dyn SandboxLifecycle>`. Optional capability
 methods return `Result<Option<Arc<dyn Capability>>>`, with `None` for an
 unsupported capability. `SandboxReadOnly` exposes narrow consumer inspection.
+
+`SandboxPortIngress` returns a call-local `PortIngress` upstream with an
+optional `PortIngressCredential`. The credential is a header credential or a
+cookie credential. A consumer sends a header credential as that header. A
+consumer adds a cookie credential to the cookies that it forwards and replaces
+a cookie with the same name. It never replaces the whole `Cookie` header.
+`Debug` redacts the upstream URL and the credential value. The
+[port-ingress rule](../../docs/sandbox-contract.md#port-ingress) states the
+requirement.
 
 `Error::Internal` wraps `InternalError` from the `internal-error` crate. A
 consumer that converts its own `InternalError` values to or from `Error` must
