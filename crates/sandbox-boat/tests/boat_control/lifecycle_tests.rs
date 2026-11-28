@@ -125,13 +125,6 @@ async fn unsupported_network_size_lifetime_and_source_fail_before_dispatch() {
             "{duration:?}"
         );
     }
-    let mut interactive = requests::create();
-    interactive.lifetime = SandboxLifetime::IdleAutoPause;
-    assert!(matches!(
-        fixture.backend.create_sandbox(interactive).await,
-        Err(Error::SandboxCreateNotSent { source })
-            if matches!(*source, Error::Internal(_))
-    ));
     let mut browser = requests::create();
     browser.consumer = SandboxConsumer::Browser;
     browser.snapshot_provider_ref = Some(ProviderRef::new("capture-name"));
@@ -161,7 +154,13 @@ async fn unsupported_network_size_lifetime_and_source_fail_before_dispatch() {
         max_lifetime: Duration::from_secs(2_592_000),
     };
     fixture.backend.create_sandbox(maximum).await.unwrap();
-    assert_eq!(fixture.captured()[0].body["ttlSeconds"], 2_592_000);
+    let mut interactive = requests::create();
+    interactive.lifetime = SandboxLifetime::IdleAutoPause;
+    fixture.backend.create_sandbox(interactive).await.unwrap();
+    let calls = fixture.captured();
+    assert_eq!(calls[0].body["ttlSeconds"], 2_592_000);
+    assert_eq!(calls[1].body["ttlSeconds"], 900);
+    assert_eq!(calls[1].body["snapshots"], true);
 }
 
 #[tokio::test]

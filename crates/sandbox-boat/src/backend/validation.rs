@@ -21,13 +21,8 @@ pub(super) fn create(
             policy: request.network.clone(),
         });
     }
-    request.lifetime.validate()?;
-    let SandboxLifetime::OneShot { max_lifetime } = request.lifetime else {
-        return Err(Error::internal_message(
-            "Boat requires a one-shot sandbox lifetime",
-        ));
-    };
-    if max_lifetime.as_secs() > 2_592_000 {
+    let one_shot_ttl = request.lifetime.one_shot_timeout_seconds()?;
+    if one_shot_ttl.is_some_and(|seconds| seconds > 2_592_000) {
         return Err(Error::InvalidSeconds {
             field: "max_lifetime",
             minimum: 1,
@@ -64,7 +59,8 @@ pub(super) fn create(
             ));
         }
     }
-    let ttl_seconds = max_lifetime.as_secs() as u32;
+    let ttl_seconds =
+        one_shot_ttl.unwrap_or_else(|| backend.config.runtime_conventions().idle_timeout_seconds());
     Ok(BoatCreateSandbox {
         labels: identity::labels(
             request,
@@ -75,7 +71,7 @@ pub(super) fn create(
         machine_type,
         ttl_seconds,
         no_env: true,
-        snapshots: false,
+        snapshots: request.lifetime == SandboxLifetime::IdleAutoPause,
         monitoring: false,
         from: request
             .snapshot_provider_ref

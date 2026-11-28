@@ -12,6 +12,7 @@ use super::{
     acknowledgment,
     client::ReqwestBoatControlApi,
     payload::{self, SandboxEnvelope},
+    refusal,
     types::{
         BoatResumeRequest, BoatResumeResponse, BoatResumeStatus, BoatSandbox,
         BoatUpdateSandboxRequest,
@@ -36,6 +37,15 @@ pub(super) async fn resume(
         })
         .await?;
     if !matches!(response.status, 200 | 202) {
+        if let Some(status) = refusal::resume_conflict(&response) {
+            return Ok(BoatResumeResponse {
+                status,
+                sandbox: None,
+            });
+        }
+        if let Some(refusal) = refusal::start_refusal(&response) {
+            return Err(Error::StartRefused { refusal });
+        }
         return Err(acknowledgment::mutation_status(response.status));
     }
     let envelope: ResumeEnvelope = payload::decode_mutation(&response.body)?;

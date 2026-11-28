@@ -294,22 +294,30 @@ confirm the 51st-port answer. Evidence: the M5 session report.
 
 Depends on: 4
 
-- [ ] Accept `IdleAutoPause` in create validation, with `snapshots: true`,
+- [x] Accept `IdleAutoPause` in create validation, with `snapshots: true`,
       the idle timeout, and the lifetime label. Keep one-shot creates as
       they are.
-- [ ] After an `IdleAutoPause` create, read the sandbox and require
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] After an `IdleAutoPause` create, read the sandbox and require
       `snapshots: true`. A mismatch is delivery-ambiguous.
-- [ ] Check the lifetime and `snapshots` in recovery.
-- [ ] Implement pause with the preconditions, no `force`, and bounded polling.
-- [ ] Implement resume with `noEnv: true` and the idle timeout, bounded
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Check the lifetime and `snapshots` in recovery.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Implement pause with the preconditions, no `force`, and bounded polling.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Implement resume with `noEnv: true` and the idle timeout, bounded
       polling, and the refusal mapping (`sandbox_stopping`,
       `snapshot_data_expired`, start refusals). On a one-shot sandbox, resume
       only verifies a running sandbox and pause refuses.
-- [ ] Add an independent shared resumable probe in a new file.
-- [ ] Add fake-server tests for create, recovery, pause, resume, every
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Add an independent shared resumable probe in a new file.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Add fake-server tests for create, recovery, pause, resume, every
       refusal, and the paths that must not send `force`, `PATCH`, or
       `/resume`.
-- [ ] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
 
 ## Milestone 7: Boat terminal helpers
 

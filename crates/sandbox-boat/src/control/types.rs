@@ -88,16 +88,16 @@ pub struct BoatResumeRequest {
     pub ttl_seconds: u32,
 }
 
-/// Provider acknowledgment of a resume.
+/// Acknowledgment or definite state refusal for a resume.
 #[derive(Clone, Debug, Deserialize)]
 pub struct BoatResumeResponse {
-    /// Progress of the resume when Boat answered.
+    /// Progress or a definite state conflict when Boat answered.
     pub status: BoatResumeStatus,
     /// Updated sandbox, when present.
     pub sandbox: Option<BoatSandbox>,
 }
 
-/// Status in a resume acknowledgment.
+/// Outcome identified in a Boat resume answer.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum BoatResumeStatus {
@@ -105,6 +105,12 @@ pub enum BoatResumeStatus {
     Resuming,
     /// The machine was running when Boat answered.
     Running,
+    /// Boat refused to resume while a stop was still in progress.
+    #[serde(skip_deserializing)]
+    SandboxStopping,
+    /// Boat refused to resume because the retained disk expired.
+    #[serde(skip_deserializing)]
+    SnapshotDataExpired,
 }
 
 /// Withholds changes to fields other than the sandbox auto-stop timeout.
