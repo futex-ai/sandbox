@@ -1,9 +1,9 @@
 # Boat Capability Parity
 
 Status: Active. The owner approved this plan on 28 November 2026. On branch
-`calummoore/boat-adapter-capability-parity-v3l7`, no
-pull request yet. The pull request that completes the work deletes this plan,
-as the `plans` skill says.
+`calummoore/boat-adapter-capability-parity-v3l7`, no pull request yet. The
+pull request that completes the work deletes this plan, as the `plans` skill
+says.
 
 ## Summary
 
@@ -14,17 +14,20 @@ and screens. This change brings Boat to the E2B set wherever Boat's public API
 allows it. Each gap that stays gets a real Boat reason in the docs.
 
 After this change, Boat implements port ingress, resumable lifecycle with a
-disk-only resume, image preparation, terminals, and screens. The remaining
-gaps are the egress allowlist, a pause that keeps memory, process stdin, and
-a terminal resize. Each has a Boat reason below.
+stop and resume that keeps the disk, image preparation, terminals, and
+screens. The remaining gaps are the egress allowlist and a pause that is
+sure to keep memory. Each has a Boat reason below.
 
-Evidence: Boat's OpenAPI file and doc pages, checked on 26 November 2026 and
-again on 28 November 2026, and live calls with the owner's key. The notes are
-in `.context/boat-parity/`.
+Evidence: Boat's OpenAPI file and doc pages, checked on 26 and 28 November
+2026, and live calls with the owner's key on 28 November 2026. The notes are
+in `.context/boat-parity/`: `boat-api-verification.md`,
+`boat-api-recheck-2026-11-28.md`, `live-checks.md`, `brainstorm-report.md`,
+and `plan-check.md`. A copy of the docs is in `boat-docs/`.
 
 Contract owners:
 
 - [Sandbox contract](../docs/sandbox-contract.md).
+- [Transport and diagnostics](../docs/sandbox-transport-safety.md).
 - [Terminals and screens](../docs/sandbox-terminal-screen-contract.md).
 - [Snapshots and image preparation](../docs/sandbox-image-contract.md).
 - [Capability conformance](../docs/sandbox-conformance.md).
@@ -36,257 +39,357 @@ Replaced ways:
 
 - A header-only `PortIngressCredential` (`new(header_name, header_value)`,
   `header_name()`, `header_value()`) becomes a typed credential with a header
-  kind and a cookie kind. Consumers: `crates/sandbox-e2b/src/backend/port_ingress.rs`,
-  its unit test, the live E2B ingress and screen probes, the interface tests,
-  and the interface README. Moved and deleted in Milestone 2.
+  kind and a cookie kind. Consumers: `crates/sandbox-e2b/src/backend/port_ingress.rs`
+  and its unit test, the live E2B ingress and screen probes
+  (`crates/sandbox-e2b/tests/live_e2b/port_ingress.rs`, `screen.rs`), the
+  interface tests, and the interface README. Moved and deleted in Milestone 3.
 
 ## Decisions
 
-The owner answered each item on the date given. The brainstorm report with
-every option and its evidence is `.context/boat-parity/brainstorm-report.md`.
+The owner answered each item on the date given. The brainstorm report keeps
+every option and its evidence.
 
 1. **Egress allowlist, 27 November 2026: A, keep the gap.** Boat keeps
-   rejecting `Allowlist` before dispatch. A Boat create can set a network
-   policy only with the `network.write` action, which only Boat's `admin`
-   preset holds. The adapter must not need account administration. Rejected:
-   B, a policy for each request with an admin key. C, Boat environments
-   owned by the deployment. D, an in-sandbox firewall. Reason: egress is an
-   admin setting, not a request for each sandbox. No consumer passes anything
-   but `Open` today.
-2. **Domain and wildcard entries, 27 November 2026: closed by item 1.** No
-   domain or wildcard support.
+   rejecting `Allowlist` before dispatch. A create can set a policy other
+   than the inherited one only with the `network.write` action, which only
+   Boat's `admin` preset holds. The adapter must not need account
+   administration. Rejected: B, a policy for each request with an admin key.
+   C, Boat environments that the deployment owns. D, an in-sandbox firewall.
+   Reason: egress is an admin setting, not a request for each sandbox. No
+   consumer passes anything but `Open` today.
+2. **Domain and wildcard entries, 27 November 2026: closed by Decision 1.**
 3. **Adapter configuration, 27 November 2026.** No key kinds and no mapping
-   from scope to capability. The adapter keeps one key that holds the actions
-   of its exposed capabilities.
-4. **Resumable lifecycle, 28 November 2026: B, disk-only stop and resume.**
-   An `IdleAutoPause` create sends `snapshots: true`. It keeps `noEnv: true`
-   and `monitoring: false`. Pause is `POST /stop`, and resume is
-   `POST /resume`. Memory, processes, terminals, `/tmp`, and desktop programs
-   do not survive. Rejected: A, one-shot only. C, a typed resume fidelity in
-   the interface. This changes the decision in force from
-   `plans/sandbox-capabilities-and-boat.md` for `IdleAutoPause` creates only.
-   One-shot creates keep `snapshots: false`.
+   from scope to capability. The adapter keeps one key with the actions of
+   its exposed capabilities.
+4. **Resumable lifecycle, 28 November 2026: B, stop and resume.** An
+   `IdleAutoPause` create sends `snapshots: true` and keeps `noEnv: true` and
+   `monitoring: false`. Pause is `POST /stop`, and resume is `POST /resume`.
+   Each adapter access to a running `IdleAutoPause` sandbox moves the
+   deadline with `PATCH ttlSeconds`. Runtime calls on a stopped sandbox
+   return a typed state error. Memory and processes are not sure to survive.
+   Rejected: A, one-shot only. C, a typed resume fidelity in the interface.
+   Reason: Boat supports a resume that keeps the disk, and the contract does
+   not promise memory. This changes the decision in force from
+   `plans/sandbox-capabilities-and-boat.md` for `IdleAutoPause` creates
+   only. One-shot creates keep `snapshots: false`.
 5. **Port credential, 28 November 2026: B, typed cookie credential.**
    `PortIngressCredential` gets a cookie kind. E2B keeps the header kind.
-   Rejected: A, a `Cookie` header with a merge rule for consumers.
+   Rejected: A, a `Cookie` header with a merge rule for consumers. Reason: a
+   typed cookie cannot replace the browser cookies that a consumer forwards.
 6. **Boat's own ports, 28 November 2026: B, refuse them.** Port ingress
-   refuses Boat's documented ports before the provider call: 22, 6080, 8090,
-   8911, and 47984 to 48010. Rejected: A, every port. C, only configured ports.
-7. **Terminals, 28 November 2026: A, a trusted supervisor over HTTPS.** A
-   trusted root supervisor, started as a detached Boat command, owns the PTY,
-   the transcript, and the identity record. Input goes through a protected
-   upload and a trusted helper. Rejected: B, the same supervisor over SSH.
-   The HTTPS-only decision stays.
+   refuses 22, 6080, 8090, 8911, and 47984 to 48010 before the provider
+   call. Rejected: A, every port. C, only configured ports. Reason: Boat says
+   apps must not use these ports. The live check showed that Boat itself
+   publishes them.
+7. **Terminals, 28 November 2026: A, a trusted supervisor over HTTPS.**
+   Rejected: B, the same supervisor over SSH. Reason: A meets the whole
+   terminal contract over the HTTPS transport in force.
 8. **Image sources, 28 November 2026: B, capture follows the resumable
-   lifetime.** Image sources are `IdleAutoPause` sandboxes, so they are
-   capture-enabled through item 4. Rejected: A, only a source that the caller
-   owns. C, a profile flag. D, a typed capture field.
+   lifetime.** Image sources are `IdleAutoPause` sandboxes. Rejected: A, a
+   source that only the caller owns. C, a profile flag. D, a typed capture
+   field. Reason: it adds no decision beyond Decision 4.
 9. **Live checks, 28 November 2026: C.** The owner added the secret
-   `boat_read_write`. The orchestrator runs bounded live checks with it.
-   The branch also adds ignored tests behind a `live-boat` feature.
+   `boat_read_write`. The orchestrator runs bounded live checks with it, and
+   the branch adds ignored tests behind a `live-boat` feature.
 
 ## Design
 
+### Live facts
+
+The live calls of 28 November 2026 showed these facts. The plan relies on
+them.
+
+- Boat publishes its own ports through `POST /host` without a refusal.
+- `POST /host` does not change `archiveAfter`. A repeat call for one port
+  returns the same token. Each port has its own token. A request without the
+  token gets 404 with no redirect. The hosted app receives the `_port_auth`
+  cookie.
+- A create with `network: {mode: open}` succeeds without `network.write`
+  when the inherited policy is open.
+- `noEnv: true` does not remove `ASCII_TOKEN`. It is in the command
+  environment and in `/home/user/.bashrc`.
+- Commands run as `user`. Boat's desktop runs as `user`, and Xorg as root.
+- A stop and a resume a few minutes apart kept memory, processes, the PID,
+  the boot ID, and the provider ID. The stopped state is `archived`. A
+  stopped sandbox answers `POST /commands` with 409 `machine_not_running`.
+- The create answer has no `snapshots` field. `GET` has it.
+
 ### Design calls
 
-The orchestrator made these calls on 28 November 2026 unless a date says
-otherwise. Each follows from a requirement in force or from a decision above.
+The orchestrator made these calls on 28 November 2026. Each follows from a
+requirement in force or from a decision above. The plan check of
+28 November 2026 reviewed them.
 
-- Item 6, 28 November 2026: no code for inherited Boat policies. Boat now
-  keeps hosted ports and the desktop working in every outbound mode. A Boat
-  environment or saved-snapshot policy is a rule that the deployment owns,
-  and `Open` does not weaken it. The docs say so.
+- Inherited Boat policies: the docs state only that hosted ports and the
+  desktop work in every outbound mode. A create that sends no `network`
+  field can still inherit a restricted policy while its label says `open`.
+  That gap is older than this plan. It becomes a follow-up item with the
+  fix "send `network: {mode: open}` on every create", which adds a create
+  refusal and needs the owner.
+- Ingress refuses one-shot sandboxes with `BackendUnavailable`, as E2B does,
+  because the contract requires a non-mutating path for one-shot access and
+  `POST /host` registers a route.
 - Ingress never sends `public: true`, because a public URL has no token.
-- Ingress builds the upstream host from the validated routing domain in
-  configuration (default `on.boat.dev`) and the checked `subdomain` from
-  `GET /sandboxes/{id}`. It keeps only the `_token` value of the returned URL.
-  A response is not a routing authority.
-- Ingress takes `localhost` from validated configuration, default `false`.
-- Ingress serves one-shot sandboxes, because `/host` does not move Boat's
-  auto-stop deadline. The live check confirms it.
-- Ingress keeps the URL and the token out of `Debug`, as `PortIngress` does.
-- `IdleAutoPause` takes its idle timeout from validated Boat configuration.
-  Create sends it as `ttlSeconds`. Each adapter access to a running
-  `IdleAutoPause` sandbox moves the deadline with `PATCH ttlSeconds`. A
-  one-shot sandbox never gets that call.
-- A stopped `IdleAutoPause` sandbox maps to `Paused`. Process, file, terminal,
-  ingress, and screen calls on it return a typed state error. Only
-  `resume_sandbox` starts it again.
-- Resume sends `noEnv: true` and the idle timeout. Recovery and inspection
-  verify that the sandbox has `snapshots: true` for `IdleAutoPause` and
-  `snapshots: false` for one-shot.
-- Terminals use a Boat copy of E2B's transcript and identity logic. Sharing
-  it through `sandbox-runtime-assets` would change the E2B crate.
-- The image scrub copies every E2B step, including the stop of named helper
-  processes and the credential checks. It also removes the adapter's staging
-  before the size measurement.
-- Screens use the E2B design: a template helper at a configured path, run as
-  the workload from a screen-capable saved snapshot, and reached through port
-  ingress. Every resize runs under the trusted supervisor with the three
-  proven outcomes from E2B. Boat's built-in desktop runs as the controller
-  account, so the adapter does not use it.
+- Ingress builds the host from the configured routing domain (default
+  `on.boat.dev`) and the `subdomain` label from `GET /sandboxes/{id}`. The
+  label must match Boat's documented label pattern. E2B builds its host from
+  the checked provider sandbox ID in the same way. The URL that `/host`
+  returns is only a check: its host, port, and `_token` must match, or the
+  call fails closed. A null subdomain fails.
+- Ingress refuses ports with `InvalidPort`. It takes `localhost` from
+  validated configuration, default `false`. It keeps the URL and the token
+  out of `Debug` and errors.
+- The idle timeout comes from validated Boat configuration. Create sends it
+  as `ttlSeconds`. Before a stream starts on an `IdleAutoPause` sandbox, the
+  deadline moves to the larger of the idle timeout and the stream deadline,
+  as E2B does.
+- The access gate reads the sandbox before each runtime call. An unknown or
+  malformed lifetime label counts as one-shot: no `PATCH`, no `/resume`.
+- A state conflict, such as a lifetime label that disagrees with
+  `snapshots`, maps to `Failed`. Inspection gets no new failure.
+- Pause requires the `IdleAutoPause` label, `snapshots: true`, and no
+  expired data. It never sends `force`. After an `IdleAutoPause` create, the
+  adapter reads the sandbox and requires `snapshots: true`. A mismatch is
+  delivery-ambiguous.
+- Terminals use Boat's own privilege drop, not E2B's: the supervisor starts
+  through the existing sudo loader with `env -i`, and the shell gets the
+  Boat `handoff` and a fresh environment with no `ASCII_TOKEN` and no
+  `SUDO_*` name. The terminal code is a Boat copy because the decision in
+  force shares only unchanged assets through `sandbox-runtime-assets`.
+- The terminal identity record holds the boot ID, so a resume on a new
+  machine cannot match an old PID.
+- The image scrub copies every E2B step. It also removes `ASCII_TOKEN` from
+  the controller's startup files as root, stops workload processes before
+  the measurement, and removes only completed adapter staging.
+- Screens use the E2B design: a template helper at a configured path, run
+  as the workload from a screen-capable saved snapshot, and reached through
+  port ingress. A Boat screen template must put its bridges on ports that
+  Decision 6 does not refuse. Every resize runs under the trusted supervisor
+  with the three proven outcomes from E2B. Boat's built-in desktop runs as
+  the controller account, so the adapter does not use it.
 - New deployment values come from one validated Boat conventions value: the
   routing domain, the ingress `localhost` default, the idle timeout, the
   terminal tag prefix, the screen-helper path, and the image process names.
-- The shared conformance probes get independent ingress, resumable, and
-  terminal probes, and the image probe gets a lifetime and a source option,
-  because Boat does not run the complete harness.
-- Process stdin does not change. No trait has stdin, and Boat's exec API has
-  none.
+- After this change Boat implements every capability of the complete
+  harness, so `exercise_backend` runs on the Boat fake server. New probes go
+  in new files.
+- Process stdin does not change. No trait has stdin.
 
 ### Remaining gaps and their Boat reasons
 
 | Gap | Boat reason |
 | --- | --- |
-| Egress allowlist | Only the admin-preset `network.write` action can set a policy. The adapter needs no account administration. |
-| Pause that keeps memory | Boat has no pause. A stop removes the machine. A resume within 10 minutes can keep memory, but Boat says "Do not count on it". |
-| Process stdin | Boat's exec request has no stdin field, and attach is output only. |
-| Terminal resize and live stream | The shared terminal trait has neither, and Boat's exec has no PTY. |
+| Egress allowlist | Only the admin-preset `network.write` action can set a policy, and the adapter needs no account administration. |
+| A pause that is sure to keep memory | Boat has no pause. A stop can remove the machine. Boat says that a resume within 10 minutes usually keeps memory, but "Do not count on it". |
+| One-shot port ingress | `POST /host` registers a route, and one-shot access must not mutate. |
 
 ## Milestone 1: Documentation and contract
 
 Depends on: none
 
 State the requirements and the decisions before the code changes. The docs
-implementor writes this milestone.
+implementor writes this milestone. It does not edit Rust files.
 
-- [ ] Correct the stale egress text in `docs/boat-adapter.md`,
-      `crates/sandbox-boat/README.md`, and the `BoatProfile` comment in
-      `crates/sandbox-boat/src/config.rs`. Give the `network.write` reason and
-      the rule for inherited Boat policies.
+- [ ] Correct the stale egress text in `docs/boat-adapter.md` and
+      `crates/sandbox-boat/README.md` with the `network.write` reason. State
+      that hosted ports and the desktop work in every outbound mode.
 - [ ] Add the typed cookie credential to the port-ingress rule in
       `docs/sandbox-contract.md` and the interface README.
-- [ ] Add the Boat sections for port ingress, resumable lifecycle, terminals,
-      image preparation, and screens to `docs/boat-adapter.md`. Replace the
-      "outside this adapter's supported capabilities" paragraph with the
-      remaining gaps and their reasons.
-- [ ] Update `docs/sandbox-conformance.md` for the independent probes.
+- [ ] Clarify in `docs/sandbox-transport-safety.md` that a private-port host
+      combines the configured domain with one checked provider label.
+- [ ] Update `docs/boat-adapter.md`: creation for both lifetimes, the
+      capture source rule, the key actions (`host`, `sandbox.update`,
+      `sandbox.stop`, `sandbox.resume`), data retention with snapshots on,
+      the account setting "Snapshots off", `ASCII_TOKEN`, and the new
+      sections for ingress, resume, terminals, image preparation, and
+      screens. Replace the "outside this adapter's supported capabilities"
+      paragraph with the remaining gaps. Mark behaviour that later
+      milestones build with a status line.
+- [ ] Update `docs/sandbox-conformance.md` and `docs/juno-adoption.md`.
+- [ ] Update `AGENTS.md` for the `live-boat` feature and the Boat conventions.
 - [ ] Check the local links and the Markdown.
 
-## Milestone 2: Typed port credential and Boat port ingress
+## Milestone 2: Shared Boat scaffolding
+
+Depends on: none
+
+Add the shared pieces that later milestones need, with no new behaviour.
+
+- [ ] Add the validated Boat conventions value with every field from the
+      design calls, and fix the `BoatProfile` comment in `config.rs`.
+- [ ] Add `PATCH` and the routes for host, stop, stop read, resume, sandbox
+      update, and network read to the Boat transport and control API.
+- [ ] Add matching fake-server routes, and split the router so that each
+      file stays under 300 lines.
+- [ ] Add one empty module per new capability, so that later milestones edit
+      separate files.
+- [ ] Update the smoke test and the crate README for the new configuration.
+- [ ] Run the targeted tests and the early check.
+
+## Milestone 3: Typed port credential
 
 Depends on: 1
-
-Add the cookie kind to the shared credential, move every consumer, and
-implement `SandboxPortIngress` for Boat.
 
 - [ ] Replace the header-only `PortIngressCredential` with a typed header or
       cookie credential. Keep the value redacted in `Debug`.
-- [ ] Move the E2B adapter, its tests, and the live E2B probes to the header
-      kind. Delete the old accessors.
-- [ ] Add the Boat conventions value with the routing domain and the
-      `localhost` default, with validation.
-- [ ] Add the Boat control calls for `POST /host` and the subdomain read.
-- [ ] Implement Boat port ingress with the refused-port list and port 0.
-- [ ] Add an independent shared ingress probe.
-- [ ] Add fake-server tests: the URL and cookie mapping, idempotent repeat,
-      refused ports before any request, a missing or malformed token, a
-      redirect, and no secret in errors or `Debug`.
+- [ ] Move the E2B adapter, its unit test, the live E2B probes, and the
+      interface tests to the header kind. Delete the old accessors.
 - [ ] Run the targeted tests and the early check.
 
-## Milestone 3: Boat resumable lifecycle
-
-Depends on: 1
-
-Accept `IdleAutoPause`, and implement `SandboxResumableLifecycle` with a
-disk-only stop and resume.
-
-- [ ] Add the validated idle timeout to the Boat conventions value.
-- [ ] Accept `IdleAutoPause` in create validation. Send `snapshots: true` and
-      the idle timeout for it. Keep one-shot creates unchanged.
-- [ ] Record the lifetime in labels, and check it with `snapshots` in recovery
-      and inspection.
-- [ ] Implement pause with `POST /stop` and bounded polling until stopped.
-- [ ] Implement resume with `POST /resume` and bounded polling until ready.
-- [ ] Map Boat's stopped state to `Paused` and return a typed state error from
-      runtime calls on a stopped sandbox.
-- [ ] Move the deadline with `PATCH ttlSeconds` on each runtime access to a
-      running `IdleAutoPause` sandbox. Never on a one-shot sandbox.
-- [ ] Add an independent shared resumable probe.
-- [ ] Add fake-server tests for create, recovery, pause, resume, state
-      errors, the deadline refresh, and the one-shot paths that must not
-      change.
-- [ ] Run the targeted tests and the early check.
-
-## Milestone 4: Boat terminals
-
-Depends on: 1
-
-Implement `SandboxTerminals` with a trusted root supervisor over the HTTPS
-transport.
-
-- [ ] Add the terminal tag prefix to the Boat conventions value.
-- [ ] Add the trusted supervisor helper: a no-follow root storage directory,
-      the identity record, the transcript recorder with its exact byte cap,
-      the workload drop, and a root-owned control socket.
-- [ ] Add the trusted input helper: select by the identity record and the
-      supervisor start time, send the uploaded bytes, and print the exact
-      acknowledgment.
-- [ ] Implement create, recovery, inspection, bounded output reads, input,
-      close, and restored cleanup with the contract's identity rules.
-- [ ] Add an independent shared terminal probe.
-- [ ] Add real-UID helper tests in `tests/trusted_runtime/` and fake-server
-      tests in `tests/boat_control/`.
-- [ ] Run the targeted tests and the early check.
-
-## Milestone 5: Boat image preparation
-
-Depends on: 3
-
-Implement `SandboxImagePreparation` on a capture-enabled `IdleAutoPause`
-source.
-
-- [ ] Add the image process names to the Boat conventions value.
-- [ ] Check that the source is capture-enabled and holds no creator logins.
-- [ ] Stage files, run setup and ordered verification as the workload through
-      non-login shells, scrub, clean caches without following symlinks, and
-      measure the size through a trusted helper.
-- [ ] Let the shared image probe take the lifetime and the source.
-- [ ] Add fake-server tests and real-UID helper tests for each phase and
-      failure.
-- [ ] Run the targeted tests and the early check.
-
-## Milestone 6: Boat screens
+## Milestone 4: Boat access gate and state map
 
 Depends on: 2
 
-Implement `SandboxScreens` with the configured screen helper.
+- [ ] Parse both lifetime labels. An unknown or malformed label counts as
+      one-shot.
+- [ ] Map every Boat state, stop status, expired data, and `snapshots` value
+      to the shared states. A conflict maps to `Failed`.
+- [ ] Add the access gate: read the sandbox, refuse a stopped sandbox with a
+      typed state error, and send `PATCH ttlSeconds` only for a running
+      `IdleAutoPause` sandbox.
+- [ ] Apply the gate to processes and files, with the stream deadline rule.
+      Count the gate's time in the call budget.
+- [ ] Add fake-server tests, including the one-shot paths that must not
+      change.
+- [ ] Run the targeted tests and the early check.
 
-- [ ] Add the screen-helper path to the Boat conventions value.
+## Milestone 5: Boat port ingress
+
+Depends on: 3, 4
+
+- [ ] Implement `SandboxPortIngress` with the refused ports, port 0, the
+      one-shot refusal, the subdomain check, the URL cross-check, and the
+      cookie credential.
+- [ ] Map Boat's errors, including the 51st port.
+- [ ] Add an independent shared ingress probe in a new file.
+- [ ] Add fake-server tests: idempotent repeat, each refusal before any
+      request, a null or malformed subdomain, a mismatched URL, a missing
+      token, a redirect, and no secret in errors or `Debug`.
+- [ ] Run the targeted tests and the early check.
+
+## Milestone 6: Boat resumable lifecycle
+
+Depends on: 4
+
+- [ ] Accept `IdleAutoPause` in create validation, with `snapshots: true`,
+      the idle timeout, and the lifetime label. Keep one-shot creates as
+      they are.
+- [ ] After an `IdleAutoPause` create, read the sandbox and require
+      `snapshots: true`. A mismatch is delivery-ambiguous.
+- [ ] Check the lifetime and `snapshots` in recovery.
+- [ ] Implement pause with the preconditions, no `force`, and bounded polling.
+- [ ] Implement resume with `noEnv: true` and the idle timeout, bounded
+      polling, and the refusal mapping (`sandbox_stopping`,
+      `snapshot_data_expired`, start refusals). On a one-shot sandbox, resume
+      only verifies a running sandbox and pause refuses.
+- [ ] Add an independent shared resumable probe in a new file.
+- [ ] Add fake-server tests for create, recovery, pause, resume, every
+      refusal, and the paths that must not send `force`, `PATCH`, or
+      `/resume`.
+- [ ] Run the targeted tests and the early check.
+
+## Milestone 7: Boat terminal helpers
+
+Depends on: 2
+
+Write the trusted Python helpers and prove them on real files and real
+accounts.
+
+- [ ] Add the supervisor: no-follow root storage, initialized before the
+      first identity read, a versioned strict identity record with the boot
+      ID, the transcript recorder with its exact byte cap, a PTY of 120 by 40
+      with fixed `LANG`, `LC_ALL`, and `TERM`, Boat's `handoff`, a fresh
+      environment, and a root-owned control socket.
+- [ ] Add the input helper: select by the record, the start time, and the
+      boot ID, send the bytes, print the exact acknowledgment, and remove the
+      input file after delivery or failure.
+- [ ] Add the identity-read, close, and restored-cleanup helpers. Restored
+      cleanup also stops `sandbox-drive-*` helpers, unmounts `/drives/me`,
+      and removes `/tmp/sandbox-drive`, as E2B does.
+- [ ] Add real-UID tests for groups, no new privileges, the environment,
+      symlinks, the byte cap, and identity conflicts.
+- [ ] Run the targeted tests and the early check.
+
+## Milestone 8: Boat terminal capability
+
+Depends on: 4, 7
+
+- [ ] Implement create, recovery, inspection, bounded output reads, input,
+      close, and restored cleanup with the contract's identity rules, the
+      3 second termination reserve, and the 10 second identity-read limit.
+      A record is always required.
+- [ ] Handle a terminal after a resume: `Ready` when the same machine kept
+      it, `Exited` with its transcript when it did not.
+- [ ] Add an independent shared terminal probe in a new file.
+- [ ] Add fake-server tests for each operation and failure.
+- [ ] Run the targeted tests and the early check.
+
+## Milestone 9: Boat image staging and setup
+
+Depends on: 6
+
+- [ ] Add the platform-owner check, early file validation, the
+      capture-enabled check, and the `holdsCreatorLogins` check.
+- [ ] Stage files and run setup and ordered verification as the workload
+      through non-login shells. Keep E2B's retained-source error rules.
+- [ ] Add fake-server and real-UID tests.
+- [ ] Run the targeted tests and the early check.
+
+## Milestone 10: Boat image scrub and measurement
+
+Depends on: 9
+
+- [ ] Stop the named helper processes with bounded escalation, check for
+      credentials, remove `ASCII_TOKEN` from the controller's startup files,
+      stop workload processes, and remove completed staging only.
+- [ ] Clean caches without following symlinks, and measure the size as root
+      with no partial total.
+- [ ] Add fake-server and real-UID tests.
+- [ ] Run the targeted tests and the early check.
+
+## Milestone 11: Boat screens
+
+Depends on: 4, 5
+
 - [ ] Implement ensure and capability discovery through the trusted runtime.
 - [ ] Implement resize under the supervisor with the exact acknowledgment
       and the three proven outcomes.
+- [ ] Add an independent shared screen probe in a new file.
 - [ ] Add fake-server tests for ensure, capabilities, resize, and every
       unconfirmed outcome.
 - [ ] Run the targeted tests and the early check.
 
-## Milestone 7: Live Boat tests
+## Milestone 12: Complete harness on the fake server
 
-Depends on: 2, 3, 4, 5, 6
+Depends on: 5, 6, 8, 10, 11
 
-Add ignored tests behind a `live-boat` feature, and run them once with the
-owner's key.
+- [ ] Run `exercise_backend` against the Boat fake server.
+- [ ] Run the targeted tests and the early check.
 
-- [ ] Add the `live-boat` feature and ignored tests for ingress, resume,
-      terminals, image preparation, and each fake-server assumption that a
-      live call can check. Every test cleans up what it creates.
-- [ ] Run them with `boat_read_write`, within a cost limit of small
-      sandboxes and short lifetimes. Save the results in `.context/`.
+## Milestone 13: Live Boat tests
 
-## Milestone 8: Capability docs alignment
+Depends on: 12
 
-Depends on: 2, 3, 4, 5, 6, 7
+- [ ] Add the `live-boat` feature and ignored tests for ingress, stop and
+      resume, a resume on a new machine type, terminals, and image
+      preparation. Add a screen test that runs only when an environment
+      variable names a screen-capable saved snapshot. Every live client
+      follows no redirect. Every test cleans up what it creates.
+- [ ] Run them with `boat_read_write`, with small sandboxes and short
+      lifetimes. Save the results in `.context/boat-parity/`.
 
-Make `docs/boat-adapter.md`, `crates/sandbox-boat/README.md`, and the
-capability text of `README.md` state the same rule.
+## Milestone 14: Capability docs alignment
 
-- [ ] Update the three docs for the implemented behaviour and the remaining
-      gaps.
+Depends on: 13
+
+- [ ] Make `docs/boat-adapter.md`, `crates/sandbox-boat/README.md`, and the
+      capability text of `README.md` state the same rule. Remove the status
+      lines of built behaviour.
 - [ ] Check them against each other and the code.
 
-## Milestone 9: Verification, commit, review, and pull request
+## Milestone 15: Verification, commit, review, and pull request
 
-Depends on: 1, 2, 3, 4, 5, 6, 7, 8
+Depends on: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
 
 - [ ] Run the targeted tests and `cargo xtask check`.
 - [ ] Commit with Conventional Commits and push the branch.
@@ -295,6 +398,7 @@ Depends on: 1, 2, 3, 4, 5, 6, 7, 8
       then apply the fix rule: fix the `fix now` findings, record follow-up
       items under `plans/follow-ups/` for the rest, re-review once, and
       report.
+- [ ] Record the inherited-policy follow-up item.
 - [ ] Delete this plan when the `plans` skill says, under "Deleting the
       plan".
 - [ ] Open the pull request into `main`. Its description gives the decisions
