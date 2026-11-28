@@ -1,7 +1,5 @@
 # sandbox-interface
 
-Status: planned and not yet implemented: the cookie kind of `PortIngressCredential` ([Milestone 3](../../plans/boat-capability-parity.md#milestone-3-typed-port-credential)).
-
 `sandbox-interface` is the provider-neutral contract for sandbox lifecycle,
 files, processes, terminals, snapshots, private port ingress, screen-stack
 operations, and account capacity. Application services and provider adapters should share this crate

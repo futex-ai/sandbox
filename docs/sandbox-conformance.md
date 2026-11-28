@@ -1,6 +1,6 @@
 # Sandbox Capability Conformance
 
-Status: planned and not yet implemented: the independent probes for port ingress ([Milestone 5](../plans/boat-capability-parity.md#milestone-5-boat-port-ingress)), resumable lifecycle ([Milestone 6](../plans/boat-capability-parity.md#milestone-6-boat-resumable-lifecycle)), terminals ([Milestone 8](../plans/boat-capability-parity.md#milestone-8-boat-terminal-capability)), and screens ([Milestone 11](../plans/boat-capability-parity.md#milestone-11-boat-screens)), and Boat's complete harness run ([Milestone 12](../plans/boat-capability-parity.md#milestone-12-complete-harness-on-the-fake-server)).
+Status: planned and not yet implemented: the independent terminal probe ([Milestone 8](../plans/boat-capability-parity.md#milestone-8-boat-terminal-capability)) and Boat's complete harness run ([Milestone 12](../plans/boat-capability-parity.md#milestone-12-complete-harness-on-the-fake-server)).
 
 Each provider runs the probes for its supported capabilities alongside its
 transport and edge-case tests. Unsupported capabilities are not prerequisites.

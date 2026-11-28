@@ -1,6 +1,6 @@
 # Boat Runtime Contract
 
-Status: planned and not yet implemented: the access gate and the state map ([Milestone 4](../plans/boat-capability-parity.md#milestone-4-boat-access-gate-and-state-map)), port ingress ([Milestone 5](../plans/boat-capability-parity.md#milestone-5-boat-port-ingress)), stop and resume ([Milestone 6](../plans/boat-capability-parity.md#milestone-6-boat-resumable-lifecycle)), terminals ([Milestone 7](../plans/boat-capability-parity.md#milestone-7-boat-terminal-helpers) and [Milestone 8](../plans/boat-capability-parity.md#milestone-8-boat-terminal-capability)), image preparation ([Milestone 9](../plans/boat-capability-parity.md#milestone-9-boat-image-staging-and-setup) and [Milestone 10](../plans/boat-capability-parity.md#milestone-10-boat-image-scrub-and-measurement)), and screens ([Milestone 11](../plans/boat-capability-parity.md#milestone-11-boat-screens)).
+Status: planned and not yet implemented: the terminal capability ([Milestone 8](../plans/boat-capability-parity.md#milestone-8-boat-terminal-capability)) and image preparation ([Milestone 9](../plans/boat-capability-parity.md#milestone-9-boat-image-staging-and-setup) and [Milestone 10](../plans/boat-capability-parity.md#milestone-10-boat-image-scrub-and-measurement)).
 
 These requirements apply to Boat processes, files, port ingress, stop and
 resume, terminals, image preparation, and screens. They are part of the
