@@ -24,42 +24,158 @@ pub struct PortIngressRequest {
     pub port: u16,
 }
 
-/// Optional call-local header credential required by a sandbox upstream.
+/// How a consumer sends a port-ingress credential to the upstream.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PortIngressCredentialKind {
+    /// Send the credential as its own HTTP header.
+    Header,
+    /// Merge the credential with the cookies forwarded to the upstream.
+    Cookie,
+}
+
+/// A port-ingress credential cannot be sent as one header or cookie.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum PortIngressCredentialError {
+    /// The name is empty or contains characters outside the HTTP token grammar.
+    #[error("[sandbox_interface/port_ingress] invalid credential name")]
+    InvalidName,
+    /// The Cookie header requires a typed cookie credential.
+    #[error("[sandbox_interface/port_ingress] Cookie header requires a cookie credential")]
+    CookieHeader,
+    /// The value contains characters that are invalid for the credential kind.
+    #[error("[sandbox_interface/port_ingress] invalid credential value")]
+    InvalidValue,
+}
+
+/// Call-local header or cookie credential required by a sandbox upstream.
 #[derive(Clone, Eq, PartialEq)]
 pub struct PortIngressCredential {
-    header_name: String,
-    header_value: String,
+    kind: PortIngressCredentialKind,
+    name: String,
+    value: String,
 }
 
 impl PortIngressCredential {
-    /// Creates one header credential without persisting or serializing it.
-    #[must_use]
-    pub fn new(header_name: impl Into<String>, header_value: impl Into<String>) -> Self {
-        Self {
-            header_name: header_name.into(),
-            header_value: header_value.into(),
+    /// Creates one credential for an HTTP header other than Cookie.
+    pub fn header(
+        name: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Result<Self, PortIngressCredentialError> {
+        let name = name.into();
+        if !valid_credential_name(&name) {
+            return Err(PortIngressCredentialError::InvalidName);
         }
+        if name.eq_ignore_ascii_case("cookie") {
+            return Err(PortIngressCredentialError::CookieHeader);
+        }
+        let value = value.into();
+        if value
+            .bytes()
+            .any(|byte| byte.is_ascii_control() && byte != b'\t')
+        {
+            return Err(PortIngressCredentialError::InvalidValue);
+        }
+        Ok(Self {
+            kind: PortIngressCredentialKind::Header,
+            name,
+            value,
+        })
     }
 
-    /// Borrows the provider-defined header name.
-    #[must_use]
-    pub fn header_name(&self) -> &str {
-        &self.header_name
+    /// Creates one credential to merge with the forwarded cookies.
+    pub fn cookie(
+        name: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Result<Self, PortIngressCredentialError> {
+        let name = name.into();
+        if !valid_credential_name(&name) {
+            return Err(PortIngressCredentialError::InvalidName);
+        }
+        let value = value.into();
+        if !valid_cookie_value(&value) {
+            return Err(PortIngressCredentialError::InvalidValue);
+        }
+        Ok(Self {
+            kind: PortIngressCredentialKind::Cookie,
+            name,
+            value,
+        })
     }
 
-    /// Borrows the secret header value for the immediate upstream request.
+    /// Returns how to send the credential to the upstream.
     #[must_use]
-    pub fn header_value(&self) -> &str {
-        &self.header_value
+    pub const fn kind(&self) -> PortIngressCredentialKind {
+        self.kind
     }
+
+    /// Borrows the provider-defined header or cookie name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Borrows the secret credential value for the immediate upstream request.
+    #[must_use]
+    pub fn value(&self) -> &str {
+        &self.value
+    }
+
+    /// Returns the Cookie header value for the immediate upstream request.
+    ///
+    /// Pass an empty string when there are no forwarded cookies. This keeps other
+    /// cookies in order and replaces all case-sensitive matches of the credential
+    /// name with one credential cookie. Returns `None` for a header credential.
+    #[must_use]
+    pub fn merge_cookie_header(&self, existing: &str) -> Option<String> {
+        if self.kind != PortIngressCredentialKind::Cookie {
+            return None;
+        }
+
+        let mut merged = String::new();
+        for pair in existing.split(';') {
+            let pair = pair.trim_matches([' ', '\t']);
+            if pair.is_empty()
+                || pair
+                    .split_once('=')
+                    .is_some_and(|(name, _)| name.trim_end_matches([' ', '\t']) == self.name)
+            {
+                continue;
+            }
+            merged.push_str(pair);
+            merged.push_str("; ");
+        }
+        merged.push_str(&self.name);
+        merged.push('=');
+        merged.push_str(&self.value);
+        Some(merged)
+    }
+}
+
+/// HTTP header and cookie names both use the HTTP token grammar.
+fn valid_credential_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte))
+}
+
+/// A cookie value uses RFC 6265 cookie octets and may have surrounding quotes.
+fn valid_cookie_value(value: &str) -> bool {
+    let body = value
+        .strip_prefix('"')
+        .and_then(|value| value.strip_suffix('"'))
+        .unwrap_or(value);
+    body.bytes()
+        .all(|byte| byte.is_ascii_graphic() && !matches!(byte, b'"' | b',' | b';' | b'\\'))
 }
 
 impl fmt::Debug for PortIngressCredential {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("PortIngressCredential")
-            .field("header_name", &self.header_name)
-            .field("header_value", &"[redacted]")
+            .field("kind", &self.kind)
+            .field("name", &self.name)
+            .field("value", &"[redacted]")
             .finish()
     }
 }

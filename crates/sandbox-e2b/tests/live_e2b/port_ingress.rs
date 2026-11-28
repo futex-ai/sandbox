@@ -2,10 +2,11 @@
 
 use std::{io, time::Duration};
 
+use reqwest::header::HeaderValue;
 use sandbox_e2b::E2bSandboxBackend;
 use sandbox_interface::{
-    BackendInputRequest, BackendPortIngressRequest, ResourceOwner, SandboxPortIngress,
-    SandboxTerminals,
+    BackendInputRequest, BackendPortIngressRequest, PortIngressCredentialKind, ResourceOwner,
+    SandboxPortIngress, SandboxTerminals,
 };
 
 use super::support::{
@@ -71,7 +72,10 @@ pub(super) async fn run(
         .stage("port ingress resolve")?;
     let credential = ingress
         .credential()
-        .ok_or_else(|| io::Error::other("E2B omitted the private traffic credential"))?;
+        .filter(|credential| credential.kind() == PortIngressCredentialKind::Header)
+        .ok_or_else(|| io::Error::other("E2B omitted the private traffic header credential"))?;
+    let mut value = HeaderValue::from_str(credential.value())?;
+    value.set_sensitive(true);
     let client = ingress_client()?;
 
     let mut authenticated_status = reqwest::StatusCode::BAD_GATEWAY;
@@ -79,7 +83,7 @@ pub(super) async fn run(
     for _ in 0..20 {
         let response = client
             .get(ingress.upstream_url())
-            .header(credential.header_name(), credential.header_value())
+            .header(credential.name(), value.clone())
             .send()
             .await?;
         authenticated_status = response.status();

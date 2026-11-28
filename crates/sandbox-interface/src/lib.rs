@@ -96,7 +96,8 @@ pub use self::network::{
     EGRESS_DESTINATION_MAX_ITEMS, EGRESS_DOMAIN_MAX_BYTES, EgressDestination, SandboxNetworkPolicy,
 };
 pub use self::port_ingress::{
-    BackendPortIngressRequest, PortIngress, PortIngressCredential, PortIngressRequest,
+    BackendPortIngressRequest, PortIngress, PortIngressCredential, PortIngressCredentialError,
+    PortIngressCredentialKind, PortIngressRequest,
 };
 pub use self::process_run::{
     BackendRunProcessRequest, PROCESS_RUN_MAX_ARGV_BYTES, PROCESS_RUN_MAX_DEADLINE,

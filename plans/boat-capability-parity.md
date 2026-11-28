@@ -240,11 +240,14 @@ redaction, and the stubs. Evidence: the M2 session report.
 
 Depends on: 1
 
-- [ ] Replace the header-only `PortIngressCredential` with a typed header or
+- [x] Replace the header-only `PortIngressCredential` with a typed header or
       cookie credential. Keep the value redacted in `Debug`.
-- [ ] Move the E2B adapter, its unit test, the live E2B probes, and the
+- [x] Move the E2B adapter, its unit test, the live E2B probes, and the
       interface tests to the header kind. Delete the old accessors.
-- [ ] Run the targeted tests and the early check.
+- [x] Run the targeted tests and the early check.
+
+Milestone completed after the orchestrator checked the API, the cookie
+merge, and the E2B move. Evidence: the M3 session report.
 
 ## Milestone 4: Boat access gate and state map
 
