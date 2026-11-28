@@ -25,7 +25,7 @@ def open_path(path):
         raise
 
 
-def load(home, state, controller, attempt, digest, action):
+def load(home, state, controller, attempt, digest, action, terminal_tag=None):
     if os.geteuid() != 0 or len(attempt) != 32 or any(c not in '0123456789abcdef' for c in attempt):
         raise ValueError()
     if len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
@@ -63,7 +63,17 @@ def load(home, state, controller, attempt, digest, action):
     for name in ['common', 'process', 'files']:
         exec(compile(base64.b64decode(sources[name], validate=True),
                      '<boat-trusted-' + name + '>', 'exec'), namespace)
-    namespace['dispatch']()
+    if action.startswith('terminal-'):
+        namespace['launch_tag'] = terminal_tag
+        for name in ['terminal_storage', 'terminal_identity', 'terminal_pty', 'terminal',
+                     'terminal_control', 'terminal_cleanup']:
+            exec(compile(base64.b64decode(sources[name], validate=True),
+                         '<boat-trusted-' + name + '>', 'exec'), namespace)
+        namespace['terminal_dispatch']()
+    elif terminal_tag is None:
+        namespace['dispatch']()
+    else:
+        raise ValueError()
 
 
 try:

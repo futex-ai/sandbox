@@ -31,11 +31,19 @@ pub struct Process {
     pub offset: u64,
 }
 
+#[derive(Default)]
+pub struct ProcessOutput {
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub code: i32,
+}
+
 pub struct RuntimeState {
     pub bundles: BTreeMap<String, Value>,
     pub staging: BTreeMap<String, Vec<u8>>,
     pub files: BTreeMap<String, Vec<u8>>,
     pub processes: BTreeMap<u64, Process>,
+    pub process_outputs: BTreeMap<u64, ProcessOutput>,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
     pub image_phases: Vec<PhaseReply>,
@@ -62,6 +70,7 @@ impl Default for RuntimeState {
             staging: BTreeMap::new(),
             files: BTreeMap::new(),
             processes: BTreeMap::new(),
+            process_outputs: BTreeMap::new(),
             stdout: b"stdout".to_vec(),
             stderr: b"stderr".to_vec(),
             image_phases: Vec::new(),

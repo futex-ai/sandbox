@@ -1,7 +1,6 @@
 //! Disposable real-UID fixtures for isolated trusted entry points.
 
 use std::{
-    collections::BTreeMap,
     fs,
     ops::{Deref, DerefMut},
     os::unix::fs::PermissionsExt,
@@ -9,13 +8,12 @@ use std::{
     process::{Child, Command, Output, Stdio},
 };
 
-use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
 use super::account::{self, Account, BOOTSTRAP};
-const LOADER: &str = include_str!("../../src/trusted_runtime/helpers/loader.py");
+use super::helper_sources::{LOADER, sources};
 
 pub struct Fixture {
     pub temporary: TempDir,
@@ -82,31 +80,9 @@ impl Fixture {
             "bootstrap: {:?}",
             output.stderr
         );
-        let sources = BTreeMap::from([
-            (
-                "common",
-                STANDARD.encode(include_str!("../../src/trusted_runtime/helpers/common.py")),
-            ),
-            (
-                "process",
-                STANDARD.encode(include_str!("../../src/trusted_runtime/helpers/process.py")),
-            ),
-            (
-                "files",
-                STANDARD.encode(include_str!("../../src/trusted_runtime/helpers/files.py")),
-            ),
-            (
-                "writer",
-                STANDARD.encode(sandbox_runtime_assets::REGULAR_FILE_WRITE),
-            ),
-            (
-                "cleanup",
-                STANDARD.encode(sandbox_runtime_assets::REGULAR_FILE_CLEANUP),
-            ),
-        ]);
         let bundle = serde_json::to_vec(
             &json!({"version":1,"attempt":id,"workload_user":self.account.name,
-            "workspace":self.workspace,"manifest":manifest,"sources":sources}),
+            "workspace":self.workspace,"manifest":manifest,"sources":sources()}),
         )
         .unwrap();
         let digest = digest(&bundle);
@@ -160,15 +136,18 @@ impl Attempt<'_> {
     }
     pub fn command(&self, action: &str) -> Command {
         let mut command = root_python(LOADER);
-        command.args([
+        command.args(self.loader_args(action));
+        command
+    }
+    pub(super) fn loader_args<'a>(&'a self, action: &'a str) -> [&'a str; 6] {
+        [
             self.fixture.home.to_str().unwrap(),
             self.fixture.state.to_str().unwrap(),
             &self.fixture.controller,
             &self.id,
             &self.digest,
             action,
-        ]);
-        command
+        ]
     }
     pub fn run(&self, action: &str) -> Output {
         self.command(action).output().unwrap()

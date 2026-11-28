@@ -326,20 +326,29 @@ Depends on: 2
 Write the trusted Python helpers and prove them on real files and real
 accounts.
 
-- [ ] Add the supervisor: no-follow root storage, initialized before the
+- [x] Add the supervisor: no-follow root storage, initialized before the
       first identity read, a versioned strict identity record with the boot
       ID, the transcript recorder with its exact byte cap, a PTY of 120 by 40
       with fixed `LANG`, `LC_ALL`, and `TERM`, Boat's `handoff`, a fresh
       environment, and a root-owned control socket.
-- [ ] Add the input helper: select by the record, the start time, and the
+      Branch: `calummoore/boat-parity-terminals-b25n`.
+- [x] Add the input helper: select by the record, the start time, and the
       boot ID, send the bytes, print the exact acknowledgment, and remove the
       input file after delivery or failure.
-- [ ] Add the identity-read, close, and restored-cleanup helpers. Restored
+      Branch: `calummoore/boat-parity-terminals-b25n`.
+- [x] Add the identity-read, close, and restored-cleanup helpers. Restored
       cleanup also stops `sandbox-drive-*` helpers, unmounts `/drives/me`,
       and removes `/tmp/sandbox-drive`, as E2B does.
-- [ ] Add real-UID tests for groups, no new privileges, the environment,
+      Branch: `calummoore/boat-parity-terminals-b25n`.
+- [x] Add real-UID tests for groups, no new privileges, the environment,
       symlinks, the byte cap, and identity conflicts.
-- [ ] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-terminals-b25n`.
+- [x] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-terminals-b25n`.
+
+Milestone completed after the orchestrator checked each helper against the
+terminal contract, one fix round for restored cleanup, and the complete
+gate. Evidence: `.context/boat-parity/reports/m7-implementor-round1.md`.
 
 ## Milestone 8: Boat terminal capability
 
@@ -386,13 +395,17 @@ Depends on: 9
 
 Depends on: 4, 5
 
-- [ ] Implement ensure and capability discovery through the trusted runtime.
-- [ ] Implement resize under the supervisor with the exact acknowledgment
+- [x] Implement ensure and capability discovery through the trusted runtime.
+- [x] Implement resize under the supervisor with the exact acknowledgment
       and the three proven outcomes.
-- [ ] Add an independent shared screen probe in a new file.
-- [ ] Add fake-server tests for ensure, capabilities, resize, and every
+- [x] Add an independent shared screen probe in a new file.
+- [x] Add fake-server tests for ensure, capabilities, resize, and every
       unconfirmed outcome.
-- [ ] Run the targeted tests and the early check.
+- [x] Run the targeted tests and the early check.
+
+Milestone completed after the orchestrator read the resize supervisor and
+its launch. Implementor call: both deadline modes use the same proof rule
+and reserve three seconds for cleanup. Evidence: the M11 session report.
 
 ## Milestone 12: Complete harness on the fake server
 
