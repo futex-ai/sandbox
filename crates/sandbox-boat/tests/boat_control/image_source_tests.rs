@@ -113,6 +113,7 @@ fn source_refusals() -> Vec<(Value, SandboxState)> {
         (with_value("snapshots", json!(false)), failed),
         (without_field("snapshots"), failed),
         (with_value("holdsCreatorLogins", json!(true)), failed),
+        (with_value("holdsCreatorLogins", Value::Null), failed),
         (without_field("holdsCreatorLogins"), failed),
         (with_value("state", json!("archived")), SandboxState::Paused),
         (

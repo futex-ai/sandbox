@@ -39,13 +39,9 @@ pub async fn exercise_resumable_lifecycle(
         wait_for_ready(lifecycle, &idle).await?;
         let id = idle.provider_ref;
         let paused = resumable.pause_sandbox(id.clone()).await?;
-        require_state(&paused, &id, SandboxState::Paused)?;
-        let inspected = lifecycle.inspect_sandbox(id.clone()).await?;
-        require_state(&inspected, &id, SandboxState::Paused)?;
+        require_transition(lifecycle, &paused, &id, SandboxState::Paused).await?;
         let resumed = resumable.resume_sandbox(id.clone()).await?;
-        require_state(&resumed, &id, SandboxState::Ready)?;
-        let inspected = lifecycle.inspect_sandbox(id.clone()).await?;
-        require_state(&inspected, &id, SandboxState::Ready)?;
+        require_transition(lifecycle, &resumed, &id, SandboxState::Ready).await?;
 
         let one_shot = resources
             .create_sandbox(
@@ -103,6 +99,17 @@ async fn wait_for_ready(lifecycle: &dyn SandboxLifecycle, created: &BackendSandb
             state: SandboxState::Creating,
         }),
     }
+}
+
+async fn require_transition(
+    lifecycle: &dyn SandboxLifecycle,
+    reply: &BackendSandbox,
+    id: &ProviderRef,
+    expected: SandboxState,
+) -> Result<()> {
+    require_state(reply, id, expected)?;
+    let inspected = lifecycle.inspect_sandbox(id.clone()).await?;
+    require_state(&inspected, id, expected)
 }
 
 fn require_state(sandbox: &BackendSandbox, id: &ProviderRef, expected: SandboxState) -> Result<()> {

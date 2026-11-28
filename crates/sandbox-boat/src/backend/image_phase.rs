@@ -5,50 +5,93 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use sandbox_interface::{
     BackendStreamProcessRequest, Error, IMAGE_COMMAND_OUTPUT_MAX_BYTES, ImageCommandFailure,
-    ProcessStreamEvent, ProcessStreamOutcome, ProviderRef, Result,
+    PROCESS_RUN_MAX_ARGV_BYTES, ProcessStreamEvent, ProcessStreamOutcome, ProviderRef, Result,
 };
+
+use crate::process;
 
 use super::{configured::BoatSandboxBackend, mapping};
 
 const IMAGE_COMMAND_TIMEOUT: Duration = Duration::from_secs(300);
 const CAPTURE: &str = include_str!("../trusted_runtime/helpers/image_capture.py");
 
-/// Identifies the command whose failure preparation must report.
-pub(super) enum ImagePhase {
-    /// The setup script.
+enum ImagePhase {
     Setup,
-    /// One verification command at its zero-based request index.
     Verify(usize),
 }
 
-/// Runs one non-login shell within the workload supervisor and its access budget.
-pub(super) async fn run(
-    backend: &BoatSandboxBackend,
-    source_provider_ref: &ProviderRef,
-    script: &str,
+/// A validated workload request with the image phase it serves.
+pub(super) struct ImagePhaseRequest {
+    request: BackendStreamProcessRequest,
     phase: ImagePhase,
-) -> Result<()> {
-    let mut events = backend
-        .runtime
-        .stream_process(BackendStreamProcessRequest {
+}
+
+/// Builds and validates setup followed by verification in request order.
+pub(super) fn validated_requests(
+    source_provider_ref: &ProviderRef,
+    setup_script: String,
+    verify_commands: Vec<String>,
+) -> Result<Vec<ImagePhaseRequest>> {
+    let mut phases = Vec::with_capacity(verify_commands.len() + 1);
+    phases.push(ImagePhaseRequest::new(
+        source_provider_ref,
+        setup_script,
+        ImagePhase::Setup,
+    )?);
+    for (index, script) in verify_commands.into_iter().enumerate() {
+        phases.push(ImagePhaseRequest::new(
+            source_provider_ref,
+            script,
+            ImagePhase::Verify(index),
+        )?);
+    }
+    Ok(phases)
+}
+
+impl ImagePhaseRequest {
+    fn new(
+        source_provider_ref: &ProviderRef,
+        mut script: String,
+        phase: ImagePhase,
+    ) -> Result<Self> {
+        let command = "/usr/bin/python3".to_owned();
+        let mut args = vec![
+            "-I".to_owned(),
+            "-S".to_owned(),
+            "-c".to_owned(),
+            CAPTURE.to_owned(),
+            IMAGE_COMMAND_OUTPUT_MAX_BYTES.to_string(),
+        ];
+        let prefix = "set -eu\n";
+        let wrapper_bytes =
+            command.len() + args.iter().map(String::len).sum::<usize>() + prefix.len();
+        let limit = PROCESS_RUN_MAX_ARGV_BYTES.saturating_sub(wrapper_bytes);
+        if script.len() > limit {
+            return Err(Error::CommandTooLarge { limit });
+        }
+        script.insert_str(0, prefix);
+        args.push(script);
+
+        let request = BackendStreamProcessRequest {
             sandbox_provider_ref: source_provider_ref.clone(),
-            command: "/usr/bin/python3".to_owned(),
-            args: vec![
-                "-I".to_owned(),
-                "-S".to_owned(),
-                "-c".to_owned(),
-                CAPTURE.to_owned(),
-                IMAGE_COMMAND_OUTPUT_MAX_BYTES.to_string(),
-                format!("set -eu\n{script}"),
-            ],
+            command,
+            args,
             cwd: None,
             envs: Default::default(),
             stdout_limit: IMAGE_COMMAND_OUTPUT_MAX_BYTES + 1,
             stderr_limit: 16,
             deadline: IMAGE_COMMAND_TIMEOUT,
             idle_timeout: IMAGE_COMMAND_TIMEOUT,
-        })
-        .await?;
+        };
+        process::validate(&request)?;
+        Ok(Self { request, phase })
+    }
+}
+
+/// Runs one non-login shell within the workload supervisor and its access budget.
+pub(super) async fn run(backend: &BoatSandboxBackend, phase: ImagePhaseRequest) -> Result<()> {
+    let ImagePhaseRequest { request, phase } = phase;
+    let mut events = backend.runtime.stream_process(request).await?;
 
     // The helper reports capture length on stdout and the shell status on stderr.
     let mut reported_bytes = 0;

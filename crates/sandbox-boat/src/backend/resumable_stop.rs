@@ -11,7 +11,7 @@ use crate::{
     BoatAdapterError,
     control::{
         stop::{BoatStopOperation, BoatStopRequest, BoatStopStatus},
-        types::BoatSandboxState,
+        types::{BoatSandbox, BoatSandboxState},
     },
     transport::request::valid_stop_id,
 };
@@ -43,8 +43,8 @@ async fn stop_and_wait(
     }
 
     let state = resumable::resumable_state(&sandbox)?;
-    let operation = match state {
-        SandboxState::Paused | SandboxState::Destroying => sandbox.stop.clone(),
+    let reply = match state {
+        SandboxState::Paused | SandboxState::Destroying => None,
         SandboxState::Ready => {
             let stopped = mapping::control_result(
                 backend
@@ -59,22 +59,23 @@ async fn stop_and_wait(
                     state: SandboxState::Failed,
                 });
             }
-            stopped
-                .operation
-                .or_else(|| stopped.sandbox.and_then(|sandbox| sandbox.stop))
+            Some(stopped)
         }
         _ => return Err(Error::SandboxStateConflict { state }),
     };
-    let stop_id = operation.as_ref().and_then(|stop| stop.id.as_deref());
-    if stop_id.is_some_and(|id| !valid_stop_id(id)) {
-        return Err(mapping::backend_unavailable(backend_id));
-    }
-    if pause_confirmed(state, stop_id, operation.as_ref(), None)? {
+    let (operation, observation) = match &reply {
+        Some(reply) => (reply.operation.as_ref(), reply.sandbox.as_ref()),
+        None => (None, Some(&sandbox)),
+    };
+    let mut stop = StopIdentity::default();
+    stop.observe(operation, observation, backend_id)?;
+    let summary = observation.and_then(|sandbox| sandbox.stop.as_ref());
+    if stop.confirmed(state, operation, summary)? {
         return Ok(mapping::sandbox(sandbox));
     }
 
     loop {
-        let exact = match stop_id {
+        let exact = match stop.id() {
             Some(id) => match backend.control.get_stop(provider_ref.as_str(), id).await {
                 Err(BoatAdapterError::NotFound) => None,
                 result => {
@@ -96,34 +97,90 @@ async fn stop_and_wait(
         ) {
             return Err(Error::SandboxStateConflict { state });
         }
-        if pause_confirmed(state, stop_id, exact.as_ref(), sandbox.stop.as_ref())? {
+        stop.observe(None, Some(&sandbox), backend_id)?;
+        if stop.confirmed(state, exact.as_ref(), sandbox.stop.as_ref())? {
             return Ok(mapping::sandbox(sandbox));
         }
         sleep(STOP_POLL_INTERVAL).await;
     }
 }
 
-/// Requires operation evidence when pause identified a stop before polling.
-fn pause_confirmed(
-    state: SandboxState,
-    stop_id: Option<&str>,
-    record: Option<&BoatStopOperation>,
-    summary: Option<&BoatStopOperation>,
-) -> Result<bool> {
-    let mut completed = stop_id.is_none();
-    for stop in [record, summary].into_iter().flatten() {
-        if stop.forced == Some(true) {
-            return Err(Error::SandboxStateConflict {
-                state: SandboxState::Failed,
-            });
-        }
-        if stop_id.is_some() && stop.id.as_deref() == stop_id {
-            match stop.status {
-                BoatStopStatus::Superseded => return Err(Error::SandboxStateConflict { state }),
-                BoatStopStatus::Completed if stop.forced == Some(false) => completed = true,
-                _ => {}
-            }
+#[derive(Default)]
+enum StopIdentity {
+    #[default]
+    Unidentified,
+    Identified(String),
+}
+
+impl StopIdentity {
+    fn id(&self) -> Option<&str> {
+        match self {
+            Self::Unidentified => None,
+            Self::Identified(id) => Some(id),
         }
     }
-    Ok(state == SandboxState::Paused && completed)
+
+    /// Selects the first stop ID that is current for this pause.
+    fn observe(
+        &mut self,
+        operation: Option<&BoatStopOperation>,
+        sandbox: Option<&BoatSandbox>,
+        backend_id: &str,
+    ) -> Result<()> {
+        if matches!(self, Self::Identified(_)) {
+            return Ok(());
+        }
+        let id = operation.and_then(|stop| stop.id.as_deref()).or_else(|| {
+            let sandbox = sandbox?;
+            let stop = sandbox.stop.as_ref()?;
+            match (stop.status, sandbox.state) {
+                (BoatStopStatus::Pending | BoatStopStatus::Failing, _)
+                | (BoatStopStatus::Completed, BoatSandboxState::Archived) => stop.id.as_deref(),
+                _ => None,
+            }
+        });
+        if let Some(id) = id {
+            if !valid_stop_id(id) {
+                return Err(mapping::backend_unavailable(backend_id));
+            }
+            *self = Self::Identified(id.to_owned());
+        }
+        Ok(())
+    }
+
+    /// Confirms an archive only when the stop evidence belongs to this pause.
+    fn confirmed(
+        &self,
+        state: SandboxState,
+        record: Option<&BoatStopOperation>,
+        summary: Option<&BoatStopOperation>,
+    ) -> Result<bool> {
+        let id = self.id();
+        let mut completed = id.is_none();
+        for stop in [record, summary].into_iter().flatten() {
+            let observed = stop.id.as_deref();
+            if id.is_some() && observed.is_some() && observed != id {
+                return Ok(false);
+            }
+            let matches_id = id.is_some() && observed == id;
+            if stop.status == BoatStopStatus::Superseded && !matches_id {
+                continue;
+            }
+            if stop.forced == Some(true) {
+                return Err(Error::SandboxStateConflict {
+                    state: SandboxState::Failed,
+                });
+            }
+            if matches_id {
+                match stop.status {
+                    BoatStopStatus::Superseded => {
+                        return Err(Error::SandboxStateConflict { state });
+                    }
+                    BoatStopStatus::Completed if stop.forced == Some(false) => completed = true,
+                    _ => {}
+                }
+            }
+        }
+        Ok(state == SandboxState::Paused && completed)
+    }
 }

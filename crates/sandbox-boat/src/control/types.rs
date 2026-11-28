@@ -72,7 +72,7 @@ impl BoatCreateSandbox {
             Some(snapshots) => snapshots == self.snapshots,
             None => create_reply || (recovery && !self.snapshots),
         };
-        let ttl_matches = (recovery && self.snapshots)
+        let ttl_matches = (!create_reply && self.snapshots)
             || (create_reply && sandbox.ttl_seconds.is_none())
             || sandbox.ttl_seconds == Some(self.ttl_seconds);
         size_matches

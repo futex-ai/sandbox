@@ -1,9 +1,11 @@
 //! The resumable probe verifies transitions by inspecting the original sandbox.
 
+use std::sync::Arc;
+
 use unimock::{MockFn, Unimock, matching};
 
 use crate::{
-    BackendSandbox, Error, ProviderRef, SandboxLifecycleMock, SandboxLifetime,
+    BackendSandbox, Error, ProviderRef, Result, SandboxLifecycleMock, SandboxLifetime,
     SandboxResumableLifecycleMock, SandboxState,
 };
 
@@ -13,7 +15,21 @@ const IDLE_ID: &str = "resumable";
 const ONE_SHOT_ID: &str = "one-shot";
 
 #[tokio::test]
-async fn backend_reporting_unverified_pause_fails_the_probe() {
+async fn backend_reporting_unverified_transition_fails_the_probe() {
+    for (transition, observed) in [
+        ("pause", SandboxState::Ready),
+        ("resume", SandboxState::Paused),
+    ] {
+        let result = probe_with_idle_inspection(observed).await;
+
+        assert!(
+            matches!(result, Err(Error::SandboxStateConflict { state }) if state == observed),
+            "{transition}: {result:?}"
+        );
+    }
+}
+
+async fn probe_with_idle_inspection(idle_state: SandboxState) -> Result<()> {
     let lifecycle = Unimock::new((
         SandboxLifecycleMock::create_sandbox
             .each_call(matching!(_))
@@ -23,12 +39,17 @@ async fn backend_reporting_unverified_pause_fails_the_probe() {
             .answers(&|_, request| Ok(Some(ready(request.lifetime)))),
         SandboxLifecycleMock::inspect_sandbox
             .each_call(matching!(_))
-            .answers(&|_, provider_ref| {
+            .answers_arc(Arc::new(move |_, provider_ref| {
+                let state = if provider_ref.as_str() == IDLE_ID {
+                    idle_state
+                } else {
+                    SandboxState::Ready
+                };
                 Ok(BackendSandbox {
                     provider_ref,
-                    state: SandboxState::Ready,
+                    state,
                 })
-            }),
+            })),
         SandboxLifecycleMock::destroy_sandbox
             .each_call(matching!(_))
             .answers(&|_, _| Ok(())),
@@ -60,17 +81,7 @@ async fn backend_reporting_unverified_pause_fails_the_probe() {
     ))
     .no_verify_in_drop();
 
-    let result = exercise_resumable_lifecycle(&lifecycle, &resumable, "general").await;
-
-    assert!(
-        matches!(
-            result,
-            Err(Error::SandboxStateConflict {
-                state: SandboxState::Ready
-            })
-        ),
-        "{result:?}"
-    );
+    exercise_resumable_lifecycle(&lifecycle, &resumable, "general").await
 }
 
 fn ready(lifetime: SandboxLifetime) -> BackendSandbox {

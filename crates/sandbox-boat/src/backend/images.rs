@@ -6,11 +6,7 @@ use sandbox_interface::{
     Result, RetainedSandboxRef, SandboxId, SandboxImagePreparation,
 };
 
-use super::{
-    configured::BoatSandboxBackend,
-    image_phase::{self, ImagePhase},
-    image_source,
-};
+use super::{configured::BoatSandboxBackend, image_phase, image_source};
 
 #[async_trait]
 impl SandboxImagePreparation for BoatSandboxBackend {
@@ -47,6 +43,8 @@ async fn prepare_source(
     for input in &input_files {
         image_source::validate_file(input)?;
     }
+    let phases =
+        image_phase::validated_requests(&source_provider_ref, setup_script, verify_commands)?;
     image_source::require_ready(backend, &source_provider_ref).await?;
 
     for input in input_files {
@@ -60,21 +58,8 @@ async fn prepare_source(
             })
             .await?;
     }
-    image_phase::run(
-        backend,
-        &source_provider_ref,
-        &setup_script,
-        ImagePhase::Setup,
-    )
-    .await?;
-    for (index, command) in verify_commands.iter().enumerate() {
-        image_phase::run(
-            backend,
-            &source_provider_ref,
-            command,
-            ImagePhase::Verify(index),
-        )
-        .await?;
+    for phase in phases {
+        image_phase::run(backend, phase).await?;
     }
     scrub_and_measure()
 }
