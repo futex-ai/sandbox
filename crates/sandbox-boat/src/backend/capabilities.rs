@@ -1,14 +1,15 @@
-//! Dispatch for the three Boat capabilities supported by this crate.
+//! Dispatch for Boat lifecycle, snapshots, capacity, and port ingress.
 
 use async_trait::async_trait;
 use sandbox_interface::{
     BackendCreateSandboxRequest, BackendCreateSnapshotRequest, BackendInspectSnapshotRequest,
-    BackendManagedSandbox, BackendSandbox, BackendSnapshot, BackendSnapshotCreateOutcome,
-    BackendSnapshotInventory, BackendSnapshotRecovery, ProviderRef, ResourceKind, Result,
-    SandboxAccountCapacity, SandboxLifecycle, SandboxSizeOffer, SandboxSnapshots,
+    BackendManagedSandbox, BackendPortIngressRequest, BackendSandbox, BackendSnapshot,
+    BackendSnapshotCreateOutcome, BackendSnapshotInventory, BackendSnapshotRecovery, PortIngress,
+    ProviderRef, ResourceKind, Result, SandboxAccountCapacity, SandboxLifecycle,
+    SandboxPortIngress, SandboxSizeOffer, SandboxSnapshots,
 };
 
-use super::{capacity, configured::BoatSandboxBackend, lifecycle, mapping, snapshots};
+use super::{capacity, configured::BoatSandboxBackend, ingress, lifecycle, mapping, snapshots};
 
 #[async_trait]
 impl SandboxLifecycle for BoatSandboxBackend {
@@ -83,5 +84,12 @@ impl SandboxSnapshots for BoatSandboxBackend {
 impl SandboxAccountCapacity for BoatSandboxBackend {
     async fn account_capacity(&self) -> Result<Vec<SandboxSizeOffer>> {
         capacity::offers(self).await
+    }
+}
+
+#[async_trait]
+impl SandboxPortIngress for BoatSandboxBackend {
+    async fn port_ingress(&self, request: BackendPortIngressRequest) -> Result<PortIngress> {
+        ingress::resolve(self, request).await
     }
 }

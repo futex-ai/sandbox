@@ -98,9 +98,14 @@ fn list(state: &State, url: &Url) -> Reply {
 fn resource(state: &mut State, request: &CapturedRequest, path: &str) -> Reply {
     if let Some(id) = path.strip_prefix("/api/v1/sandboxes/") {
         return match request.method.as_str() {
-            "GET" => state.sandboxes.get(id).map_or_else(
+            "GET" => state.sandboxes.get_mut(id).map_or_else(
                 || error(404, "not_found"),
-                |row| Reply::json(200, json!({"ok":true,"type":"sandbox.info","sandbox":row})),
+                |row| {
+                    if let Some(prepare) = state.on_sandbox_read {
+                        prepare(row);
+                    }
+                    Reply::json(200, json!({"ok":true,"type":"sandbox.info","sandbox":row}))
+                },
             ),
             "DELETE" => delete(state, request, id),
             _ => error(400, "invalid_request"),

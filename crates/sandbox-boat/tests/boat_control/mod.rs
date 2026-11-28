@@ -9,6 +9,8 @@ mod create_rejection_tests;
 mod deletion_request_tests;
 mod idle_create_tests;
 mod idle_recovery_tests;
+mod ingress_response_tests;
+mod ingress_tests;
 mod lifecycle_tests;
 mod recovery_tests;
 mod refusal_tests;
