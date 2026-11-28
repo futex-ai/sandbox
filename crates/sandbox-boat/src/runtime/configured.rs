@@ -1,6 +1,6 @@
 //! Trusted runtime composition and capability orchestration.
 
-use std::{sync::Arc, time::Duration};
+use std::{fmt, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use sandbox_interface::{
@@ -8,7 +8,7 @@ use sandbox_interface::{
     BackendRunProcessRequest, BackendStreamProcessRequest, BackendWriteFileRequest,
     ProcessEventStream, ProviderRef, ReadOnlyExecOutput, Result, SandboxProcessOutput,
 };
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout_at};
 
 use crate::{
     backend::access_gate,
@@ -19,6 +19,29 @@ use crate::{
 };
 
 use super::api::{BoatRuntimeApi, HelperOutput};
+
+/// An adapter-generated command for the trusted root helper loader.
+pub struct TrustedHelperCommand(String);
+
+impl TrustedHelperCommand {
+    /// Wraps the exact command built by the adapter.
+    #[must_use]
+    pub fn new(command: String) -> Self {
+        Self(command)
+    }
+
+    /// Returns the command for provider dispatch.
+    #[must_use]
+    pub fn into_inner(self) -> String {
+        self.0
+    }
+}
+
+impl fmt::Debug for TrustedHelperCommand {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("TrustedHelperCommand([redacted])")
+    }
+}
 
 /// Supported runtime operations over a Boat sandbox.
 #[unimock::unimock(api = BoatRuntimeMock)]
@@ -40,6 +63,14 @@ pub trait BoatRuntime: Send + Sync {
     async fn read_file(&self, request: BackendReadFileRequest) -> Result<BackendFileContent>;
     /// Performs verified atomic replacement with trusted uncertainty fencing.
     async fn write_file(&self, request: BackendWriteFileRequest) -> Result<()>;
+    /// Runs a trusted root helper after the sandbox access gate.
+    /// The timeout covers access and execution. The caller verifies the output.
+    async fn trusted_helper(
+        &self,
+        provider_ref: &ProviderRef,
+        command: TrustedHelperCommand,
+        timeout: Duration,
+    ) -> Result<HelperOutput>;
 }
 
 /// Trusted runtime implemented over Boat's documented HTTPS API.
@@ -111,5 +142,29 @@ impl BoatRuntime for BoatTrustedRuntime {
     }
     async fn write_file(&self, request: BackendWriteFileRequest) -> Result<()> {
         files::write::write(self, request).await
+    }
+    async fn trusted_helper(
+        &self,
+        provider_ref: &ProviderRef,
+        command: TrustedHelperCommand,
+        timeout: Duration,
+    ) -> Result<HelperOutput> {
+        let deadline = Instant::now()
+            .checked_add(timeout)
+            .ok_or_else(|| self.unavailable())?;
+        if self.access(provider_ref, deadline, None).await?.is_none() {
+            return Err(self.unavailable());
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(self.unavailable());
+        }
+        let helper = self
+            .api
+            .helper(provider_ref.as_str(), command.into_inner(), remaining);
+        match timeout_at(deadline, helper).await {
+            Ok(Ok(output)) if Instant::now() < deadline => Ok(output),
+            _ => Err(self.unavailable()),
+        }
     }
 }
