@@ -43,17 +43,25 @@ def read_file_at(directory, name, maximum):
 
 
 def write_at(directory, name, value, uid=0, gid=0):
-    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+    # Reserve .write_ for temporary files. Native staging names exclude underscores.
+    temporary = '.write_' + os.urandom(16).hex()
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
                  0o600, dir_fd=directory)
     try:
-        view = memoryview(value)
-        while view:
-            view = view[os.write(fd, view):]
-        os.fchown(fd, uid, gid)
-        os.fsync(fd)
+        try:
+            view = memoryview(value)
+            while view:
+                view = view[os.write(fd, view):]
+            os.fchown(fd, uid, gid)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.link(temporary, name, src_dir_fd=directory, dst_dir_fd=directory,
+                follow_symlinks=False)
     finally:
-        os.close(fd)
-    os.fsync(directory)
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temporary, dir_fd=directory)
+        os.fsync(directory)
 
 
 def emit(kind, **fields):

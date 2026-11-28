@@ -6,6 +6,7 @@ mod file_tests;
 mod fixture;
 mod helper_sources;
 mod image_phase_tests;
+mod marker_publication_tests;
 mod process_tests;
 mod race_tests;
 mod reconciliation_tests;
