@@ -1,0 +1,27 @@
+//! Real mount and process cleanup in isolated Linux namespaces.
+
+use super::{
+    helper_sources::LOADER,
+    terminal_fixture::{PREFIX, SUPERVISE, TerminalFixture, assert_result, namespace_python},
+};
+
+#[test]
+fn terminal_restored_cleanup_unmounts_drives_and_removes_terminal_state() {
+    let terminal = TerminalFixture::new();
+    let supervisor = terminal.start_attempt(8192);
+    let manifest = terminal.restore_manifest();
+    let restore = terminal.fixture.attempt(manifest.clone());
+    let output = namespace_python(include_str!("terminal_restore.py"), true)
+        .arg(LOADER)
+        .arg(&terminal.storage)
+        .arg(&terminal.terminal_id)
+        .arg(&terminal.fixture.account.name)
+        .arg(manifest["drive_directory"].as_str().unwrap())
+        .arg(manifest["drive_mount"].as_str().unwrap())
+        .args(supervisor.loader_args(SUPERVISE))
+        .arg(format!("{PREFIX}{}", terminal.terminal_id))
+        .args(restore.loader_args("terminal-restore-cleanup"))
+        .output()
+        .unwrap();
+    assert_result(&output, 0, b"");
+}

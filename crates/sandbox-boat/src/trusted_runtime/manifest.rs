@@ -65,6 +65,30 @@ impl Bundle {
                     "cleanup",
                     STANDARD.encode(sandbox_runtime_assets::REGULAR_FILE_CLEANUP),
                 ),
+                (
+                    "terminal_storage",
+                    STANDARD.encode(include_str!("helpers/terminal_storage.py")),
+                ),
+                (
+                    "terminal_identity",
+                    STANDARD.encode(include_str!("helpers/terminal_identity.py")),
+                ),
+                (
+                    "terminal_pty",
+                    STANDARD.encode(include_str!("helpers/terminal_pty.py")),
+                ),
+                (
+                    "terminal",
+                    STANDARD.encode(include_str!("helpers/terminal.py")),
+                ),
+                (
+                    "terminal_control",
+                    STANDARD.encode(include_str!("helpers/terminal_control.py")),
+                ),
+                (
+                    "terminal_cleanup",
+                    STANDARD.encode(include_str!("helpers/terminal_cleanup.py")),
+                ),
             ]),
         }
     }
