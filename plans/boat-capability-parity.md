@@ -275,15 +275,20 @@ the gate returns `SandboxStateConflict`, and an active stop maps to
 
 Depends on: 3, 4
 
-- [ ] Implement `SandboxPortIngress` with the refused ports, port 0, the
+- [x] Implement `SandboxPortIngress` with the refused ports, port 0, the
       one-shot refusal, the subdomain check, the URL cross-check, and the
       cookie credential.
-- [ ] Map Boat's errors, including the 51st port.
-- [ ] Add an independent shared ingress probe in a new file.
-- [ ] Add fake-server tests: idempotent repeat, each refusal before any
+- [x] Map Boat's errors, including the 51st port.
+- [x] Add an independent shared ingress probe in a new file.
+- [x] Add fake-server tests: idempotent repeat, each refusal before any
       request, a null or malformed subdomain, a mismatched URL, a missing
       token, a redirect, and no secret in errors or `Debug`.
-- [ ] Run the targeted tests and the early check.
+- [x] Run the targeted tests and the early check.
+
+Milestone completed after the orchestrator read the ingress code and its
+tests. Implementor call: Boat HTTP 400 on `/host` maps to `InvalidPort`,
+because Boat documents a generic 400 for host refusals. A live check must
+confirm the 51st-port answer. Evidence: the M5 session report.
 
 ## Milestone 6: Boat resumable lifecycle
 

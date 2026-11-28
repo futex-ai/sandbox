@@ -7,6 +7,8 @@ mod capacity_tests;
 mod conformance_tests;
 mod create_rejection_tests;
 mod deletion_request_tests;
+mod ingress_response_tests;
+mod ingress_tests;
 mod lifecycle_tests;
 mod recovery_tests;
 mod refusal_tests;

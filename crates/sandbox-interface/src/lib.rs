@@ -20,6 +20,7 @@ mod capacity;
 pub mod conformance;
 mod conformance_files;
 mod conformance_image;
+mod conformance_ingress;
 mod conformance_network;
 mod conformance_probes;
 mod conformance_process;
@@ -78,6 +79,7 @@ pub use self::capacity::{
     ExactDecimal, ResourceAmount, ResourceUnit, SandboxPrice, SandboxPriceUnit, SandboxResources,
     SandboxSizeOffer, SandboxSizeSelection,
 };
+pub use self::conformance_ingress::exercise_port_ingress;
 pub use self::constants::{
     FILE_TRANSFER_MAX_BYTES, FILE_TRANSFER_PATH_MAX_BYTES, IMAGE_COMMAND_OUTPUT_MAX_BYTES,
     SANDBOX_PROFILE_MAX_BYTES, SANDBOX_PROFILE_MAX_ITEMS, valid_sandbox_profile_name,
