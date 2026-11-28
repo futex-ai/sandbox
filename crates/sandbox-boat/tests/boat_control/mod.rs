@@ -11,6 +11,7 @@ mod idle_create_tests;
 mod idle_recovery_tests;
 mod image_phase_failure_tests;
 mod image_prepare_tests;
+mod image_scrub_tests;
 mod image_source_tests;
 mod ingress_response_tests;
 mod ingress_tests;

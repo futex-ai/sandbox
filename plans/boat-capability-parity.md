@@ -383,13 +383,17 @@ Depends on: 6
 
 Depends on: 9
 
-- [ ] Stop the named helper processes with bounded escalation, check for
+- [x] Stop the named helper processes with bounded escalation, check for
       credentials, remove `ASCII_TOKEN` from the controller's startup files,
       stop workload processes, and remove completed staging only.
-- [ ] Clean caches without following symlinks, and measure the size as root
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Clean caches without following symlinks, and measure the size as root
       with no partial total.
-- [ ] Add fake-server and real-UID tests.
-- [ ] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Add fake-server and real-UID tests.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
 
 ## Milestone 11: Boat screens
 

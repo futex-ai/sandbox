@@ -1,0 +1,29 @@
+//! Image cleanup against real users, mounts, and Linux process identities.
+
+use super::{fixture::Fixture, image_fixture, terminal_fixture::assert_result};
+
+const SCRIPT: &str = include_str!("image_process_fixture.py");
+
+#[test]
+fn image_scrub_kills_term_ignoring_helpers_unmounts_the_drive_and_cleans_temporary_files() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "scrub");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_scrub_fails_when_a_process_has_received_kill_but_has_not_exited() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "survivor");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_scrub_refuses_workload_credential_files_and_environment() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "credentials");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_quiesce_stops_the_workload_and_preserves_controller_and_root_processes() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "quiesce");
+    assert_result(&result, 0, b"");
+}

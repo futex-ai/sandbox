@@ -2,6 +2,7 @@
 
 pub(super) mod fixture;
 pub(super) mod image_fixture;
+pub(super) mod image_scrub_fixture;
 pub(super) mod requests;
 pub(super) mod state;
 pub(super) mod wire;
@@ -14,5 +15,5 @@ mod snapshot_routes;
 mod tls;
 
 mod runtime_frames;
-mod runtime_routes;
+pub(super) mod runtime_routes;
 pub(super) mod runtime_state;

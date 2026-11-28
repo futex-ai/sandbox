@@ -88,6 +88,8 @@ async fn files_commit_before_setup_and_all_checks_run_before_scrub_refusal() {
             ("GET", None),
             ("PATCH", Some(300)),
             ("supervise", None),
+            ("GET", None),
+            ("PATCH", Some(20)),
         ]
     );
     let state = fixture.state.lock().unwrap();

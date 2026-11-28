@@ -25,9 +25,14 @@ impl PhaseReply {
 }
 
 pub async fn start(phases: &[(usize, i32)]) -> Fixture {
-    let conventions = BoatRuntimeConventions::default()
-        .with_idle_timeout_seconds(20)
-        .unwrap();
+    start_with_conventions(phases, BoatRuntimeConventions::default()).await
+}
+
+pub async fn start_with_conventions(
+    phases: &[(usize, i32)],
+    conventions: BoatRuntimeConventions,
+) -> Fixture {
+    let conventions = conventions.with_idle_timeout_seconds(20).unwrap();
     let fixture = Fixture::start_with_conventions(conventions).await;
     put_sandbox(&fixture, source());
     fixture.state.lock().unwrap().runtime.image_phases = phases

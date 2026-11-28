@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 use super::{
-    runtime_frames,
+    image_scrub_fixture, runtime_frames,
     runtime_state::{Process, RuntimeState},
     state::error,
     wire::{CapturedRequest, Reply},
@@ -20,6 +20,14 @@ pub(super) fn handle(
     let path = url.path();
     if path.ends_with("/commands") && request.method == "POST" {
         let command = request.body["command"].as_str().unwrap();
+        if let Some((entry, _)) = image_scrub_fixture::entry_arguments(command) {
+            return Some(
+                state
+                    .image_helper_replies
+                    .remove(entry)
+                    .unwrap_or_else(|| finished(49, "")),
+            );
+        }
         let fields = command.split(' ').collect::<Vec<_>>();
         let action = *fields.last().unwrap();
         if request.body["detached"] == true {

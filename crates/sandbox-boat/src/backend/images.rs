@@ -6,7 +6,7 @@ use sandbox_interface::{
     Result, RetainedSandboxRef, SandboxId, SandboxImagePreparation,
 };
 
-use super::{configured::BoatSandboxBackend, image_phase, image_source};
+use super::{configured::BoatSandboxBackend, image_phase, image_scrub, image_source};
 
 #[async_trait]
 impl SandboxImagePreparation for BoatSandboxBackend {
@@ -61,7 +61,7 @@ async fn prepare_source(
     for phase in phases {
         image_phase::run(backend, phase).await?;
     }
-    scrub_and_measure()
+    image_scrub::scrub_and_measure(backend, &source_provider_ref).await
 }
 
 fn with_retained_source(error: Error, sandbox_id: SandboxId, provider_ref: ProviderRef) -> Error {
@@ -81,9 +81,4 @@ fn with_retained_source(error: Error, sandbox_id: SandboxId, provider_ref: Provi
         },
         error => error,
     }
-}
-
-/// Preparation fails here until the scrub and size measurement are implemented.
-fn scrub_and_measure() -> Result<u64> {
-    Err(Error::ImageScrubFailed)
 }
