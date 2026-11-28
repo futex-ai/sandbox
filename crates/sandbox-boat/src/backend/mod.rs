@@ -6,6 +6,8 @@ pub(crate) mod access_gate;
 mod capabilities;
 mod capacity;
 mod identity;
+mod image_phase;
+mod image_source;
 mod images;
 mod ingress;
 mod lifecycle;

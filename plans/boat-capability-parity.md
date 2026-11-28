@@ -368,12 +368,16 @@ Depends on: 4, 7
 
 Depends on: 6
 
-- [ ] Add the platform-owner check, early file validation, the
+- [x] Add the platform-owner check, early file validation, the
       capture-enabled check, and the `holdsCreatorLogins` check.
-- [ ] Stage files and run setup and ordered verification as the workload
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Stage files and run setup and ordered verification as the workload
       through non-login shells. Keep E2B's retained-source error rules.
-- [ ] Add fake-server and real-UID tests.
-- [ ] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Add fake-server and real-UID tests.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
+- [x] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-lifecycle-and-images-sdai`.
 
 ## Milestone 10: Boat image scrub and measurement
 

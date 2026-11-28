@@ -1,7 +1,7 @@
 //! Confined regular-file transfer independent of provider native file safety.
 
 pub(crate) mod read;
-mod validation;
+pub(crate) mod validation;
 pub(crate) mod write;
 
 #[cfg(test)]

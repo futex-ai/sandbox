@@ -4,7 +4,8 @@ use sandbox_interface::{BackendCreateSandboxRequest, SandboxLifetime, SandboxSiz
 use sha2::{Digest, Sha256};
 
 use crate::{
-    control::types::BoatLabels, runtime_conventions::valid_ttl_seconds,
+    control::types::{BoatLabels, LIFETIME_LABEL, TTL_LABEL},
+    runtime_conventions::valid_ttl_seconds,
     transport::request::shared_snapshot_reference,
 };
 
@@ -12,8 +13,6 @@ pub(super) const DEPLOYMENT: &str = "sandbox.deployment";
 pub(super) const OPERATION: &str = "sandbox.operation";
 pub(super) const SANDBOX: &str = "sandbox.id";
 pub(super) const CONSUMER: &str = "sandbox.consumer";
-pub(super) const LIFETIME: &str = "sandbox.lifetime";
-pub(super) const TTL: &str = "sandbox.ttl";
 pub(super) const NETWORK: &str = "sandbox.network";
 
 pub(super) fn labels(
@@ -48,7 +47,7 @@ pub(super) fn labels(
         ("sandbox.size".to_owned(), size.to_owned()),
         (NETWORK.to_owned(), "open".to_owned()),
         (
-            LIFETIME.to_owned(),
+            LIFETIME_LABEL.to_owned(),
             request.lifetime.metadata_kind().to_owned(),
         ),
         (
@@ -60,7 +59,7 @@ pub(super) fn labels(
         ),
     ]);
     if matches!(request.lifetime, SandboxLifetime::OneShot { .. }) {
-        labels.insert(TTL.to_owned(), ttl.to_string());
+        labels.insert(TTL_LABEL.to_owned(), ttl.to_string());
     }
     labels
 }
@@ -79,8 +78,10 @@ fn snapshot_source(source: &str) -> String {
 }
 
 pub(super) fn lifetime(labels: &BoatLabels) -> Option<SandboxLifetime> {
-    let lifetime =
-        SandboxLifetime::from_metadata(labels.get(LIFETIME)?, labels.get(TTL).map(String::as_str))?;
+    let lifetime = SandboxLifetime::from_metadata(
+        labels.get(LIFETIME_LABEL)?,
+        labels.get(TTL_LABEL).map(String::as_str),
+    )?;
     match lifetime {
         SandboxLifetime::IdleAutoPause => Some(lifetime),
         SandboxLifetime::OneShot { max_lifetime } => {

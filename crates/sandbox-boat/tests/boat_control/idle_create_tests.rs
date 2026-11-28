@@ -101,30 +101,54 @@ async fn idle_create_snapshot_check_failures_are_delivery_ambiguous() {
 }
 
 #[tokio::test]
+async fn idle_create_follow_up_rejects_conflicting_settings() {
+    type SandboxEdit = fn(&mut Value);
+    let cases: [(&str, SandboxEdit); 4] = [
+        ("size", |sandbox| sandbox["type"] = json!("large")),
+        ("labels", |sandbox| {
+            sandbox["labels"]["sandbox.profile"] = json!("different-profile");
+        }),
+        ("monitoring", |sandbox| sandbox["monitoring"] = json!(true)),
+        ("TTL", |sandbox| sandbox["ttlSeconds"] = json!(1200)),
+    ];
+    for (field, change) in cases {
+        let fixture = fixture().await;
+        fixture.state.lock().unwrap().on_sandbox_read = Some(change);
+
+        let result = fixture.backend.create_sandbox(idle_request()).await;
+
+        let calls = fixture.captured();
+        assert_eq!(calls.len(), 2, "{field}");
+        assert_eq!(
+            (calls[0].method.as_str(), calls[0].path.as_str()),
+            ("POST", CREATE_PATH)
+        );
+        assert_eq!(calls[1].method, "GET");
+        assert_eq!(calls[1].path, format!("{CREATE_PATH}/{CREATED_ID}"));
+        assert!(
+            matches!(result, Err(Error::BackendUnavailable { ref backend_id }) if backend_id == "boat"),
+            "{field}: {result:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn create_rejects_inconsistent_snapshot_flags_before_dispatch() {
     let fixture = fixture().await;
     let control = fixture.control(Default::default());
     for (lifetime, snapshots, ttl_label) in [
         ("one_shot", true, Some("733")),
         ("idle_auto_pause", false, None),
+        ("idle_auto_pause", false, Some("733")),
         ("idle_auto_pause", true, Some("733")),
-        ("unknown", false, None),
+        ("unknown", true, None),
     ] {
         let mut labels = BoatLabels::from([("sandbox.lifetime".to_owned(), lifetime.to_owned())]);
         if let Some(ttl) = ttl_label {
             labels.insert("sandbox.ttl".to_owned(), ttl.to_owned());
         }
         let result = control
-            .create_sandbox(BoatCreateSandbox {
-                machine_type: "default".to_owned(),
-                ttl_seconds: IDLE_TTL,
-                no_env: true,
-                snapshots,
-                monitoring: false,
-                labels,
-                from: None,
-                operation: "fixture-operation".to_owned(),
-            })
+            .create_sandbox(control_request(labels, snapshots))
             .await;
         assert!(
             matches!(result, Err(BoatAdapterError::CreateNotSent { ref source })
@@ -132,6 +156,28 @@ async fn create_rejects_inconsistent_snapshot_flags_before_dispatch() {
             "{lifetime}, {snapshots}, {ttl_label:?}: {result:?}"
         );
         assert!(fixture.captured().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn one_shot_control_create_dispatches_with_absent_or_unknown_lifetime() {
+    for labels in [
+        BoatLabels::default(),
+        BoatLabels::from([("sandbox.lifetime".to_owned(), "unknown".to_owned())]),
+    ] {
+        let fixture = fixture().await;
+        let result = fixture
+            .control(Default::default())
+            .create_sandbox(control_request(labels.clone(), false))
+            .await;
+
+        let calls = fixture.captured();
+        assert_eq!(calls.len(), 1, "{labels:?}: {result:?}");
+        assert_eq!(calls[0].method, "POST");
+        assert_eq!(calls[0].path, CREATE_PATH);
+        assert_eq!(calls[0].body["snapshots"], false);
+        assert_eq!(calls[0].body["labels"], json!(labels));
+        assert_eq!(result.unwrap().id, CREATED_ID);
     }
 }
 
@@ -195,6 +241,19 @@ async fn create_checks_snapshot_acknowledgments_against_both_lifetimes() {
                 .as_str(),
             CREATED_ID
         );
+    }
+}
+
+fn control_request(labels: BoatLabels, snapshots: bool) -> BoatCreateSandbox {
+    BoatCreateSandbox {
+        machine_type: "default".to_owned(),
+        ttl_seconds: IDLE_TTL,
+        no_env: true,
+        snapshots,
+        monitoring: false,
+        labels,
+        from: None,
+        operation: "fixture-operation".to_owned(),
     }
 }
 

@@ -5,6 +5,8 @@ use std::{collections::BTreeMap, sync::Arc};
 use serde_json::Value;
 use tokio::sync::Notify;
 
+use super::image_fixture::PhaseReply;
+
 #[derive(Clone, Copy, Default, Debug)]
 pub enum Fault {
     #[default]
@@ -44,6 +46,7 @@ pub struct RuntimeState {
     pub process_outputs: BTreeMap<u64, ProcessOutput>,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
+    pub image_phases: Vec<PhaseReply>,
     pub code: i32,
     pub start_pid: u32,
     pub exited: bool,
@@ -70,6 +73,7 @@ impl Default for RuntimeState {
             process_outputs: BTreeMap::new(),
             stdout: b"stdout".to_vec(),
             stderr: b"stderr".to_vec(),
+            image_phases: Vec::new(),
             code: 0,
             start_pid: 100,
             exited: true,

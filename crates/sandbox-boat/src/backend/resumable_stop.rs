@@ -8,6 +8,7 @@ use sandbox_interface::{
 use tokio::time::{sleep, timeout};
 
 use crate::{
+    BoatAdapterError,
     control::{
         stop::{BoatStopOperation, BoatStopRequest, BoatStopStatus},
         types::BoatSandboxState,
@@ -43,17 +44,8 @@ async fn stop_and_wait(
 
     let state = resumable::resumable_state(&sandbox)?;
     let operation = match state {
-        SandboxState::Paused
-            if sandbox
-                .stop
-                .as_ref()
-                .is_some_and(|stop| stop.status == BoatStopStatus::Completed) =>
-        {
-            check_stop(sandbox.stop.as_ref(), state)?;
-            return Ok(mapping::sandbox(sandbox));
-        }
-        SandboxState::Destroying => sandbox.stop,
-        SandboxState::Ready | SandboxState::Paused => {
+        SandboxState::Paused | SandboxState::Destroying => sandbox.stop.clone(),
+        SandboxState::Ready => {
             let stopped = mapping::control_result(
                 backend
                     .control
@@ -73,25 +65,27 @@ async fn stop_and_wait(
         }
         _ => return Err(Error::SandboxStateConflict { state }),
     };
-    check_stop(operation.as_ref(), state)?;
     let stop_id = operation.as_ref().and_then(|stop| stop.id.as_deref());
     if stop_id.is_some_and(|id| !valid_stop_id(id)) {
         return Err(mapping::backend_unavailable(backend_id));
     }
+    if pause_confirmed(state, stop_id, operation.as_ref(), None)? {
+        return Ok(mapping::sandbox(sandbox));
+    }
 
     loop {
         let exact = match stop_id {
-            Some(id) => {
-                let stop = mapping::control_result(
-                    backend.control.get_stop(provider_ref.as_str(), id).await,
-                    backend_id,
-                    Some(ResourceKind::Sandbox),
-                )?;
-                if stop.id.as_deref() != Some(id) {
-                    return Err(mapping::backend_unavailable(backend_id));
+            Some(id) => match backend.control.get_stop(provider_ref.as_str(), id).await {
+                Err(BoatAdapterError::NotFound) => None,
+                result => {
+                    let stop =
+                        mapping::control_result(result, backend_id, Some(ResourceKind::Sandbox))?;
+                    if stop.id.as_deref() != Some(id) {
+                        return Err(mapping::backend_unavailable(backend_id));
+                    }
+                    Some(stop)
                 }
-                Some(stop)
-            }
+            },
             None => None,
         };
         let sandbox = resumable::read(backend, provider_ref).await?;
@@ -102,33 +96,34 @@ async fn stop_and_wait(
         ) {
             return Err(Error::SandboxStateConflict { state });
         }
-        let latest = sandbox.stop.as_ref();
-        if let Some(expected) = stop_id
-            && let Some(observed) = latest.and_then(|stop| stop.id.as_deref())
-            && observed != expected
-        {
-            return Err(mapping::backend_unavailable(backend_id));
-        }
-        check_stop(exact.as_ref(), state)?;
-        check_stop(latest, state)?;
-        let confirmed = exact.as_ref().or(latest);
-        if state == SandboxState::Paused
-            && confirmed.is_some_and(|stop| stop.status == BoatStopStatus::Completed)
-        {
+        if pause_confirmed(state, stop_id, exact.as_ref(), sandbox.stop.as_ref())? {
             return Ok(mapping::sandbox(sandbox));
         }
         sleep(STOP_POLL_INTERVAL).await;
     }
 }
 
-fn check_stop(operation: Option<&BoatStopOperation>, state: SandboxState) -> Result<()> {
-    match operation {
-        Some(stop) if stop.forced == Some(true) => Err(Error::SandboxStateConflict {
-            state: SandboxState::Failed,
-        }),
-        Some(stop) if stop.status == BoatStopStatus::Superseded => {
-            Err(Error::SandboxStateConflict { state })
+/// Requires operation evidence when pause identified a stop before polling.
+fn pause_confirmed(
+    state: SandboxState,
+    stop_id: Option<&str>,
+    record: Option<&BoatStopOperation>,
+    summary: Option<&BoatStopOperation>,
+) -> Result<bool> {
+    let mut completed = stop_id.is_none();
+    for stop in [record, summary].into_iter().flatten() {
+        if stop.forced == Some(true) {
+            return Err(Error::SandboxStateConflict {
+                state: SandboxState::Failed,
+            });
         }
-        _ => Ok(()),
+        if stop_id.is_some() && stop.id.as_deref() == stop_id {
+            match stop.status {
+                BoatStopStatus::Superseded => return Err(Error::SandboxStateConflict { state }),
+                BoatStopStatus::Completed if stop.forced == Some(false) => completed = true,
+                _ => {}
+            }
+        }
     }
+    Ok(state == SandboxState::Paused && completed)
 }
