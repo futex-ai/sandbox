@@ -32,8 +32,10 @@ pub(super) fn attach(state: &mut RuntimeState, url: &Url) -> Reply {
     process.connections += 1;
     let attempt = process.attempt.clone();
     let manifest = state.bundles[&attempt]["manifest"].clone();
-    let mut output = state.stdout.clone();
-    let mut error = state.stderr.clone();
+    let (mut output, mut error, code) = match state.process_outputs.get(&process_id) {
+        Some(reply) => (reply.stdout.clone(), reply.stderr.clone(), reply.code),
+        None => (state.stdout.clone(), state.stderr.clone(), state.code),
+    };
     if let Some(value) = manifest["envs"]["SANDBOX_PROBE"].as_str() {
         output = format!("/workspace\n{value}").into_bytes();
         error = if value == "environment-map" {
@@ -74,7 +76,7 @@ pub(super) fn attach(state: &mut RuntimeState, url: &Url) -> Reply {
         inner.extend(frame(
             identity,
             "exited",
-            json!({"exit_code":state.code,"exited":state.exited}),
+            json!({"exit_code":code,"exited":state.exited}),
         ));
         if !matches!(state.fault, Fault::MissingSuccess) {
             inner.extend(frame(identity, "success", json!({})));

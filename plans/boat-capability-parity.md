@@ -374,13 +374,17 @@ Depends on: 9
 
 Depends on: 4, 5
 
-- [ ] Implement ensure and capability discovery through the trusted runtime.
-- [ ] Implement resize under the supervisor with the exact acknowledgment
+- [x] Implement ensure and capability discovery through the trusted runtime.
+- [x] Implement resize under the supervisor with the exact acknowledgment
       and the three proven outcomes.
-- [ ] Add an independent shared screen probe in a new file.
-- [ ] Add fake-server tests for ensure, capabilities, resize, and every
+- [x] Add an independent shared screen probe in a new file.
+- [x] Add fake-server tests for ensure, capabilities, resize, and every
       unconfirmed outcome.
-- [ ] Run the targeted tests and the early check.
+- [x] Run the targeted tests and the early check.
+
+Milestone completed after the orchestrator read the resize supervisor and
+its launch. Implementor call: both deadline modes use the same proof rule
+and reserve three seconds for cleanup. Evidence: the M11 session report.
 
 ## Milestone 12: Complete harness on the fake server
 

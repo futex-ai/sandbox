@@ -15,6 +15,8 @@ mod refusal_tests;
 mod sandbox_state_tests;
 mod scaffolding_fault_tests;
 mod scaffolding_tests;
+mod screen_resize_tests;
+mod screen_stack_tests;
 mod shared_snapshot_tests;
 mod snapshot_tests;
 mod support;
