@@ -82,7 +82,7 @@ impl LiveCase {
             runtime.clone(),
         ));
         Ok(Self {
-            backend: BoatSandboxBackend::with_clients(config, control, trusted),
+            backend: BoatSandboxBackend::with_trusted_runtime(config, control, trusted),
             runtime,
             deployment_id: format!("boat-live-{}", Uuid::new_v4().simple()),
             sandboxes: Mutex::default(),

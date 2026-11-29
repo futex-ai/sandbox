@@ -1,7 +1,5 @@
 # Boat Adapter Contract
 
-Status: planned and not yet implemented: the live terminal test ([Milestone 13](../plans/boat-capability-parity.md#milestone-13-live-boat-tests)).
-
 The Boat adapter implements lifecycle, resumable lifecycle, saved snapshots,
 image preparation, processes, files, terminals, port ingress, screens, and
 account capacity. Each capability is an independent capability object. The

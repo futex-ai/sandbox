@@ -16,5 +16,7 @@ mod screen_tests;
 mod snapshot;
 #[path = "live_boat/support.rs"]
 mod support;
+#[path = "live_boat/terminal_tests.rs"]
+mod terminal_tests;
 #[path = "live_boat/transport.rs"]
 mod transport;

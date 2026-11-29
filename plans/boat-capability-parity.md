@@ -452,13 +452,18 @@ image preparation passed against real Boat; screens skipped without a
 screen-capable saved snapshot. A resume on a new machine type has no public
 adapter API, so it has no test. Evidence: `.context/boat-parity/live-tests-run1.md`.
 
-- [ ] Add the `live-boat` feature and ignored tests for ingress, stop and
+- [x] Add the `live-boat` feature and ignored tests for ingress, stop and
       resume, a resume on a new machine type, terminals, and image
       preparation. Add a screen test that runs only when an environment
       variable names a screen-capable saved snapshot. Every live client
       follows no redirect. Every test cleans up what it creates.
-- [ ] Run them with `boat_read_write`, with small sandboxes and short
+- [x] Run them with `boat_read_write`, with small sandboxes and short
       lifetimes. Save the results in `.context/boat-parity/`.
+
+Part 2, 29 November 2026: the live terminal test and the shared terminal
+probe passed against real Boat. Screens stay unrun live, because no
+screen-capable saved snapshot exists; the test runs when
+`BOAT_SCREEN_SNAPSHOT` is set.
 
 ## Milestone 14: Capability docs alignment
 
