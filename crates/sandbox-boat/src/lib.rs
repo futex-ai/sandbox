@@ -1,4 +1,4 @@
-//! Boat lifecycle, saved snapshots, and advisory account capacity.
+//! Boat sandbox adapter for the provider-neutral capability traits.
 
 #![warn(unreachable_pub)]
 

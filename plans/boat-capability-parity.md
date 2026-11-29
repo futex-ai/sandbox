@@ -464,11 +464,18 @@ adapter API, so it has no test. Evidence: `.context/boat-parity/live-tests-run1.
 
 Depends on: 13
 
-- [ ] Make `docs/boat-adapter.md`, `crates/sandbox-boat/README.md`, and the
+- [x] Make `docs/boat-adapter.md`, `crates/sandbox-boat/README.md`, and the
       capability text of `README.md` state the same rule. Remove the status
       lines of built behaviour.
-- [ ] Document the Boat conventions value in the crate README.
-- [ ] Check them against each other and the code.
+- [x] Document the Boat conventions value in the crate README.
+- [x] Check them against each other and the code.
+
+Milestone completed after the orchestrator checked the doc and code
+disagreements and the link check. Orchestrator calls, 29 November 2026: the
+runtime doc states that leftover input staging can reach a saved snapshot
+until the follow-up fix, and the 4 MiB terminal input limit stays described
+as the current Boat limit until the user decides. Evidence: the M14 subagent
+report.
 
 ## Milestone 15: Verification, commit, review, and pull request
 

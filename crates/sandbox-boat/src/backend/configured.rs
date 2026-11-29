@@ -17,7 +17,7 @@ use crate::{
 
 use super::mapping;
 
-/// Boat lifecycle, saved-snapshot, and account-capacity implementation.
+/// Boat implementation of the provider-neutral capability traits.
 pub struct BoatSandboxBackend {
     pub(super) config: BoatAdapterConfig,
     pub(super) control: Arc<dyn BoatControlApi>,

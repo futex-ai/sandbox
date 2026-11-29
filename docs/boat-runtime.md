@@ -66,9 +66,11 @@ returns a call-local HTTPS upstream with a cookie credential.
   domain comes from configuration. The `subdomain` label comes from
   `GET /sandboxes/{id}` and must match Boat's documented subdomain format. A
   null or invalid label fails.
-- The URL that `POST /host` returns only confirms the route. Its host must
-  equal the built host. The answer's `port` must equal the requested port. The
-  URL must carry `_token`. Any mismatch fails closed.
+- The answer of `POST /host` only confirms the route. It must report a
+  protected private route for the requested port. Its URL must name the built
+  host over HTTPS and carry exactly one nonempty `_token`. Any mismatch fails
+  closed.
+- A registration that Boat refuses with HTTP 400 fails with `InvalidPort`.
 - The credential is the cookie `_port_auth` with the port token. The
   [shared contract](sandbox-contract.md#port-ingress) says how a consumer
   forwards it.
@@ -115,16 +117,17 @@ a bound, until the sandbox is ready. Resume maps `sandbox_stopping`,
 one-shot sandbox, resume only verifies a running sandbox. A stopped one-shot
 sandbox does not resume.
 
-The adapter reads the sandbox before each runtime call. A runtime call on a
-stopped sandbox returns a typed state error and sends no runtime request. Boat
-has no idle timer, and commands in the sandbox do not move its deadline. So
-each adapter access to a running `IdleAutoPause` sandbox sets its deadline to
-now plus the idle timeout with `PATCH ttlSeconds`. Before a stream starts, the deadline
-moves to the larger of the idle timeout and the stream deadline, as on E2B.
-Before a trusted maintenance helper runs, such as an image scrub step, the
-deadline moves to the larger of the idle timeout and the helper's remaining
-time, so Boat does not stop the source during the step. The time of these
-calls counts in the call budget.
+Every process, file, terminal, port-ingress, image, and screen call reads the
+sandbox before its runtime request. Such a call on a stopped sandbox returns a
+typed state error and sends no runtime request. Boat has no idle timer, and
+commands in the sandbox do not move its deadline. So each of these calls on a
+running `IdleAutoPause` sandbox sets its deadline to now plus the idle timeout
+with `PATCH ttlSeconds`. Sandbox inspection and inventory do not move the
+deadline. Before a stream starts, the deadline moves to the larger of the idle
+timeout and the stream deadline, as on E2B. Before a trusted maintenance helper
+runs, such as an image scrub step, the deadline moves to the larger of the idle
+timeout and the helper's remaining time, so Boat does not stop the source
+during the step. The time of these calls counts in the call budget.
 
 Inspection maps every Boat state, stop status, expired data, and `snapshots`
 value to a shared state. A stopped `IdleAutoPause` sandbox that can resume is
@@ -153,10 +156,16 @@ no `SUDO_*` name. The PTY is 120 by 40 with fixed `LANG`, `LC_ALL`, and `TERM`.
 Every terminal needs its versioned identity record. Boat has no legacy
 terminals, so the selector-only fallback does not apply. The record holds the
 boot ID, so a resume on a new machine cannot match an old PID. Input selects
-the terminal by its record, its start time, and its boot ID. Input succeeds
-only after the exact acknowledgment of the trusted input helper. The input
-bytes do not stay in the sandbox after delivery or failure. Output reads keep
-the 3-second termination reserve. Identity reads keep the 10-second limit.
+the terminal by its record, its start time, and its boot ID. Input accepts at
+most 4 MiB in one call. Larger input fails with `InputTooLarge` before provider
+access. This is the current Boat limit. The shared terminal contract sets no
+input limit. Input succeeds only after the exact acknowledgment of the trusted
+input helper. The input helper removes the input bytes after delivery and after
+a failure that it detects. When the helper never runs, for example because the
+sandbox stops after the upload, the bytes stay in private controller staging.
+Today only sandbox deletion removes them. The image scrub removes only completed
+staging, so a saved snapshot of that sandbox can contain those bytes. Output reads keep the 3-second termination reserve.
+Identity reads keep the 10-second limit.
 
 After a resume, a terminal is `Ready` when the same machine kept it. It is
 `Exited` with its transcript when the machine did not survive. Restored cleanup

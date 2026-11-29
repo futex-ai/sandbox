@@ -47,8 +47,8 @@ an interface that requires every capability.
 Each supported capability must satisfy all of its shared safety requirements.
 The split does not weaken a provider's existing behavior. E2B continues to
 support its existing lifecycle, snapshot, image, process, file, terminal,
-ingress, and screen behavior. Boat supports the subset defined in its
-[adapter contract](boat-adapter.md).
+ingress, and screen behavior. Boat supports the capabilities and the limits
+defined in its [adapter contract](boat-adapter.md).
 
 Managed inventory preserves recognized consumer, lifetime, and correlation
 values. Missing or malformed optional metadata stays unknown. An adapter must
