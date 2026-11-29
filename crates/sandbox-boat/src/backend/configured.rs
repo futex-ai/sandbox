@@ -42,12 +42,22 @@ impl BoatSandboxBackend {
             control.clone(),
             api,
         ));
-        Ok(Self {
+        Ok(Self::with_trusted_runtime(config, control, runtime))
+    }
+
+    /// Constructs a backend with injected clients and a terminal-capable trusted runtime.
+    #[must_use]
+    pub fn with_trusted_runtime(
+        config: BoatAdapterConfig,
+        control: Arc<dyn BoatControlApi>,
+        runtime: Arc<BoatTrustedRuntime>,
+    ) -> Self {
+        Self {
             config,
             control,
             terminal_runtime: Some(runtime.clone()),
             runtime,
-        })
+        }
     }
 
     /// Constructs a backend with explicit control and trusted runtime collaborators.

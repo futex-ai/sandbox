@@ -12,7 +12,7 @@ use crate::{
         BoatTrustedRuntime,
         terminals::{TERMINAL_INPUT_MAX, TERMINAL_STORAGE},
     },
-    trusted_runtime::manifest::Manifest,
+    trusted_runtime::{manifest::Manifest, staged::StagedPayload},
 };
 
 use super::{
@@ -48,6 +48,7 @@ pub(super) async fn write(
                 terminal_id: identity.terminal_id,
                 expected: identity.selector,
                 tag_prefix: prefix.to_owned(),
+                payload: StagedPayload::new(&request.input),
             },
             request.input,
             completion,

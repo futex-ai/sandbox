@@ -102,3 +102,7 @@ pub(super) async fn read(
         sleep_until((Instant::now() + OUTPUT_POLL_INTERVAL).min(poll_until)).await;
     }
 }
+
+#[cfg(test)]
+#[path = "_tests_/terminal_output_tests.rs"]
+mod terminal_output_tests;

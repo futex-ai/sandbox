@@ -12,7 +12,8 @@ use crate::{
     runtime::{client::decode, configured::BoatTrustedRuntime},
     trusted_runtime::{
         attempt::Attempt,
-        manifest::{Manifest, ReadResult, digest},
+        manifest::Manifest,
+        staged::{ReadResult, read_verified_chunks},
     },
 };
 
@@ -94,41 +95,8 @@ async fn read_chunks(
         Ok(value) => value,
         Err(_) => return Err(runtime.unavailable()),
     };
-    let selected = result.total_size.saturating_sub(offset).min(maximum as u64) as usize;
-    if result.version != 1
-        || result.attempt != attempt.id
-        || result.total_size > FILE_TRANSFER_MAX_BYTES as u64
-        || result.sizes.len() != selected.div_ceil(4 * 1024 * 1024)
-    {
-        return Err(runtime.unavailable());
+    match read_verified_chunks(attempt, result, offset, maximum).await {
+        Ok(content) => Ok(content),
+        Err(_) => Err(runtime.unavailable()),
     }
-    let mut bytes = Vec::with_capacity(selected);
-    for (index, length) in result.sizes.into_iter().enumerate() {
-        if length != (selected - bytes.len()).min(4 * 1024 * 1024) {
-            return Err(runtime.unavailable());
-        }
-        let chunk = match attempt
-            .api
-            .download(
-                &attempt.sandbox,
-                attempt.path(&format!("chunk-{index}")),
-                attempt.remaining().unwrap_or_default(),
-            )
-            .await
-        {
-            Ok(chunk) => chunk,
-            Err(_) => return Err(runtime.unavailable()),
-        };
-        if chunk.len() != length {
-            return Err(runtime.unavailable());
-        }
-        bytes.extend(chunk);
-    }
-    if bytes.len() != selected || digest(&bytes) != result.digest {
-        return Err(runtime.unavailable());
-    }
-    Ok(BackendFileContent {
-        bytes,
-        total_size: result.total_size,
-    })
 }

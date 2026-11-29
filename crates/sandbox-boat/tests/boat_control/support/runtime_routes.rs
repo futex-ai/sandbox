@@ -142,9 +142,6 @@ fn helper(state: &mut RuntimeState, attempt: &str, action: &str) -> Reply {
     );
     match action {
         "read" => {
-            if manifest["root"] == super::terminal_routes::STORAGE {
-                state.terminals.read_started.notify_one();
-            }
             let Some(bytes) = state.files.get(&file).cloned() else {
                 return finished(44, "");
             };

@@ -7,9 +7,7 @@ use serde_json::json;
 use super::{
     fixture::{read_root_file, root_python},
     helper_sources::LOADER,
-    terminal_fixture::{
-        INPUT_FILE, PREFIX, SUPERVISE, TerminalFixture, assert_result, namespace_python,
-    },
+    terminal_fixture::{PREFIX, SUPERVISE, TerminalFixture, assert_result, namespace_python},
 };
 
 #[test]
@@ -120,8 +118,7 @@ exit 0"#,
         0,
         b"[(0, '0o700'), (0, '0o600'), (0, '0o600'), (0, '0o600')]\n",
     );
-    let input = terminal.fixture.attempt(terminal.mutation(&record));
-    input.stage(INPUT_FILE, b"\n");
+    let input = terminal.input_attempt(&record, b"\n");
     assert_result(&input.run("terminal-input"), 0, b"{}\n");
     child.wait(0);
 }

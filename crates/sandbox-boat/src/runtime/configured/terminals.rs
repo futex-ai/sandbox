@@ -169,6 +169,7 @@ impl TerminalAccess {
                 (Some(46 | 49), "") => {
                     Err(Error::internal_message("Boat terminal input was refused"))
                 }
+                (Some(51), "") => Err(self.unavailable()),
                 _ => Err(Error::DeliveryUnknown),
             },
             _ => Err(Error::DeliveryUnknown),

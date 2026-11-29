@@ -19,17 +19,20 @@ DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 CHUNK = 4 * 1024 * 1024
 TRANSFER_LIMIT = 256 * 1024 * 1024
+STAGED_PAYLOAD_INVALID = 51
 manifest = bundle['manifest']
 workload = pwd.getpwnam(bundle['workload_user'])
 if workload.pw_uid in (0, controller_uid) or workload.pw_gid in (0, controller_gid):
     raise ValueError()
 
 
-def read_file_at(directory, name, maximum):
+def read_file_at(directory, name, maximum, *, staged=False):
     fd = os.open(name, FILE_FLAGS, dir_fd=directory)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_size > maximum:
+            raise ValueError()
+        if staged and (info.st_uid != controller_uid or info.st_nlink != 1 or info.st_size != maximum):
             raise ValueError()
         content = bytearray()
         while len(content) <= maximum:
@@ -40,6 +43,24 @@ def read_file_at(directory, name, maximum):
         raise ValueError()
     finally:
         os.close(fd)
+
+
+def verify_staged_payload(names, consume):
+    remaining = manifest['expected_size']
+    digest = hashlib.sha256()
+    for name in names:
+        length = min(remaining, CHUNK)
+        try:
+            chunk = read_file_at(stage, name, length, staged=True)
+        except (OSError, ValueError):
+            raise SystemExit(STAGED_PAYLOAD_INVALID)
+        if len(chunk) != length:
+            raise SystemExit(STAGED_PAYLOAD_INVALID)
+        digest.update(chunk)
+        consume(name, chunk)
+        remaining -= length
+    if remaining or digest.hexdigest() != manifest['expected_digest']:
+        raise SystemExit(STAGED_PAYLOAD_INVALID)
 
 
 def write_at(directory, name, value, uid=0, gid=0):

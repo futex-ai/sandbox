@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::{
     fixture::{read_root_file, root_python},
-    terminal_fixture::{INPUT_FILE, PREFIX, TerminalFixture, assert_result},
+    terminal_fixture::{PREFIX, TerminalFixture, assert_result},
 };
 
 fn write_record(terminal: &TerminalFixture, bytes: &[u8]) {
@@ -22,18 +22,6 @@ fn write_record(terminal: &TerminalFixture, bytes: &[u8]) {
     .output()
     .unwrap();
     assert_result(&output, 0, b"");
-}
-
-fn assert_upload_removed(terminal: &TerminalFixture, attempt: &str) {
-    assert!(
-        !terminal
-            .fixture
-            .home
-            .join(".sandbox-boat")
-            .join(attempt)
-            .join(INPUT_FILE)
-            .exists()
-    );
 }
 
 #[test]
@@ -57,8 +45,7 @@ os.write(1,received)
     );
     terminal.wait_for_output(b"input-ready\n");
     let record = terminal.record();
-    let input = terminal.fixture.attempt(terminal.mutation(&record));
-    input.stage(INPUT_FILE, b"wrong peer");
+    let input = terminal.input_attempt(&record, b"wrong peer");
     let mut replacement = root_python(include_str!("terminal_socket_replacement.py"))
         .arg(terminal.file("sock"))
         .stdout(Stdio::piped())
@@ -70,22 +57,20 @@ os.write(1,received)
     let checked = replacement.wait_with_output().unwrap();
     assert_result(&rejected, 49, b"");
     assert_result(&checked, 0, b"");
-    assert_upload_removed(&terminal, &input.id);
+    terminal.assert_input_removed(&input);
 
-    let input = terminal.fixture.attempt(terminal.mutation(&record));
-    input.stage(INPUT_FILE, b"\0\xffab\r\n\x04");
+    let input = terminal.input_attempt(&record, b"\0\xffab\r\n\x04");
     assert_result(&input.run("terminal-input"), 0, b"{}\n");
-    assert_upload_removed(&terminal, &input.id);
+    terminal.assert_input_removed(&input);
     child.wait(0);
     assert_eq!(
         read_root_file(&terminal.file("log")),
         b"input-ready\n\0\xffab\r\n\x04"
     );
 
-    let input = terminal.fixture.attempt(terminal.mutation(&record));
-    input.stage(INPUT_FILE, b"exited");
+    let input = terminal.input_attempt(&record, b"exited");
     assert_result(&input.run("terminal-input"), 49, b"");
-    assert_upload_removed(&terminal, &input.id);
+    terminal.assert_input_removed(&input);
 }
 
 #[test]
@@ -102,12 +87,9 @@ while True: signal.pause()
 '"#,
     );
     terminal.wait_for_output(b"not-reading-input\n");
-    let input = terminal
-        .fixture
-        .attempt(terminal.mutation(&terminal.record()));
-    input.stage(INPUT_FILE, &vec![b'x'; 4 * 1024 * 1024]);
+    let input = terminal.input_attempt(&terminal.record(), &vec![b'x'; 4 * 1024 * 1024]);
     assert_result(&input.run("terminal-input"), 50, b"");
-    assert_upload_removed(&terminal, &input.id);
+    terminal.assert_input_removed(&input);
     assert_result(&input.run("terminal-close"), 0, b"");
     child.wait(143);
 }
@@ -131,10 +113,9 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     for conflict in [&wrong_boot, &wrong_start] {
         write_record(&terminal, &serde_json::to_vec(conflict).unwrap());
         assert_result(&terminal.identity(terminal.manifest()), 49, b"");
-        let mutation = terminal.fixture.attempt(terminal.mutation(conflict));
-        mutation.stage(INPUT_FILE, b"stale selector");
+        let mutation = terminal.input_attempt(conflict, b"stale selector");
         assert_result(&mutation.run("terminal-input"), 49, b"");
-        assert_upload_removed(&terminal, &mutation.id);
+        terminal.assert_input_removed(&mutation);
         assert_result(&mutation.run("terminal-close"), 49, b"");
         let supervisor = root_python(
             "import os,select,sys\npid=int(sys.argv[1]);fd=os.pidfd_open(pid)\nstart=open(f'/proc/{pid}/stat').read().rsplit(') ',1)[1].split()[19]\nassert start==sys.argv[2]\np=select.poll();p.register(fd,select.POLLIN);assert not p.poll(0)",
@@ -186,8 +167,7 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     .unwrap();
     wait_for_ready(&mut additional);
     let duplicate = terminal.identity(terminal.manifest());
-    let mutation = terminal.fixture.attempt(terminal.mutation(&record));
-    mutation.stage(INPUT_FILE, b"duplicate tag");
+    let mutation = terminal.input_attempt(&record, b"duplicate tag");
     let rejected_input = mutation.run("terminal-input");
     let rejected_close = mutation.run("terminal-close");
     assert_eq!(additional.wait().unwrap().code(), Some(0));
@@ -195,8 +175,7 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     assert_result(&rejected_input, 49, b"");
     assert_result(&rejected_close, 49, b"");
 
-    let input = terminal.fixture.attempt(terminal.mutation(&record));
-    input.stage(INPUT_FILE, b"\n");
+    let input = terminal.input_attempt(&record, b"\n");
     assert_result(&input.run("terminal-input"), 0, b"{}\n");
     child.wait(0);
 

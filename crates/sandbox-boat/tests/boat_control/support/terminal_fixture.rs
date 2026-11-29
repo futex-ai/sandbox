@@ -1,6 +1,6 @@
-//! Runs terminal integration cases with the production constructor and local TLS roots.
+//! Runs terminal integration cases over local TLS with a custom tag prefix.
 
-use std::{env, path::Path, process::Command, time::Duration};
+use std::time::Duration;
 
 use sandbox_boat::BoatRuntimeConventions;
 use sandbox_interface::{
@@ -12,12 +12,10 @@ use super::{
     fixture::Fixture,
     state::CAPTURE_SOURCE,
     terminal_routes::{BOOT, PID, START},
-    tls,
 };
 
 pub(crate) use super::runtime_routes::finished;
 
-const CERTIFICATE_DIRECTORY: &str = "SANDBOX_BOAT_TERMINAL_TEST_CERTIFICATE_DIRECTORY";
 pub const PREFIX: &str = "fixture.terminal_v1-";
 
 pub fn sandbox() -> ProviderRef {
@@ -58,50 +56,26 @@ pub fn output_request(terminal: &BackendTerminal) -> BackendOutputRequest {
     }
 }
 
-pub(crate) async fn run<F, T>(case: &str, test: F)
+pub(crate) async fn run<F, T>(test: F)
 where
     F: FnOnce(Fixture) -> T,
     T: Future<Output = ()>,
 {
-    if let Some(directory) = env::var_os(CERTIFICATE_DIRECTORY) {
+    tokio::time::timeout(Duration::from_secs(30), async {
         let conventions = BoatRuntimeConventions::default()
             .with_terminal_tag_prefix(PREFIX)
             .unwrap();
-        let fixture = Fixture::start_with_native_roots(Path::new(&directory), conventions).await;
-        tokio::time::timeout(Duration::from_secs(60), test(fixture))
-            .await
-            .unwrap();
-        return;
-    }
-
-    let directory = tempfile::tempdir().unwrap();
-    tls::write_identity(directory.path());
-    let (_, name) = case.split_once("::").unwrap();
-    let output = Command::new("/usr/bin/timeout")
-        .args(["--kill-after=2s", "30s"])
-        .arg(env::current_exe().unwrap())
-        .args(["--exact", name])
-        .env(CERTIFICATE_DIRECTORY, directory.path())
-        .env("SSL_CERT_FILE", directory.path().join("certificate.pem"))
-        .env_remove("SSL_CERT_DIR")
-        .output()
-        .unwrap();
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        output.status.success() && stdout.contains("1 passed"),
-        "{stdout}\n{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+        test(Fixture::start_with_conventions(conventions).await).await;
+    })
+    .await
+    .unwrap();
 }
 
 macro_rules! terminal_test {
     ($name:ident, $fixture:ident, $body:block) => {
         #[tokio::test]
         async fn $name() {
-            super::support::terminal_fixture::run(
-                concat!(module_path!(), "::", stringify!($name)),
-                |$fixture| async move $body,
-            ).await;
+            super::support::terminal_fixture::run(|$fixture| async move $body).await;
         }
     };
 }

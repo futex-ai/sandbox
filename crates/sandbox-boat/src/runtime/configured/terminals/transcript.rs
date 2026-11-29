@@ -7,13 +7,12 @@ use crate::{
     runtime::client::decode,
     trusted_runtime::{
         attempt::Attempt,
-        manifest::{Manifest, ReadResult, digest},
+        manifest::Manifest,
+        staged::{ReadResult, read_verified_chunks},
     },
 };
 
 use super::{TERMINAL_STORAGE, TerminalAccess};
-
-const CHUNK_BYTES: usize = 4 * 1024 * 1024;
 
 impl TerminalAccess {
     /// Exports ranges through protected chunks, with their original size and digest.
@@ -75,43 +74,9 @@ impl TerminalAccess {
             Ok(result) => result,
             Err(_) => return Err(self.unavailable()),
         };
-        let selected = result.total_size.saturating_sub(offset).min(maximum as u64) as usize;
-        if result.version != 1
-            || result.attempt != attempt.id
-            || result.total_size > FILE_TRANSFER_MAX_BYTES as u64
-            || result.sizes.len() != selected.div_ceil(CHUNK_BYTES)
-        {
-            return Err(self.unavailable());
+        match read_verified_chunks(attempt, result, offset, maximum).await {
+            Ok(content) => Ok(content),
+            Err(_) => Err(self.unavailable()),
         }
-        let mut bytes = Vec::with_capacity(selected);
-        for (index, length) in result.sizes.into_iter().enumerate() {
-            if length != (selected - bytes.len()).min(CHUNK_BYTES) {
-                return Err(self.unavailable());
-            }
-            let remaining = match attempt.remaining() {
-                Ok(remaining) => remaining,
-                Err(_) => return Err(self.unavailable()),
-            };
-            let chunk = match attempt
-                .api
-                .download(
-                    &attempt.sandbox,
-                    attempt.path(&format!("chunk-{index}")),
-                    remaining,
-                )
-                .await
-            {
-                Ok(chunk) if chunk.len() == length => chunk,
-                _ => return Err(self.unavailable()),
-            };
-            bytes.extend(chunk);
-        }
-        if bytes.len() != selected || digest(&bytes) != result.digest {
-            return Err(self.unavailable());
-        }
-        Ok(BackendFileContent {
-            bytes,
-            total_size: result.total_size,
-        })
     }
 }

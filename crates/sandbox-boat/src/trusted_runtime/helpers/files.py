@@ -49,25 +49,21 @@ def assemble():
     expected = manifest['expected_size']
     if expected < 0 or expected > TRANSFER_LIMIT:
         raise SystemExit(47)
-    remaining = expected
-    digest = hashlib.sha256()
     destination = os.open('payload', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW |
                           os.O_CLOEXEC, 0o600, dir_fd=state_fd)
-    try:
-        for index in range((expected + CHUNK - 1) // CHUNK):
-            name = 'chunk-' + str(index)
-            length = min(remaining, CHUNK)
-            chunk = read_file_at(stage, name, length)
-            if len(chunk) != length:
-                raise SystemExit(51)
-            digest.update(chunk)
-            remaining -= len(chunk)
-            view = memoryview(chunk)
-            while view:
-                view = view[os.write(destination, view):]
+
+    def copy_chunk(name, chunk):
+        view = memoryview(chunk)
+        while view:
+            view = view[os.write(destination, view):]
+        try:
             os.unlink(name, dir_fd=stage)
-        if remaining or digest.hexdigest() != manifest['expected_digest']:
-            raise SystemExit(51)
+        except OSError:
+            raise SystemExit(STAGED_PAYLOAD_INVALID)
+
+    try:
+        names = ('chunk-' + str(index) for index in range((expected + CHUNK - 1) // CHUNK))
+        verify_staged_payload(names, copy_chunk)
         os.fsync(destination)
     finally:
         os.close(destination)

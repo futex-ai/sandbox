@@ -15,5 +15,6 @@ mod race_tests;
 mod reconciliation_tests;
 mod terminal_fixture;
 mod terminal_identity_tests;
+mod terminal_input_tests;
 mod terminal_restore_tests;
 mod terminal_supervisor_tests;

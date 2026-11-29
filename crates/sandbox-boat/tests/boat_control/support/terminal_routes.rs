@@ -1,12 +1,11 @@
 //! Durable terminal records and transcript behavior for the local Boat fixture.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use tokio::sync::Notify;
 
 use super::{
-    runtime_routes::{finished, stage},
+    runtime_routes::{digest, finished, stage},
     runtime_state::RuntimeState,
     wire::{CapturedRequest, Reply},
 };
@@ -29,7 +28,6 @@ pub struct Terminals {
     pub input_conflict: bool,
     pub cleanup_reply: Option<Reply>,
     pub inputs: Vec<Vec<u8>>,
-    pub read_started: Arc<Notify>,
 }
 
 impl Default for Terminals {
@@ -46,7 +44,6 @@ impl Default for Terminals {
             input_conflict: false,
             cleanup_reply: None,
             inputs: Vec::new(),
-            read_started: Arc::new(Notify::new()),
         }
     }
 }
@@ -173,10 +170,14 @@ fn identity(state: &mut Terminals, sandbox: &str, manifest: &Value) -> Reply {
 }
 
 fn input(state: &mut RuntimeState, sandbox: &str, attempt: &str, manifest: &Value) -> Reply {
-    let bytes = state
-        .staging
-        .remove(&stage(attempt, "terminal-input"))
-        .unwrap();
+    let Some(bytes) = state.staging.remove(&stage(attempt, "terminal-input")) else {
+        return finished(51, "");
+    };
+    if bytes.len() as u64 != manifest["expected_size"]
+        || digest(&bytes) != manifest["expected_digest"]
+    {
+        return finished(51, "");
+    }
     let key = key(sandbox, manifest);
     let Some(record) = state.terminals.records.get(&key) else {
         return finished(44, "");

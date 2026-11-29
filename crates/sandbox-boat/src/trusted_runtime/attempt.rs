@@ -16,7 +16,8 @@ use crate::{
 
 use super::{
     budget::{Budget, StepResult},
-    manifest::{Bundle, Manifest, digest},
+    manifest::{Bundle, Manifest},
+    staged::digest,
 };
 
 const HOME: &str = "/home/user";

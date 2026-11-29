@@ -9,7 +9,8 @@ use crate::{
     runtime::configured::BoatTrustedRuntime,
     trusted_runtime::{
         attempt::Attempt,
-        manifest::{Manifest, digest},
+        manifest::Manifest,
+        staged::{CHUNK_BYTES, StagedPayload},
     },
 };
 
@@ -32,12 +33,10 @@ pub(crate) async fn write(
     {
         return Err(runtime.unavailable());
     }
-    let expected = digest(&request.bytes);
     let manifest = Manifest::Write {
         root: request.root,
         path: request.path,
-        expected_size: request.bytes.len(),
-        expected_digest: expected,
+        payload: StagedPayload::new(&request.bytes),
         retain_fence: true,
     };
     let attempt = match Attempt::prepare(
@@ -52,7 +51,7 @@ pub(crate) async fn write(
         Ok(attempt) => attempt,
         Err(_) => return Err(runtime.unavailable()),
     };
-    for (index, chunk) in request.bytes.chunks(4 * 1024 * 1024).enumerate() {
+    for (index, chunk) in request.bytes.chunks(CHUNK_BYTES).enumerate() {
         let upload = attempt
             .api
             .upload(

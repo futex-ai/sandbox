@@ -4,6 +4,7 @@ TERMINAL_INPUT_FILE = 'terminal-input'
 TERMINAL_ACK = b'{}\n'
 TERMINAL_INPUT_HEADER = struct.Struct('!36sI')
 TERMINAL_SOCKET_TIMEOUT = 1.25
+TERMINAL_INPUT_BYTES_PER_SECOND = 1024 * 1024
 TERMINAL_CLOSE_TIMEOUT = 2.75
 TERMINAL_DELIVERY_UNKNOWN = 50
 
@@ -13,6 +14,10 @@ def terminal_remaining(deadline):
     if remaining <= 0:
         raise TimeoutError()
     return remaining
+
+
+def terminal_payload_deadline(size):
+    return time.monotonic() + TERMINAL_SOCKET_TIMEOUT + size / TERMINAL_INPUT_BYTES_PER_SECOND
 
 
 def terminal_peer(connection):
@@ -68,6 +73,7 @@ def terminal_accept_input(listener, master, terminal_id, stopping):
             requested, size = TERMINAL_INPUT_HEADER.unpack(header)
             if requested != terminal_id.encode('ascii') or size > CHUNK:
                 return
+            deadline = terminal_payload_deadline(size)
             data = terminal_receive(connection, size, deadline)
             terminal_expect_eof(connection, deadline)
             terminal_send_pty(master, data, deadline, stopping)
@@ -91,7 +97,9 @@ def terminal_deliver(directory, record, pidfd, data, dispatching):
             raise ValueError()
         header = TERMINAL_INPUT_HEADER.pack(record['terminal_id'].encode('ascii'), len(data))
         dispatching()
-        terminal_send(connection, header + data, deadline)
+        terminal_send(connection, header, deadline)
+        deadline = terminal_payload_deadline(len(data))
+        terminal_send(connection, data, deadline)
         connection.shutdown(socket.SHUT_WR)
         if terminal_receive(connection, len(TERMINAL_ACK), deadline) != TERMINAL_ACK:
             raise ValueError()
@@ -101,19 +109,19 @@ def terminal_deliver(directory, record, pidfd, data, dispatching):
 @contextlib.contextmanager
 def terminal_input_payload():
     try:
-        info = terminal_entry(stage, TERMINAL_INPUT_FILE)
-        if info is None:
-            raise FileNotFoundError()
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != controller_uid or info.st_nlink != 1:
-            raise ValueError()
-        yield read_file_at(stage, TERMINAL_INPUT_FILE, CHUNK)
+        if not 0 <= manifest['expected_size'] <= CHUNK:
+            raise SystemExit(STAGED_PAYLOAD_INVALID)
+        data = bytearray()
+        verify_staged_payload((TERMINAL_INPUT_FILE,), lambda _, chunk: data.extend(chunk))
+        yield data
     finally:
         try:
             os.unlink(TERMINAL_INPUT_FILE, dir_fd=stage)
+            os.fsync(stage)
         except FileNotFoundError:
             pass
-        else:
-            os.fsync(stage)
+        except OSError:
+            raise SystemExit(STAGED_PAYLOAD_INVALID)
 
 
 def terminal_input():

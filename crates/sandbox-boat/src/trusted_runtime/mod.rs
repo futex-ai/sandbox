@@ -3,6 +3,7 @@
 pub(crate) mod attempt;
 pub(crate) mod budget;
 pub(crate) mod manifest;
+pub(crate) mod staged;
 
 #[cfg(test)]
 #[path = "_tests_/preparation_support.rs"]

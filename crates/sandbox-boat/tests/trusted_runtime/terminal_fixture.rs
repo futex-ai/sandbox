@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::{
-    fixture::{Attempt, Fixture, read_root_file, root_python},
+    fixture::{Attempt, Fixture, digest, read_root_file, root_python},
     helper_sources::LOADER,
 };
 
@@ -83,6 +83,27 @@ impl TerminalFixture {
             "start":identity["start"],
         });
         manifest
+    }
+
+    pub(super) fn input_attempt(&self, identity: &Value, bytes: &[u8]) -> Attempt<'_> {
+        let mut manifest = self.mutation(identity);
+        manifest["expected_size"] = json!(bytes.len());
+        manifest["expected_digest"] = json!(digest(bytes));
+        let attempt = self.fixture.attempt(manifest);
+        attempt.stage(INPUT_FILE, bytes);
+        attempt
+    }
+
+    pub(super) fn assert_input_removed(&self, attempt: &Attempt<'_>) {
+        assert!(
+            !self
+                .fixture
+                .home
+                .join(".sandbox-boat")
+                .join(&attempt.id)
+                .join(INPUT_FILE)
+                .exists()
+        );
     }
 
     pub(super) fn file(&self, suffix: &str) -> PathBuf {

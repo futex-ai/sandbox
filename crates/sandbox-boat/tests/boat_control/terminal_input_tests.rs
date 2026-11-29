@@ -16,6 +16,25 @@ const PRIVATE_INPUT: &[u8] = b"private-command-contents\xff\0";
 const PRIVATE_OUTPUT: &str = "private-helper-output";
 const TERMINAL_INPUT_MAX: usize = 4 * 1024 * 1024;
 
+terminal_test!(terminal_input_rejects_a_same_size_upload_change, fixture, {
+    let terminal = fixture
+        .backend
+        .create_terminal(create_request())
+        .await
+        .unwrap();
+    fixture.state.lock().unwrap().runtime.upload_tamper = true;
+
+    let error = fixture
+        .backend
+        .write_terminal(input_request(&terminal, PRIVATE_INPUT))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::BackendUnavailable { .. }));
+    let state = fixture.state.lock().unwrap();
+    assert!(state.runtime.terminals.inputs.is_empty());
+    assert!(state.runtime.staging.is_empty());
+});
+
 terminal_test!(
     terminal_input_stages_exact_bytes_and_close_twice_retains_transcript,
     fixture,

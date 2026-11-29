@@ -4,9 +4,10 @@ use std::{collections::BTreeMap, num::NonZeroU32};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sandbox_interface::{OperationId, TerminalId};
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use serde::Serialize;
 use uuid::Uuid;
+
+use super::staged::StagedPayload;
 
 /// Immutable private command or file operation data.
 #[derive(Clone, Serialize)]
@@ -28,8 +29,8 @@ pub(crate) enum Manifest {
     Write {
         root: String,
         path: String,
-        expected_size: usize,
-        expected_digest: String,
+        #[serde(flatten)]
+        payload: StagedPayload,
         retain_fence: bool,
     },
     TerminalInit {
@@ -57,6 +58,8 @@ pub(crate) enum Manifest {
         terminal_id: TerminalId,
         expected: TerminalSelector,
         tag_prefix: String,
+        #[serde(flatten)]
+        payload: StagedPayload,
     },
     TerminalClose {
         storage: &'static str,
@@ -140,25 +143,4 @@ impl Bundle {
             ]),
         }
     }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ReadResult {
-    pub(crate) version: u8,
-    pub(crate) attempt: String,
-    pub(crate) total_size: u64,
-    pub(crate) sizes: Vec<usize>,
-    pub(crate) digest: String,
-}
-
-pub(crate) fn digest(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let digest = Sha256::digest(bytes);
-    let mut value = String::with_capacity(64);
-    for byte in digest {
-        value.push(char::from(HEX[usize::from(byte >> 4)]));
-        value.push(char::from(HEX[usize::from(byte & 15)]));
-    }
-    value
 }
