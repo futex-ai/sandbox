@@ -428,6 +428,16 @@ Depends on: 5, 6, 8, 10, 11
 
 Depends on: 12
 
+Orchestrator call, 29 November 2026: the live tests for ingress, stop and
+resume, images, and screens start before Milestone 12, because they need no
+complete harness. The terminal live test follows Milestone 8.
+
+Part 1, 29 November 2026: live tests for ingress, stop and resume, image
+preparation, and screens are on the branch. Ingress, stop and resume, and
+image preparation passed against real Boat; screens skipped without a
+screen-capable saved snapshot. A resume on a new machine type has no public
+adapter API, so it has no test. Evidence: `.context/boat-parity/live-tests-run1.md`.
+
 - [ ] Add the `live-boat` feature and ignored tests for ingress, stop and
       resume, a resume on a new machine type, terminals, and image
       preparation. Add a screen test that runs only when an environment
