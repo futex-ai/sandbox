@@ -6,6 +6,7 @@ use url::Url;
 use super::{
     capability_routes, resumable_routes, runtime_routes, snapshot_routes,
     state::{State, error, sandbox},
+    terminal_routes,
     wire::{CapturedRequest, Reply},
 };
 
@@ -22,6 +23,9 @@ pub(super) fn handle(state: &mut State, request: &CapturedRequest) -> Reply {
     }
     let url = Url::parse(&format!("https://fixture{}", request.path)).unwrap();
     let path = url.path();
+    if let Some(reply) = terminal_routes::handle(&mut state.runtime, request, path) {
+        return reply;
+    }
     if let Some(reply) = runtime_routes::handle(&mut state.runtime, request, &url) {
         return reply;
     }

@@ -5,6 +5,7 @@ TERMINAL_ACK = b'{}\n'
 TERMINAL_INPUT_HEADER = struct.Struct('!36sI')
 TERMINAL_SOCKET_TIMEOUT = 1.25
 TERMINAL_CLOSE_TIMEOUT = 2.75
+TERMINAL_DELIVERY_UNKNOWN = 50
 
 
 def terminal_remaining(deadline):
@@ -75,7 +76,7 @@ def terminal_accept_input(listener, master, terminal_id, stopping):
         return
 
 
-def terminal_deliver(directory, record, pidfd, data):
+def terminal_deliver(directory, record, pidfd, data, dispatching):
     name = record['terminal_id'] + '.sock'
     info = terminal_entry(directory, name)
     if (info is None or not stat.S_ISSOCK(info.st_mode) or info.st_uid != 0
@@ -89,6 +90,7 @@ def terminal_deliver(directory, record, pidfd, data):
         if uid != 0 or pid != record['pid'] or terminal_pid_exited(pidfd):
             raise ValueError()
         header = TERMINAL_INPUT_HEADER.pack(record['terminal_id'].encode('ascii'), len(data))
+        dispatching()
         terminal_send(connection, header + data, deadline)
         connection.shutdown(socket.SHUT_WR)
         if terminal_receive(connection, len(TERMINAL_ACK), deadline) != TERMINAL_ACK:
@@ -96,20 +98,15 @@ def terminal_deliver(directory, record, pidfd, data):
         terminal_expect_eof(connection, deadline)
 
 
-def terminal_input():
+@contextlib.contextmanager
+def terminal_input_payload():
     try:
         info = terminal_entry(stage, TERMINAL_INPUT_FILE)
         if info is None:
             raise FileNotFoundError()
         if not stat.S_ISREG(info.st_mode) or info.st_uid != controller_uid or info.st_nlink != 1:
             raise ValueError()
-        data = read_file_at(stage, TERMINAL_INPUT_FILE, CHUNK)
-        with terminal_storage(manifest['storage']) as (_, _, directory):
-            record = terminal_request_record(directory, mutation=True)
-            with terminal_selector(record) as (selection, pidfd):
-                if selection is not TerminalSelection.READY:
-                    raise ValueError()
-                terminal_deliver(directory, record, pidfd, data)
+        yield read_file_at(stage, TERMINAL_INPUT_FILE, CHUNK)
     finally:
         try:
             os.unlink(TERMINAL_INPUT_FILE, dir_fd=stage)
@@ -117,7 +114,28 @@ def terminal_input():
             pass
         else:
             os.fsync(stage)
-    terminal_write_all(1, TERMINAL_ACK)
+
+
+def terminal_input():
+    may_have_delivered = False
+
+    def dispatching():
+        nonlocal may_have_delivered
+        may_have_delivered = True
+
+    try:
+        with terminal_input_payload() as data, \
+                terminal_storage(manifest['storage']) as (_, _, directory):
+            record = terminal_request_record(directory, mutation=True)
+            with terminal_selector(record) as (selection, pidfd):
+                if selection is not TerminalSelection.READY:
+                    raise ValueError()
+                terminal_deliver(directory, record, pidfd, data, dispatching)
+        terminal_write_all(1, TERMINAL_ACK)
+    except BaseException:
+        if may_have_delivered:
+            raise SystemExit(TERMINAL_DELIVERY_UNKNOWN)
+        raise
 
 
 def terminal_init():

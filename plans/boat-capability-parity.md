@@ -357,15 +357,24 @@ gate. Evidence: `.context/boat-parity/reports/m7-implementor-round1.md`.
 
 Depends on: 4, 7
 
-- [ ] Implement create, recovery, inspection, bounded output reads, input,
+- [x] Implement create, recovery, inspection, bounded output reads, input,
       close, and restored cleanup with the contract's identity rules, the
       3 second termination reserve, and the 10 second identity-read limit.
       A record is always required.
-- [ ] Handle a terminal after a resume: `Ready` when the same machine kept
+      Branch: `calummoore/boat-parity-terminals-b25n`.
+- [x] Handle a terminal after a resume: `Ready` when the same machine kept
       it, `Exited` with its transcript when it did not.
-- [ ] Add an independent shared terminal probe in a new file.
-- [ ] Add fake-server tests for each operation and failure.
-- [ ] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-terminals-b25n`.
+- [x] Add an independent shared terminal probe in a new file.
+      Branch: `calummoore/boat-parity-terminals-b25n`.
+- [x] Add fake-server tests for each operation and failure.
+      Branch: `calummoore/boat-parity-terminals-b25n`.
+- [x] Run the targeted tests and the early check.
+      Branch: `calummoore/boat-parity-terminals-b25n`.
+
+Milestone completed after the orchestrator checked the runtime path, the
+identity and input mapping, and the complete gate. Evidence:
+`.context/boat-parity/reports/m8-implementor.md`.
 
 ## Milestone 9: Boat image staging and setup
 

@@ -19,6 +19,7 @@ pub use crate::conformance_files::exercise_files;
 pub use crate::conformance_probes::{exercise_lifecycle, exercise_snapshots};
 pub use crate::conformance_process::exercise_processes;
 pub use crate::conformance_resumable::exercise_resumable_lifecycle;
+pub use crate::conformance_terminals::exercise_terminals;
 
 /// Explicit capabilities used by the complete provider conformance flow.
 ///
