@@ -1,7 +1,5 @@
 # Sandbox Capability Conformance
 
-Status: planned and not yet implemented: Boat's complete harness run ([Milestone 12](../plans/boat-capability-parity.md#milestone-12-complete-harness-on-the-fake-server)).
-
 Each provider runs the probes for its supported capabilities alongside its
 transport and edge-case tests. Unsupported capabilities are not prerequisites.
 The probes preserve the requirements of the

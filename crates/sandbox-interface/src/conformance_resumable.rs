@@ -101,7 +101,8 @@ async fn wait_for_ready(lifecycle: &dyn SandboxLifecycle, created: &BackendSandb
     }
 }
 
-async fn require_transition(
+/// Verifies the transition reply and a separate inspection against the same state and identity.
+pub(crate) async fn require_transition(
     lifecycle: &dyn SandboxLifecycle,
     reply: &BackendSandbox,
     id: &ProviderRef,

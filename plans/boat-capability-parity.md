@@ -427,11 +427,16 @@ and reserve three seconds for cleanup. Evidence: the M11 session report.
 
 Depends on: 5, 6, 8, 10, 11
 
-- [ ] Run `exercise_backend` against the Boat fake server.
-- [ ] Share the pause and resume transition checks of the resumable probe
+- [x] Run `exercise_backend` against the Boat fake server.
+- [x] Share the pause and resume transition checks of the resumable probe
       with the complete harness, so that both inspect the sandbox after each
       transition. Review item 6 of PR #19, wider fix.
-- [ ] Run the targeted tests and the early check.
+- [x] Run the targeted tests and the early check.
+
+Milestone completed after the orchestrator checked the shared transition
+verifier and the test doubles. Orchestrator call, 29 November 2026: the E2B
+harness test double (test-only) now reports the state after pause and resume;
+no E2B adapter code changed. Evidence: the M12 session report.
 
 ## Milestone 13: Live Boat tests
 

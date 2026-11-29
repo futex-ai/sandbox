@@ -1,7 +1,7 @@
 //! Shared backend conformance coverage for the E2B adapter.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -24,6 +24,7 @@ async fn e2b_adapter_satisfies_the_shared_conformance_harness() {
     let create_index = Arc::new(AtomicUsize::new(0));
     let created_sandboxes = Arc::new(Mutex::new(Vec::<(SandboxMetadata, String)>::new()));
     let created_snapshots = Arc::new(Mutex::new(HashMap::<(String, String), String>::new()));
+    let paused_sandboxes = Arc::new(Mutex::new(HashSet::<String>::new()));
     let control = Unimock::new((
         E2bControlApiMock::list_sandboxes
             .each_call(matching!(_))
@@ -73,11 +74,22 @@ async fn e2b_adapter_satisfies_the_shared_conformance_harness() {
             }),
         E2bControlApiMock::get_sandbox
             .each_call(matching!("source"))
-            .answers(&|_, _| {
-                Ok(ControlSandbox {
-                    sandbox_id: "source".to_owned(),
-                    state: ControlSandboxState::Running,
-                    metadata: Default::default(),
+            .answers_arc({
+                let paused_sandboxes = paused_sandboxes.clone();
+                Arc::new(move |_, sandbox_id| {
+                    let paused = paused_sandboxes
+                        .lock()
+                        .expect("paused sandbox lock")
+                        .contains(sandbox_id);
+                    Ok(ControlSandbox {
+                        sandbox_id: sandbox_id.to_owned(),
+                        state: if paused {
+                            ControlSandboxState::Paused
+                        } else {
+                            ControlSandboxState::Running
+                        },
+                        metadata: Default::default(),
+                    })
                 })
             }),
         E2bControlApiMock::get_sandbox_read_access
@@ -89,10 +101,25 @@ async fn e2b_adapter_satisfies_the_shared_conformance_harness() {
             })),
         E2bControlApiMock::pause_sandbox
             .each_call(matching!("source"))
-            .answers(&|_, _| Ok(())),
+            .answers_arc({
+                let paused_sandboxes = paused_sandboxes.clone();
+                Arc::new(move |_, sandbox_id| {
+                    paused_sandboxes
+                        .lock()
+                        .expect("paused sandbox lock")
+                        .insert(sandbox_id.to_owned());
+                    Ok(())
+                })
+            }),
         E2bControlApiMock::connect_sandbox
             .each_call(matching!(_))
-            .answers(&|_, sandbox_id| Ok(access(sandbox_id))),
+            .answers_arc(Arc::new(move |_, sandbox_id| {
+                paused_sandboxes
+                    .lock()
+                    .expect("paused sandbox lock")
+                    .remove(sandbox_id);
+                Ok(access(sandbox_id))
+            })),
         E2bControlApiMock::connect_sandbox_with_timeout
             .each_call(matching!(_, 600))
             .answers(&|_, sandbox_id, _| Ok(access(sandbox_id))),

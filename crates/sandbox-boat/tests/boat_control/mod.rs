@@ -4,6 +4,7 @@ mod access_gate_budget_tests;
 mod access_gate_tests;
 mod acknowledgment_tests;
 mod capacity_tests;
+mod complete_conformance_tests;
 mod conformance_tests;
 mod create_rejection_tests;
 mod deletion_request_tests;
