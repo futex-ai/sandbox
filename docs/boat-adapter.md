@@ -1,6 +1,6 @@
 # Boat Adapter Contract
 
-Status: planned and not yet implemented: the terminal capability ([Milestone 8](../plans/boat-capability-parity.md#milestone-8-boat-terminal-capability)), the complete harness run ([Milestone 12](../plans/boat-capability-parity.md#milestone-12-complete-harness-on-the-fake-server)), and the live Boat tests ([Milestone 13](../plans/boat-capability-parity.md#milestone-13-live-boat-tests)).
+Status: planned and not yet implemented: the complete harness run ([Milestone 12](../plans/boat-capability-parity.md#milestone-12-complete-harness-on-the-fake-server)) and the live terminal test ([Milestone 13](../plans/boat-capability-parity.md#milestone-13-live-boat-tests)).
 
 The Boat adapter implements lifecycle, resumable lifecycle, saved snapshots,
 image preparation, processes, files, terminals, port ingress, screens, and

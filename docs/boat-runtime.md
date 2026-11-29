@@ -1,7 +1,5 @@
 # Boat Runtime Contract
 
-Status: planned and not yet implemented: the terminal capability ([Milestone 8](../plans/boat-capability-parity.md#milestone-8-boat-terminal-capability)).
-
 These requirements apply to Boat processes, files, port ingress, stop and
 resume, terminals, image preparation, and screens. They are part of the
 [Boat adapter contract](boat-adapter.md). That page states the configuration,

@@ -114,7 +114,7 @@ An unresolved writer returns `FileWriteUnconfirmed` and retains its fence.
 Normal completion and confirmed cleanup remove transient attempt staging.
 
 This crate also implements resumable lifecycle, image preparation, port
-ingress, and screens. It exposes no terminal implementation yet.
+ingress, terminals, and screens.
 
 ## Quick Start
 
