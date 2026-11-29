@@ -12,7 +12,7 @@ use crate::{
     runtime::{
         api::{BoatRuntimeApiMock, HelperOutput},
         configured::{BoatRuntime, BoatTrustedRuntime},
-        control_support::ready_control,
+        control_support::{mock_origin, ready_control},
     },
 };
 
@@ -58,7 +58,7 @@ async fn failed_bootstrap_attempts_bounded_abandon_without_opening_a_workload() 
         };
         let config = BoatAdapterConfig::new(
             "boat",
-            "https://boat.dev",
+            mock_origin(),
             "key",
             BTreeMap::from([(
                 "general".to_owned(),

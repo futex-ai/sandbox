@@ -13,7 +13,7 @@ use crate::{
     },
 };
 
-use super::{identity, mapping};
+use super::{deadline_reservations, identity, mapping};
 
 /// Selects the lifetime to reserve when the gate refreshes a running sandbox.
 pub(crate) enum ReservePolicy {
@@ -26,22 +26,13 @@ pub(crate) enum ReservePolicy {
 }
 
 impl ReservePolicy {
-    fn ttl_seconds(self, idle_seconds: u32, deadline: Instant, now: Instant) -> Result<u32> {
-        let duration = match self {
-            Self::Idle => return Ok(idle_seconds),
+    fn duration(self, idle: Duration, deadline: Instant, now: Instant) -> Duration {
+        let requested = match self {
+            Self::Idle => idle,
             Self::Stream(duration) => duration,
             Self::HelperDeadline => deadline.saturating_duration_since(now),
         };
-        let seconds = duration
-            .as_secs()
-            .saturating_add(u64::from(duration.subsec_nanos() != 0));
-        match u32::try_from(seconds.max(u64::from(idle_seconds))) {
-            Ok(seconds) => Ok(seconds),
-            Err(source) => Err(Error::internal_with(
-                source,
-                "convert access reservation to Boat TTL",
-            )),
-        }
+        requested.max(idle)
     }
 }
 
@@ -54,13 +45,14 @@ pub(crate) async fn open(
     deadline: Instant,
     reservation: ReservePolicy,
 ) -> Result<Option<BoatSandbox>> {
-    if Instant::now() >= deadline {
-        return Ok(None);
-    }
-
     let id = provider_ref.as_str();
     let backend_id = config.backend_id();
     let access = async {
+        let lock = deadline_reservations::for_sandbox(config, provider_ref);
+        let mut reserved = lock.lock().await;
+        if Instant::now() >= deadline {
+            return Ok(None);
+        }
         let sandbox = mapping::control_result(
             control.get_sandbox(id).await,
             backend_id,
@@ -73,8 +65,10 @@ pub(crate) async fn open(
             if now >= deadline {
                 return Ok(None);
             }
-            let idle = config.runtime_conventions().idle_timeout_seconds();
-            let ttl_seconds = reservation.ttl_seconds(idle, deadline, now)?;
+            let idle =
+                Duration::from_secs(config.runtime_conventions().idle_timeout_seconds().into());
+            let requested = reservation.duration(idle, deadline, now);
+            let ttl_seconds = reserved.reserve(&sandbox, requested, backend_id)?;
             let updated = mapping::control_result(
                 control
                     .update_sandbox(id, BoatUpdateSandboxRequest { ttl_seconds })
@@ -83,6 +77,7 @@ pub(crate) async fn open(
                 Some(ResourceKind::Sandbox),
             )?;
             require_ready(&updated, lifetime)?;
+            reserved.confirm(&updated);
         }
         Ok(Some(sandbox))
     };

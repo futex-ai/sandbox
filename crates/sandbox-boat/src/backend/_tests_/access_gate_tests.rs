@@ -16,6 +16,7 @@ use crate::{
     runtime::{
         api::{BoatRuntimeApiMock, HelperOutput},
         configured::{BoatRuntime, BoatTrustedRuntime, TrustedHelperCommand},
+        control_support::mock_origin,
     },
     transport::{
         http::{BoatHttpResponse, BoatHttpTransport, BoatHttpTransportMock},
@@ -110,7 +111,7 @@ fn config() -> BoatAdapterConfig {
         .unwrap();
     BoatAdapterConfig::new(
         "boat",
-        "https://boat.test",
+        mock_origin(),
         "placeholder",
         BTreeMap::from([("general".to_owned(), profile)]),
     )

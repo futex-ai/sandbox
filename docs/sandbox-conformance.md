@@ -60,6 +60,8 @@ Every sandbox and snapshot request is retained before dispatch. After each
 accepted or uncertain create, including immediate success, probes prove the correlated identity
 through recover-only polling. They never redispatch creation. Pending recovery
 waits one second before its next poll, with no more than 60 waits.
+After recovery, all sandbox-creating probes except the lifecycle and one-shot
+lifetime probes wait up to 60 seconds for `Ready`.
 Definitive start or unsupported-size refusals stop recovery for that request.
 They leave no resource or pending cleanup obligation for the refused start.
 

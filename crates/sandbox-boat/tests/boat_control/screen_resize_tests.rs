@@ -269,7 +269,10 @@ async fn screen_resize_keeps_its_fence_when_cleanup_cannot_be_confirmed() {
     assert_eq!(state.runtime.staging.len(), 1);
 }
 
-async fn resize(fixture: &Fixture, deadline: Option<SystemTime>) -> Result<ScreenViewportSize> {
+pub(super) async fn resize(
+    fixture: &Fixture,
+    deadline: Option<SystemTime>,
+) -> Result<ScreenViewportSize> {
     fixture
         .backend
         .resize_screen_stack(BackendResizeScreenStackRequest {

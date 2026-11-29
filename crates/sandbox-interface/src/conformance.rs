@@ -95,7 +95,10 @@ pub async fn exercise_one_shot_lifetime(
             max_lifetime: Duration::from_secs(60),
         },
     );
-    let outcome = match resources.create_sandbox(backend, request).await {
+    let outcome = match resources
+        .create_sandbox_without_wait(backend, request)
+        .await
+    {
         Ok(sandbox) => backend.destroy_sandbox(sandbox.provider_ref).await,
         Err(error) => Err(error),
     };

@@ -7,6 +7,7 @@ use sandbox_interface::{Error, ProviderRef, ResourceKind, Result};
 use tokio::time::{Instant, timeout_at};
 
 use crate::{
+    backend::access_gate::ReservePolicy,
     error::Error as AdapterError,
     runtime::api::{BoatRuntimeApi, HelperOutput},
     trusted_runtime::{
@@ -37,6 +38,7 @@ pub(crate) trait BoatTerminalRuntime: Send + Sync {
         &self,
         sandbox: &ProviderRef,
         deadline: Instant,
+        reservation: ReservePolicy,
     ) -> Result<TerminalAccess>;
 }
 
@@ -46,16 +48,9 @@ impl BoatTerminalRuntime for BoatTrustedRuntime {
         &self,
         sandbox: &ProviderRef,
         deadline: Instant,
+        reservation: ReservePolicy,
     ) -> Result<TerminalAccess> {
-        if self
-            .access(
-                sandbox,
-                deadline,
-                crate::backend::access_gate::ReservePolicy::Idle,
-            )
-            .await?
-            .is_none()
-        {
+        if self.access(sandbox, deadline, reservation).await?.is_none() {
             return Err(self.unavailable());
         }
         Ok(TerminalAccess {

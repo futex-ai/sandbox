@@ -13,7 +13,7 @@ use crate::{
     runtime::{
         api::{BoatRuntimeApiMock, HelperOutput},
         configured::{BoatRuntime, BoatTrustedRuntime},
-        control_support::ready_control,
+        control_support::{mock_origin, ready_control},
     },
 };
 
@@ -42,7 +42,7 @@ async fn a_full_size_transfer_uses_sixty_four_chunks_and_rejects_only_the_next_b
     ));
     let config = BoatAdapterConfig::new(
         "boat",
-        "https://boat.dev",
+        mock_origin(),
         "key",
         BTreeMap::from([(
             "general".to_owned(),

@@ -71,6 +71,9 @@ Every valid adapter create sends one `POST /sandboxes` with these settings:
 Boat's create answer has no `snapshots` field. After an `IdleAutoPause` create,
 the adapter reads the sandbox and requires `snapshots: true`. A mismatch is
 delivery-ambiguous.
+A Boat create can return while the sandbox is `Creating`, so runtime calls,
+resume, and resumable pause return `SandboxStateConflict { state: Creating }`
+until it is `Ready`.
 
 The adapter derives `Idempotency-Key` from the durable create operation.
 It preserves the same request identity for recovery. It does not perform an

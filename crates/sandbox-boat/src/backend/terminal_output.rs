@@ -11,6 +11,7 @@ use tokio::time::{Instant, sleep_until};
 use crate::{files::validation, runtime::configured::terminals::TERMINAL_STORAGE};
 
 use super::{
+    access_gate::ReservePolicy,
     configured::BoatSandboxBackend,
     terminal_identity::TerminalIdentity,
     terminal_record,
@@ -44,7 +45,13 @@ pub(super) async fn read(
     let poll_until = Instant::now() + request.wait;
     let deadline = poll_until + READ_ALLOWANCE;
     let completion = deadline - HELPER_RETURN_RESERVE;
-    let access = access(backend, &request.sandbox_provider_ref, completion).await?;
+    let access = access(
+        backend,
+        &request.sandbox_provider_ref,
+        completion,
+        ReservePolicy::Idle,
+    )
+    .await?;
     let prefix = tag_prefix(backend);
     loop {
         let record = terminal_record::resolve(&access, &identity, prefix, completion).await?;

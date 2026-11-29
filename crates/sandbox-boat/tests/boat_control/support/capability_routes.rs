@@ -1,5 +1,6 @@
 //! Fake Boat host, stop, resume, timeout, and network endpoints.
 
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{Value, json};
 
 use super::{
@@ -21,8 +22,12 @@ pub(super) fn handle(state: &mut State, request: &CapturedRequest, path: &str) -
         ("POST", Some("host"), None) => host(row, &request.body),
         ("POST", Some("stop"), None) => stop(id, row),
         ("GET", Some("stops"), Some(stop_id)) => get_stop(id, stop_id, row),
-        ("POST", Some("resume"), None) => set_timeout(id, row, &request.body, true),
-        ("PATCH", None, None) => set_timeout(id, row, &request.body, false),
+        ("POST", Some("resume"), None) => {
+            set_timeout(id, row, &request.body, true, (state.deadline_clock)())
+        }
+        ("PATCH", None, None) => {
+            set_timeout(id, row, &request.body, false, (state.deadline_clock)())
+        }
         ("GET", Some("network"), None) => network(id, row),
         _ => return None,
     })
@@ -81,12 +86,19 @@ fn get_stop(id: &str, stop_id: &str, row: Option<&mut Value>) -> Reply {
     )
 }
 
-fn set_timeout(id: &str, row: Option<&mut Value>, request: &Value, resume: bool) -> Reply {
+fn set_timeout(
+    id: &str,
+    row: Option<&mut Value>,
+    request: &Value,
+    resume: bool,
+    now: DateTime<Utc>,
+) -> Reply {
     let Some(row) = row else {
         return error(404, "not_found");
     };
     row["ttlSeconds"] = request["ttlSeconds"].clone();
-    row["archiveAfter"] = json!("2026-11-28T18:00:00Z");
+    let deadline = now + TimeDelta::seconds(request["ttlSeconds"].as_i64().unwrap());
+    row["archiveAfter"] = json!(deadline);
     if resume {
         row["state"] = json!("ready");
         return Reply::json(

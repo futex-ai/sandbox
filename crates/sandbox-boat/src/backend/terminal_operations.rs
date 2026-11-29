@@ -16,6 +16,7 @@ use crate::{
 };
 
 use super::{
+    access_gate::ReservePolicy,
     configured::BoatSandboxBackend,
     terminal_identity::TerminalIdentity,
     terminal_record,
@@ -33,7 +34,13 @@ pub(super) async fn write(
     }
     let identity = TerminalIdentity::parse(&request.terminal_provider_ref)?;
     let completion = Instant::now() + COMMAND_BUDGET;
-    let access = access(backend, &request.sandbox_provider_ref, completion).await?;
+    let access = access(
+        backend,
+        &request.sandbox_provider_ref,
+        completion,
+        ReservePolicy::Idle,
+    )
+    .await?;
     let prefix = tag_prefix(backend);
     let record = terminal_record::resolve(&access, &identity, prefix, completion).await?;
     if record.state == TerminalState::Exited {
@@ -63,7 +70,7 @@ pub(super) async fn close(
 ) -> Result<()> {
     let identity = TerminalIdentity::parse(&reference)?;
     let completion = Instant::now() + COMMAND_BUDGET;
-    let access = access(backend, &sandbox, completion).await?;
+    let access = access(backend, &sandbox, completion, ReservePolicy::Idle).await?;
     let output = access
         .helper(
             "terminal-close",
@@ -94,7 +101,7 @@ pub(super) async fn clean_restored(
     sandbox: ProviderRef,
 ) -> Result<()> {
     let completion = Instant::now() + Duration::from_secs(300);
-    let access = access(backend, &sandbox, completion).await?;
+    let access = access(backend, &sandbox, completion, ReservePolicy::HelperDeadline).await?;
     let output = access
         .helper(
             "terminal-restore-cleanup",

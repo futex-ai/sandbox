@@ -12,8 +12,7 @@ async fn live_boat_saved_screen_snapshot_starts_and_resizes() {
     let snapshot = match env::var("BOAT_SCREEN_SNAPSHOT") {
         Ok(snapshot) => snapshot,
         Err(env::VarError::NotPresent) => {
-            eprintln!("SKIP Boat screens: BOAT_SCREEN_SNAPSHOT is unset");
-            return;
+            panic!("BOAT_SCREEN_SNAPSHOT is required for the live screen test")
         }
         Err(env::VarError::NotUnicode(_)) => panic!("BOAT_SCREEN_SNAPSHOT must be valid UTF-8"),
     };

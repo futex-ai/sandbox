@@ -16,7 +16,10 @@ use tokio::sync::Notify;
 use crate::{
     config::{BoatAdapterConfig, BoatProfile},
     error::Result,
-    runtime::api::{AttachRequest, BoatRuntimeApi, DetachedProcess, HelperOutput},
+    runtime::{
+        api::{AttachRequest, BoatRuntimeApi, DetachedProcess, HelperOutput},
+        control_support::mock_origin,
+    },
     transport::runtime::BoatByteStream,
 };
 
@@ -73,7 +76,7 @@ impl BoatRuntimeApi for GatedHelper {
 pub(super) fn config() -> BoatAdapterConfig {
     BoatAdapterConfig::new(
         "boat",
-        "https://boat.dev",
+        mock_origin(),
         "key",
         BTreeMap::from([(
             "general".to_owned(),

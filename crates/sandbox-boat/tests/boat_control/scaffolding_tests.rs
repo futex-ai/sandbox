@@ -2,6 +2,7 @@
 
 use std::fmt::Debug;
 
+use chrono::{TimeZone, Utc};
 use sandbox_boat::{
     BoatAdapterError,
     control::{
@@ -149,6 +150,7 @@ async fn scaffolding_patch_sends_only_ttl_and_decodes_sandbox_state() {
     let fixture = Fixture::start().await;
     {
         let mut state = fixture.state.lock().unwrap();
+        state.deadline_clock = || Utc.with_ymd_and_hms(2026, 11, 28, 17, 50, 0).unwrap();
         let row = state.sandboxes.get_mut(CAPTURE_SOURCE).unwrap();
         row["subdomain"] = json!("private-sandbox");
         row["holdsCreatorLogins"] = json!(true);

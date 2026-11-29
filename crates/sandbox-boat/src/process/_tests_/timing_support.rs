@@ -18,7 +18,7 @@ use crate::{
     runtime::{
         api::{BoatRuntimeApiMock, DetachedProcess, HelperOutput},
         configured::BoatTrustedRuntime,
-        control_support::ready_control,
+        control_support::{mock_origin, ready_control},
     },
     transport::runtime::BoatByteStream,
 };
@@ -140,7 +140,7 @@ pub(super) fn fixture(mode: Mode) -> Fixture {
     };
     let config = BoatAdapterConfig::new(
         "boat",
-        "https://boat.dev",
+        mock_origin(),
         "test-key",
         BTreeMap::from([(
             "general".to_owned(),

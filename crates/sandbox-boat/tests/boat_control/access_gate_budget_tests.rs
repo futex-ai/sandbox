@@ -108,7 +108,7 @@ async fn deadline_after_read(method: &str, path: &str, row: serde_json::Value) {
     );
 }
 
-fn park_reply(
+pub(super) fn park_reply(
     fixture: &Fixture,
     method: &str,
     path: &str,

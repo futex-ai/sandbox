@@ -18,6 +18,7 @@ use crate::{
 };
 
 use super::{
+    access_gate::ReservePolicy,
     configured::BoatSandboxBackend,
     mapping,
     terminal_identity::{TerminalIdentity, terminal_tag},
@@ -51,7 +52,13 @@ impl SandboxTerminals for BoatSandboxBackend {
     ) -> Result<BackendTerminal> {
         let identity = TerminalIdentity::parse(&terminal)?;
         let completion = Instant::now() + IDENTITY_READ_LIMIT;
-        let access = access(self, &sandbox, completion - TERMINATION_RESERVE).await?;
+        let access = access(
+            self,
+            &sandbox,
+            completion - TERMINATION_RESERVE,
+            ReservePolicy::Idle,
+        )
+        .await?;
         let record =
             terminal_record::resolve(&access, &identity, tag_prefix(self), completion).await?;
         Ok(record.identity.terminal(record.state))
@@ -80,7 +87,13 @@ async fn create(
 ) -> Result<BackendTerminal> {
     validate_transcript_limit(request.provider_log_limit)?;
     let completion = Instant::now() + COMMAND_BUDGET;
-    let access = access(backend, &request.sandbox_provider_ref, completion).await?;
+    let access = access(
+        backend,
+        &request.sandbox_provider_ref,
+        completion,
+        ReservePolicy::Idle,
+    )
+    .await?;
     initialize(&access, completion).await?;
     let prefix = tag_prefix(backend);
     let id = request.terminal_id;
@@ -127,7 +140,13 @@ async fn recover(
 ) -> Result<Option<BackendTerminal>> {
     validate_transcript_limit(request.provider_log_limit)?;
     let completion = Instant::now() + COMMAND_BUDGET;
-    let access = access(backend, &request.sandbox_provider_ref, completion).await?;
+    let access = access(
+        backend,
+        &request.sandbox_provider_ref,
+        completion,
+        ReservePolicy::Idle,
+    )
+    .await?;
     initialize(&access, completion).await?;
     terminal_record::read(
         &access,
@@ -163,12 +182,15 @@ pub(super) async fn access(
     backend: &BoatSandboxBackend,
     sandbox: &ProviderRef,
     deadline: Instant,
+    reservation: ReservePolicy,
 ) -> Result<TerminalAccess> {
     let runtime = backend
         .terminal_runtime
         .as_ref()
         .ok_or_else(|| mapping::backend_unavailable(backend.config.backend_id()))?;
-    runtime.terminal_access(sandbox, deadline).await
+    runtime
+        .terminal_access(sandbox, deadline, reservation)
+        .await
 }
 
 pub(super) fn tag_prefix(backend: &BoatSandboxBackend) -> &str {

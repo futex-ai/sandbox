@@ -111,23 +111,24 @@ the record is not visible yet, and pause polls again. Only a sandbox read can
 report a missing sandbox. When pause identifies no stop, for example after a
 deadline stop, the archived state of the sandbox confirms the pause.
 
-Resume sends `noEnv: true` and the idle timeout as `ttlSeconds`. It waits, with
-a bound, until the sandbox is ready. Resume maps `sandbox_stopping`,
-`snapshot_data_expired`, and Boat's start refusals to typed errors. On a
-one-shot sandbox, resume only verifies a running sandbox. A stopped one-shot
-sandbox does not resume.
+Resume sends `noEnv: true` and a numeric `ttlSeconds`. It uses the idle timeout
+for a stopped sandbox, and a stop ends the reservations that this process
+held for it. It waits, with a bound, until the sandbox is ready.
+Resume maps `sandbox_stopping`, `snapshot_data_expired`, and Boat's start
+refusals to typed errors. On a one-shot sandbox, resume only verifies a
+running sandbox. A stopped one-shot sandbox does not resume.
 
 Every process, file, terminal, port-ingress, image, and screen call reads the
 sandbox before its runtime request. Such a call on a stopped sandbox returns a
-typed state error and sends no runtime request. Boat has no idle timer, and
-commands in the sandbox do not move its deadline. So each of these calls on a
-running `IdleAutoPause` sandbox sets its deadline to now plus the idle timeout
-with `PATCH ttlSeconds`. Sandbox inspection and inventory do not move the
-deadline. Before a stream starts, the deadline moves to the larger of the idle
-timeout and the stream deadline, as on E2B. Before a trusted maintenance helper
-runs, such as an image scrub step, the deadline moves to the larger of the idle
-timeout and the helper's remaining time, so Boat does not stop the source
-during the step. The time of these calls counts in the call budget.
+typed state error and sends no runtime request. Access to a running
+`IdleAutoPause` sandbox can only extend its stop deadline. Each
+`PATCH ttlSeconds` reserves at least the idle timeout, the remaining time
+reserved by this process, and the remaining time from Boat's `archiveAfter`.
+Streaming access also reserves the full stream duration. Trusted maintenance,
+including image scrub and restored terminal cleanup, also reserves the helper's
+remaining time. Round the largest duration up to whole seconds. Resume of a
+running sandbox uses the same rule. Access time counts in the call budget.
+Sandbox inspection and inventory do not move the deadline.
 
 Inspection maps every Boat state, stop status, expired data, and `snapshots`
 value to a shared state. A stopped `IdleAutoPause` sandbox that can resume is

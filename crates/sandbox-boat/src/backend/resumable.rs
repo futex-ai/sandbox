@@ -11,7 +11,9 @@ use tokio::time::{sleep, timeout};
 
 use crate::control::types::{BoatResumeRequest, BoatResumeStatus, BoatSandbox};
 
-use super::{configured::BoatSandboxBackend, identity, mapping, resumable_stop};
+use super::{
+    configured::BoatSandboxBackend, deadline_reservations, identity, mapping, resumable_stop,
+};
 
 const RESUME_TIMEOUT: Duration = Duration::from_secs(120);
 const RESUME_POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -34,35 +36,51 @@ async fn resume(
     backend: &BoatSandboxBackend,
     provider_ref: &ProviderRef,
 ) -> Result<BackendSandbox> {
-    let sandbox = read(backend, provider_ref).await?;
-    let lifetime = identity::lifetime(&sandbox.labels);
-    if lifetime != Some(SandboxLifetime::IdleAutoPause) {
-        let state = mapping::sandbox_state(&sandbox, lifetime);
-        return if state == SandboxState::Ready {
-            Ok(mapping::sandbox(sandbox))
-        } else {
-            Err(Error::SandboxStateConflict { state })
-        };
-    }
+    let resumed = {
+        let lock = deadline_reservations::for_sandbox(&backend.config, provider_ref);
+        let mut reserved = lock.lock().await;
+        let sandbox = read(backend, provider_ref).await?;
+        let lifetime = identity::lifetime(&sandbox.labels);
+        if lifetime != Some(SandboxLifetime::IdleAutoPause) {
+            let state = mapping::sandbox_state(&sandbox, lifetime);
+            return if state == SandboxState::Ready {
+                Ok(mapping::sandbox(sandbox))
+            } else {
+                Err(Error::SandboxStateConflict { state })
+            };
+        }
 
-    let state = resumable_state(&sandbox)?;
-    if !matches!(state, SandboxState::Ready | SandboxState::Paused) {
-        return Err(Error::SandboxStateConflict { state });
-    }
-    let resumed = mapping::control_result(
-        backend
-            .control
-            .resume_sandbox(
-                provider_ref.as_str(),
-                BoatResumeRequest {
-                    no_env: true,
-                    ttl_seconds: backend.config.runtime_conventions().idle_timeout_seconds(),
-                },
-            )
-            .await,
-        backend.config.backend_id(),
-        Some(ResourceKind::Sandbox),
-    )?;
+        let backend_id = backend.config.backend_id();
+        let idle = backend.config.runtime_conventions().idle_timeout_seconds();
+        let ttl_seconds = match resumable_state(&sandbox)? {
+            SandboxState::Ready => {
+                reserved.reserve(&sandbox, Duration::from_secs(idle.into()), backend_id)?
+            }
+            SandboxState::Paused => {
+                reserved.forget();
+                idle
+            }
+            state => return Err(Error::SandboxStateConflict { state }),
+        };
+        let resumed = mapping::control_result(
+            backend
+                .control
+                .resume_sandbox(
+                    provider_ref.as_str(),
+                    BoatResumeRequest {
+                        no_env: true,
+                        ttl_seconds,
+                    },
+                )
+                .await,
+            backend_id,
+            Some(ResourceKind::Sandbox),
+        )?;
+        if let Some(sandbox) = &resumed.sandbox {
+            reserved.confirm(sandbox);
+        }
+        resumed
+    };
     match resumed.status {
         BoatResumeStatus::SandboxStopping => {
             return Err(Error::SandboxStateConflict {

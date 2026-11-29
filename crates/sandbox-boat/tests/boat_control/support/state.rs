@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 
 use super::{
@@ -31,6 +32,7 @@ pub struct State {
     pub on_sandbox_read: Option<fn(&mut Value)>,
     pub save_reply: Option<Reply>,
     pub resumable: Progress,
+    pub deadline_clock: fn() -> DateTime<Utc>,
     next_id: u32,
     pub runtime: super::runtime_state::RuntimeState,
 }
@@ -58,6 +60,7 @@ impl Default for State {
             on_sandbox_read: None,
             save_reply: None,
             resumable: Progress::default(),
+            deadline_clock: Utc::now,
             next_id: 0,
             runtime: Default::default(),
         }

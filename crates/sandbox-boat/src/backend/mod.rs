@@ -5,6 +5,7 @@ pub mod configured;
 pub(crate) mod access_gate;
 mod capabilities;
 mod capacity;
+mod deadline_reservations;
 mod identity;
 mod image_phase;
 mod image_scrub;

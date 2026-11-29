@@ -14,6 +14,7 @@ use unimock::{MockFn, Unimock, matching};
 
 use crate::{
     BoatAdapterConfig, BoatProfile, BoatSandboxBackend,
+    backend::access_gate::ReservePolicy,
     control::api::BoatControlApiMock,
     runtime::{
         api::{BoatRuntimeApiMock, HelperOutput},
@@ -21,6 +22,7 @@ use crate::{
             BoatTrustedRuntime,
             terminals::{BoatTerminalRuntime, TERMINAL_STORAGE, TerminalAccess},
         },
+        control_support::mock_origin,
     },
     trusted_runtime::staged::digest,
 };
@@ -117,12 +119,15 @@ impl BoatTerminalRuntime for TimedAccess {
         &self,
         sandbox: &ProviderRef,
         deadline: Instant,
+        reservation: ReservePolicy,
     ) -> Result<TerminalAccess> {
         self.calls.lock().unwrap().accesses += 1;
         if !self.delay.is_zero() {
             time::advance(self.delay).await;
         }
-        self.runtime.terminal_access(sandbox, deadline).await
+        self.runtime
+            .terminal_access(sandbox, deadline, reservation)
+            .await
     }
 }
 
@@ -153,7 +158,7 @@ fn fixture(delay: Duration) -> (BoatSandboxBackend, Arc<Mutex<Calls>>) {
     .no_verify_in_drop();
     let config = BoatAdapterConfig::new(
         "boat",
-        "https://boat.test",
+        mock_origin(),
         "placeholder",
         [(
             "general".to_owned(),

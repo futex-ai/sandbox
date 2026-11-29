@@ -1,6 +1,7 @@
 //! Production HTTPS control tests against an account-scoped local Boat fixture.
 
 mod access_gate_budget_tests;
+mod access_gate_reservation_tests;
 mod access_gate_tests;
 mod acknowledgment_tests;
 mod capacity_tests;
@@ -28,6 +29,7 @@ mod resumable_stop_poll_tests;
 mod sandbox_state_tests;
 mod scaffolding_fault_tests;
 mod scaffolding_tests;
+mod screen_resize_supervisor_tests;
 mod screen_resize_tests;
 mod screen_stack_tests;
 mod shared_snapshot_tests;

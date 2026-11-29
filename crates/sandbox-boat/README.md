@@ -81,7 +81,10 @@ Each valid create sends one `POST /sandboxes` with `noEnv: true` and
 TTL. An `IdleAutoPause` create sends `snapshots: true` and the idle timeout as
 `ttlSeconds`. Boat's create answer has no `snapshots` field, so the adapter
 then reads the sandbox and requires `snapshots: true`. A mismatch is
-delivery-ambiguous. Each create sends the durable operation as
+delivery-ambiguous. A Boat create can return while the sandbox is `Creating`,
+so runtime calls, resume, and resumable pause return
+`SandboxStateConflict { state: Creating }` until it is `Ready`.
+Each create sends the durable operation as
 `Idempotency-Key`. The original owner, consumer, profile, requested size,
 resolved size, deployment, network, lifetime, source identity, and correlation
 values remain in labels. Recovery verifies one exact match, including the
@@ -126,17 +129,20 @@ states the rule.
 never sends `force`. It requires `snapshots: true` and data that has not
 expired. It waits up to 60 seconds for the `archived` state and confirms only
 the stop that it identifies. `resume_sandbox` sends `POST /resume` with
-`noEnv: true` and the idle timeout. It waits up to 120 seconds for a ready
-sandbox. A stop keeps the disk. Memory and processes are not sure to survive a
-resume. On a one-shot sandbox, pause fails with `BackendUnavailable` before
-any mutation, and resume only verifies a running sandbox.
+`noEnv: true` and uses the idle timeout for a stopped sandbox. It waits up to
+120 seconds for a ready sandbox. A stop keeps the disk. Memory and processes
+can be lost on resume. On a one-shot sandbox, pause returns
+`BackendUnavailable` before any mutation. Resume only verifies that a one-shot
+sandbox is running.
 
 Every process, file, terminal, port-ingress, image, and screen call reads the
 sandbox first. A call on a stopped sandbox fails with `SandboxStateConflict`
-and sends no runtime request. On a running `IdleAutoPause` sandbox, the call
-moves the deadline with `PATCH ttlSeconds` to the idle timeout. A stream or a
-trusted maintenance helper reserves its own remaining time when that time is
-longer. Sandbox inspection and inventory do not move the deadline.
+and sends no runtime request. Runtime access and resume can only extend the
+stop deadline of a running `IdleAutoPause` sandbox. They reserve at least the
+idle timeout and preserve later deadlines known to the adapter. A stream also
+reserves its full duration. Trusted maintenance, including restored terminal
+cleanup, also reserves the helper's remaining time. Sandbox inspection and
+inventory do not move the deadline.
 
 ### Saved Snapshots And Deletion
 
@@ -332,17 +338,18 @@ ignored, needs `BOAT_API_KEY`, and can cost money:
 
 ```bash
 BOAT_API_KEY=... cargo test -p sandbox-boat --features live-boat \
-  --test live_boat -- --ignored --test-threads=1
+  --test live_boat -- --ignored --test-threads=1 \
+  --skip live_boat_saved_screen_snapshot_starts_and_resizes
 
 BOAT_API_KEY=... BOAT_SCREEN_SNAPSHOT=... cargo test -p sandbox-boat \
   --features live-boat --test live_boat \
   live_boat_saved_screen_snapshot_starts_and_resizes -- --ignored
 ```
 
-`BOAT_API_BASE` replaces the default `https://boat.dev/api/v1` base. The live
-tests cover port ingress, stop and resume, image preparation, and screens. The
-screen test skips when `BOAT_SCREEN_SNAPSHOT` is unset. That variable names a
-screen-capable saved snapshot. Every live client follows no redirect, and
+`BOAT_API_BASE` replaces the default `https://boat.dev/api/v1` base. The general
+command covers port ingress, stop and resume, image preparation, and terminals.
+Use the separate screen command with `BOAT_SCREEN_SNAPSHOT` set to the name of
+a screen-capable saved snapshot. Every live client follows no redirect, and
 every live test cleans up what it creates.
 
 ### Key Code
@@ -350,7 +357,7 @@ every live test cleans up what it creates.
 - `src/backend/configured.rs` defines `BoatSandboxBackend` and its constructors.
 - `src/runtime_conventions.rs` validates `BoatRuntimeConventions`.
 - `src/backend/capabilities.rs` dispatches lifecycle, snapshots, capacity, and port ingress.
-- `src/backend/access_gate.rs` reads the sandbox and moves its deadline before runtime calls.
+- `src/backend/access_gate.rs` reads the sandbox and extends its deadline before runtime calls.
 - `src/backend/resumable.rs` and `src/backend/resumable_stop.rs` implement resume and pause.
 - `src/backend/ingress.rs` registers and confirms private ports.
 - `src/backend/terminals.rs` creates, recovers, and inspects terminals.

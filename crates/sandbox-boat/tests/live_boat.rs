@@ -10,6 +10,8 @@ mod ingress_tests;
 mod resumable_tests;
 #[path = "live_boat/sandboxes.rs"]
 mod sandboxes;
+#[path = "live_boat/screen_environment_tests.rs"]
+mod screen_environment_tests;
 #[path = "live_boat/screen_tests.rs"]
 mod screen_tests;
 #[path = "live_boat/snapshot.rs"]

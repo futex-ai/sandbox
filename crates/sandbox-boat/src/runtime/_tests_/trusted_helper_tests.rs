@@ -30,6 +30,7 @@ use super::{
     api::{BoatRuntimeApiMock, HelperOutput},
     client::HttpsBoatRuntimeApi,
     configured::{BoatRuntime, BoatTrustedRuntime, TrustedHelperCommand},
+    control_support::mock_origin,
 };
 
 const BACKEND_ID: &str = "boat";
@@ -232,7 +233,7 @@ fn config() -> BoatAdapterConfig {
         .unwrap();
     BoatAdapterConfig::new(
         BACKEND_ID,
-        "https://boat.test",
+        mock_origin(),
         "placeholder",
         BTreeMap::from([("general".to_owned(), profile)]),
     )

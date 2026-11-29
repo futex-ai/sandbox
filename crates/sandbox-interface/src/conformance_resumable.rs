@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-use tokio::time::{sleep, timeout};
 use uuid::Uuid;
 
 use crate::{
@@ -15,9 +14,6 @@ use crate::{
 #[cfg(test)]
 #[path = "_tests_/conformance_resumable_tests.rs"]
 mod conformance_resumable_tests;
-
-const READINESS_TIMEOUT: Duration = Duration::from_secs(60);
-const READINESS_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Proves pause and resume alongside read-only one-shot verification.
 /// Owns both sandboxes and attempts cleanup even after a transition fails.
@@ -36,7 +32,6 @@ pub async fn exercise_resumable_lifecycle(
                 sandbox_request(owner, profile, None, SandboxLifetime::IdleAutoPause),
             )
             .await?;
-        wait_for_ready(lifecycle, &idle).await?;
         let id = idle.provider_ref;
         let paused = resumable.pause_sandbox(id.clone()).await?;
         require_transition(lifecycle, &paused, &id, SandboxState::Paused).await?;
@@ -56,7 +51,6 @@ pub async fn exercise_resumable_lifecycle(
                 ),
             )
             .await?;
-        wait_for_ready(lifecycle, &one_shot).await?;
         let id = one_shot.provider_ref;
         let verified = resumable.resume_sandbox(id.clone()).await?;
         require_state(&verified, &id, SandboxState::Ready)?;
@@ -75,30 +69,6 @@ pub async fn exercise_resumable_lifecycle(
     .await;
     let cleanup = resources.cleanup().await;
     finish(outcome, cleanup)
-}
-
-async fn wait_for_ready(lifecycle: &dyn SandboxLifecycle, created: &BackendSandbox) -> Result<()> {
-    let wait = async {
-        let mut state = created.state;
-        while state == SandboxState::Creating {
-            sleep(READINESS_POLL_INTERVAL).await;
-            let sandbox = lifecycle
-                .inspect_sandbox(created.provider_ref.clone())
-                .await?;
-            require_identity(&sandbox, &created.provider_ref)?;
-            state = sandbox.state;
-        }
-        if state != SandboxState::Ready {
-            return Err(Error::SandboxStateConflict { state });
-        }
-        Ok(())
-    };
-    match timeout(READINESS_TIMEOUT, wait).await {
-        Ok(result) => result,
-        Err(_) => Err(Error::SandboxStateConflict {
-            state: SandboxState::Creating,
-        }),
-    }
 }
 
 /// Verifies the transition reply and a separate inspection against the same state and identity.
