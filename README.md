@@ -14,7 +14,7 @@ application -> sandbox-interface <- sandbox-e2b / sandbox-boat
 | --- | --- |
 | [`sandbox-interface`](crates/sandbox-interface/README.md) | Stable IDs, data types, errors, service and capability traits, mocks, and supported capability conformance probes. |
 | [`sandbox-e2b`](crates/sandbox-e2b/README.md) | The first concrete backend, implemented with E2B control and envd APIs. |
-| [`sandbox-boat`](crates/sandbox-boat/README.md) | Boat lifecycle, saved snapshots, processes, files, and account capacity over verified HTTPS. |
+| [`sandbox-boat`](crates/sandbox-boat/README.md) | Boat lifecycle, resumable lifecycle, saved snapshots, image preparation, processes, files, terminals, port ingress, screens, and account capacity over verified HTTPS. |
 | [`sandbox-runtime-assets`](crates/sandbox-runtime-assets/README.md) | Internal trusted file-writer and reconciliation assets shared by adapters. |
 | [`xtask`](xtask/README.md) | Repeatable formatting, linting, test, smoke, file-length, and review commands. |
 
@@ -37,11 +37,24 @@ bounded one-shot sandboxes remain running until explicit destroy or their
 provider timeout and are never resumed. Shared durations accept six hours.
 E2B keeps its 3,600-second maximum. Boat accepts one-shot lifetimes through
 30 days, preserves six-hour requests, and reports typed trial refusals.
-Boat creates exclude account environment data and disable snapshots and
-monitoring. Its snapshot capture uses a separate caller-owned capture-enabled
-source. Its account capacity filters the published catalogue through `/limits`.
-Boat exposes lifecycle, snapshots, processes, files, and capacity. Its trusted
-controller and restricted workload use separate operating-system identities.
+Boat implements lifecycle, resumable lifecycle, saved snapshots, image
+preparation, processes, files, terminals, port ingress, screens, and account
+capacity. Boat creates exclude account environment data and disable
+monitoring. One-shot creates also disable snapshots. `IdleAutoPause` creates
+enable snapshots, so a Boat pause is a stop that keeps the disk. Memory and
+processes are not sure to survive a resume. Boat snapshot capture needs a
+capture-enabled source: an `IdleAutoPause` sandbox or a separately prepared
+source with snapshots on. Boat image sources are `IdleAutoPause` sandboxes.
+Boat account capacity filters the published catalogue through `/limits`. Boat
+terminals run under a trusted supervisor over HTTPS exec and file staging, and
+they accept at most 4 MiB of input in one call. Boat port ingress returns a
+`_port_auth` cookie credential and refuses one-shot sandboxes and Boat's own
+ports. Boat screens run a template helper from a screen-capable saved snapshot,
+and consumers reach them through port ingress. Boat's remaining gaps are the
+egress allowlist, a pause that is sure to keep memory, and one-shot port
+ingress. The [Boat adapter contract](docs/boat-adapter.md#remaining-gaps) gives
+the Boat reason for each gap. Boat's trusted controller and restricted workload
+use separate operating-system identities.
 Detached HTTPS attach preserves exact binary output through private manifests
 and authenticated frames. Native file calls transfer protected chunks.
 Trusted helpers perform final descriptor-bound file operations. Managed inventory
@@ -57,18 +70,22 @@ IP, CIDR, and DNS destinations. E2B supports the IP and CIDR forms, rejects DNS
 policies before provider access, preserves private and deployment deny ranges,
 and refuses to recover a sandbox created with a different policy. Its public
 control client independently revalidates typed allow destinations before
-transport.
+transport. Boat accepts only `Open` and rejects every allowlist before provider
+access.
 Image consumers also own the durable phase transitions: source creation,
 one-shot preparation, snapshot dispatch, recover-only retries, and final source
 cleanup are separate backend calls so eventual consistency cannot silently
-duplicate provider work. A source remains paused while snapshot recovery finds
-no completed result or more than one candidate; it reconnects only after the
-adapter proves exactly one completed snapshot. Snapshot probes in the shared conformance harness accept immediate or
+duplicate provider work. When capture pauses the source, as on E2B, the source
+remains paused while snapshot recovery finds no completed result or more than
+one candidate; it reconnects only after the adapter proves exactly one
+completed snapshot. The Boat adapter does not pause the source for capture.
+Snapshot probes in the shared conformance harness accept immediate or
 asynchronous completion. Independent lifecycle, one-shot, process, file, and
 snapshot probes need only their supported capability. The standalone snapshot
 probe accepts a caller-owned capture-enabled source and never destroys it.
-The complete E2B harness receives explicit `BackendConformance` references. The
-harness retains every sandbox and snapshot create request before dispatch,
+The complete harness receives explicit `BackendConformance` references. E2B and
+Boat both run it offline. The harness retains every sandbox and snapshot create
+request before dispatch,
 proves each returned identity through bounded one-second-paced recovery, and
 runs its cwd, environment, and collected and streaming split-output checks
 through self-contained `/bin/sh` commands available in normal backend images.
@@ -103,8 +120,10 @@ provider reference as `Exited`. Input rejects exited terminals, while close and
 restored cleanup remain idempotent. Close retains trusted identity for final
 output reads; restored cleanup removes it. Record-aware inspection and output
 validate every present identity record, use selector-only fallback for
-record-free live legacy terminals, and keep the retained transcript available
-after unrelated PID reuse. Typed provider absence remains an error, and an
+record-free live legacy E2B terminals, and keep the retained transcript available
+after unrelated PID reuse. Every Boat terminal needs its record, and the record
+also holds the start time and boot ID, so a resume on a new machine cannot
+match an old PID. Typed provider absence remains an error, and an
 absolute helper deadline reserves identity-helper termination and return time.
 Caller-controlled process durations are capped before provider access,
 including 30-second terminal output waits and 300-second process operations.

@@ -53,7 +53,9 @@ One validated Boat conventions value holds the deployment values: the routing
 domain, the ingress `localhost` value, the idle timeout, the terminal tag
 prefix, the screen-helper path, and the image process names. The routing
 domain defaults to `on.boat.dev`. The ingress `localhost` value defaults to
-`false`.
+`false`. The other values have neutral defaults. The
+[crate README](../crates/sandbox-boat/README.md#deployment-conventions) lists
+each default and the accepted values.
 
 ## Creation And Recovery
 
