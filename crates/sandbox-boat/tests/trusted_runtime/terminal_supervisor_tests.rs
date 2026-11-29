@@ -119,7 +119,7 @@ exit 0"#,
         b"[(0, '0o700'), (0, '0o600'), (0, '0o600'), (0, '0o600')]\n",
     );
     let input = terminal.input_attempt(&record, b"\n");
-    assert_result(&input.run("terminal-input"), 0, b"{}\n");
+    assert_result(&input.run_input(), 0, b"{}\n");
     child.wait(0);
 }
 

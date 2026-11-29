@@ -53,14 +53,14 @@ os.write(1,received)
         .spawn()
         .unwrap();
     wait_for_ready(&mut replacement);
-    let rejected = input.run("terminal-input");
+    let rejected = input.run_input();
     let checked = replacement.wait_with_output().unwrap();
     assert_result(&rejected, 49, b"");
     assert_result(&checked, 0, b"");
     terminal.assert_input_removed(&input);
 
     let input = terminal.input_attempt(&record, b"\0\xffab\r\n\x04");
-    assert_result(&input.run("terminal-input"), 0, b"{}\n");
+    assert_result(&input.run_input(), 0, b"{}\n");
     terminal.assert_input_removed(&input);
     child.wait(0);
     assert_eq!(
@@ -69,7 +69,7 @@ os.write(1,received)
     );
 
     let input = terminal.input_attempt(&record, b"exited");
-    assert_result(&input.run("terminal-input"), 49, b"");
+    assert_result(&input.run_input(), 49, b"");
     terminal.assert_input_removed(&input);
 }
 
@@ -87,8 +87,8 @@ while True: signal.pause()
 '"#,
     );
     terminal.wait_for_output(b"not-reading-input\n");
-    let input = terminal.input_attempt(&terminal.record(), &vec![b'x'; 4 * 1024 * 1024]);
-    assert_result(&input.run("terminal-input"), 50, b"");
+    let input = terminal.input_attempt(&terminal.record(), &vec![b'x'; 16 * 1024]);
+    assert_result(&input.run_input(), 50, b"");
     terminal.assert_input_removed(&input);
     assert_result(&input.run("terminal-close"), 0, b"");
     child.wait(143);
@@ -114,7 +114,7 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
         write_record(&terminal, &serde_json::to_vec(conflict).unwrap());
         assert_result(&terminal.identity(terminal.manifest()), 49, b"");
         let mutation = terminal.input_attempt(conflict, b"stale selector");
-        assert_result(&mutation.run("terminal-input"), 49, b"");
+        assert_result(&mutation.run_input(), 49, b"");
         terminal.assert_input_removed(&mutation);
         assert_result(&mutation.run("terminal-close"), 49, b"");
         let supervisor = root_python(
@@ -168,7 +168,7 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     wait_for_ready(&mut additional);
     let duplicate = terminal.identity(terminal.manifest());
     let mutation = terminal.input_attempt(&record, b"duplicate tag");
-    let rejected_input = mutation.run("terminal-input");
+    let rejected_input = mutation.run_input();
     let rejected_close = mutation.run("terminal-close");
     assert_eq!(additional.wait().unwrap().code(), Some(0));
     assert_result(&duplicate, 49, b"");
@@ -176,7 +176,7 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     assert_result(&rejected_close, 49, b"");
 
     let input = terminal.input_attempt(&record, b"\n");
-    assert_result(&input.run("terminal-input"), 0, b"{}\n");
+    assert_result(&input.run_input(), 0, b"{}\n");
     child.wait(0);
 
     for exited in [&wrong_boot, &reused_pid] {

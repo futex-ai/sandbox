@@ -126,6 +126,15 @@ impl TerminalFixture {
     }
 
     pub(super) fn start(&self, attempt: &Attempt<'_>, profile: &str) -> TerminalProcess {
+        self.start_with_loader(attempt, profile, LOADER)
+    }
+
+    pub(super) fn start_with_loader(
+        &self,
+        attempt: &Attempt<'_>,
+        profile: &str,
+        loader: &str,
+    ) -> TerminalProcess {
         let profile_path = self
             .fixture
             .temporary
@@ -141,7 +150,7 @@ impl TerminalFixture {
         assert_result(&prepared, 0, b"");
         let child = namespace_python(LOGIN, false)
             .arg(profile_path)
-            .arg(LOADER)
+            .arg(loader)
             .args(attempt.loader_args(SUPERVISE))
             .arg(format!("{PREFIX}{}", self.terminal_id))
             .stdout(Stdio::piped())
@@ -149,6 +158,15 @@ impl TerminalFixture {
             .spawn()
             .unwrap();
         TerminalProcess(Some(child))
+    }
+}
+
+impl Attempt<'_> {
+    pub(super) fn run_input(&self) -> Output {
+        self.command("terminal-input")
+            .arg("10000")
+            .output()
+            .unwrap()
     }
 }
 

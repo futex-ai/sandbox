@@ -26,6 +26,7 @@ pub struct Terminals {
     pub identities_before_publish: usize,
     pub input_reply: Option<Reply>,
     pub input_conflict: bool,
+    pub input_expired: bool,
     pub cleanup_reply: Option<Reply>,
     pub inputs: Vec<Vec<u8>>,
 }
@@ -42,6 +43,7 @@ impl Default for Terminals {
             identities_before_publish: 0,
             input_reply: None,
             input_conflict: false,
+            input_expired: false,
             cleanup_reply: None,
             inputs: Vec::new(),
         }
@@ -67,11 +69,19 @@ pub(super) fn handle(
             return None;
         }
         ("terminal-supervise", Some(last), suffix.next()?)
+    } else if last.starts_with("terminal-") {
+        assert_ne!(last, "terminal-input", "terminal input requires a budget");
+        (last, None, suffix.next()?)
     } else {
-        if !last.starts_with("terminal-") {
+        let action = suffix.next()?;
+        if action != "terminal-input" {
             return None;
         }
-        (last, None, suffix.next()?)
+        let budget_ms = last.parse::<u64>().unwrap();
+        let timeout_seconds = request.body["timeoutSeconds"].as_u64().unwrap();
+        assert_eq!(last, budget_ms.to_string());
+        assert!(budget_ms <= 27_000 && budget_ms < timeout_seconds * 1000);
+        (action, None, suffix.next()?)
     };
     assert_eq!(digest.len(), 64);
     let attempt = suffix.next()?;
@@ -187,6 +197,9 @@ fn input(state: &mut RuntimeState, sandbox: &str, attempt: &str, manifest: &Valu
         || !ready(&state.terminals, record)
     {
         return finished(49, "");
+    }
+    if state.terminals.input_expired {
+        return finished(53, "");
     }
     let output = state
         .files

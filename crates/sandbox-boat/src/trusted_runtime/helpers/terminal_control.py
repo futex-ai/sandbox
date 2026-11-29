@@ -1,12 +1,15 @@
 """Terminal entry points and private input delivery."""
 
+import math
+
 TERMINAL_INPUT_FILE = 'terminal-input'
 TERMINAL_ACK = b'{}\n'
-TERMINAL_INPUT_HEADER = struct.Struct('!36sI')
+TERMINAL_INPUT_HEADER = struct.Struct('!36sId')
 TERMINAL_SOCKET_TIMEOUT = 1.25
 TERMINAL_INPUT_BYTES_PER_SECOND = 1024 * 1024
 TERMINAL_CLOSE_TIMEOUT = 2.75
 TERMINAL_DELIVERY_UNKNOWN = 50
+TERMINAL_INPUT_EXPIRED = 53
 
 
 def terminal_remaining(deadline):
@@ -16,8 +19,9 @@ def terminal_remaining(deadline):
     return remaining
 
 
-def terminal_payload_deadline(size):
-    return time.monotonic() + TERMINAL_SOCKET_TIMEOUT + size / TERMINAL_INPUT_BYTES_PER_SECOND
+def terminal_payload_deadline(size, cutoff):
+    window = TERMINAL_SOCKET_TIMEOUT + size / TERMINAL_INPUT_BYTES_PER_SECOND
+    return min(cutoff, time.monotonic() + window)
 
 
 def terminal_peer(connection):
@@ -41,8 +45,10 @@ def terminal_expect_eof(connection, deadline):
         raise ValueError()
 
 
-def terminal_send(connection, data, deadline):
+def terminal_send(connection, data, deadline, dispatching=None):
     connection.settimeout(terminal_remaining(deadline))
+    if dispatching is not None:
+        dispatching()
     connection.sendall(data)
 
 
@@ -55,6 +61,7 @@ def terminal_send_pty(master, data, deadline, stopping):
                 raise ValueError()
             if not events.select(min(TERMINAL_POLL, terminal_remaining(deadline))):
                 continue
+            terminal_remaining(deadline)
             try:
                 remaining = remaining[os.write(master, remaining):]
             except BlockingIOError:
@@ -70,10 +77,10 @@ def terminal_accept_input(listener, master, terminal_id, stopping):
                 return
             deadline = time.monotonic() + TERMINAL_SOCKET_TIMEOUT
             header = terminal_receive(connection, TERMINAL_INPUT_HEADER.size, deadline)
-            requested, size = TERMINAL_INPUT_HEADER.unpack(header)
-            if requested != terminal_id.encode('ascii') or size > CHUNK:
+            requested, size, cutoff = TERMINAL_INPUT_HEADER.unpack(header)
+            if requested != terminal_id.encode('ascii') or size > CHUNK or not math.isfinite(cutoff):
                 return
-            deadline = terminal_payload_deadline(size)
+            deadline = terminal_payload_deadline(size, cutoff)
             data = terminal_receive(connection, size, deadline)
             terminal_expect_eof(connection, deadline)
             terminal_send_pty(master, data, deadline, stopping)
@@ -82,28 +89,28 @@ def terminal_accept_input(listener, master, terminal_id, stopping):
         return
 
 
-def terminal_deliver(directory, record, pidfd, data, dispatching):
+def terminal_deliver(directory, record, pidfd, data, cutoff, dispatching):
     name = record['terminal_id'] + '.sock'
     info = terminal_entry(directory, name)
     if (info is None or not stat.S_ISSOCK(info.st_mode) or info.st_uid != 0
             or stat.S_IMODE(info.st_mode) != 0o600):
         raise ValueError()
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-        deadline = time.monotonic() + TERMINAL_SOCKET_TIMEOUT
+        deadline = terminal_payload_deadline(0, cutoff)
         connection.settimeout(terminal_remaining(deadline))
         connection.connect(terminal_socket_path(directory, name))
         pid, uid, _ = terminal_peer(connection)
         if uid != 0 or pid != record['pid'] or terminal_pid_exited(pidfd):
             raise ValueError()
-        header = TERMINAL_INPUT_HEADER.pack(record['terminal_id'].encode('ascii'), len(data))
-        dispatching()
-        terminal_send(connection, header, deadline)
-        deadline = terminal_payload_deadline(len(data))
+        header = TERMINAL_INPUT_HEADER.pack(record['terminal_id'].encode('ascii'), len(data), cutoff)
+        terminal_send(connection, header, deadline, dispatching)
+        deadline = terminal_payload_deadline(len(data), cutoff)
         terminal_send(connection, data, deadline)
         connection.shutdown(socket.SHUT_WR)
         if terminal_receive(connection, len(TERMINAL_ACK), deadline) != TERMINAL_ACK:
             raise ValueError()
         terminal_expect_eof(connection, deadline)
+        terminal_remaining(deadline)
 
 
 @contextlib.contextmanager
@@ -132,17 +139,21 @@ def terminal_input():
         may_have_delivered = True
 
     try:
-        with terminal_input_payload() as data, \
-                terminal_storage(manifest['storage']) as (_, _, directory):
-            record = terminal_request_record(directory, mutation=True)
-            with terminal_selector(record) as (selection, pidfd):
-                if selection is not TerminalSelection.READY:
-                    raise ValueError()
-                terminal_deliver(directory, record, pidfd, data, dispatching)
+        with terminal_input_payload() as data:
+            terminal_remaining(input_cutoff)
+            with terminal_storage(manifest['storage']) as (_, _, directory):
+                record = terminal_request_record(directory, mutation=True)
+                with terminal_selector(record) as (selection, pidfd):
+                    if selection is not TerminalSelection.READY:
+                        raise ValueError()
+                    terminal_deliver(directory, record, pidfd, data, input_cutoff, dispatching)
+        terminal_remaining(input_cutoff)
         terminal_write_all(1, TERMINAL_ACK)
-    except BaseException:
+    except BaseException as error:
         if may_have_delivered:
             raise SystemExit(TERMINAL_DELIVERY_UNKNOWN)
+        if isinstance(error, TimeoutError) and time.monotonic() >= input_cutoff:
+            raise SystemExit(TERMINAL_INPUT_EXPIRED)
         raise
 
 

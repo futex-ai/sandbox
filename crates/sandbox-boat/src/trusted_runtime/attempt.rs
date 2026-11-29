@@ -24,6 +24,7 @@ const HOME: &str = "/home/user";
 const STATE: &str = "/var/lib/sandbox-boat";
 const BOOTSTRAP: &str = include_str!("helpers/bootstrap.py");
 const LOADER: &str = include_str!("helpers/loader.py");
+const TERMINAL_INPUT_RETURN_RESERVE: Duration = Duration::from_secs(1);
 
 /// Immutable attempt identity retained across all cleanup actions.
 #[derive(Clone)]
@@ -145,13 +146,17 @@ impl Attempt {
 
     pub(crate) async fn run(&self, action: &str) -> StepResult<HelperOutput> {
         let output = async {
-            self.api
-                .helper(
-                    &self.sandbox,
-                    self.command(action),
-                    self.remaining()?.min(Duration::from_secs(300)),
-                )
-                .await
+            let timeout = self.remaining()?.min(Duration::from_secs(300));
+            let mut command = self.command(action);
+            if action == "terminal-input" {
+                // Leave room for whole-second provider timeout rounding and the reply.
+                let budget_ms = timeout
+                    .saturating_sub(TERMINAL_INPUT_RETURN_RESERVE)
+                    .as_millis();
+                command.push(' ');
+                command.push_str(&budget_ms.to_string());
+            }
+            self.api.helper(&self.sandbox, command, timeout).await
         }
         .await;
         self.budget.classify(output)
