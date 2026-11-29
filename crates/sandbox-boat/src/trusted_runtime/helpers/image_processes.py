@@ -16,23 +16,51 @@ def image_pid_exited(pidfd):
     return bool(waiter.poll(0))
 
 
-def image_process_uids(process):
+def image_status_field(process, field):
     with open(process + '/status', 'rb') as status:
         for line in status:
-            if line.startswith(b'Uid:'):
-                uids = tuple(map(int, line[4:].split()))
-                if len(uids) == 4:
-                    return uids
-                break
+            if line.startswith(field):
+                return line[len(field):]
     raise ValueError()
 
 
-def image_processes(matches, held, selected, *, account_uid):
+def image_process_uids(process):
+    real, effective, saved, filesystem = map(int, image_status_field(process, b'Uid:').split())
+    return real, effective, saved, filesystem
+
+
+def image_parent_pid(pid):
+    return int(image_status_field('/proc/' + str(pid), b'PPid:'))
+
+
+def image_launch_chain(held):
+    chain = {}
+    child, pid = None, os.getpid()
+    while pid:
+        pidfd = os.pidfd_open(pid)
+        held.callback(os.close, pidfd)
+        # Confirm the parent link after opening the candidate's PID descriptor.
+        if child is not None and (image_parent_pid(child) != pid or image_pid_exited(chain[child])):
+            raise ProcessLookupError()
+        if image_pid_exited(pidfd):
+            raise ProcessLookupError()
+        chain[pid] = pidfd
+        child, pid = pid, image_parent_pid(pid)
+    return chain
+
+
+def image_processes(matches, held, selected, launch_chain, *, account_uid):
+    for pid, (pidfd, _) in list(selected.items()):
+        if image_pid_exited(pidfd):
+            del selected[pid]
+    added = []
     for name in os.listdir('/proc'):
         if not name.isdecimal():
             continue
         pid = int(name)
-        if pid in selected:
+        if pid in launch_chain and not image_pid_exited(launch_chain[pid]):
+            continue
+        if pid in selected and not image_pid_exited(selected[pid][0]):
             continue
         try:
             pidfd = os.pidfd_open(pid)
@@ -49,6 +77,7 @@ def image_processes(matches, held, selected, *, account_uid):
             if not image_pid_exited(pidfd) and matched:
                 held.callback(os.close, pidfd)
                 selected[pid] = pidfd, uids
+                added.append(pidfd)
                 pidfd = None
         except (FileNotFoundError, ProcessLookupError):
             if not image_pid_exited(pidfd):
@@ -56,6 +85,7 @@ def image_processes(matches, held, selected, *, account_uid):
         finally:
             if pidfd is not None:
                 os.close(pidfd)
+    return added
 
 
 def image_signal_process(pidfd, signum):
@@ -78,22 +108,31 @@ def image_wait_for_exit(pidfds):
                 waiting.unregister(key.fileobj)
 
 
-def image_stop_processes(matches, *, account_uid):
+def image_stop_processes(matches, *, workload=None):
+    uid = None if workload is None else workload.pw_uid
     with contextlib.ExitStack() as held:
+        launch_chain = image_launch_chain(held)
         selected = {}
         for signum in (signal.SIGTERM, signal.SIGKILL):
-            selected = {pid: (fd, uids) for pid, (fd, uids) in selected.items()
-                        if not image_pid_exited(fd)}
-            image_processes(matches, held, selected, account_uid=account_uid)
-            if not selected:
+            image_processes(matches, held, selected, launch_chain, account_uid=uid)
+            if workload is None and not selected:
                 return
-            for fd, _ in selected.values():
-                image_signal_process(fd, signum)
+            if workload is not None and signum == signal.SIGTERM:
+                image_as_workload(workload, image_broadcast_signal, signum)
+            for fd, uids in selected.values():
+                # Linux signal permissions use the target's real and saved UIDs.
+                if signum == signal.SIGKILL or uids is None or uid not in (uids[0], uids[2]):
+                    image_signal_process(fd, signum)
+            if workload is not None and signum == signal.SIGKILL:
+                # Catch descendants created after the per-process selection.
+                image_as_workload(workload, image_broadcast_signal, signum)
+                for fd in image_processes(matches, held, selected, launch_chain, account_uid=uid):
+                    image_signal_process(fd, signum)
             image_wait_for_exit(fd for fd, _ in selected.values())
         if any(not image_pid_exited(fd) for fd, _ in selected.values()):
             raise TimeoutError()
         selected.clear()
-        image_processes(matches, held, selected, account_uid=account_uid)
+        image_processes(matches, held, selected, launch_chain, account_uid=uid)
         if selected:
             raise TimeoutError()
 
@@ -110,22 +149,4 @@ def image_broadcast_signal(signum):
 
 
 def image_stop_workload(workload):
-    uid = workload.pw_uid
-    for signum in (signal.SIGTERM, signal.SIGKILL):
-        image_as_workload(workload, image_broadcast_signal, signum)
-        with contextlib.ExitStack() as held:
-            selected = {}
-            image_processes(image_all_workload_processes, held, selected, account_uid=uid)
-            # Linux signal permissions use the target's real and saved UIDs.
-            for fd, (real, _, saved, _) in selected.values():
-                if uid not in (real, saved):
-                    image_signal_process(fd, signum)
-            image_wait_for_exit(fd for fd, _ in selected.values())
-            if signum == signal.SIGKILL and any(not image_pid_exited(fd)
-                                                for fd, _ in selected.values()):
-                raise TimeoutError()
-    with contextlib.ExitStack() as held:
-        selected = {}
-        image_processes(image_all_workload_processes, held, selected, account_uid=uid)
-        if selected:
-            raise TimeoutError()
+    image_stop_processes(image_all_workload_processes, workload=workload)

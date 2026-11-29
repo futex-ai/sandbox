@@ -36,9 +36,16 @@ pub(crate) async fn stream(
     let deadline = origin
         .checked_add(request.deadline)
         .ok_or_else(|| Error::internal_message("Boat process deadline overflow"))?;
-    let stream_deadline = matches!(mode, ProcessMode::Streaming).then_some(request.deadline);
+    let reservation = match mode {
+        ProcessMode::Streaming => {
+            crate::backend::access_gate::ReservePolicy::Stream(request.deadline)
+        }
+        ProcessMode::Collected | ProcessMode::ReadOnly => {
+            crate::backend::access_gate::ReservePolicy::Idle
+        }
+    };
     if runtime
-        .access(&request.sandbox_provider_ref, deadline, stream_deadline)
+        .access(&request.sandbox_provider_ref, deadline, reservation)
         .await?
         .is_none()
     {

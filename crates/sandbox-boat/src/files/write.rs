@@ -22,7 +22,11 @@ pub(crate) async fn write(
     validation::validate(&request.root, &request.path, request.bytes.len())?;
     let deadline = Instant::now() + Duration::from_secs(300);
     if runtime
-        .access(&request.sandbox_provider_ref, deadline, None)
+        .access(
+            &request.sandbox_provider_ref,
+            deadline,
+            crate::backend::access_gate::ReservePolicy::Idle,
+        )
         .await?
         .is_none()
     {

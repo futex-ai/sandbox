@@ -98,13 +98,14 @@ def image_credential_environment(process):
 def image_scrub(controller, workload, names, drive_mount='/drives/me',
                 drive_directory='/tmp/sandbox-drive'):
     process_names = {name.encode('ascii') for name in names}
-    image_stop_processes(lambda process: image_comm(process) in process_names, account_uid=None)
+    image_stop_processes(lambda process: image_comm(process) in process_names)
     image_unmount(drive_mount, controller.pw_uid)
-    image_stop_processes(image_drive_helper, account_uid=None)
+    image_stop_processes(image_drive_helper)
     image_remove_drive(drive_directory)
     with contextlib.ExitStack() as held:
         credentials = {}
-        image_processes(image_credential_environment, held, credentials, account_uid=workload.pw_uid)
+        image_processes(image_credential_environment, held, credentials, image_launch_chain(held),
+                        account_uid=workload.pw_uid)
         if credentials:
             raise ValueError()
     return '__SANDBOX_IMAGE_SCRUBBED__'

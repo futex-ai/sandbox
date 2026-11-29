@@ -17,6 +17,18 @@ fn image_scrub_fails_when_a_process_has_received_kill_but_has_not_exited() {
 }
 
 #[test]
+fn image_scrub_preserves_itself_when_its_name_is_configured() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "scrub-own-name");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_scrub_preserves_a_launcher_that_matches_the_configured_and_drive_names() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "scrub-parent-name");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
 fn image_scrub_refuses_workload_credential_files_and_environment() {
     let result = image_fixture::run(&Fixture::new(), SCRIPT, "credentials");
     assert_result(&result, 0, b"");
@@ -37,6 +49,12 @@ fn image_quiesce_checks_credential_file_targets_through_symlinks() {
 #[test]
 fn image_quiesce_stops_the_workload_and_preserves_controller_and_root_processes() {
     let result = image_fixture::run(&Fixture::new(), SCRIPT, "quiesce");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_quiesce_kills_a_term_target_after_it_restores_its_uid() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "quiesce-uid-change");
     assert_result(&result, 0, b"");
 }
 

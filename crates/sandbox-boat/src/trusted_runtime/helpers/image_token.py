@@ -2,47 +2,263 @@
 
 import os
 import re
-import shlex
 import stat
+from typing import NamedTuple, Optional
 
 IMAGE_ASSIGNMENT = re.compile(rb'([A-Za-z_][A-Za-z_0-9]*)(?:\[[^\]\n]+\])?\+?=')
 IMAGE_TOKEN = b'ASCII_TOKEN'
-IMAGE_SINGLE_QUOTE = rb"'[^']*'"
-IMAGE_DOUBLE_QUOTE = rb'"(?:[^"\\]|\\.)*"'
-IMAGE_BACKTICKS = rb'`(?:[^`\\]|\\.)*`'
-IMAGE_ESCAPE = rb'\\.'
-IMAGE_SHELL_WORDS = re.compile(rb"""
-      (?P<comment>\#[^\n]*)
-    | (?P<line>\n)
-    | (?P<operator><<<|<<-|<<|&>>|&>|>>|>&|<&|<>|>\||;;&|;;|;&|[;&|()<>])
-    | (?P<word>(?:[^ \t\r\n;&|()<>'"`\\]+|%s|%s|%s|%s)+)
-    | (?P<invalid>[^ \t\r])
-""" % (IMAGE_SINGLE_QUOTE, IMAGE_DOUBLE_QUOTE, IMAGE_BACKTICKS, IMAGE_ESCAPE),
-    re.VERBOSE | re.DOTALL)
-IMAGE_WORD_QUOTES = re.compile(
-    rb'%s|(?P<double>%s)|(?P<backticks>%s)|%s'
-    % (IMAGE_SINGLE_QUOTE, IMAGE_DOUBLE_QUOTE, IMAGE_BACKTICKS, IMAGE_ESCAPE), re.DOTALL)
 IMAGE_SHELL_PREFIXES = {b'if', b'elif', b'then', b'else', b'while', b'until', b'do', b'{', b'!'}
 IMAGE_DECLARATIONS = {b'export', b'declare', b'typeset', b'local', b'readonly'}
 IMAGE_HEREDOCS = (b'<<', b'<<-')
-IMAGE_WORD_GAP = re.compile(rb'(?:[ \t\r]|\\\n)*')
 IMAGE_REDIRECT_FD = re.compile(rb'[0-9]+|\{[A-Za-z_][A-Za-z_0-9]*\}')
 IMAGE_VARIABLE_NAME = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*')
-IMAGE_SIMPLE_EXPANSION = re.compile(rb"""\$\((?:[^()"'`\\#\n]|'[^'\n]*')*\)|`[^`"\\\n]*`""")
+IMAGE_BLANKS = b' \t'
+IMAGE_OPERATORS = (
+    b'<<<', b'<<-', b'<<', b'&>>', b'&>', b'>>', b'>&', b'<&', b'<>', b'>|',
+    b';;&', b';;', b';&', b'&&', b'||', b'|&',
+    b'\n', b';', b'&', b'|', b'(', b')', b'<', b'>',
+)
+IMAGE_METACHARACTERS = b'\n;&|()<>'
 
 
-def image_shell_word(word):
-    words = shlex.split(word.replace(b'\\\n', b'').decode('latin-1'))
-    if len(words) != 1:
-        raise ValueError()
-    return words[0].encode('latin-1')
+class ImageShellBoundary(Exception):
+    """Leave the rest of the startup file for the residual token check."""
 
 
-def image_declaration_edits(script, words):
-    command = image_shell_word(words[0][0])
+class ImageShellToken(NamedTuple):
+    spelling: bytes
+    start: int
+    end: int
+    gap_start: int
+    literal: Optional[bytes] = None
+    quoted: bool = False
+    opaque: bool = False
+
+
+class ImageShellLexer:
+    """Read shell words and here-documents while retaining source spans."""
+
+    def __init__(self, script, *, bash):
+        self.script = script
+        self.bash = bash
+        self.position = 0
+
+    def after_joins(self, position):
+        while self.script.startswith(b'\\\n', position):
+            position += 2
+        return position
+
+    def token(self):
+        gap_start = self.position
+        while True:
+            self.position = self.after_joins(self.position)
+            if self.position == len(self.script):
+                return None
+            if self.script[self.position] not in IMAGE_BLANKS:
+                break
+            self.position += 1
+        if self.script[self.position] == ord('#'):
+            end = self.script.find(b'\n', self.position)
+            self.position = len(self.script) if end < 0 else end
+            if end < 0:
+                return None
+        start = self.position
+        first = self.script[start]
+        if first not in IMAGE_METACHARACTERS:
+            return self.word(start, gap_start)
+        following = self.after_joins(start + 1)
+        if first in b'<(>' and self.script.startswith(b'(', following):
+            self.position = following + 1 if first != ord('(') else start + 1
+            self.parentheses()
+            value = self.script[start:self.position]
+            return ImageShellToken(value, start, self.position, gap_start, value, opaque=True)
+        for operator in IMAGE_OPERATORS:
+            if operator[0] != first:
+                continue
+            end = start + 1
+            for byte in operator[1:]:
+                end = self.after_joins(end)
+                if end == len(self.script) or self.script[end] != byte:
+                    break
+                end += 1
+            else:
+                self.position = end
+                return ImageShellToken(operator, start, end, gap_start)
+        raise ImageShellBoundary()
+
+    def word(self, start, gap_start):
+        spelling, literal = bytearray(), bytearray()
+        quoted = opaque = False
+        while self.position < len(self.script):
+            self.position = self.after_joins(self.position)
+            if self.position == len(self.script):
+                break
+            part = self.position
+            first = self.script[part]
+            following = self.after_joins(part + 1)
+            if first == ord('(') and spelling and spelling[-1] in b'=@?*+!':
+                self.position += 1
+                self.parentheses()
+                opaque = True
+                value = self.script[part:self.position]
+            elif first in IMAGE_BLANKS or first in IMAGE_METACHARACTERS:
+                break
+            elif first == ord('\\'):
+                if part + 1 == len(self.script):
+                    raise ImageShellBoundary()
+                self.position += 2
+                value = self.script[part + 1:self.position]
+                quoted = True
+            elif first == ord("'"):
+                self.position += 1
+                value = self.quoted_bytes(first)
+                quoted = True
+            elif first == ord('"'):
+                self.position += 1
+                value, expansion = self.double_quoted()
+                quoted = True
+                opaque |= expansion
+            elif first == ord('$') and self.script.startswith(b"'", following):
+                if not self.bash:
+                    raise ImageShellBoundary()
+                self.position = following + 1
+                value, unknown = self.ansi_quoted()
+                quoted = True
+                opaque |= unknown
+            elif self.bash and first == ord('$') and self.script.startswith(b'"', following):
+                self.position = following + 1
+                value, _ = self.double_quoted()
+                quoted = opaque = True
+            else:
+                expansion = self.expansion()
+                if expansion is None:
+                    self.position += 1
+                else:
+                    opaque |= expansion
+                value = self.script[part:self.position]
+            spelling.extend(self.script[part:self.position])
+            literal.extend(value)
+        return ImageShellToken(bytes(spelling), start, self.position, gap_start,
+                               bytes(literal), quoted, opaque)
+
+    def quoted_bytes(self, quote, *, escape=False):
+        start = self.position
+        while self.position < len(self.script):
+            byte = self.script[self.position]
+            self.position += 1
+            if byte == quote:
+                return self.script[start:self.position - 1]
+            if escape and byte == ord('\\'):
+                self.position += 1
+        raise ImageShellBoundary()
+
+    def ansi_quoted(self):
+        raw = self.quoted_bytes(ord("'"), escape=True)
+        value = bytearray()
+        position = 0
+        while position < len(raw):
+            byte = raw[position]
+            position += 1
+            if byte == ord('\\'):
+                byte = raw[position]
+                position += 1
+                if byte not in b"'\\":  # Other ANSI escapes need shell-specific decoding.
+                    return raw, True
+            value.append(byte)
+        return bytes(value), False
+
+    def double_quoted(self):
+        value = bytearray()
+        opaque = False
+        while self.position < len(self.script):
+            start = self.position
+            byte = self.script[start]
+            if byte == ord('"'):
+                self.position += 1
+                return bytes(value), opaque
+            if byte == ord('\\') and start + 1 < len(self.script):
+                escaped = self.script[start + 1]
+                if escaped in b'$"`\\\n':
+                    self.position += 2
+                    if escaped != ord('\n'):
+                        value.append(escaped)
+                    continue
+            expansion = self.expansion()
+            if expansion is None:
+                self.position += 1
+            else:
+                opaque |= expansion
+            value.extend(self.script[start:self.position])
+        raise ImageShellBoundary()
+
+    def expansion(self):
+        byte = self.script[self.position]
+        if byte == ord('`'):
+            self.position += 1
+            self.quoted_bytes(byte, escape=True)
+            return True
+        if byte == ord('$'):
+            following = self.after_joins(self.position + 1)
+            if self.script.startswith(b'(', following):
+                self.position = following + 1
+                self.parentheses()
+                return True
+            if self.script.startswith(b'{', following):
+                self.position = following + 1
+                self.parameter()
+                return False
+        return None
+
+    def parentheses(self):
+        depth = 1
+        while depth:
+            token = self.token()
+            if token is None or token.spelling in (b'case', *IMAGE_HEREDOCS):
+                raise ImageShellBoundary()
+            depth += (token.spelling == b'(') - (token.spelling == b')')
+
+    def parameter(self):
+        depth = 1
+        while depth:
+            self.position = self.after_joins(self.position)
+            if self.position == len(self.script):
+                raise ImageShellBoundary()
+            byte = self.script[self.position]
+            self.position += 1
+            if byte == ord('}'):
+                depth -= 1
+            elif byte in b"'\"`\\":
+                raise ImageShellBoundary()
+            elif byte == ord('$'):
+                following = self.after_joins(self.position)
+                if self.script.startswith(b'(', following):
+                    raise ImageShellBoundary()
+                if self.script.startswith(b'{', following):
+                    self.position = following + 1
+                    depth += 1
+
+    def here_document(self, delimiter, *, strip_tabs):
+        line = bytearray()
+        while self.position < len(self.script):
+            end = self.script.find(b'\n', self.position)
+            part = self.script[self.position:] if end < 0 else self.script[self.position:end]
+            self.position = len(self.script) if end < 0 else end + 1
+            if (not delimiter.quoted and end >= 0
+                    and (len(part) - len(part.rstrip(b'\\'))) % 2):
+                line.extend(part[:-1])
+                continue
+            line.extend(part)
+            if (line.lstrip(b'\t') if strip_tabs else line) == delimiter.literal:
+                return
+            line.clear()
+        raise ImageShellBoundary()
+
+
+def image_declaration_edits(words):
+    command = words[0].literal
     arguments = words[1:]
     if command in (b'builtin', b'command') and arguments:
-        command = image_shell_word(arguments[0][0])
+        command = arguments[0].literal
         arguments = arguments[1:]
     if command not in IMAGE_DECLARATIONS:
         return
@@ -51,7 +267,7 @@ def image_declaration_edits(script, words):
     token_words = []
     other_names = False
     for argument in arguments:
-        word = image_shell_word(argument[0])
+        word = argument.literal
         if parsing_options and word == b'--':
             parsing_options = False
             continue
@@ -76,126 +292,69 @@ def image_declaration_edits(script, words):
         if other_names:
             yield from image_remove_words(token_words)
         else:
-            yield from image_noop_words(script, words)
+            yield from image_noop_words(words)
 
 
 def image_remove_words(words):
     for word in words:
-        yield word.start(), word.end(), b''
+        yield word.start, word.end, b''
 
 
-def image_noop_words(script, words):
-    start, end = words[0].span()
+def image_noop_words(words):
+    start, end = words[0].start, words[0].end
     replacement = b':'
     for word in words[1:]:
-        if not IMAGE_WORD_GAP.fullmatch(script, end, word.start()):
+        if word.gap_start != end:
             yield start, end, replacement
-            start = word.start()
+            start = word.start
             replacement = b''
-        end = word.end()
+        end = word.end
     yield start, end, replacement
 
 
-def image_command_edits(script, words):
+def image_command_edits(words):
     index = 0
-    while index < len(words) and words[index][0] in IMAGE_SHELL_PREFIXES:
+    while index < len(words) and words[index].spelling in IMAGE_SHELL_PREFIXES:
         index += 1
     words = words[index:]
     token_words = []
     for index, raw in enumerate(words):
-        word = raw[0].replace(b'\\\n', b'')
-        assignment = IMAGE_ASSIGNMENT.match(word)
+        assignment = IMAGE_ASSIGNMENT.match(raw.spelling)
         if assignment is None:
             yield from image_remove_words(token_words)
-            yield from image_declaration_edits(script, words[index:])
+            yield from image_declaration_edits(words[index:])
             return
         if assignment[1] == IMAGE_TOKEN:
             token_words.append(raw)
     if token_words and len(token_words) == len(words):
-        yield from image_noop_words(script, words)
+        yield from image_noop_words(words)
     else:
         yield from image_remove_words(token_words)
 
 
-def image_skip_heredocs(script, position, heredocs):
-    for delimiter, strip_tabs in heredocs:
-        while position < len(script):
-            end = script.find(b'\n', position)
-            end = len(script) if end < 0 else end + 1
-            line = script[position:end].rstrip(b'\r\n')
-            position = end
-            if (line.lstrip(b'\t') if strip_tabs else line) == delimiter:
-                break
-        else:
-            raise ValueError()
-    return position
-
-
-def image_quoted_expansion(word):
-    """Return None when an expansion makes the matched word boundary uncertain."""
-    if b'$(' not in word and b'`' not in word:
-        return False
-    opaque = False
-    for quote in IMAGE_WORD_QUOTES.finditer(word):
-        if quote.lastgroup == 'backticks':
-            opaque = True
-        elif quote.lastgroup == 'double':
-            visible = re.sub(IMAGE_ESCAPE, b' ', quote[0], flags=re.DOTALL)
-            remainder = IMAGE_SIMPLE_EXPANSION.sub(b'', visible)
-            if (b'$(' in remainder or b'`' in remainder
-                    or b'$(' in visible and b'case ' in visible):
-                return None
-            opaque |= remainder != visible
-    return opaque
-
-
-def image_token_edits(script):
+def image_token_edits(lexer):
     words = []
     heredocs = []
     cases = []
     redirect = None
-    nested = 0
     conditional = opaque = False
-    position = 0
     while True:
-        token = IMAGE_SHELL_WORDS.search(script, position)
+        token = lexer.token()
         if token is None:
             if not opaque:
-                yield from image_command_edits(script, words)
+                yield from image_command_edits(words)
             return
-        position = token.end()
-        if token.lastgroup == 'invalid':
-            raise ValueError()
-        if token.lastgroup == 'comment':
-            continue
-        value = token[0]
-        if token.lastgroup == 'word' and redirect not in IMAGE_HEREDOCS:
-            expanded = image_quoted_expansion(value)
-            if expanded is None:
-                return
-            opaque |= expanded
-        if nested:
-            if value == b'case' or value in IMAGE_HEREDOCS:
-                return
-            nested += (value == b'(') - (value == b')')
-            continue
+        value = token.spelling
+        opaque |= token.opaque
         if conditional:
             conditional = value != b']]'
             continue
-        start = token.start()
-        if value == b'(' and (script[start:start + 2] == b'(('
-                              or start and script[start - 1] in b'$=<>@?*+!'):
-            # Keep expansions and compound values opaque to the command editor.
-            opaque = True
-            redirect = None
-            nested = 1
-            continue
-        if token.lastgroup == 'word':
-            if value == b'\\\n':
-                continue
+        if token.literal is not None:
             if redirect is not None:
                 if redirect in IMAGE_HEREDOCS:
-                    heredocs.append((image_shell_word(value), redirect == b'<<-'))
+                    if token.opaque:
+                        return
+                    heredocs.append((token, redirect == b'<<-'))
                 redirect = None
                 continue
             if cases and cases[-1] == 'subject':
@@ -205,7 +364,7 @@ def image_token_edits(script):
                 if value == b'in':
                     cases[-1] = 'pattern'
                 continue
-            command_start = all(word[0] in IMAGE_SHELL_PREFIXES for word in words)
+            command_start = all(word.spelling in IMAGE_SHELL_PREFIXES for word in words)
             if cases and value == b'esac' and command_start:
                 cases.pop()
                 words.clear()
@@ -217,40 +376,46 @@ def image_token_edits(script):
                 words.clear()
             elif command_start and value == b'[[':
                 conditional = opaque = True
-            elif (value == b'{' and len(words) >= 2 and words[-2][0] == b'function'
-                  and all(word[0] in IMAGE_SHELL_PREFIXES for word in words[:-2])):
+            elif (value == b'{' and len(words) >= 2 and words[-2].spelling == b'function'
+                  and all(word.spelling in IMAGE_SHELL_PREFIXES for word in words[:-2])):
                 words.clear()
             else:
                 words.append(token)
             continue
+        if redirect in IMAGE_HEREDOCS:
+            return
         if cases and cases[-1] == 'pattern':
             if value == b')':
                 cases[-1] = 'body'
                 opaque = False
         elif value.startswith((b'<', b'>', b'&>')):
-            if (value[0] != ord('&') and words and words[-1].end() == start
-                    and IMAGE_REDIRECT_FD.fullmatch(words[-1][0])):
+            if (value[0] != ord('&') and words and words[-1].end == token.start
+                    and IMAGE_REDIRECT_FD.fullmatch(words[-1].spelling)):
                 words.pop()
             redirect = value
         else:
             if not opaque:
-                yield from image_command_edits(script, words)
+                yield from image_command_edits(words)
             words.clear()
             redirect = None
             opaque = False
             if cases and value in (b';;', b';&', b';;&'):
                 cases[-1] = 'pattern'
         if value == b'\n' and heredocs:
-            position = image_skip_heredocs(script, position, heredocs)
+            for delimiter, strip_tabs in heredocs:
+                lexer.here_document(delimiter, strip_tabs=strip_tabs)
             heredocs.clear()
 
 
-def image_without_token(script):
+def image_without_token(script, *, bash):
     retained = []
     previous = 0
-    for start, end, replacement in image_token_edits(script):
-        retained.extend((script[previous:start], replacement))
-        previous = end
+    try:
+        for start, end, replacement in image_token_edits(ImageShellLexer(script, bash=bash)):
+            retained.extend((script[previous:start], replacement))
+            previous = end
+    except ImageShellBoundary:
+        pass
     retained.append(script[previous:])
     return b''.join(retained)
 
@@ -303,7 +468,7 @@ def image_remove_token(controller):
                 contents, before = image_read_startup(home, name, controller.pw_uid)
             except FileNotFoundError:
                 continue
-            scrubbed = image_without_token(contents)
+            scrubbed = image_without_token(contents, bash=name == '.bashrc')
             if IMAGE_TOKEN in scrubbed:
                 raise ValueError()
             checked.append((name, before, contents, scrubbed))

@@ -14,4 +14,3 @@ def image_cache_cleanup(home):
             info = image_entry(directory, name)
             if info is not None:
                 image_remove_entry(directory, name, info)
-    return '__SANDBOX_IMAGE_CACHES_CLEANED__'

@@ -36,7 +36,7 @@ pub(super) async fn resolve(
         &backend.config,
         &sandbox_provider_ref,
         deadline,
-        None,
+        access_gate::ReservePolicy::Idle,
     )
     .await?
     .ok_or_else(unavailable)?;

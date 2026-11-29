@@ -99,14 +99,14 @@ impl BoatTrustedRuntime {
         &self,
         provider_ref: &ProviderRef,
         deadline: Instant,
-        stream_deadline: Option<Duration>,
+        reservation: access_gate::ReservePolicy,
     ) -> Result<Option<BoatSandbox>> {
         access_gate::open(
             self.control.as_ref(),
             &self.config,
             provider_ref,
             deadline,
-            stream_deadline,
+            reservation,
         )
         .await
     }
@@ -153,7 +153,11 @@ impl BoatRuntime for BoatTrustedRuntime {
             .checked_add(timeout)
             .ok_or_else(|| self.unavailable())?;
         if self
-            .access(provider_ref, deadline, Some(timeout))
+            .access(
+                provider_ref,
+                deadline,
+                access_gate::ReservePolicy::HelperDeadline,
+            )
             .await?
             .is_none()
         {

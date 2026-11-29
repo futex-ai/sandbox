@@ -2,15 +2,6 @@
 
 import stat
 
-CACHE = """
-def image_fixture_caches(controller_name, workload_name, path):
-    controller = image_controller(controller_name)
-    workload = image_workload(controller, workload_name)
-    image_handoff(workload)
-    return image_cache_cleanup(path)
-"""
-
-
 def token_symlink():
     bind(home, controller.pw_dir)
     target = base / 'private-root-file'
@@ -61,7 +52,7 @@ def token_rewrite():
                       0, b'__SANDBOX_IMAGE_TOKEN_REMOVED__')
         assert bashrc.stat().st_ino != previous.st_ino
         assert b'private-placeholder' in old.read()
-    expected_bashrc = (keep_start + b':\r\n:\n:\nexport OTHER=abc#xyz \n:\necho setup; :\n'
+    expected_bashrc = (keep_start + b':\n:\n:\nexport OTHER=abc#xyz \n:\necho setup; :\n'
                        b'if true; then :; fi\n'
                        b'fixture_setup() {\n\t  :\n}\n'
                        b'function other_setup { :; }\n'
@@ -96,14 +87,64 @@ def token_residue():
         startup = home / name
         for line in lines:
             contents = b'export ASCII_TOKEN=placeholder\n' + line
-            make_file(startup, contents, controller)
-            before = startup.stat()
-            expect_output(image_helper('image_token_entry', controller_name), 49)
-            after = startup.stat()
-            assert startup.read_bytes() == contents
-            assert (after.st_ino, after.st_mtime_ns, after.st_ctime_ns) == (
-                before.st_ino, before.st_mtime_ns, before.st_ctime_ns)
+            assert_token_refused(startup, contents)
             startup.unlink()
+
+
+def assert_token_refused(startup, contents):
+    make_file(startup, contents, controller)
+    before = startup.stat()
+    expect_output(image_helper('image_token_entry', controller_name), 49)
+    after = startup.stat()
+    assert startup.read_bytes() == contents
+    assert (after.st_ino, after.st_mtime_ns, after.st_ctime_ns) == (
+        before.st_ino, before.st_mtime_ns, before.st_ctime_ns)
+
+
+def assert_token_rewritten(startup, contents, expected):
+    make_file(startup, contents, controller)
+    expect_output(image_helper('image_token_entry', controller_name),
+                  0, b'__SANDBOX_IMAGE_TOKEN_REMOVED__')
+    assert startup.read_bytes() == expected, startup.read_bytes()
+
+
+def token_continued_heredoc():
+    bind(home, controller.pw_dir)
+    startup = home / '.bashrc'
+    assert_token_refused(startup, b'cat <<EOF\njoined\\\nEOF\nexport ASCII_TOKEN=abc\nEOF\n')
+    assert_token_refused(startup, b'cat <<-EOF\n\tjoined\\\n\tEOF\n\texport ASCII_TOKEN=abc\n\tEOF\n')
+    command = b'export ASCII_TOKEN=abc\n'
+    for prefix in (b'cat <<-EOF\n\tE\\\nOF\n',
+                   b'cat <<EOF\nbody\\\\\nEOF\n',
+                   b'cat <<E"OF"\nbody\\\nEOF\n',
+                   b"cat <<$'EOF'\nbody\\\nEOF\n"):
+        assert_token_rewritten(startup, prefix + command, prefix + b':\n')
+
+
+def token_cr_heredoc():
+    bind(home, controller.pw_dir)
+    assert_token_refused(home / '.bashrc', b'cat <<EOF\nEOF\r\nexport ASCII_TOKEN=abc\nEOF\n')
+
+
+def token_ansi_quote():
+    bind(home, controller.pw_dir)
+    quoted = b": $'it\\'s; export ASCII_TOKEN=abc; it\\'s'\n"
+    bashrc, profile = home / '.bashrc', home / '.profile'
+    assert_token_refused(bashrc, quoted)
+    bashrc.unlink()
+    assert_token_refused(profile, quoted)
+
+    prefix = b": $'it\\'s'\n"
+    contents = prefix + b'export ASCII_TOKEN=abc\n'
+    assert_token_refused(profile, contents)
+    profile.unlink()
+    assert_token_rewritten(bashrc, contents, prefix + b':\n')
+
+
+def token_cr_value():
+    bind(home, controller.pw_dir)
+    assert_token_rewritten(home / '.bashrc', b'export ASCII_TOKEN=first\rsecond\n',
+                           b':\n')
 
 
 def token_preflight():
@@ -123,7 +164,7 @@ def token_preflight():
 
 
 def clean_caches():
-    workload_home = make_workload_home()
+    workload_home = bind_workload_home_for_quiescence()
     target = workload_home / 'outside-cache'
     target.mkdir()
     os.chown(target, workload.pw_uid, workload.pw_gid)
@@ -140,10 +181,9 @@ def clean_caches():
     (npm / '_cacache').symlink_to(target)
 
     def clean():
-        return image_helper('image_fixture_caches', controller_name, workload_name,
-                            workload_home, extra=CACHE)
+        return image_helper('image_quiesce_entry', controller_name, workload_name)
 
-    expect_output(clean(), 0, b'__SANDBOX_IMAGE_CACHES_CLEANED__')
+    expect_output(clean(), 0, b'__SANDBOX_IMAGE_QUIESCED__')
     assert not cache.exists()
     assert not os.path.lexists(npm / '_cacache')
     assert sentinel.read_bytes() == b'keep'
@@ -152,6 +192,10 @@ def clean_caches():
     expect_output(clean(), 49)
     assert npm.is_symlink()
     assert sentinel.read_bytes() == b'keep'
+
+
+def cache_entry_refused():
+    expect_output(image_helper('image_cache_cleanup', make_workload_home()), 49)
 
 
 def measure_size():
@@ -174,4 +218,7 @@ def measure_size():
 
 
 {'token-symlink': token_symlink, 'token-rewrite': token_rewrite, 'token-residue': token_residue,
- 'token-preflight': token_preflight, 'cache': clean_caches, 'size': measure_size}[case]()
+ 'token-preflight': token_preflight, 'token-continued-heredoc': token_continued_heredoc,
+ 'token-cr-heredoc': token_cr_heredoc, 'token-ansi-quote': token_ansi_quote,
+ 'token-cr-value': token_cr_value, 'cache': clean_caches,
+ 'cache-entry-refused': cache_entry_refused, 'size': measure_size}[case]()

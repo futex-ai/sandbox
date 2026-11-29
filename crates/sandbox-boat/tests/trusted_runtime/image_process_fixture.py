@@ -34,7 +34,7 @@ def write_on_term(*_):
         os.mkdir(tag)
     os._exit(0)
 
-def fork_chain(*_):
+def fork_chain():
     if os.fork() != 0:
         return
     signal.signal(signal.SIGUSR1, signal.SIG_IGN)
@@ -43,18 +43,36 @@ def fork_chain(*_):
     while True:
         signal.pause()
 
+def restore_uid(*_):
+    os.seteuid(os.getuid())
+    os.write(1, b'T')
+
+fork_signal = {signal.SIGUSR1}
 if mode == 'fork-chain':
-    signal.signal(signal.SIGUSR1, fork_chain)
+    signal.pthread_sigmask(signal.SIG_BLOCK, fork_signal)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 elif mode in ('credential-on-term', 'cache-on-term'):
     signal.signal(signal.SIGTERM, write_on_term)
+elif mode == 'restore-uid-on-term':
+    signal.signal(signal.SIGTERM, restore_uid)
 elif mode != 'term':
     signal.signal(signal.SIGTERM, lambda *_: os.write(1, b'T'))
-if mode == 'effective-uid':
+if mode in ('effective-uid', 'restore-uid-on-term'):
     os.seteuid(int(tag))
 os.write(1, b'R')
+if mode == 'fork-chain':
+    while True:
+        signal.sigwait(fork_signal)
+        fork_chain()
 while True:
     signal.pause()
+"""
+
+LAUNCHER = """
+import ctypes, subprocess, sys
+name, *command = sys.argv[1:]
+assert ctypes.CDLL(None).prctl(15, name.encode('ascii'), 0, 0, 0) == 0
+sys.exit(subprocess.call(command))
 """
 
 SCRUB = """
@@ -94,7 +112,9 @@ def image_fixture_fork_race(controller_name, workload_name, home, tmp, var_tmp, 
         send(pidfd, signum)
 
     signal.pidfd_send_signal = send_with_fork
-    return image_fixture_quiesce(controller_name, workload_name, home, tmp, var_tmp)
+    result = image_fixture_quiesce(controller_name, workload_name, home, tmp, var_tmp)
+    assert spawned
+    return result
 """
 
 
@@ -149,13 +169,13 @@ def scrub_paths():
     return make_workload_home(), mount, drive, tmp, var_tmp
 
 
-def scrub_command(paths):
+def scrub_command(paths, names=('image-one', 'image-two'), prefix=()):
     return image_helper_command('image_fixture_scrub', controller_name, workload_name, *paths[:3],
-                                'image-one', 'image-two', extra=SCRUB)
+                                *names, extra=SCRUB, prefix=prefix)
 
 
-def scrub(paths):
-    return subprocess.run(scrub_command(paths), capture_output=True, timeout=10)
+def scrub(paths, **options):
+    return subprocess.run(scrub_command(paths, **options), capture_output=True, timeout=10)
 
 
 def clean_workload(paths):
@@ -230,6 +250,24 @@ def scrub_survivor():
         assert child.stdout.read() == b'T'
 
 
+def scrub_own_name():
+    paths = scrub_paths()
+    assert libc.prctl(15, b'image-fixture', 0, 0, 0) == 0
+    with probe(workload, 'python3', 'term') as match:
+        expect_output(scrub(paths, names=('python3', 'image-two')),
+                      0, b'__SANDBOX_IMAGE_SCRUBBED__')
+        assert match.poll() == -signal.SIGTERM
+
+
+def scrub_parent_name():
+    paths = scrub_paths()
+    name = 'sandbox-drive-p'
+    with probe(workload, name, 'term') as match:
+        expect_output(scrub(paths, names=(name, 'image-two'), prefix=(*python, LAUNCHER, name)),
+                      0, b'__SANDBOX_IMAGE_SCRUBBED__')
+        assert match.poll() == -signal.SIGTERM
+
+
 def scrub_credentials():
     paths = scrub_paths()
     workload_home = paths[0]
@@ -257,18 +295,32 @@ def empty_credential():
 
 
 def credential_links():
-    paths = scrub_paths()
-    workload_home = paths[0]
+    workload_home = bind_workload_home_for_quiescence()
+    command = ('image_quiesce_entry', controller_name, workload_name)
+    prefix = ('/usr/bin/setpriv', '--groups', '0', '--')
     ssh = workload_home / 'ssh-target'
     ssh.mkdir()
     (workload_home / '.ssh').symlink_to(ssh)
-    expect_output(clean_workload(paths), 0, b'__SANDBOX_IMAGE_QUIESCED__')
+    expect_output(image_helper(*command, prefix=prefix), 0, b'__SANDBOX_IMAGE_QUIESCED__')
 
     target = workload_home / 'credential-target'
-    (workload_home / '.netrc').symlink_to(target)
-    expect_output(clean_workload(paths), 0, b'__SANDBOX_IMAGE_QUIESCED__')
+    link = workload_home / '.netrc'
+    link.symlink_to(target)
+    expect_output(image_helper(*command, prefix=prefix), 0, b'__SANDBOX_IMAGE_QUIESCED__')
     make_file(target, b'private-placeholder', workload)
-    expect_output(clean_workload(paths), 49)
+    expect_output(image_helper(*command, prefix=prefix), 49)
+
+    protected = workload_home.parents[1] / 'protected'
+    protected.mkdir(mode=0o750)
+    os.chown(protected, 0, 0)
+    protected.chmod(0o750)
+    target = protected / 'netrc'
+    target.write_bytes(b'private-placeholder')
+    link.unlink()
+    link.symlink_to(target)
+    expect_output(image_helper(*command, prefix=prefix), 0, b'__SANDBOX_IMAGE_QUIESCED__')
+    assert link.readlink() == target
+    assert target.read_bytes() == b'private-placeholder'
 
 
 def quiesce():
@@ -284,6 +336,15 @@ def quiesce():
         assert effective.poll() == -signal.SIGKILL
         assert controller_process.poll() is None
         assert root_process.poll() is None
+
+
+def quiesce_uid_change():
+    paths = scrub_paths()
+    with probe(None, 'restored-user', 'restore-uid-on-term', str(workload.pw_uid)) as child:
+        expect_output(clean_workload(paths), 0, b'__SANDBOX_IMAGE_QUIESCED__')
+        assert select.select([child.stdout], [], [], 10)[0]
+        assert child.stdout.read(1) == b'T', 'the TERM handler did not restore its real UID'
+        assert child.poll() == -signal.SIGKILL, 'the original TERM target survived quiescence'
 
 
 def prepare_workload(paths):
@@ -317,7 +378,7 @@ def quiesce_fork_chain():
     workload_home, _, _, tmp, var_tmp = scrub_paths()
     with probe(workload, 'fork-head', 'fork-chain') as child:
         os.kill(child.pid, signal.SIGUSR1)
-        assert select.select([child.stdout], [], [], 10)[0]
+        assert select.select([child.stdout], [], [], 10)[0], 'the probe did not create the initial fork chain'
         assert child.stdout.read(1) == b'F'
         report = child.stdout.fileno()
         command = image_helper_command('image_fixture_fork_race', controller_name, workload_name,
@@ -331,7 +392,8 @@ def quiesce_fork_chain():
 
 
 {'scrub': scrub_helpers, 'survivor': scrub_survivor,
- 'credentials': scrub_credentials, 'quiesce': quiesce,
+ 'scrub-own-name': scrub_own_name, 'scrub-parent-name': scrub_parent_name,
+ 'credentials': scrub_credentials, 'quiesce': quiesce, 'quiesce-uid-change': quiesce_uid_change,
  'empty-credential': empty_credential, 'credential-links': credential_links,
  'credential-on-term': credential_on_term, 'cache-on-term': cache_on_term,
  'fork-chain': quiesce_fork_chain}[case]()

@@ -49,3 +49,24 @@ def make_workload_home():
 def bind(source, target):
     subprocess.run(['/usr/bin/mount', '--bind', '--', source, target], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+
+
+def bind_workload_home_for_quiescence():
+    workload_home = make_workload_home()
+    # Keep the fixture reachable when the private mounts cover /tmp and /var/tmp.
+    mounted = Path('/mnt')
+    bind(base, mounted)
+    workload_home = mounted / workload_home.relative_to(base)
+    passwd = Path('/etc/passwd')
+    rows = [line.split(':') for line in passwd.read_text().splitlines()]
+    entry, = [row for row in rows if row[0] == workload_name]
+    entry[5] = str(workload_home)
+    fixture_passwd = mounted / 'passwd'
+    fixture_passwd.write_text(''.join(':'.join(row) + '\n' for row in rows))
+    bind(fixture_passwd, passwd)
+    for name, target in (('tmp', '/tmp'), ('var-tmp', '/var/tmp')):
+        directory = mounted / name
+        directory.mkdir()
+        directory.chmod(0o1777)
+        bind(directory, target)
+    return workload_home

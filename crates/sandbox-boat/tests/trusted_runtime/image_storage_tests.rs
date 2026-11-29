@@ -34,6 +34,30 @@ fn image_token_cleanup_refuses_residual_token_text_without_rewriting_startup_fil
 }
 
 #[test]
+fn image_token_cleanup_uses_logical_lines_in_here_documents() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "token-continued-heredoc");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_token_cleanup_treats_carriage_return_as_part_of_a_here_document_line() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "token-cr-heredoc");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_token_cleanup_preserves_ansi_c_quotes_and_stops_at_them_in_profile() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "token-ansi-quote");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_token_cleanup_removes_a_token_word_with_an_embedded_carriage_return() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "token-cr-value");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
 fn image_token_cleanup_checks_both_startup_files_before_replacing_either() {
     let result = image_fixture::run(&Fixture::new(), SCRIPT, "token-preflight");
     assert_result(&result, 0, b"");
@@ -42,6 +66,12 @@ fn image_token_cleanup_checks_both_startup_files_before_replacing_either() {
 #[test]
 fn image_cache_cleanup_unlinks_child_symlinks_and_refuses_a_symlink_parent() {
     let result = image_fixture::run(&Fixture::new(), SCRIPT, "cache");
+    assert_result(&result, 0, b"");
+}
+
+#[test]
+fn image_loader_refuses_standalone_cache_cleanup() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "cache-entry-refused");
     assert_result(&result, 0, b"");
 }
 
