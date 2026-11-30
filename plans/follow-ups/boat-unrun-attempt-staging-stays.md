@@ -182,10 +182,6 @@
     item adds one completion record, so that the image scrub removes
     completed staging at once. Do both in one branch, or let the staging
     step also accept an expired lease.
-  - `plans/follow-ups/boat-terminal-input-limit-lacks-requirement.md`: the
-    same staged input path and the same doc paragraph,
-    `docs/boat-runtime.md:166-174`. Its options B and E stage more bytes for
-    each input. Neither item waits for the other.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     attempt lifecycle in `attempt.rs` and `process/cleanup.rs`. Its option B
     changes the `release` command. Neither item waits for the other.

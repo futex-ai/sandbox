@@ -114,6 +114,32 @@ impl TerminalFixture {
         serde_json::from_slice(&read_root_file(&self.file("identity.json"))).unwrap()
     }
 
+    pub(super) fn capture_path(&self) -> PathBuf {
+        self.file("capture.json")
+    }
+
+    pub(super) fn assert_capture_outcome(&self, record: &Value, state: &str) {
+        let actual: Value = serde_json::from_slice(&read_root_file(&self.capture_path())).unwrap();
+        assert_eq!(actual, capture_outcome(record, state));
+    }
+
+    pub(super) fn write_capture_outcome(&self, record: &Value, state: &str) {
+        let result =
+            root_python("import os,sys;os.umask(0o077);open(sys.argv[1], 'w').write(sys.argv[2])")
+                .arg(self.capture_path())
+                .arg(format!("{}\n", capture_outcome(record, state)))
+                .output()
+                .unwrap();
+        assert_result(&result, 0, b"");
+    }
+
+    pub(super) fn assert_identity_state(&self, record: &Value, state: &str) {
+        let mut expected = record.clone();
+        expected["state"] = json!(state);
+        let wire = format!("{expected}\n");
+        assert_result(&self.identity(self.manifest()), 0, wire.as_bytes());
+    }
+
     pub(super) fn wait_for_output(&self, expected: &[u8]) {
         let output = root_python(
             "import os,sys,time\nend=time.monotonic()+10\nwhile time.monotonic()<end:\n try:\n  if sys.argv[2].encode() in open(sys.argv[1],'rb').read(): sys.exit(0)\n except FileNotFoundError: pass\n time.sleep(.01)\nsys.exit(1)",
@@ -159,6 +185,17 @@ impl TerminalFixture {
             .unwrap();
         TerminalProcess(Some(child))
     }
+}
+
+fn capture_outcome(record: &Value, state: &str) -> Value {
+    json!({
+        "boot_id": record["boot_id"],
+        "operation_id": record["operation_id"],
+        "pid": record["pid"],
+        "start": record["start"],
+        "state": state,
+        "tag": record["tag"],
+    })
 }
 
 impl Attempt<'_> {

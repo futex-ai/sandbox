@@ -7,9 +7,11 @@ from enum import Enum
 TERMINAL_SCHEMA = 'sandbox-boat-terminal-identity-v1'
 TERMINAL_RECORD_MAX = 1024
 TERMINAL_RECORD_SUFFIX = '.identity.json'
+TERMINAL_CAPTURE_SUFFIX = '.capture.json'
 TERMINAL_PROCESS_NAME = b'boat-terminal'
 TERMINAL_SELECTION_KEYS = {'pid', 'start', 'boot_id'}
 TERMINAL_RECORD_KEYS = TERMINAL_SELECTION_KEYS | {'schema', 'terminal_id', 'operation_id', 'tag'}
+TERMINAL_CAPTURE_KEYS = TERMINAL_SELECTION_KEYS | {'operation_id', 'tag'}
 
 
 class TerminalSelection(Enum):
@@ -39,6 +41,36 @@ def terminal_boot_id():
 
 def terminal_json(value):
     return (json.dumps(value, sort_keys=True, separators=(',', ':')) + '\n').encode('ascii')
+
+
+def terminal_capture_payload(record, state):
+    return terminal_json({**{key: record[key] for key in TERMINAL_CAPTURE_KEYS}, 'state': state})
+
+
+def terminal_capture_backup(name):
+    return f'.{name}.pending'
+
+
+def terminal_capture_complete(directory, record):
+    name = record['terminal_id'] + TERMINAL_CAPTURE_SUFFIX
+    try:
+        if terminal_entry(directory, terminal_capture_backup(name)) is not None:
+            return False
+        info = terminal_entry(directory, name)
+        if (info is None or not stat.S_ISREG(info.st_mode) or info.st_uid != 0
+                or stat.S_IMODE(info.st_mode) != 0o600):
+            return False
+        expected = terminal_capture_payload(record, 'complete')
+        return read_file_at(directory, name, len(expected)) == expected
+    except (OSError, ValueError):
+        return False
+
+
+def terminal_report_state(directory, record, selection):
+    if (selection is TerminalSelection.EXITED and record['boot_id'] == terminal_boot_id()
+            and not terminal_capture_complete(directory, record)):
+        return 'failed'
+    return selection.value
 
 
 def terminal_unique_fields(pairs):

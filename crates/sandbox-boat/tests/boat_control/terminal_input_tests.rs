@@ -1,6 +1,8 @@
 //! Exact terminal input, delivery uncertainty, and idempotent close.
 
-use sandbox_interface::{Error, ProviderRef, SandboxTerminals, TerminalState};
+use sandbox_interface::{
+    Error, ProviderRef, SandboxTerminals, TERMINAL_INPUT_MAX_BYTES, TerminalState,
+};
 use serde_json::json;
 
 use super::support::{
@@ -14,7 +16,6 @@ use super::support::{
 
 const PRIVATE_INPUT: &[u8] = b"private-command-contents\xff\0";
 const PRIVATE_OUTPUT: &str = "private-helper-output";
-const TERMINAL_INPUT_MAX: usize = 4 * 1024 * 1024;
 
 terminal_test!(
     terminal_input_reports_expiry_before_dispatch_as_unavailable,
@@ -245,11 +246,11 @@ terminal_test!(
         let request = create_request();
         let terminal = fixture.backend.create_terminal(request).await.unwrap();
         let calls = fixture.captured().len();
-        let input = input_request(&terminal, &vec![0; TERMINAL_INPUT_MAX + 1]);
+        let input = input_request(&terminal, &vec![0; TERMINAL_INPUT_MAX_BYTES + 1]);
         assert!(matches!(
             fixture.backend.write_terminal(input).await,
             Err(Error::InputTooLarge {
-                limit: TERMINAL_INPUT_MAX
+                limit: TERMINAL_INPUT_MAX_BYTES
             })
         ));
         assert_eq!(fixture.captured().len(), calls);

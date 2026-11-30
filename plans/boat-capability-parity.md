@@ -514,14 +514,14 @@ report.
 
 Depends on: 8
 
-- [ ] Add the shared terminal input constant (4 MiB) to `sandbox-interface`
+- [x] Add the shared terminal input constant (4 MiB) to `sandbox-interface`
       and state it in "Terminal Bounds And Storage" of
       `docs/sandbox-terminal-screen-contract.md` (Decision 11).
-- [ ] Boat checks the shared constant in place of its own limit. Keep a
+- [x] Boat checks the shared constant in place of its own limit. Keep a
       compile-time check that it fits one protected chunk.
-- [ ] E2B refuses larger input with `InputTooLarge { limit }` before
+- [x] E2B refuses larger input with `InputTooLarge { limit }` before
       provider access, with a test.
-- [ ] Update `docs/boat-runtime.md` and `crates/sandbox-boat/README.md`.
+- [x] Update `docs/boat-runtime.md` and `crates/sandbox-boat/README.md`.
       Delete `plans/follow-ups/boat-terminal-input-limit-lacks-requirement.md`
       and its Related lines in other items.
 
@@ -529,15 +529,15 @@ Depends on: 8
 
 Depends on: 8
 
-- [ ] Add the capture-outcome entry, its completion after the final
+- [x] Add the capture-outcome entry, its completion after the final
       transcript fsync, and the failed-capture report of the identity helper
       (Decision 10).
-- [ ] Map the failed-capture report to `TerminalState::Failed` in the Boat
+- [x] Map the failed-capture report to `TerminalState::Failed` in the Boat
       adapter, for inspection, output reads, and input.
-- [ ] Add a real-UID test that forces a transcript write failure and expects
+- [x] Add a real-UID test that forces a transcript write failure and expects
       the failed report, and tests that a normal close and a shell exit
       report `exited`.
-- [ ] Add one sentence to `docs/sandbox-terminal-screen-contract.md` and the
+- [x] Add one sentence to `docs/sandbox-terminal-screen-contract.md` and the
       mechanism to `docs/boat-runtime.md`. Delete
       `plans/follow-ups/boat-terminal-close-hides-capture-failure.md` and its
       Related lines in other items.

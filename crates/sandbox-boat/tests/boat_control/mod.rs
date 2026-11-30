@@ -37,6 +37,7 @@ mod screen_stack_tests;
 mod shared_snapshot_tests;
 mod snapshot_tests;
 mod support;
+mod terminal_capture_tests;
 mod terminal_input_tests;
 mod terminal_lifecycle_tests;
 mod terminal_output_tests;

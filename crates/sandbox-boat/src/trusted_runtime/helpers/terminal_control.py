@@ -168,7 +168,8 @@ def terminal_identity():
         with terminal_selector(record) as (selection, _):
             if selection is TerminalSelection.CONFLICT:
                 raise ValueError()
-            terminal_write_all(1, terminal_json({**record, 'state': selection.value}))
+            state = terminal_report_state(directory, record, selection)
+            terminal_write_all(1, terminal_json({**record, 'state': state}))
 
 
 def terminal_stop_supervisors(pidfds):

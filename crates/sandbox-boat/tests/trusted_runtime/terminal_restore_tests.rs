@@ -30,6 +30,7 @@ fn run_restore_fixture(scenario: &str) {
         .arg(LOADER)
         .arg(&terminal.storage)
         .arg(&terminal.terminal_id)
+        .arg(terminal.capture_path())
         .arg(&terminal.fixture.account.name)
         .arg(manifest["drive_directory"].as_str().unwrap())
         .arg(manifest["drive_mount"].as_str().unwrap())

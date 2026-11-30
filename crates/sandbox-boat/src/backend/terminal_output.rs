@@ -66,7 +66,7 @@ pub(super) async fn read(
         match content {
             Ok(content) => {
                 if !content.bytes.is_empty()
-                    || record.state == TerminalState::Exited
+                    || record.state != TerminalState::Ready
                     || Instant::now() >= poll_until
                 {
                     let next_offset = request
@@ -88,7 +88,7 @@ pub(super) async fn read(
             Err(Error::NotFound {
                 resource: ResourceKind::File,
             }) => {
-                if record.state == TerminalState::Exited {
+                if record.state != TerminalState::Ready {
                     return Err(Error::NotFound {
                         resource: ResourceKind::Terminal,
                     });

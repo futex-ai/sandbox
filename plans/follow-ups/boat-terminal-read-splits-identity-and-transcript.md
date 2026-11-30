@@ -145,11 +145,8 @@
   (`:163-172`). `plans/follow-ups/e2b-terminal-read-reports-removed-transcript.md`
   holds the E2B case. This item covers only Boat.
 - **Related:**
-  - `plans/follow-ups/boat-terminal-close-hides-capture-failure.md`: the
-    same code. If the user picks its option C, the identity helper reports a
-    capture outcome. The combined helper of option C here must reuse the same
-    identity functions, so that the outcome reaches reads too. The options do
-    not conflict.
+  - `docs/boat-runtime.md`, "Terminals": the combined helper must reuse
+    shared identity resolution so that reads keep the capture outcome.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same code.
     Restored cleanup runs its drive steps while it holds the exclusive
     storage lock, so a concurrent read can wait past 2 seconds. That item
@@ -167,11 +164,6 @@
   - `plans/follow-ups/boat-file-staging-lacks-completion-record.md`: the same
     `read` export. Its options A and B add a `finished` marker to that
     export. The combined helper of option C here must keep that marker.
-  - `plans/follow-ups/boat-terminal-input-limit-lacks-requirement.md`: the
-    same function, `TerminalAccess::input`. Every option here changes its
-    exit mapping (`crates/sandbox-boat/src/runtime/configured/terminals.rs:164-167`),
-    and options B and E there change the same function. Make the two changes
-    in one branch, or rebase the second one.
   - `plans/follow-ups/boat-terminal-harness-uses-wall-time.md`: the
     fake-server regression test of this item runs in that harness. Under its
     option C, the test runs on virtual time.

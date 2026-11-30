@@ -161,11 +161,9 @@
     provider outage. Its options B and C add typed variants to `Error`, as
     option A here does. If the user chooses both, give the new variants one
     naming scheme.
-  - `plans/follow-ups/boat-terminal-input-limit-lacks-requirement.md`: the
-    same kind of wider fix. Its option C adds one shared terminal input
-    constant to `sandbox-interface` that both adapters check before provider
-    access, as the shared argument rule in **Background** would do. If the
-    user chooses both, use one pattern for the two shared checks.
+  - `docs/sandbox-terminal-screen-contract.md`, "Terminal Bounds And Storage":
+    both adapters check one shared terminal input limit before provider access.
+    The shared argument rule in **Background** would follow the same pattern.
   - `plans/follow-ups/boat-file-staging-lacks-completion-record.md` and
     `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: they change
     `crates/sandbox-boat/src/trusted_runtime/helpers/process.py`, which this

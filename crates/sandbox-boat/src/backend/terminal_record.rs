@@ -103,6 +103,7 @@ fn decode(
     let state = match wire.state {
         State::Ready => TerminalState::Ready,
         State::Exited => TerminalState::Exited,
+        State::Failed => TerminalState::Failed,
     };
     Ok(TerminalRecord { identity, state })
 }
@@ -136,4 +137,5 @@ enum Schema {
 enum State {
     Ready,
     Exited,
+    Failed,
 }

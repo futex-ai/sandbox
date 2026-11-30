@@ -163,20 +163,30 @@ no `SUDO_*` name. The PTY is 120 by 40 with fixed `LANG`, `LC_ALL`, and `TERM`.
 Every terminal needs its versioned identity record. Boat has no legacy
 terminals, so the selector-only fallback does not apply. The record holds the
 boot ID, so a resume on a new machine cannot match an old PID. Input selects
-the terminal by its record, its start time, and its boot ID. Input accepts at
-most 4 MiB in one call. Larger input fails with `InputTooLarge` before provider
-access. This is the current Boat limit. The shared terminal contract sets no
-input limit. Input succeeds only after the exact acknowledgment of the trusted
-input helper. The input helper removes the input bytes after delivery and after
-a failure that it detects. When the helper never runs, for example because the
-sandbox stops after the upload, the bytes stay in private controller staging.
-Today only sandbox deletion removes them. The image scrub removes only completed
-staging, so a saved snapshot of that sandbox can contain those bytes. Output reads keep the 3-second termination reserve.
-Identity reads keep the 10-second limit.
+the terminal by its record, its start time, and its boot ID. Input accepts up to
+the shared limit of 4 MiB in one call. Larger input fails with `InputTooLarge`
+before provider access. Input succeeds only after the exact acknowledgment of
+the trusted input helper. The input helper removes the input bytes after
+delivery and after a failure that it detects. When the helper never runs, for
+example because the sandbox stops after the upload, the bytes stay in private
+controller staging. Today only sandbox deletion removes them. The image scrub
+removes only completed staging, so a saved snapshot of that sandbox can contain
+those bytes. Output reads keep the 3-second termination reserve. Identity reads
+keep the 10-second limit.
 
-After a resume, a terminal is `Ready` when the same machine kept it. It is
-`Exited` with its transcript when the machine did not survive. Restored cleanup
-also stops `sandbox-drive-*` helpers, unmounts `/drives/me`, and removes
+The supervisor creates a root-owned, pending capture entry before it publishes
+the identity record. The entry binds to the record's PID, start time, boot ID,
+tag, and operation ID. On shell exit or a TERM close, the supervisor syncs the
+transcript. It syncs a complete entry, atomically replaces the pending entry,
+and syncs the directory. A `SIGKILL` that stops the supervisor before capture
+completes leaves the entry pending. On the same boot, a terminal reports
+`Failed` if its supervisor exits with a pending, missing, or mismatched entry.
+Output reads still return the stored transcript bytes.
+
+After a resume, a live terminal on the same boot reports `Ready`. A record
+from another boot reports `Exited` with its retained transcript. Restored
+cleanup removes terminal storage, including the capture entries. It also
+stops `sandbox-drive-*` helpers, unmounts `/drives/me`, and removes
 `/tmp/sandbox-drive`, as on E2B. The
 [terminal contract](sandbox-terminal-screen-contract.md) applies in full.
 

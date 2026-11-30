@@ -90,6 +90,30 @@ def terminal_record_transcript(reader, transcript, limit, write_failed):
     os.fsync(transcript)
 
 
+def terminal_finish_capture(directory, name, record):
+    """Publish completion while keeping the pending inode until the directory sync."""
+    temporary = f'.{name}.complete'
+    pending = terminal_capture_backup(name)
+    fd = terminal_open_log(directory, temporary)
+    try:
+        try:
+            terminal_write_all(fd, terminal_capture_payload(record, 'complete'))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.link(name, pending, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+        try:
+            os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+            os.fsync(directory)
+        except OSError:
+            os.replace(pending, name, src_dir_fd=directory, dst_dir_fd=directory)
+            raise
+        os.unlink(pending, dir_fd=directory)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temporary, dir_fd=directory)
+
+
 def terminal_serve(listener, recorder, master, terminal_id, stopping, captured, write_failed):
     with contextlib.ExitStack() as held, selectors.DefaultSelector() as events:
         pidfd = os.pidfd_open(recorder)
@@ -124,12 +148,13 @@ def terminal_supervise():
             stopping = terminal_watch_stop()
             terminal_id = record['terminal_id']
             identity_name = terminal_id + TERMINAL_RECORD_SUFFIX
+            capture_name = terminal_id + TERMINAL_CAPTURE_SUFFIX
             log_name = terminal_id + '.log'
             socket_name = terminal_id + '.sock'
             with terminal_storage(manifest['storage'], create=True, exclusive=True) as (_, _, fd):
                 directory = os.dup(fd)
                 lifetime.callback(os.close, directory)
-                for name in (identity_name, log_name, socket_name):
+                for name in (identity_name, capture_name, log_name, socket_name):
                     if terminal_entry(directory, name) is not None:
                         raise FileExistsError()
                 transcript = terminal_open_log(directory, log_name)
@@ -141,10 +166,14 @@ def terminal_supervise():
                     libc = ctypes.CDLL(None, use_errno=True)
                     if libc.prctl(15, TERMINAL_PROCESS_NAME, 0, 0, 0) != 0:
                         raise OSError(ctypes.get_errno())
+                    terminal_publish_record(directory, capture_name,
+                                            terminal_capture_payload(record, 'pending'))
                     terminal_publish_record(directory, identity_name, encoded)
                 finally:
                     if terminal_entry(directory, identity_name) is None:
                         os.unlink(log_name, dir_fd=directory)
+                        with contextlib.suppress(FileNotFoundError):
+                            os.unlink(capture_name, dir_fd=directory)
         finally:
             try:
                 clean_attempt()
@@ -163,4 +192,5 @@ def terminal_supervise():
             finally:
                 terminal_dispose_recorder(recorder, gate)
             captured.result()
+        terminal_finish_capture(directory, capture_name, record)
         raise SystemExit(status)

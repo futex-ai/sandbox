@@ -233,9 +233,10 @@ HTTPS exec API. Input and transcripts move through protected native file
 chunks. The shell runs as the workload in a 120 by 40 PTY with a fresh
 environment that has no `ASCII_TOKEN` and no `SUDO_*` name. Every terminal has
 a versioned identity record with its PID, start time, and boot ID, so a resume
-on a new machine cannot match an old PID. Input accepts at most 4 MiB in one
-call. Larger input fails with `InputTooLarge` before provider access. Input
-succeeds only after the exact acknowledgment of the trusted input helper.
+on a new machine cannot match an old PID. Input accepts up to the shared limit
+of 4 MiB in one call. Larger input fails with `InputTooLarge` before provider
+access. Input succeeds only after the exact acknowledgment of the trusted
+input helper.
 Terminals need the trusted runtime that `new` and `with_trusted_runtime` wire.
 
 ### Image Preparation

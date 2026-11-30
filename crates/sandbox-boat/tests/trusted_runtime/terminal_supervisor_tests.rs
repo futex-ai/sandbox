@@ -62,6 +62,7 @@ exit 0"#,
         "tag":format!("{PREFIX}{}", terminal.terminal_id),"terminal_id":terminal.terminal_id,
     });
     assert_eq!(record, expected);
+    terminal.assert_capture_outcome(&record, "pending");
     let mut ready = expected;
     ready["state"] = json!("ready");
     let expected_wire = serde_json::to_string(&ready).unwrap() + "\n";
@@ -110,13 +111,13 @@ exit 0"#,
         "import os,sys;assert not os.path.lexists(sys.argv[1]);print([(s.st_uid,oct(s.st_mode&0o777)) for s in map(os.lstat,sys.argv[2:])])",
     )
     .arg(terminal.fixture.state.join(&attempt.id))
-    .args([&terminal.storage, &terminal.file("log"), &terminal.file("identity.json"), &terminal.file("sock")])
+    .args([&terminal.storage, &terminal.file("log"), &terminal.file("identity.json"), &terminal.file("sock"), &terminal.capture_path()])
     .output()
     .unwrap();
     assert_result(
         &modes,
         0,
-        b"[(0, '0o700'), (0, '0o600'), (0, '0o600'), (0, '0o600')]\n",
+        b"[(0, '0o700'), (0, '0o600'), (0, '0o600'), (0, '0o600'), (0, '0o600')]\n",
     );
     let input = terminal.input_attempt(&record, b"\n");
     assert_result(&input.run_input(), 0, b"{}\n");
@@ -137,10 +138,9 @@ exit 37"#,
         let captured = read_root_file(&terminal.file("log"));
         assert_eq!(captured.len(), limit);
         assert_eq!(captured, b"01234567".repeat(129)[..limit]);
-        let mut exited = terminal.record();
-        exited["state"] = json!("exited");
-        let wire = serde_json::to_string(&exited).unwrap() + "\n";
-        assert_result(&terminal.identity(terminal.manifest()), 0, wire.as_bytes());
+        let record = terminal.record();
+        terminal.assert_identity_state(&record, "exited");
+        terminal.assert_capture_outcome(&record, "complete");
     }
 }
 
@@ -148,12 +148,15 @@ exit 37"#,
 fn terminal_supervisor_drains_the_recorder_after_a_transcript_write_error() {
     let terminal = TerminalFixture::new();
     let attempt = terminal.start_attempt(8 * 1024 * 1024);
+    let identity = terminal.fixture.attempt(terminal.manifest());
     let output = namespace_python(include_str!("terminal_transcript_failure.py"), true)
         .arg(LOADER)
         .arg(&terminal.storage)
         .arg(&terminal.fixture.workspace)
+        .arg(terminal.capture_path())
         .args(attempt.loader_args(SUPERVISE))
         .arg(format!("{PREFIX}{}", terminal.terminal_id))
+        .args(identity.loader_args("terminal-identity"))
         .output()
         .unwrap();
     assert_result(&output, 0, b"");

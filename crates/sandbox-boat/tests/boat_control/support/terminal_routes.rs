@@ -173,7 +173,7 @@ fn identity(state: &mut Terminals, sandbox: &str, manifest: &Value) -> Reply {
         return finished(49, "");
     }
     let mut record = record.clone();
-    if !ready(state, &record) {
+    if record["boot_id"] != state.boot {
         record["state"] = json!("exited");
     }
     finished(0, &format!("{record}\n"))

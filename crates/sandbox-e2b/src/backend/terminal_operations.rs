@@ -1,6 +1,8 @@
 //! E2B terminal input, close, and restored-state cleanup operations.
 
-use sandbox_interface::{BackendInputRequest, Error, ProviderRef, Result, TerminalState};
+use sandbox_interface::{
+    BackendInputRequest, Error, ProviderRef, Result, TERMINAL_INPUT_MAX_BYTES, TerminalState,
+};
 
 use crate::process::ProcessSelector;
 
@@ -47,6 +49,11 @@ pub(super) async fn clean_restored(
 }
 
 pub(super) async fn write(backend: &E2bSandboxBackend, request: BackendInputRequest) -> Result<()> {
+    if request.input.len() > TERMINAL_INPUT_MAX_BYTES {
+        return Err(Error::InputTooLarge {
+            limit: TERMINAL_INPUT_MAX_BYTES,
+        });
+    }
     let identity = TerminalIdentity::parse(&request.terminal_provider_ref)?;
     let connection = mapping::connection(backend, &request.sandbox_provider_ref)
         .await?

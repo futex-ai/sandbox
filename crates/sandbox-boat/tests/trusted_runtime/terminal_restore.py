@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-scenario, loader, storage, terminal_id, workload_name, drive, mount, *attempts = sys.argv[1:]
+scenario, loader, storage, terminal_id, capture_path, workload_name, drive, mount, *attempts = sys.argv[1:]
 python = ['/usr/bin/python3', '-I', '-S', '-c']
 launch = [*python, loader, *attempts[:7]]
 restore = [*python, loader, *attempts[7:]]
@@ -109,6 +109,7 @@ try:
         time.sleep(0.01)
     assert os.path.isfile(record)
     assert os.path.exists(socket)
+    assert os.path.isfile(capture_path), 'capture outcome was not created before restored cleanup'
     with open(record) as source:
         identity = json.load(source)
     os.unlink(record)

@@ -3,7 +3,7 @@
 use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use sandbox_interface::{Error, ProviderRef, ResourceKind, Result};
+use sandbox_interface::{Error, ProviderRef, ResourceKind, Result, TERMINAL_INPUT_MAX_BYTES};
 use tokio::time::{Instant, timeout_at};
 
 use crate::{
@@ -14,6 +14,7 @@ use crate::{
         attempt::{AbandonAttempt, Attempt},
         budget::{StepError, StepResult},
         manifest::Manifest,
+        staged::CHUNK_BYTES,
     },
 };
 
@@ -21,10 +22,10 @@ use super::BoatTrustedRuntime;
 
 mod transcript;
 
+const _: () = assert!(TERMINAL_INPUT_MAX_BYTES <= CHUNK_BYTES);
+
 /// Root storage owned by the terminal supervisor.
 pub(crate) const TERMINAL_STORAGE: &str = "/var/lib/sandbox-boat/terminals";
-/// Maximum size of one protected native input upload.
-pub(crate) const TERMINAL_INPUT_MAX: usize = 4 * 1024 * 1024;
 /// Time reserved for the provider to terminate a helper and remove staging.
 pub(crate) const TERMINATION_RESERVE: Duration = Duration::from_secs(3);
 

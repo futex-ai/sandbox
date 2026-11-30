@@ -14,6 +14,7 @@ mod process_tests;
 mod race_tests;
 mod reconciliation_tests;
 mod screen_resize_deadline_tests;
+mod terminal_capture_tests;
 mod terminal_fixture;
 mod terminal_identity_tests;
 mod terminal_input_tests;

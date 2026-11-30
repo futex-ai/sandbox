@@ -87,11 +87,14 @@ while True: signal.pause()
 '"#,
     );
     terminal.wait_for_output(b"not-reading-input\n");
-    let input = terminal.input_attempt(&terminal.record(), &vec![b'x'; 16 * 1024]);
+    let record = terminal.record();
+    let input = terminal.input_attempt(&record, &vec![b'x'; 16 * 1024]);
     assert_result(&input.run_input(), 50, b"");
     terminal.assert_input_removed(&input);
     assert_result(&input.run("terminal-close"), 0, b"");
     child.wait(143);
+    terminal.assert_identity_state(&record, "exited");
+    terminal.assert_capture_outcome(&record, "complete");
 }
 
 #[test]
@@ -179,9 +182,10 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     assert_result(&input.run_input(), 0, b"{}\n");
     child.wait(0);
 
-    for exited in [&wrong_boot, &reused_pid] {
+    for (exited, capture) in [(&wrong_boot, "pending"), (&reused_pid, "complete")] {
         write_record(&terminal, &serde_json::to_vec(exited).unwrap());
-        assert_exited(&terminal, exited);
+        terminal.write_capture_outcome(exited, capture);
+        terminal.assert_identity_state(exited, "exited");
         let close = terminal.fixture.attempt(terminal.mutation(exited));
         assert_result(&close.run("terminal-close"), 0, b"");
     }
@@ -222,17 +226,6 @@ fn wait_for_ready(child: &mut Child) {
     assert_eq!(&ready, b"ready");
 }
 
-fn assert_exited(terminal: &TerminalFixture, record: &Value) {
-    let mut expected = record.clone();
-    expected["state"] = json!("exited");
-    let output = serde_json::to_string(&expected).unwrap() + "\n";
-    assert_result(
-        &terminal.identity(terminal.manifest()),
-        0,
-        output.as_bytes(),
-    );
-}
-
 #[test]
 fn terminal_close_ends_the_session_and_retains_the_record_and_transcript() {
     let terminal = TerminalFixture::new();
@@ -258,7 +251,8 @@ signal.pause()
     assert_result(&close.run("terminal-close"), 0, b"");
     child.wait(137);
     assert_result(&close.run("terminal-close"), 0, b"");
-    assert_exited(&terminal, &record);
+    terminal.assert_identity_state(&record, "exited");
+    terminal.assert_capture_outcome(&record, "complete");
     assert_eq!(terminal.record(), record);
     assert!(read_root_file(&terminal.file("log")).starts_with(&before));
     let pid = read_root_file(&terminal.fixture.destination("foreground-pid"));

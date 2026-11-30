@@ -318,10 +318,6 @@
   - `plans/follow-ups/follow-ups-cite-pre-split-contract.md`: the same
     cause. Many citations of this item still point to the contract before
     its split. Refresh them before or with this item.
-  - `plans/follow-ups/boat-terminal-close-hides-capture-failure.md`: it
-    depends on the entry "Close keeps the identity record instead of
-    draining the transcript". Its options A and B go against that decision.
-    If the user picks A or B, change that entry in the same branch.
   - `plans/follow-ups/e2b-image-preparation-outlives-timeout.md`: its option
     A changes `docs/e2b-adapter.md`. The first change that lands splits it.
   - `plans/follow-ups/image-scrub-file-steps-undocumented.md`: its option A
@@ -329,9 +325,6 @@
   - `plans/follow-ups/e2b-image-commands-skip-early-validation.md`: its
     option B changes `docs/e2b-adapter.md:421-423`. The first change that
     lands splits that doc.
-  - `plans/follow-ups/boat-terminal-input-limit-lacks-requirement.md`: its
-    options C and D add a sentence to `docs/e2b-adapter.md`. The first change
-    that lands splits that doc.
   - `plans/follow-ups/e2b-live-command-needs-screen-template.md`: the same
     file, `crates/sandbox-e2b/README.md`. This item adds a sentence after the
     `private_tempdir` paragraph, which is now at lines 340-344, directly

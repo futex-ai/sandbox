@@ -188,11 +188,8 @@
     (`crates/sandbox-boat/src/backend/image_scrub.rs:21-30`). Option D of that
     item rebuilds `root_command` (`image_scrub.rs:91-103`), which sends that
     source. If both land, the new launcher must send the new module.
-  - `plans/follow-ups/boat-terminal-close-hides-capture-failure.md`: the same
-    function, `terminal_restore_cleanup`. It calls `terminal_stop_supervisors`
-    first (`terminal_cleanup.py:99`), which is why that item keeps its
-    options A and B out of that function. Option B here rewrites the later
-    drive steps of the same function. The changes do not conflict.
+  - `docs/boat-runtime.md`, "Terminals": restored cleanup stops terminal
+    supervisors and removes their capture entries before it starts drive cleanup.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md` and
     `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same loader,
     `crates/sandbox-boat/src/trusted_runtime/helpers/loader.py`. Option B

@@ -3,15 +3,13 @@
 use std::time::Duration;
 
 use sandbox_interface::{
-    BackendInputRequest, Error, ProviderRef, ResourceKind, Result, TerminalState,
+    BackendInputRequest, Error, ProviderRef, ResourceKind, Result, TERMINAL_INPUT_MAX_BYTES,
+    TerminalState,
 };
 use tokio::time::Instant;
 
 use crate::{
-    runtime::configured::{
-        BoatTrustedRuntime,
-        terminals::{TERMINAL_INPUT_MAX, TERMINAL_STORAGE},
-    },
+    runtime::configured::{BoatTrustedRuntime, terminals::TERMINAL_STORAGE},
     trusted_runtime::{manifest::Manifest, staged::StagedPayload},
 };
 
@@ -27,9 +25,9 @@ pub(super) async fn write(
     backend: &BoatSandboxBackend,
     request: BackendInputRequest,
 ) -> Result<()> {
-    if request.input.len() > TERMINAL_INPUT_MAX {
+    if request.input.len() > TERMINAL_INPUT_MAX_BYTES {
         return Err(Error::InputTooLarge {
-            limit: TERMINAL_INPUT_MAX,
+            limit: TERMINAL_INPUT_MAX_BYTES,
         });
     }
     let identity = TerminalIdentity::parse(&request.terminal_provider_ref)?;
@@ -43,9 +41,9 @@ pub(super) async fn write(
     .await?;
     let prefix = tag_prefix(backend);
     let record = terminal_record::resolve(&access, &identity, prefix, completion).await?;
-    if record.state == TerminalState::Exited {
+    if record.state != TerminalState::Ready {
         return Err(Error::TerminalStateConflict {
-            state: TerminalState::Exited,
+            state: record.state,
         });
     }
     access
