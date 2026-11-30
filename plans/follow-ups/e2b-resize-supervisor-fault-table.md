@@ -94,10 +94,17 @@
   recorded an earlier case of this class: a signal exit of the supervisor
   proved cleanup. The fix of that case deleted the item, which is still on
   `main` at commit `5d856db`.
-- **Related:** `plans/follow-ups/e2b-resize-without-deadline-confirmation.md`.
-  If the user chooses its option C, every resize runs the supervisor. This
-  table then covers resizes with and without a deadline. Neither item waits
-  for the other.
+- **Related:**
+  - `plans/follow-ups/e2b-resize-without-deadline-confirmation.md`. If the
+    user chooses its option C, every resize runs the supervisor. This table
+    then covers resizes with and without a deadline. Neither item waits for
+    the other.
+  - `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md`: the
+    same `os.killpg` call. This table can add a case for a group member that
+    survives the kill. Neither item waits for the other.
+  - `plans/follow-ups/e2b-resize-deadline-starts-before-start.md`: the same
+    Linux test can hold its regression test. Neither item waits for the
+    other.
 - **Recommendation:** B. It runs the real script for each call that can
   fail, so a handler that proves a fault cannot pass the tests.
 - **Action:** ask the user, because it is a test for the class, which needs

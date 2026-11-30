@@ -116,6 +116,12 @@
     because resize then has one mode.
   - `plans/follow-ups/e2b-resize-supervisor-fault-table.md`: with C, that
     fault table also covers resizes without a deadline.
+  - `plans/follow-ups/e2b-resize-deadline-starts-before-start.md`: with C,
+    its gap, a slow `Start` that uses the termination allowance, also
+    applies to resizes without a deadline.
+  - `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md`: the
+    same class of false proof for a resize with a deadline. With C, its
+    option C covers both modes.
 - **Recommendation:** C. It gives every resize one rule, so only the three
   supervisor outcomes prove that the helper ended. B is the smallest safe
   step: one match arm and one test change remove the false proof, without a

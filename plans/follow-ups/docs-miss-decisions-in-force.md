@@ -8,7 +8,7 @@
 - **Location:** `docs/sandbox-contract.md` at lines 123-127, 150-151,
   188-191, 211-212, 234, 245-246, 259-261, 335-338, 394-397, and 409-410.
   `docs/e2b-adapter.md` at lines 24-27 and 145-147.
-  `docs/process-diagnostics.md:34-36`. `crates/sandbox-e2b/README.md:322-326`.
+  `docs/process-diagnostics.md:34-36`. `crates/sandbox-e2b/README.md:340-344`.
 - **Reason:** A design call of 2026-11-04 kept doc splits out of the branch
   that deleted the plans, and this fix needs them.
 
@@ -165,7 +165,7 @@
     - <https://github.com/futex-ai/sandbox/blob/6f4b0e540703ca5657a3bd28dd917a4263cdd0c0/plans/stream-process-runs.md?plain=1#L352-L377>
   - Explicit modes for test roots instead of a umask, in a crate README.
     - Home: `crates/sandbox-e2b/README.md`, section "Development". Add it
-      after the paragraph about `private_tempdir` at lines 322-326.
+      after the paragraph about `private_tempdir` at lines 340-344.
     - Text: "Do not set a umask in `cargo xtask check` instead. Do not
       document a umask requirement either. Explicit modes keep plain
       `cargo test` passing and keep the helper safety checks unchanged."
@@ -318,6 +318,25 @@
   - `plans/follow-ups/follow-ups-cite-pre-split-contract.md`: the same
     cause. Many citations of this item still point to the contract before
     its split. Refresh them before or with this item.
+  - `plans/follow-ups/boat-terminal-close-hides-capture-failure.md`: it
+    depends on the entry "Close keeps the identity record instead of
+    draining the transcript". Its options A and B go against that decision.
+    If the user picks A or B, change that entry in the same branch.
+  - `plans/follow-ups/e2b-image-preparation-outlives-timeout.md`: its option
+    A changes `docs/e2b-adapter.md`. The first change that lands splits it.
+  - `plans/follow-ups/image-scrub-file-steps-undocumented.md`: its option A
+    changes `docs/e2b-adapter.md`. The first change that lands splits it.
+  - `plans/follow-ups/e2b-image-commands-skip-early-validation.md`: its
+    option B changes `docs/e2b-adapter.md:421-423`. The first change that
+    lands splits that doc.
+  - `plans/follow-ups/boat-terminal-input-limit-lacks-requirement.md`: its
+    options C and D add a sentence to `docs/e2b-adapter.md`. The first change
+    that lands splits that doc.
+  - `plans/follow-ups/e2b-live-command-needs-screen-template.md`: the same
+    file, `crates/sandbox-e2b/README.md`. This item adds a sentence after the
+    `private_tempdir` paragraph, which is now at lines 340-344, directly
+    before the live commands that that item changes. Make both changes in
+    one branch, or rebase the second one.
 - **Recommendation:** A, because only the deleted plans hold these reasons
   now, and the `documentation` skill puts each decision in force next to its
   requirement. C best protects the docs.

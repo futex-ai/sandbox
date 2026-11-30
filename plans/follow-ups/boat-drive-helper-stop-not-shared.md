@@ -1,0 +1,205 @@
+# Two runtimes stop drive helpers differently
+
+- **Severity:** Medium. **Effort:** Medium. **Confidence:** High. **Harder later:** No.
+- **Kind:** Fix after merge.
+- **Category:** Code structure.
+- **Added:** 2026-11-30, from the lane branch
+  `calummoore/boat-parity-lifecycle-and-images-sdai`, PR #21, wider fix B of
+  review finding 14 of round 3, from its finding check of 2026-11-28. The
+  check of review finding 25 of round 4 on the same day named the shared
+  exit tracker as part of it. The lane merged into
+  `calummoore/boat-adapter-capability-parity-v3l7`.
+- **Location:** `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:24`,
+  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:43`,
+  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:61`,
+  `crates/sandbox-boat/src/trusted_runtime/helpers/image_processes.py:111`,
+  `crates/sandbox-boat/src/trusted_runtime/helpers/image_scrub.py:98`,
+  `crates/sandbox-boat/src/trusted_runtime/manifest.rs:104`,
+  `crates/sandbox-boat/src/backend/image_scrub.rs:21`.
+- **Reason:** The image-scrub branch applied the direct fix, and the shared
+  stop reaches the separate terminal helper runtime outside that branch.
+
+- **Terms:**
+  - **Drive helper:** an inherited `sandbox-drive-*` credential process that
+    serves the drive mount `/drives/me` and the directory
+    `/tmp/sandbox-drive`.
+  - **Image scrub:** the trusted root step `image_scrub`
+    (`image_scrub.py:98-111`) that runs before Boat captures an image source.
+  - **Restored cleanup:** the trusted root action
+    `terminal-restore-cleanup` (`terminal_cleanup.py:77-105`) that removes
+    all terminal state after a restore.
+  - **pidfd:** a Linux descriptor that refers to one process, also after the
+    system reuses its PID.
+- **Background:**
+  - The requirement is the same for both paths. `docs/sandbox-image-contract.md:49-50`
+    says: "Inherited credential or drive helpers must be stopped with bounded
+    escalation, and maintenance or image preparation fails unless their exit
+    is confirmed."
+  - `docs/e2b-adapter.md:430-432` says: "Both image scrub and
+    restored-terminal cleanup also stop inherited `sandbox-drive-*`
+    credential helpers with bounded TERM/KILL polling and fail unless their
+    exit is confirmed." Boat applies it "as on E2B"
+    (`docs/boat-runtime.md:177-180`).
+  - The image scrub runs these steps in order (`image_scrub.py:98-104`):
+    1. It stops the configured image process names with
+       `image_stop_processes` (`image_scrub.py:101`).
+    2. It unmounts the drive and checks that `mountpoint` reports no mount
+       (`image_unmount`, `image_scrub.py:35-60`, called at `:102`).
+    3. It stops the drive helpers with `image_stop_processes`
+       (`image_scrub.py:103`).
+    4. It removes the drive directory without following links
+       (`image_remove_drive`, `image_scrub.py:63-68`, called at `:104`).
+  - `image_stop_processes` is at `image_processes.py:111-137`. It excludes
+    its own launch chain (`image_launch_chain`, `image_processes.py:36-49`).
+    It holds one pidfd for each target through TERM and KILL. It confirms
+    exit on those pidfds and fails when a final rescan finds a new match.
+  - Restored cleanup stops the drive helpers with `pkill -f` for the pattern
+    `[s]andbox-drive-` (`terminal_stop_drive_helpers`,
+    `terminal_cleanup.py:43-58`). After TERM and again after KILL, it polls
+    `pgrep -f` 20 times at 0.1-second steps. Each `pkill` and `pgrep` call
+    also has its own 2-second timeout (`terminal_cleanup.py:19-21`).
+  - So restored cleanup confirms exit by name, not by pidfd, and it has no
+    launch-chain exclusion.
+  - Its unmount step does not check the mount again after `fusermount3` or
+    `umount -l` (`terminal_unmount_drive`, `terminal_cleanup.py:24-40`). Its
+    own removal step is `terminal_remove_drive` (`terminal_cleanup.py:61-74`).
+  - The two paths ship in separate helper bundles. The terminal helpers load
+    from the bundle in `crates/sandbox-boat/src/trusted_runtime/manifest.rs:104-143`
+    through `crates/sandbox-boat/src/trusted_runtime/helpers/loader.py:85-90`.
+    The image helpers load from `BoatSandboxBackend::IMAGE_HELPER_SOURCE`
+    (`crates/sandbox-boat/src/backend/image_scrub.rs:21-30`) through
+    `image_loader.py`.
+  - A review of 2026-11-28 found that the image scrub skipped drive helpers
+    that run as root or as the controller. Its finding check chose to select
+    drive helpers and the configured image process names by name on every
+    account, as E2B and restored cleanup do.
+  - Commit `3004710` of 2026-11-28 applied that choice. The check recorded
+    one shared selection and confirmed shutdown, this item, as the wider fix
+    after the merge.
+  - A later review of the same day led to commit `ab7a58c` of 2026-11-29. It
+    made `image_stop_processes` one exit tracker for the named-helper stop
+    and the workload stop. Its finding check left the sharing with restored
+    cleanup to this item.
+  - The image path tests an unconfirmed exit: the case `scrub_survivor`
+    holds a target alive after KILL with ptrace and expects exit 49
+    (`crates/sandbox-boat/tests/trusted_runtime/image_process_fixture.py:228-249`).
+    No test reaches the unconfirmed exit of restored cleanup.
+- **Problem:** Two privileged stop paths apply one requirement with
+  different selection, exit-confirmation, and unmount rules. A fix or a
+  regression in one path does not reach the other, and the tests of one
+  path do not cover the other.
+- **Impact if no action:** Restored cleanup keeps a weaker stop than the
+  image scrub, without pidfd exit checks, launch-chain exclusion, or an
+  unmount check. A later fix of the image stop can miss restored cleanup
+  again.
+- **Root question:** How do the image scrub and restored cleanup stop
+  inherited drive helpers, and confirm their exit, by one rule?
+- **Options:**
+  - **A.** Keep the two stops. Add the missing test of restored cleanup and
+    the unmount check. The rules stay apart. Effort: Small.
+  - **B.** Share one stop module between the two helper bundles. This is the
+    wider fix that the check recorded. Effort: Medium.
+    - Move these parts into one helper source:
+      - the pidfd selector with the launch-chain exclusion
+      - the exit tracker and the drive-helper matcher
+      - the unmount with its check
+      - the drive removal without following links
+    - Load that source in both bundles. Restored cleanup uses it instead of
+      `pkill` and `pgrep`.
+    - Keep the selection on every account. A narrower account set would
+      narrow restored cleanup. The outcome rules block that form of B,
+      because it removes behaviour that restored cleanup has today.
+    - Keep the order of restored cleanup: supervisors, terminal storage, the
+      unmount, the drive helpers, and then the drive directory.
+    - The two unmounts check the parent folder in different ways.
+      `image_unmount` needs a parent that root or the controller owns, with
+      no group or world write
+      (`crates/sandbox-boat/src/trusted_runtime/helpers/image_scrub.py:42-45`).
+      `terminal_unmount_drive` refuses a writable parent only when the entry
+      is not root-owned
+      (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:28`).
+      A shared module with only the image rule can refuse an unmount that
+      restored cleanup does today, which the outcome rules block for the same
+      reason as a narrower account set. So the shared module takes the rule
+      from its caller, or the user accepts the stricter rule for restored
+      cleanup.
+    - The image commands run `mountpoint` and `umount` with a fixed `PATH`
+      and `LC_ALL` (`image_scrub.py:28-32`). The terminal commands pass no
+      environment (`terminal_cleanup.py:19-21`), so they get the empty
+      environment that the launcher's `env -i` leaves
+      (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:187-191`). The
+      shared module uses one of the two.
+    - Move the restored-cleanup case that fakes `pgrep`
+      (`crates/sandbox-boat/tests/trusted_runtime/terminal_restore.py:40-63`)
+      to the shared stop, for example with the ptrace survivor of
+      `scrub_survivor`.
+    - Cost: both bundles and the real-UID tests of both runtimes change. A
+      fault in the shared module reaches both paths at once.
+  - **C.** Let restored cleanup call the image helper runtime for its drive
+    steps, as a second trusted helper call after the terminal steps.
+    Effort: Medium.
+    - The drive steps then run outside the terminal storage lock.
+    - A failure of the second call leaves terminal state removed and the
+      drive state kept, so a caller must retry restored cleanup.
+- **Left out:**
+  - Trusted launch records for drive helpers: it fails the goal. The
+    adapter starts no `sandbox-drive-*` process, so launch records can never
+    name them, and the name scan stays necessary.
+  - A detection step without a signal: it fails the goal. The requirement
+    says that the helpers must be stopped, and the root helpers can stop
+    them.
+  - A helper shared with E2B now: E2B has no Python stop to share.
+    - E2B runs its image scrub as a workload shell script, and its restored
+      cleanup as a root shell script with `pkill` and `pgrep`
+      (`crates/sandbox-e2b/src/backend/terminal_storage.rs:19-41`).
+    - The verified transport call of 2026-11-04 says: "Share unchanged file
+      assets through `sandbox-runtime-assets`." A design call of 2026-11-28
+      read it as "only unchanged assets are shared".
+    - If E2B gets a trusted pidfd stop, as one option of
+      `plans/follow-ups/e2b-scrub-pkill-matches-own-shell.md` proposes, that
+      stop can become one shared asset.
+- **Wider fix:** B. One stop module for every privileged named-process stop
+  makes the two paths unable to drift.
+- **Previous examples:** Commit `3004710` of 2026-11-28 fixed one drift of
+  this class. Before it, the image scrub filtered drive helpers by the
+  workload UID, while restored cleanup selected them on every account.
+- **Related:**
+  - `plans/follow-ups/boat-restored-cleanup-drive-exit-untested.md`: the same
+    code. It adds the missing test of the unconfirmed exit of restored
+    cleanup. If B lands first, write that test against the shared stop.
+  - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
+    the same code. Restored cleanup runs its drive steps while it holds the
+    exclusive terminal storage lock, which makes concurrent reads wait.
+    Neither item waits for the other.
+  - `plans/follow-ups/boat-tests-copy-helper-source-map.md`: option B here
+    adds a module to the terminal bundle. Until that item lands, the
+    real-UID source map in `helper_sources.rs` must get the module by hand.
+  - `plans/follow-ups/boat-scrub-misses-subordinate-id-processes.md`: the
+    same selector and tracker in `image_processes.py`. If B lands first,
+    make that item's fix in the shared module.
+  - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: the same
+    file, `image_scrub.py`. That item moves the file rules into a shared
+    asset. The changes do not conflict.
+  - `plans/follow-ups/e2b-scrub-pkill-matches-own-shell.md`: the same cause
+    in E2B, a `pkill` stop with no launch-chain exclusion. Its pidfd option
+    builds the same stop for E2B. Neither item waits for the other.
+  - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: option B
+    here adds a module to `IMAGE_HELPER_SOURCE`
+    (`crates/sandbox-boat/src/backend/image_scrub.rs:21-30`). Option D of that
+    item rebuilds `root_command` (`image_scrub.rs:91-103`), which sends that
+    source. If both land, the new launcher must send the new module.
+  - `plans/follow-ups/boat-terminal-close-hides-capture-failure.md`: the same
+    function, `terminal_restore_cleanup`. It calls `terminal_stop_supervisors`
+    first (`terminal_cleanup.py:99`), which is why that item keeps its
+    options A and B out of that function. Option B here rewrites the later
+    drive steps of the same function. The changes do not conflict.
+  - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md` and
+    `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same loader,
+    `crates/sandbox-boat/src/trusted_runtime/helpers/loader.py`. Option B
+    here adds a module to its source lists at `loader.py:82-89`. The changes
+    do not conflict.
+- **Recommendation:** B. It gives both paths the tested pidfd stop and the
+  unmount check, and one fix then reaches both.
+- **Action:** fix after merge, apply B, because it reaches the terminal
+  helper runtime outside the image-scrub work, and both paths meet the
+  requirement today.

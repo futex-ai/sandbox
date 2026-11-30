@@ -196,10 +196,19 @@
   client revalidate typed allow destinations before transport, instead of
   trusting the backend. Commit `dcebe8a` of 2026-09-22 made the public
   constructor repeat the configuration checks of the backend.
-- **Related:** `plans/follow-ups/docs-miss-decisions-in-force.md`. Both
-  change `docs/e2b-adapter.md`, so the first change that lands splits that
-  doc. That item also adds the sentence that the control client stays
-  public, which supports the first approach under **Left out**.
+- **Related:**
+  - `plans/follow-ups/docs-miss-decisions-in-force.md`. Both change
+    `docs/e2b-adapter.md`, so the first change that lands splits that doc.
+    That item also adds the sentence that the control client stays public,
+    which supports the first approach under **Left out**.
+  - `plans/follow-ups/boat-control-create-lifetime-from-labels.md`: the same
+    class in the Boat adapter. Its option C puts a typed lifetime into the
+    Boat create payload, as the E2B create type already does. Neither item
+    waits for the other.
+  - `plans/follow-ups/e2b-image-preparation-outlives-timeout.md`: the same
+    connect path. Its option A adds a connect before each preparation phase,
+    and each connect extends a one-shot source without the marker. Fix this
+    item first or in the same branch.
 - **Recommendation:** A, because provider detail stays correct across process
   restarts and custom metadata prefixes, without making safety depend on
   caller-supplied metadata.

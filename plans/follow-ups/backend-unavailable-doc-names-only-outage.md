@@ -74,10 +74,24 @@
   different cause. It changes results on `origin/main`, so it needs the
   user.
 - **Previous examples:** None found.
-- **Related:** `plans/follow-ups/e2b-resize-without-deadline-confirmation.md`.
-  Its options B and C change which resize results return
-  `BackendUnavailable`. A general comment covers each answer, so neither
-  item waits for the other.
+- **Related:**
+  - `plans/follow-ups/e2b-resize-without-deadline-confirmation.md`. Its
+    options B and C change which resize results return
+    `BackendUnavailable`. A general comment covers each answer, so neither
+    item waits for the other.
+  - `plans/follow-ups/boat-unknown-404-reports-missing-sandbox.md`: its
+    option B maps a Boat 404 that proves nothing to `BackendUnavailable`.
+    Option A here covers that use. Option C here conflicts with it.
+  - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
+    each of its options maps a Boat terminal storage-lock timeout to
+    `BackendUnavailable`. That is one more cause that option A here must
+    name in the doc comment.
+  - `plans/follow-ups/boat-image-command-nul-reaches-provider.md`: the same
+    file, `crates/sandbox-interface/src/error.rs`, and the same kind of
+    problem. Boat image preparation returns `BackendUnavailable` for an image
+    command with a NUL byte, which is an error in the caller's input. Its
+    option A adds a typed variant to `Error`, as options B and C here do. If
+    the user chooses both, give the new variants one naming scheme.
 - **Recommendation:** A. It aligns the shared definition with the behaviour
   in force, and it changes no result. C best protects callers, but it
   changes results on `origin/main`.

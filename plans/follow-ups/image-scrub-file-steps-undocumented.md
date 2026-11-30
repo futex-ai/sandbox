@@ -1,0 +1,136 @@
+# Docs omit scrub file steps and their account
+
+- **Severity:** Low. **Effort:** Small. **Confidence:** High. **Harder later:** No.
+- **Kind:** Outside the scope.
+- **Category:** Docs or spec.
+- **Added:** 2026-11-30, from the branch
+  `calummoore/boat-parity-lifecycle-and-images-sdai`, pull request #21. It
+  holds two problems outside the scope. The finding check of review finding
+  19 found that `docs/e2b-adapter.md:428` does not describe the temporary,
+  credential-file, and credential-environment steps. The finding check of
+  review finding 28 found that no doc names the account of the scrub file
+  steps.
+- **Location:** `docs/e2b-adapter.md:428-442`, `docs/boat-runtime.md:199-206`,
+  `docs/sandbox-image-contract.md:44-59`.
+- **Reason:** The branch that found these gaps changed no protocol doc, and
+  the base docs already left them out.
+
+- **Terms:**
+  - **Image scrub:** the preparation step that stops inherited helpers,
+    removes and checks credential state, and cleans caches before a provider
+    saves an image source.
+  - **Scrub file steps:** three steps of the scrub that touch workload
+    files: the temporary-entry cleanup, the credential-file check, and the
+    cache cleanup.
+  - **Credential-environment check:** the scrub step that fails when a
+    listed credential variable has a nonempty value.
+  - **Workload:** the restricted non-root account that runs caller code.
+- **Background:**
+  - E2B runs its scrub on the workload connection, at
+    `crates/sandbox-e2b/src/backend/image_realization.rs:146-159` and
+    `crates/sandbox-e2b/src/backend/mapping.rs:96-107`. Its script
+    `QUIESCE_AND_SCRUB`, at `image_realization.rs:22-70`, has these rules:
+    - Line 65 removes each top-level entry of `/tmp` and `/var/tmp` that the
+      workload owns, except names that start with a dot.
+    - Lines 66-68 fail when the workload home holds `.git-credentials`,
+      `.netrc`, or `.ssh/id_rsa`. The check follows symlinks.
+    - Line 69 fails when `GIT_ASKPASS`, `SSH_ASKPASS`, `SSH_AUTH_SOCK`,
+      `AWS_ACCESS_KEY_ID`, or `GOOGLE_APPLICATION_CREDENTIALS` has a
+      nonempty value. It reads the environment of the scrub shell, which is
+      the default environment of a new workload process.
+  - E2B runs its cache cleanup as the workload too, at
+    `image_realization.rs:153-159`.
+  - Boat runs the three scrub file steps as the workload, through
+    `image_as_workload` at
+    `crates/sandbox-boat/src/trusted_runtime/helpers/image_scrub.py:86-89`.
+    The test case `credential_links` at
+    `crates/sandbox-boat/tests/trusted_runtime/image_process_fixture.py:297`
+    pins that identity.
+  - Boat runs its credential-environment check as root. Root reads the
+    environment of each live workload process, at `image_scrub.py:105-110`.
+  - Boat also runs the named-process stop, the drive work, the token
+    removal, the staging cleanup, and the measurement as root.
+  - `docs/e2b-adapter.md:428-436` describes the named-process stop, the
+    drive-helper stop, and the cache removal of the E2B scrub. It does not
+    describe the temporary-entry cleanup, its dot-name exclusion, the
+    credential-file check, or the credential-environment check.
+  - `docs/e2b-adapter.md:437-442` names the identity of setup,
+    verification, and measurement, but not of the scrub.
+  - `docs/boat-runtime.md:199` says: "The scrub runs every E2B scrub step."
+    So the Boat requirement points to rules that only the E2B code defines.
+  - "Preparation Safety" in `docs/sandbox-image-contract.md:44-59` names
+    the identity of setup, verification, and measurement. It names no
+    account for the scrub file steps.
+  - The `documentation` skill of `futex-ai/skills` sets a target of about
+    250 lines for each doc. A change that touches a longer doc splits it
+    into linked pages in the same change. `docs/e2b-adapter.md` has 493
+    lines, `docs/boat-runtime.md` has 218, and
+    `docs/sandbox-image-contract.md` has 64.
+- **Problem:** No protocol doc states the temporary-entry rule, the
+  credential-file rule, or the credential-environment rule of the scrub. No
+  doc names the account that runs the scrub file steps.
+- **Impact if no action:** A reader cannot check an adapter against a stated
+  rule, so a drift between the two scrubs shows only in a code review. A
+  change that runs the scrub file steps as root would contradict no doc,
+  although root can follow links that the workload cannot follow.
+- **Root question:** Where do the docs state the rules and the account of
+  the scrub file steps, so that a reader can check each adapter against
+  them?
+- **Options:**
+  - **A.** State them in the adapter docs. Effort: Medium.
+    - In `docs/e2b-adapter.md`, describe the temporary-entry rule, the
+      credential-file rule, and the credential-environment rule. Say that
+      the scrub file steps run as the workload, and that the environment
+      check reads the default environment of a new workload process.
+    - In `docs/boat-runtime.md`, say that the scrub file steps run as the
+      workload. Say that root runs the environment check over each live
+      workload process, and the other scrub steps.
+    - The E2B doc passes the length target, so this change also splits it.
+    - The current behaviour becomes a stated requirement of each adapter.
+  - **B.** State them once in the image contract. Effort: Small.
+    - Under "Preparation Safety" in `docs/sandbox-image-contract.md`, state
+      the three rules, and that the scrub file steps run with the workload
+      identity.
+    - For the environment rule, state the shared minimum: the scrub fails
+      when the workload environment holds a nonempty listed variable. Each
+      adapter doc can say which environment it reads.
+    - `docs/boat-runtime.md:205` already links the image contract.
+      `docs/e2b-adapter.md` needs no change, so it needs no split.
+    - The rules become a requirement for every adapter.
+- **Left out:**
+  - A code comment that states the rules. A comment does not bind the other
+    adapter, and requirements belong in protocol docs.
+  - Change nothing. The code stays the only definition, and the Boat rule
+    keeps pointing to it.
+  - Only two approaches are real: the rules live in each adapter doc, or
+    once in the shared contract.
+- **Wider fix:** B. One stated rule binds both adapters, so a drift of
+  either scrub contradicts a doc.
+- **Previous examples:** The first Boat port of the scrub drifted from E2B
+  in three details while no doc stated the E2B rules. It deleted hidden
+  temporary entries, refused an empty `SSH_AUTH_SOCK`, and refused a
+  symlinked `~/.ssh`. Commit `3004710` of 2026-11-28 fixed them.
+- **Related:**
+  - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: the same
+    rules. Its option C is option B here. If the user chooses B, make both
+    changes in one branch.
+  - `plans/follow-ups/docs-miss-decisions-in-force.md`: option A changes
+    `docs/e2b-adapter.md`. That item owns the split of that doc, and the
+    first change that lands splits it.
+  - `plans/follow-ups/e2b-image-preparation-outlives-timeout.md`: its option
+    A also changes `docs/e2b-adapter.md`. Under option A here, make both doc
+    changes with one split.
+  - `plans/follow-ups/boat-scrub-misses-subordinate-id-processes.md`: its
+    option D adds a scrub limit to the docs whose place this item chooses.
+  - `plans/follow-ups/e2b-image-commands-skip-early-validation.md`: the same
+    paragraph of `docs/e2b-adapter.md`, lines 418-443. Its option B changes
+    the promise at lines 421-423, and this item changes lines 428-442. Its
+    option C adds a rule under "Preparation Safety" in
+    `docs/sandbox-image-contract.md`, where option B here adds rules. Make
+    the doc changes of both items in one branch.
+- **Recommendation:** B. The image contract already holds the other shared
+  scrub rules, and one statement there binds both adapters with no doc
+  split.
+- **Action:** ask the user, because each option writes current scrub
+  behaviour into a protocol doc as a new requirement, and the user reviews
+  each new requirement.

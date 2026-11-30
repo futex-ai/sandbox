@@ -7,7 +7,7 @@
   analysis of the deleted plans found it.
 - **Location:** `docs/process-diagnostics.md:71-73`,
   `docs/process-diagnostics.md:75`, `crates/sandbox-interface/README.md:100-102`,
-  `docs/sandbox-contract.md:197-198`.
+  `docs/sandbox-transport-safety.md:26-27`.
 - **Reason:** The fix deletes a sentence from `docs/sandbox-contract.md`,
   which must be split when a change touches it.
 
@@ -37,7 +37,7 @@
     request description. A README is not its home.
   - Commit `ce77662` of 2026-09-22 wrote these history sentences when it
     removed the output snippet.
-  - A provider rule in the neutral contract. `docs/sandbox-contract.md:197-198`
+  - A provider rule in the neutral contract. `docs/sandbox-transport-safety.md:26-27`
     says: "For E2B, a sandbox ID must fit the lowercase DNS label used for
     envd." Lines 3-5 say that the contract describes the boundary between a
     trusted consumer and "any concrete sandbox provider".
@@ -63,8 +63,8 @@
 - **Options:**
   - **A.** Delete the three history passages, because the current rules
     already state their facts. Delete the E2B sentence at
-    `docs/sandbox-contract.md:197-198`, and keep the general rule at lines
-    196-197. Do this in the branch of
+    `docs/sandbox-transport-safety.md:26-27`, and keep the general rule at lines
+    25-26. Do this in the branch of
     `plans/follow-ups/docs-miss-decisions-in-force.md`, which splits the
     contract. Effort: Small.
 - **Left out:**
@@ -82,10 +82,19 @@
 - **Previous examples:** Commit `ce77662` of 2026-09-22 wrote the history
   passages. Commit `c007311` of 2026-09-22 added the E2B sentence to the
   contract.
-- **Related:** `plans/follow-ups/docs-miss-decisions-in-force.md`: both change
-  `docs/sandbox-contract.md`. That item owns the split of the contract and
-  the move of code names out of each touched protocol doc. Do both in one
-  branch.
+- **Related:**
+  - `plans/follow-ups/docs-miss-decisions-in-force.md`: both change
+    `docs/sandbox-contract.md`. That item owns the split of the contract and
+    the move of code names out of each touched protocol doc. Do both in one
+    branch.
+  - `plans/follow-ups/readme-presents-e2b-id-rule-as-shared.md`: the same
+    cause, the E2B DNS-label ID rule in a provider-neutral doc, here in
+    `README.md:99-100`. Commit `9658361` moved the E2B sentence that option A
+    here deletes from `docs/sandbox-contract.md:197-198` to
+    `docs/sandbox-transport-safety.md:26-27`. The options of that item rely
+    only on the general rule at `docs/sandbox-transport-safety.md:25-26` and
+    on `docs/e2b-adapter.md:143-145`, which stay. Make both changes in one
+    branch.
 - **Recommendation:** A, because the current rules already hold each fact,
   and the adapter doc already holds the E2B rule.
 - **Action:** fix after merge, apply A, because the fix touches

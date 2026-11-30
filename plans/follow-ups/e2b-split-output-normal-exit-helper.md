@@ -102,9 +102,15 @@
   user.
 - **Previous examples:** Commit `c96c308` added `ProcessRunOutput::succeeded`
   at `crates/sandbox-e2b/src/process/status.rs:6` for collected run results.
-- **Related:** `plans/follow-ups/e2b-resize-without-deadline-confirmation.md`.
-  Its option C is option D of this item. If the user chooses it, apply that
-  item first, because resize then has one mode.
+- **Related:**
+  - `plans/follow-ups/e2b-resize-without-deadline-confirmation.md`. Its
+    option C is option D of this item. If the user chooses it, apply that
+    item first, because resize then has one mode.
+  - `plans/follow-ups/e2b-resize-deadline-starts-before-start.md` and
+    `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md`: the
+    same file, `crates/sandbox-e2b/src/backend/screen_resize.rs`. Their
+    fixes do not change the status match at `screen_resize.rs:144`, so the
+    fixes do not conflict.
 - **Recommendation:** B. It gives the rule one home with a small change, and
   it keeps every result. C best protects the code, but it changes a public
   type on `origin/main`.
