@@ -486,14 +486,14 @@ report.
 
 Depends on: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
 
-- [ ] Run the targeted tests and `cargo xtask check`.
-- [ ] Commit with Conventional Commits and push the branch.
-- [ ] Review the complete diff against `origin/main` with the
+- [x] Run the targeted tests and `cargo xtask check`.
+- [x] Commit with Conventional Commits and push the branch.
+- [x] Review the complete diff against `origin/main` with the
       `implementation-review` skill after the push. Report the findings,
       then apply the fix rule: fix the `fix now` findings, record follow-up
       items under `plans/follow-ups/` for the rest, re-review once, and
       report.
-- [ ] Record the inherited-policy follow-up item.
+- [x] Record the inherited-policy follow-up item.
 - [ ] Delete this plan when the `plans` skill says, under "Deleting the
       plan".
 - [ ] Open the pull request into `main`. Its description gives the decisions
