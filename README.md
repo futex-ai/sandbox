@@ -116,7 +116,8 @@ Sandbox creation sends its one provider mutation without an inventory
 preflight; ambiguous delivery can only use recovery reads. Terminal supervisors
 persist a root-owned versioned PID, operation, terminal, and tag record before
 the login shell can exit, allowing recovery and inspection to return the same
-provider reference as `Exited`. Input rejects exited terminals, while close and
+provider reference as `Exited`, or as `Failed` when the adapter detects a
+transcript storage failure. Input rejects both states, while close and
 restored cleanup remain idempotent. Close retains trusted identity for final
 output reads; restored cleanup removes it. Record-aware inspection and output
 validate every present identity record, use selector-only fallback for

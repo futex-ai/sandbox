@@ -223,8 +223,8 @@ descriptor to the interactive shell. Image cleanup must refuse symlinked
 parents instead of traversing them.
 The adapter must persist a trusted, versioned terminal identity before the
 shell can exit. Recovery and inspection return the same provider reference as
-`Exited` when only that identity and transcript remain; input rejects that
-state, close retains the identity for final output reads, and unknown record
+`Exited` when only that identity and transcript remain, or as `Failed` when
+the adapter detects a transcript storage failure; input rejects both states, close retains the identity for final output reads, and unknown record
 versions fail closed. Restored cleanup removes retained identity state. Storage
 initialization precedes identity lookup, and the final record name becomes
 visible only after its contents are synced and atomically published without
