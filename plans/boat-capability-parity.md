@@ -91,6 +91,34 @@ every option and its evidence.
 9. **Live checks, 28 November 2026: C.** The owner added the secret
    `boat_read_write`. The orchestrator runs bounded live checks with it, and
    the branch adds ignored tests behind a `live-boat` feature.
+10. **Terminal capture failure, 30 November 2026: C, a durable capture
+    outcome.** Each Boat terminal gets one root-owned capture-outcome entry,
+    created under the storage lock before the identity record is published
+    and bound to the same PID, start time, boot ID, tag, and operation ID.
+    The supervisor marks it complete only after the final transcript fsync.
+    The identity helper reports a failed capture when the recorded process
+    exited on the same boot without that mark, and the adapter maps that to
+    `TerminalState::Failed`. Close stays idempotent and keeps the decision of
+    22 September 2026 (close does not drain or persist the transcript). A
+    record from another boot stays `Exited`. Rejected: A, a close reply after
+    the sync (silent when a failure stopped the terminal first, and against
+    the close decision). B, a completion result that close verifies (a
+    retried close fails forever). D, a disk reservation at create (a new
+    create rejection, and I/O errors stay). E, a contract sentence only.
+    Reason: it reports the failure where the caller reads the final bytes and
+    keeps close idempotent.
+11. **Terminal input limit, 30 November 2026: C, one shared constant.**
+    `sandbox-interface` exports a terminal input limit of 4 MiB. The terminal
+    contract states it. Both adapters refuse larger input with
+    `InputTooLarge { limit }` before provider access, as they refuse
+    `PROCESS_RUN_MAX_ARGV_BYTES`. E2B starts to refuse input above it.
+    Rejected: A, a Boat-only limit. B, several chunks per input. D, a limit
+    for each adapter. E, ordered pieces. F, a readable limit per backend.
+    Reason: one code-owned bound stops a transfer chunk from becoming a
+    public limit that differs by provider.
+12. **Merge, 30 November 2026.** The owner asked the orchestrator to merge
+    this pull request when it is ready, which replaces "do not merge" of the
+    task for this pull request.
 
 ## Design
 
@@ -482,9 +510,41 @@ until the follow-up fix, and the 4 MiB terminal input limit stays described
 as the current Boat limit until the user decides. Evidence: the M14 subagent
 report.
 
+## Milestone 16: Shared terminal input limit
+
+Depends on: 8
+
+- [ ] Add the shared terminal input constant (4 MiB) to `sandbox-interface`
+      and state it in "Terminal Bounds And Storage" of
+      `docs/sandbox-terminal-screen-contract.md` (Decision 11).
+- [ ] Boat checks the shared constant in place of its own limit. Keep a
+      compile-time check that it fits one protected chunk.
+- [ ] E2B refuses larger input with `InputTooLarge { limit }` before
+      provider access, with a test.
+- [ ] Update `docs/boat-runtime.md` and `crates/sandbox-boat/README.md`.
+      Delete `plans/follow-ups/boat-terminal-input-limit-lacks-requirement.md`
+      and its Related lines in other items.
+
+## Milestone 17: Terminal capture outcome
+
+Depends on: 8
+
+- [ ] Add the capture-outcome entry, its completion after the final
+      transcript fsync, and the failed-capture report of the identity helper
+      (Decision 10).
+- [ ] Map the failed-capture report to `TerminalState::Failed` in the Boat
+      adapter, for inspection, output reads, and input.
+- [ ] Add a real-UID test that forces a transcript write failure and expects
+      the failed report, and tests that a normal close and a shell exit
+      report `exited`.
+- [ ] Add one sentence to `docs/sandbox-terminal-screen-contract.md` and the
+      mechanism to `docs/boat-runtime.md`. Delete
+      `plans/follow-ups/boat-terminal-close-hides-capture-failure.md` and its
+      Related lines in other items.
+
 ## Milestone 15: Verification, commit, review, and pull request
 
-Depends on: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
+Depends on: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17
 
 - [x] Run the targeted tests and `cargo xtask check`.
 - [x] Commit with Conventional Commits and push the branch.
@@ -494,6 +554,10 @@ Depends on: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
       items under `plans/follow-ups/` for the rest, re-review once, and
       report.
 - [x] Record the inherited-policy follow-up item.
+- [ ] Review Milestones 16 and 17 with the `implementation-review` skill
+      after their push. Both fix rounds are used, so confirmed `fix now`
+      findings become follow-up items, and a critical finding goes to the
+      user.
 - [ ] Delete this plan when the `plans` skill says, under "Deleting the
       plan".
 - [ ] Open the pull request into `main`. Its description gives the decisions
