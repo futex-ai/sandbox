@@ -104,7 +104,7 @@ impl BoatTrustedRuntime {
         reservation: access_gate::ReservePolicy,
     ) -> Result<Option<BoatSandbox>> {
         access_gate::open(
-            self.control.as_ref(),
+            &self.control,
             &self.config,
             provider_ref,
             deadline,

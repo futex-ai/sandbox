@@ -16,7 +16,7 @@ use crate::{
     transport::request::valid_stop_id,
 };
 
-use super::{configured::BoatSandboxBackend, identity, mapping, resumable};
+use super::{access_gate, configured::BoatSandboxBackend, identity, mapping};
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(60);
 const STOP_POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -36,13 +36,14 @@ async fn stop_and_wait(
     backend: &BoatSandboxBackend,
     provider_ref: &ProviderRef,
 ) -> Result<BackendSandbox> {
-    let sandbox = resumable::read(backend, provider_ref).await?;
+    let sandbox =
+        access_gate::read(backend.control.as_ref(), &backend.config, provider_ref).await?;
     let backend_id = backend.config.backend_id();
     if identity::lifetime(&sandbox.labels) != Some(SandboxLifetime::IdleAutoPause) {
         return Err(mapping::backend_unavailable(backend_id));
     }
 
-    let state = resumable::resumable_state(&sandbox)?;
+    let state = access_gate::resumable_state(&sandbox)?;
     let reply = match state {
         SandboxState::Paused | SandboxState::Destroying => None,
         SandboxState::Ready => {
@@ -89,8 +90,9 @@ async fn stop_and_wait(
             },
             None => None,
         };
-        let sandbox = resumable::read(backend, provider_ref).await?;
-        let state = resumable::resumable_state(&sandbox)?;
+        let sandbox =
+            access_gate::read(backend.control.as_ref(), &backend.config, provider_ref).await?;
+        let state = access_gate::resumable_state(&sandbox)?;
         if matches!(
             sandbox.state,
             BoatSandboxState::Error | BoatSandboxState::Cancelled

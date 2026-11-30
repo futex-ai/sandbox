@@ -32,7 +32,7 @@ pub(super) async fn resolve(
     };
     let deadline = Instant::now() + BoatHttpSettings::default().request_timeout;
     let sandbox = access_gate::open(
-        backend.control.as_ref(),
+        &backend.control,
         &backend.config,
         &sandbox_provider_ref,
         deadline,

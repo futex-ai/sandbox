@@ -123,12 +123,18 @@ sandbox before its runtime request. Such a call on a stopped sandbox returns a
 typed state error and sends no runtime request. Access to a running
 `IdleAutoPause` sandbox can only extend its stop deadline. Each
 `PATCH ttlSeconds` reserves at least the idle timeout, the remaining time
-reserved by this process, and the remaining time from Boat's `archiveAfter`.
+reserved by this process, and the remaining time from Boat's `archiveAfter`,
+capped at Boat's maximum TTL of 30 days.
 Streaming access also reserves the full stream duration. Trusted maintenance,
 including image scrub and restored terminal cleanup, also reserves the helper's
 remaining time. Round the largest duration up to whole seconds. Resume of a
-running sandbox uses the same rule. Access time counts in the call budget.
-Sandbox inspection and inventory do not move the deadline.
+running sandbox uses the same rule.
+
+The opening read runs without the deadline lock. This process orders only
+resumable deadline writes for the same sandbox. A write continues after its
+caller leaves. Later writes in this process wait for its reply or transport
+failure. Access time, including this wait, counts in the call budget. Sandbox
+inspection and inventory do not move the deadline.
 
 Inspection maps every Boat state, stop status, expired data, and `snapshots`
 value to a shared state. A stopped `IdleAutoPause` sandbox that can resume is

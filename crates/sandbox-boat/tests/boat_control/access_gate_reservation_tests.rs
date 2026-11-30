@@ -157,7 +157,7 @@ async fn restored_terminal_cleanup_reserves_its_remaining_budget() {
     }));
 }
 
-async fn idle_fixture(idle_seconds: u32) -> Fixture {
+pub(super) async fn idle_fixture(idle_seconds: u32) -> Fixture {
     let conventions = BoatRuntimeConventions::default()
         .with_idle_timeout_seconds(idle_seconds)
         .unwrap();
@@ -199,19 +199,19 @@ async fn finish_stream(stream: ProcessEventStream, finish: Arc<Notify>) {
     );
 }
 
-async fn read_file(fixture: &Fixture) {
+pub(super) async fn read_file(fixture: &Fixture) {
     assert_eq!(
         fixture.backend.read_file(read(16, 0)).await.unwrap().bytes,
         b"file contents"
     );
 }
 
-fn archive_after(fixture: &Fixture) -> DateTime<Utc> {
+pub(super) fn archive_after(fixture: &Fixture) -> DateTime<Utc> {
     let state = fixture.state.lock().unwrap();
     serde_json::from_value(state.sandboxes[CAPTURE_SOURCE]["archiveAfter"].clone()).unwrap()
 }
 
-fn assert_refresh(fixture: &Fixture, before: usize, method: &str, path: &str) {
+pub(super) fn assert_refresh(fixture: &Fixture, before: usize, method: &str, path: &str) {
     let calls = fixture.captured();
     assert_eq!(calls[before].method, "GET");
     assert_eq!(calls[before].path, sandbox_path());

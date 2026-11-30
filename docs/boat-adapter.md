@@ -244,5 +244,7 @@ independent probes on its fake server. Snapshot conformance receives a separate
 capture-enabled source. Fake-server coverage must also prove rejection of
 capture from snapshots-disabled sources. The `live-boat` feature compiles the
 live Boat tests, and each live test is also ignored. Every live client follows
-no redirect. Every live test cleans up what it creates. The live screen test
-runs only when an environment variable names a screen-capable saved snapshot.
+no redirect. Every live test cleans up what it creates. The general live
+command skips the screen test. The separate screen test requires
+`BOAT_SCREEN_SNAPSHOT` to name a screen-capable saved snapshot. It fails with a
+configuration error when that variable is unset.

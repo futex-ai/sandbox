@@ -9,6 +9,9 @@ use crate::error::{Error, Result};
 const CONVENTION_MAX_BYTES: usize = 255;
 const PROCESS_NAME_MAX_BYTES: usize = 15;
 
+/// Boat's maximum auto-stop timeout in seconds.
+pub(crate) const MAX_TTL_SECONDS: u32 = 2_592_000;
+
 /// Deployment values used to reach and manage Boat sandbox workloads.
 #[derive(Clone, Eq, PartialEq)]
 pub struct BoatRuntimeConventions {
@@ -160,7 +163,7 @@ impl BoatRuntimeConventions {
 }
 
 pub(crate) fn valid_ttl_seconds(seconds: u32) -> bool {
-    (1..=2_592_000).contains(&seconds)
+    (1..=MAX_TTL_SECONDS).contains(&seconds)
 }
 
 fn valid_routing_domain(domain: &str) -> bool {

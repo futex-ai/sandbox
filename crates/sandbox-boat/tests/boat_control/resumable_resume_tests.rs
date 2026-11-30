@@ -39,14 +39,16 @@ async fn resume_checks_ready_after_http_200_or_an_async_start() {
             "{elapsed:?}"
         );
         let calls = fixture.captured();
-        assert_eq!(calls.len(), 2 + polls);
+        assert_eq!(calls.len(), 3 + polls);
         assert_eq!(calls[0].method, "GET");
         assert_eq!(calls[0].path, sandbox_path());
-        assert_eq!(calls[1].method, "POST");
-        assert_eq!(calls[1].path, format!("{}/resume", sandbox_path()));
-        assert_eq!(calls[1].body, json!({"noEnv":true,"ttlSeconds":IDLE_TTL}));
+        assert_eq!(calls[1].method, "GET");
+        assert_eq!(calls[1].path, sandbox_path());
+        assert_eq!(calls[2].method, "POST");
+        assert_eq!(calls[2].path, format!("{}/resume", sandbox_path()));
+        assert_eq!(calls[2].body, json!({"noEnv":true,"ttlSeconds":IDLE_TTL}));
         assert!(
-            calls[2..]
+            calls[3..]
                 .iter()
                 .all(|call| call.method == "GET" && call.path == sandbox_path())
         );
@@ -72,7 +74,7 @@ async fn resume_returns_unavailable_when_boat_never_becomes_ready() {
         "{elapsed:?}"
     );
     let calls = fixture.captured();
-    let polls = calls[2..]
+    let polls = calls[3..]
         .iter()
         .filter(|call| call.method == "GET")
         .count();

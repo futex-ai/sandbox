@@ -144,6 +144,11 @@ reserves its full duration. Trusted maintenance, including restored terminal
 cleanup, also reserves the helper's remaining time. Sandbox inspection and
 inventory do not move the deadline.
 
+The opening read runs without the deadline lock. A resumable deadline write
+continues after its caller leaves. Later deadline writes for the same sandbox
+in this process wait for the reply or transport failure within their call
+budgets. See [Stop And Resume](../../docs/boat-runtime.md#stop-and-resume).
+
 ### Saved Snapshots And Deletion
 
 Saved snapshots use their own exact names. Give each capture operation a unique

@@ -72,7 +72,9 @@ async fn resume_maps_boat_conflicts_and_fences_local_stop_and_expired_data() {
             .iter()
             .map(|call| call.method.as_str())
             .collect::<Vec<_>>(),
-        ["GET", "POST", "GET", "POST", "GET", "GET", "GET"]
+        [
+            "GET", "GET", "POST", "GET", "GET", "POST", "GET", "GET", "GET"
+        ]
     );
     assert_no_unsafe_requests(&calls);
 }
@@ -152,11 +154,12 @@ async fn resume_preserves_all_start_refusals_and_retry_timing() {
         );
     }
     let calls = fixture.captured();
-    assert_eq!(calls.len(), 2 * count);
-    for pair in calls.chunks_exact(2) {
-        assert_eq!(pair[0].method, "GET");
-        assert_eq!(pair[1].method, "POST");
-        assert!(pair[1].path.ends_with("/resume"));
+    assert_eq!(calls.len(), 3 * count);
+    for calls in calls.chunks_exact(3) {
+        assert_eq!(calls[0].method, "GET");
+        assert_eq!(calls[1].method, "GET");
+        assert_eq!(calls[2].method, "POST");
+        assert!(calls[2].path.ends_with("/resume"));
     }
     assert_no_unsafe_requests(&calls);
 }

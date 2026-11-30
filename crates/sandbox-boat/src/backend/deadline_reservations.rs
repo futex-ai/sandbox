@@ -11,7 +11,9 @@ use sandbox_interface::{ProviderRef, Result};
 use tokio::sync;
 
 use crate::{
-    config::BoatAdapterConfig, control::types::BoatSandbox, runtime_conventions::valid_ttl_seconds,
+    config::BoatAdapterConfig,
+    control::types::BoatSandbox,
+    runtime_conventions::{MAX_TTL_SECONDS, valid_ttl_seconds},
 };
 
 use super::mapping;
@@ -110,4 +112,5 @@ fn remaining_archive_time(sandbox: &BoatSandbox) -> Option<Duration> {
         .signed_duration_since(Utc::now())
         .to_std()
         .ok()
+        .map(|remaining| remaining.min(Duration::from_secs(MAX_TTL_SECONDS.into())))
 }
