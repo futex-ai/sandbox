@@ -23,8 +23,8 @@
     and restored cleanup take it exclusive. A helper waits at most 2 seconds
     for it.
   - **Identity helper:** the trusted action `terminal-identity`
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:165-171`).
-    It resolves the identity record to `ready` or `exited`.
+    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:165-172`).
+    It resolves the identity record to `ready`, `exited`, or `failed`.
   - **Restored cleanup:** the trusted action `terminal-restore-cleanup`
     (`terminal_cleanup.py:77-105`). It removes all terminal state after a
     restore.
@@ -36,21 +36,21 @@
     record under the shared storage lock. The lock ends when that helper
     exits. Then a separate `read` attempt exports the transcript through the
     generic file export, without the storage lock (`transcript.rs:19-45`).
-  - When the export finds no transcript and the record is not `Exited`, the
-    read polls again. At the end of the wait, it returns empty bytes with the
-    state `Ready` and `total_size` equal to the caller's offset
-    (`terminal_output.rs:88-105`).
+  - When the export finds no transcript and the record is `Ready`, the read
+    polls again. Any other state returns `NotFound(Terminal)`. At the end of
+    the wait, it returns empty bytes with the state `Ready` and `total_size`
+    equal to the caller's offset (`terminal_output.rs:88-105`).
   - This copies the E2B rule that a missing transcript means "no output
     yet". On Boat, that rule has no valid case. The supervisor creates the
     transcript before it publishes the record
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:132-147`).
+    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:150-172`).
     Only restored cleanup removes it. Boat has no terminals without a record
     (`docs/boat-runtime.md:163-164`).
   - The interface defines `total_size` as "Provider-log size observed by the
     same read" (`crates/sandbox-interface/src/backend_terminal.rs:63`). The
     contract says that inspection and output reads share the same
     record-aware identity resolution
-    (`docs/sandbox-terminal-screen-contract.md:58-60`).
+    (`docs/sandbox-terminal-screen-contract.md:62-63`).
   - Restored cleanup holds the exclusive storage lock through all its steps
     (`terminal_cleanup.py:79-105`). It stops the supervisors, removes the
     storage, unmounts the drive, stops the drive helpers, and removes the
@@ -60,14 +60,14 @@
     `TimeoutError` (`terminal_storage.py:42-52`).
   - `terminal_dispatch` maps `FileNotFoundError` to exit 44. It maps every
     other `OSError` except `ELOOP` and `ENOTDIR` to exit 49, and the lock
-    `TimeoutError` is one of them (`terminal_control.py:204-207`).
+    `TimeoutError` is one of them (`terminal_control.py:205-208`).
   - The loader also maps every other exception, such as the `ValueError` of
     an invalid record, to exit 49
     (`crates/sandbox-boat/src/trusted_runtime/helpers/loader.py:95-100`).
   - The Rust identity read maps exits 46 and 49 to the internal error "Boat
     terminal identity record is invalid or conflicts"
-    (`terminal_record.rs:74`, `:110-112`). Input maps them to "Boat terminal
-    input was refused" (`crates/sandbox-boat/src/runtime/configured/terminals.rs:164-166`).
+    (`terminal_record.rs:74`, `:111-113`). Input maps them to "Boat terminal
+    input was refused" (`crates/sandbox-boat/src/runtime/configured/terminals.rs:165-167`).
     Close maps every exit except 0 and 44 to "Boat terminal close could not
     confirm the selector" (`crates/sandbox-boat/src/backend/terminal_operations.rs:86-96`).
 - **Problem:**
@@ -129,7 +129,7 @@
     with a stale size. The caller then stops before the final bytes.
   - A change to restored cleanup: the contract requires it to remove all
     retained terminal identity state
-    (`docs/sandbox-terminal-screen-contract.md:56-57`).
+    (`docs/sandbox-terminal-screen-contract.md:60-61`).
   - An optional `total_size` in the shared output type: it fixes only the
     size, keeps the false `Ready`, and changes the interface of both
     adapters.
@@ -167,6 +167,12 @@
   - `plans/follow-ups/boat-terminal-harness-uses-wall-time.md`: the
     fake-server regression test of this item runs in that harness. Under its
     option C, the test runs on virtual time.
+  - `plans/follow-ups/boat-capture-completion-can-report-failed.md`: the
+    same code. Its option D removes the pending-link check from
+    `terminal_capture_complete` in `terminal_identity.py`. The combined
+    helper of option C here must reuse that function as that item changes
+    it, so that reads keep the capture outcome. Neither item waits for the
+    other.
 - **Recommendation:** C. One shared lock covers the record, the selector,
   and the transcript open, so no interleaving can mix two storage states. It
   also halves the helper calls of each poll.

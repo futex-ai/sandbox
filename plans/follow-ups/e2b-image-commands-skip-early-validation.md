@@ -104,6 +104,10 @@
   - `plans/follow-ups/docs-miss-decisions-in-force.md`: it owns the split of
     `docs/e2b-adapter.md`, which has 493 lines. Option B here changes lines
     421-423 of that doc. The first change that lands splits it.
+  - `plans/follow-ups/argv-limit-tests-use-the-constant.md`: the same check.
+    Its option B moves the 128 KiB argv size check into one interface-owned
+    function. The size check of option B here can call that function. Neither
+    item waits for the other.
 - **Recommendation:** C. It gives both adapters one rule for every image
   command, so they cannot drift apart again. B is the smallest change on
   E2B alone.

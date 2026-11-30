@@ -168,6 +168,12 @@
     `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: they change
     `crates/sandbox-boat/src/trusted_runtime/helpers/process.py`, which this
     item cites only as evidence. The fixes do not conflict.
+  - `plans/follow-ups/argv-limit-tests-use-the-constant.md`: the same code,
+    `validate_common` in `crates/sandbox-boat/src/process/settings.rs`. Its
+    option B moves the argv size check into one interface-owned function
+    that both adapters call. The shared argument validator in **Background**
+    here would add the NUL rule to that function. Neither item waits for the
+    other.
 - **Recommendation:** A. It moves the existing failure before provider access
   with an error that names the caller's input, and it changes no shared rule.
 - **Action:** ask the user, because option A adds a new error at the shared

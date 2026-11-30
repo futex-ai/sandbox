@@ -125,6 +125,11 @@
     (`crates/sandbox-boat/tests/boat_control/support/runtime_state.rs:44`).
     Under option C here, that test runs on virtual time. If C lands first,
     write that test for virtual time.
+  - `plans/follow-ups/terminal-input-limit-tests-use-the-constant.md`: its
+    option A adds a case that sends 4 MiB of input through the Boat adapter
+    in `crates/sandbox-boat/tests/boat_control/terminal_input_tests.rs`. That
+    case runs in this harness, so it adds one case to the check of option C
+    here. Neither item waits for the other.
 - **Recommendation:** C. It removes wall time from the whole terminal
   harness, so the class cannot recur. The constructor and the clock keeper
   that it needs already exist.

@@ -39,7 +39,7 @@
     restored-terminal cleanup also stop inherited `sandbox-drive-*`
     credential helpers with bounded TERM/KILL polling and fail unless their
     exit is confirmed." Boat applies it "as on E2B"
-    (`docs/boat-runtime.md:177-180`).
+    (`docs/boat-runtime.md:188-190`).
   - The image scrub runs these steps in order (`image_scrub.py:98-104`):
     1. It stops the configured image process names with
        `image_stop_processes` (`image_scrub.py:101`).
