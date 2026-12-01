@@ -1,6 +1,10 @@
-//! Fake authentication, overrides, and machine and operation reads.
+//! Fake authentication, overrides, and control route dispatch.
+
+use serde_json::json;
+use url::Url;
 
 use super::{
+    machines,
     state::{State, error},
     wire::{CapturedRequest, Reply},
 };
@@ -14,26 +18,63 @@ pub(super) fn handle(state: &mut State, request: &CapturedRequest) -> Reply {
         .iter()
         .position(|entry| entry.method == request.method && entry.path == request.path)
     {
-        return state.overrides.remove(index).unwrap().reply;
-    }
-    let path = request.path.split('?').next().unwrap();
-    if request.method == "GET" {
-        if let Some(reference) = path.strip_prefix("/v1/machines/") {
-            let machine = state.machines.get(reference).or_else(|| {
-                state
-                    .machines
-                    .values()
-                    .find(|row| row["name"].as_str() == Some(reference))
-            });
-            if let Some(machine) = machine {
-                return Reply::json(200, machine.clone());
-            }
+        let override_reply = state.overrides.remove(index).unwrap();
+        if override_reply.dispatch {
+            dispatch(state, request);
         }
-        if let Some(id) = path.strip_prefix("/v1/operations/")
-            && let Some(operation) = state.operations.get(id)
-        {
-            return Reply::json(200, operation.clone());
-        }
+        return override_reply.reply;
     }
-    error(404, "not_found")
+    dispatch(state, request)
+}
+
+fn dispatch(state: &mut State, request: &CapturedRequest) -> Reply {
+    let url = Url::parse(&format!("https://fixture{}", request.path)).unwrap();
+    let path = url.path();
+    match (request.method.as_str(), path) {
+        ("GET", "/v1/machines") => machines::list(state, &url),
+        ("POST", "/v1/machines") => machines::create(state, request),
+        ("GET", "/v1/me") => Reply::json(
+            200,
+            json!({
+                "userId": 1,
+                "login": "fixture-user",
+                "allowedSpecs": [
+                    {"vcpus": 4, "memMiB": 8192, "persistentDiskGiB": 20},
+                    {"vcpus": 2, "memMiB": 4096, "persistentDiskGiB": 20},
+                    {"vcpus": 8, "memMiB": 16384, "persistentDiskGiB": 20},
+                ],
+            }),
+        ),
+        ("GET", _) if path.starts_with("/v1/machines/") => {
+            machines::get(state, &path["/v1/machines/".len()..])
+        }
+        ("DELETE", _) if path.starts_with("/v1/machines/") => {
+            machines::delete(state, request, &path["/v1/machines/".len()..])
+        }
+        ("GET", _) if path.starts_with("/v1/operations/") => {
+            get_operation(state, &path["/v1/operations/".len()..])
+        }
+        _ => error(404, "not_found"),
+    }
+}
+
+fn get_operation(state: &mut State, id: &str) -> Reply {
+    let Some(script) = state.operations.get_mut(id) else {
+        return error(404, "not_found");
+    };
+    let operation = if script.len() > 1 {
+        script.pop_front()
+    } else {
+        script.front().cloned()
+    };
+    let Some(operation) = operation else {
+        return error(404, "not_found");
+    };
+    if operation["type"] == "delete"
+        && operation["state"] == "succeeded"
+        && let Some(id) = operation["machineId"].as_str()
+    {
+        state.machines.remove(id);
+    }
+    Reply::json(200, operation)
 }

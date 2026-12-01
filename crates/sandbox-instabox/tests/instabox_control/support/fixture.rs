@@ -3,10 +3,12 @@
 use std::sync::{Arc, Mutex};
 
 use sandbox_instabox::{
-    InstaboxAdapterConfig, InstaboxProfile, InstaboxRuntimeConventions, InstaboxSize,
+    InstaboxAdapterConfig, InstaboxProfile, InstaboxRuntimeConventions, InstaboxSandboxBackend,
+    InstaboxSize,
     control::client::ReqwestInstaboxControlApi,
     transport::{http::ReqwestInstaboxHttpTransport, settings::InstaboxHttpSettings},
 };
+use serde_json::Value;
 use tokio::task::{JoinHandle, JoinSet};
 
 use super::{
@@ -27,9 +29,18 @@ pub(crate) struct Fixture {
 impl Fixture {
     /// Starts a local listener that lives as long as the fixture.
     pub(crate) async fn start() -> Self {
+        Self::listen(State::seeded()).await
+    }
+
+    /// Starts a local listener with no preexisting machines.
+    pub(crate) async fn empty() -> Self {
+        Self::listen(State::default()).await
+    }
+
+    async fn listen(state: State) -> Self {
         let (listener, acceptor, ca) = tls::listener().await;
         let origin = format!("https://{}", listener.local_addr().unwrap());
-        let state = Arc::new(Mutex::new(State::default()));
+        let state = Arc::new(Mutex::new(state));
         let server_state = Arc::clone(&state);
         let task = tokio::spawn(async move {
             let mut connections = JoinSet::new();
@@ -80,13 +91,62 @@ impl Fixture {
         ReqwestInstaboxControlApi::with_transport(Arc::new(self.transport(settings)))
     }
 
+    /// Builds the backend over the fixture's production HTTPS clients.
+    pub(crate) fn backend(&self) -> InstaboxSandboxBackend {
+        InstaboxSandboxBackend::with_clients(
+            self.config("fixture-key"),
+            Arc::new(self.control(Default::default())),
+        )
+    }
+
     /// Overrides the next reply for an exact method and request target.
     pub(crate) fn reply_once(&self, method: &str, path: &str, reply: Reply) {
         self.state.lock().unwrap().overrides.push_back(Override {
             method: method.to_owned(),
             path: path.to_owned(),
             reply,
+            dispatch: false,
         });
+    }
+
+    /// Dispatches the next create normally and replaces only its response.
+    pub(crate) fn replace_create_reply(&self, reply: Reply) {
+        self.state.lock().unwrap().overrides.push_back(Override {
+            method: "POST".to_owned(),
+            path: "/v1/machines".to_owned(),
+            reply,
+            dispatch: true,
+        });
+    }
+
+    /// Installs or replaces one fake machine.
+    pub(crate) fn put_machine(&self, row: Value) {
+        let id = row["id"].as_str().unwrap().to_owned();
+        self.state.lock().unwrap().machines.insert(id, row);
+    }
+
+    /// Reads a fake machine for providers' conflicting-reply cases.
+    pub(crate) fn machine(&self, id: &str) -> Value {
+        self.state.lock().unwrap().machines[id].clone()
+    }
+
+    /// Counts machines still in the fake account.
+    pub(crate) fn machine_count(&self) -> usize {
+        self.state.lock().unwrap().machines.len()
+    }
+
+    /// Limits the number of rows per inventory page for the test.
+    pub(crate) fn set_page_size(&self, size: usize) {
+        self.state.lock().unwrap().page_size = Some(size);
+    }
+
+    /// Supplies successive replies for one operation's progress.
+    pub(crate) fn script_operation(&self, id: &str, states: impl IntoIterator<Item = Value>) {
+        self.state
+            .lock()
+            .unwrap()
+            .operations
+            .insert(id.to_owned(), states.into_iter().collect());
     }
 
     /// Retrieves the requests received by this listener.

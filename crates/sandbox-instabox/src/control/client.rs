@@ -6,20 +6,28 @@ use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 
 use crate::{
-    error::Result,
+    error::{Error, Result},
     transport::{
         http::InstaboxHttpTransport,
+        identifiers::valid_machine_id,
         request::{InstaboxHttpRequest, InstaboxRoute},
     },
 };
 
 use super::{
-    acknowledgment, api::InstaboxControlApi, machine::Machine, operation::Operation, payload,
+    account::{AccountDetails, AllowedMachineSpec},
+    acknowledgment,
+    api::InstaboxControlApi,
+    creation::{self, CreateMachineRequest},
+    deletion, inventory,
+    machine::{Machine, MachineMetadata},
+    operation::Operation,
+    payload,
 };
 
 /// Typed control client with an injectable HTTPS transport.
 pub struct ReqwestInstaboxControlApi {
-    transport: Arc<dyn InstaboxHttpTransport>,
+    pub(super) transport: Arc<dyn InstaboxHttpTransport>,
 }
 
 impl ReqwestInstaboxControlApi {
@@ -29,7 +37,7 @@ impl ReqwestInstaboxControlApi {
         Self { transport }
     }
 
-    async fn read<T: DeserializeOwned>(&self, route: InstaboxRoute) -> Result<T> {
+    pub(super) async fn read<T: DeserializeOwned>(&self, route: InstaboxRoute) -> Result<T> {
         let response = self.transport.send(InstaboxHttpRequest::get(route)).await?;
         if response.status != 200 {
             return Err(acknowledgment::read_status(response.status));
@@ -40,16 +48,43 @@ impl ReqwestInstaboxControlApi {
 
 #[async_trait]
 impl InstaboxControlApi for ReqwestInstaboxControlApi {
+    async fn create_machine(&self, request: CreateMachineRequest) -> Result<Operation> {
+        creation::create(self, request).await
+    }
+
+    async fn list_machines(&self, metadata: MachineMetadata) -> Result<Vec<Machine>> {
+        inventory::list(self, metadata).await
+    }
+
     async fn get_machine(&self, id_or_name: &str) -> Result<Machine> {
-        self.read(InstaboxRoute::Machine(id_or_name.to_owned()))
-            .await
+        let machine: Machine = self
+            .read(InstaboxRoute::Machine(id_or_name.to_owned()))
+            .await?;
+        if !valid_machine_id(&machine.id) {
+            return Err(Error::InvalidResponse);
+        }
+        Ok(machine)
     }
 
     async fn get_operation(&self, id: &str, wait: u8) -> Result<Operation> {
-        self.read(InstaboxRoute::Operation {
-            id: id.to_owned(),
-            wait,
-        })
-        .await
+        let operation: Operation = self
+            .read(InstaboxRoute::Operation {
+                id: id.to_owned(),
+                wait,
+            })
+            .await?;
+        if operation.id != id || !valid_machine_id(&operation.machine_id) {
+            return Err(Error::InvalidResponse);
+        }
+        Ok(operation)
+    }
+
+    async fn delete_machine(&self, id: &str) -> Result<()> {
+        deletion::delete(self, id).await
+    }
+
+    async fn allowed_specs(&self) -> Result<Vec<AllowedMachineSpec>> {
+        let details: AccountDetails = self.read(InstaboxRoute::Me).await?;
+        details.billed_specs()
     }
 }

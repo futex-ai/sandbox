@@ -114,7 +114,7 @@ impl fmt::Debug for InstaboxAdapterConfig {
 }
 
 /// Rejects text with padding or no content, as required for backend IDs.
-fn canonical(value: &str) -> bool {
+pub(crate) fn canonical(value: &str) -> bool {
     !value.is_empty() && value.trim() == value
 }
 

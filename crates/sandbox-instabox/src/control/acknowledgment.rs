@@ -11,10 +11,6 @@ pub(super) fn read_status(status: u16) -> Error {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "Control mutations use this map.")
-)]
 pub(super) fn mutation_status(status: u16) -> Error {
     match status {
         400 | 401 | 402 | 403 | 404 | 409 => read_status(status),

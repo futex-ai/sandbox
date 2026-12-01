@@ -1,6 +1,6 @@
 //! Accepted control route identifier forms.
 
-pub(super) fn valid_machine_id(value: &str) -> bool {
+pub(crate) fn valid_machine_id(value: &str) -> bool {
     value.strip_prefix("m_").is_some_and(valid_base32_id)
 }
 
@@ -12,14 +12,14 @@ pub(super) fn valid_machine_name(value: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-pub(super) fn valid_snapshot_id(value: &str) -> bool {
+pub(crate) fn valid_snapshot_id(value: &str) -> bool {
     value
         .strip_prefix("sn_")
         .or_else(|| value.strip_prefix("im_"))
         .is_some_and(valid_base32_id)
 }
 
-pub(super) fn valid_operation_id(value: &str) -> bool {
+pub(crate) fn valid_operation_id(value: &str) -> bool {
     value.len() <= 255
         && value.strip_prefix("op_").is_some_and(|suffix| {
             !suffix.is_empty()

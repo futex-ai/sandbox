@@ -1,6 +1,7 @@
 //! Typed failures at the InstaBox provider boundary.
 
 use internal_error::InternalError;
+use sandbox_interface::SandboxStartRefusal;
 use thiserror::Error;
 
 /// InstaBox configuration, transport, and control failures.
@@ -9,6 +10,12 @@ pub enum Error {
     /// The configuration or request failed validation before dispatch.
     #[error("[sandbox_instabox/error] invalid configuration or request")]
     InvalidRequest,
+    /// The deployment identity is empty, padded, or too long.
+    #[error("[sandbox_instabox/error] invalid deployment identity")]
+    InvalidDeploymentId,
+    /// The snapshot identity cannot be used as a create source.
+    #[error("[sandbox_instabox/error] invalid snapshot identity")]
+    InvalidSnapshotId,
     /// The provider could not find the requested resource.
     #[error("[sandbox_instabox/error] provider resource was not found")]
     NotFound,
@@ -24,9 +31,18 @@ pub enum Error {
     /// A successful response did not have the required shape.
     #[error("[sandbox_instabox/error] invalid provider response")]
     InvalidResponse,
+    /// Provider inventory repeated a cursor or machine or exceeded the page bound.
+    #[error("[sandbox_instabox/error] invalid provider pagination")]
+    InvalidPagination,
     /// A provider response exceeded the byte limit.
     #[error("[sandbox_instabox/error] provider response exceeded its byte limit")]
     ResponseTooLarge,
+    /// The provider definitively refused the start.
+    #[error("[sandbox_instabox/error] start refused: {refusal}")]
+    StartRefused {
+        /// Provider-neutral refusal and any supplied retry timing.
+        refusal: SandboxStartRefusal,
+    },
     /// An unexpected implementation failure with its typed source.
     #[error("[sandbox_instabox/error] internal failure")]
     Internal(#[from] InternalError),

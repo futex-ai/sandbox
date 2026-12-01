@@ -1,0 +1,180 @@
+//! Sandbox lifecycle, recover-only identity checks, and managed inventory.
+
+use async_trait::async_trait;
+use sandbox_interface::{
+    BackendCreateSandboxRequest, BackendManagedSandbox, BackendSandbox, Error, ProviderRef,
+    ResourceKind, Result, SandboxConsumer, SandboxLifecycle, SandboxState,
+};
+
+use crate::{
+    control::{
+        creation::CreateMachineRequest,
+        machine::{Machine, MachineMetadata},
+    },
+    error::Error as AdapterError,
+    transport::identifiers::valid_machine_id,
+};
+
+use super::{configured::InstaboxSandboxBackend, identity, mapping, validation};
+
+#[async_trait]
+impl SandboxLifecycle for InstaboxSandboxBackend {
+    async fn create_sandbox(&self, request: BackendCreateSandboxRequest) -> Result<BackendSandbox> {
+        let request = match validation::create(&self.config, &request) {
+            Ok(request) => request,
+            Err(source) => return Err(create_not_sent(source)),
+        };
+        let result = self.control.create_machine(request).await;
+        if matches!(result, Err(AdapterError::InvalidRequest)) {
+            return Err(create_not_sent(Error::internal_with(
+                AdapterError::InvalidRequest,
+                "InstaBox create",
+            )));
+        }
+        let operation = mapping::control_result(
+            result,
+            self.config.backend_id(),
+            Some(ResourceKind::Sandbox),
+        )?;
+        Ok(BackendSandbox {
+            provider_ref: ProviderRef::new(operation.machine_id),
+            state: SandboxState::Creating,
+        })
+    }
+
+    async fn recover_sandbox_create(
+        &self,
+        request: BackendCreateSandboxRequest,
+    ) -> Result<Option<BackendSandbox>> {
+        let expected = validation::create(&self.config, &request)?;
+        let mut candidates = self
+            .list_by_label(identity::OPERATION, request.operation_id.to_string())
+            .await?;
+        match self.control.get_machine(&expected.name).await {
+            Ok(machine) => candidates.push(machine),
+            Err(AdapterError::NotFound) => (),
+            Err(error) => {
+                return mapping::control_result(
+                    Err(error),
+                    self.config.backend_id(),
+                    Some(ResourceKind::Sandbox),
+                );
+            }
+        }
+        reconcile(candidates, &expected)
+    }
+
+    async fn list_managed_sandboxes(
+        &self,
+        deployment_id: String,
+    ) -> Result<Vec<BackendManagedSandbox>> {
+        validation::deployment_id(&deployment_id)?;
+        let machines = self
+            .list_by_label(identity::DEPLOYMENT, deployment_id.clone())
+            .await?;
+        Ok(machines
+            .into_iter()
+            .filter(|machine| machine.metadata.get(identity::DEPLOYMENT) == Some(&deployment_id))
+            .map(managed)
+            .collect())
+    }
+
+    async fn inspect_sandbox(&self, provider_ref: ProviderRef) -> Result<BackendSandbox> {
+        let id = provider_ref.as_str();
+        if !valid_machine_id(id) {
+            return Err(Error::internal_with(
+                AdapterError::InvalidRequest,
+                "InstaBox inspect",
+            ));
+        }
+        let machine = mapping::control_result(
+            self.control.get_machine(id).await,
+            self.config.backend_id(),
+            Some(ResourceKind::Sandbox),
+        )?;
+        if machine.id != id {
+            return Err(mapping::backend_unavailable(self.config.backend_id()));
+        }
+        Ok(mapping::sandbox(machine))
+    }
+
+    async fn destroy_sandbox(&self, provider_ref: ProviderRef) -> Result<()> {
+        mapping::control_result(
+            self.control.delete_machine(provider_ref.as_str()).await,
+            self.config.backend_id(),
+            Some(ResourceKind::Sandbox),
+        )
+    }
+}
+
+impl InstaboxSandboxBackend {
+    async fn list_by_label(&self, label: &str, value: String) -> Result<Vec<Machine>> {
+        let metadata = MachineMetadata::from([(label.to_owned(), value)]);
+        mapping::control_result(
+            self.control.list_machines(metadata).await,
+            self.config.backend_id(),
+            Some(ResourceKind::Sandbox),
+        )
+    }
+}
+
+fn create_not_sent(source: Error) -> Error {
+    Error::SandboxCreateNotSent {
+        source: Box::new(source),
+    }
+}
+
+fn reconcile(
+    mut candidates: Vec<Machine>,
+    expected: &CreateMachineRequest,
+) -> Result<Option<BackendSandbox>> {
+    let Some(candidate) = candidates.last() else {
+        return Ok(None);
+    };
+    if candidates.iter().any(|machine| machine.id != candidate.id) {
+        return Err(Error::internal_message(
+            "multiple InstaBox machines matched one create",
+        ));
+    }
+    if candidates
+        .iter()
+        .any(|machine| machine.network_policy.is_some())
+    {
+        return Err(Error::SandboxNetworkPolicyMismatch);
+    }
+    for machine in &candidates {
+        if machine.name != expected.name
+            || machine.vault
+            || machine.metadata.get(identity::TTL) != expected.metadata.get(identity::TTL)
+            || !expected
+                .metadata
+                .iter()
+                .all(|(key, value)| machine.metadata.get(key) == Some(value))
+        {
+            return Err(Error::internal_message(
+                "InstaBox recovery request identity conflicts",
+            ));
+        }
+    }
+    Ok(candidates.pop().map(mapping::sandbox))
+}
+
+fn managed(machine: Machine) -> BackendManagedSandbox {
+    let metadata = &machine.metadata;
+    let lifetime = identity::lifetime(metadata);
+    let state = mapping::sandbox_state(&machine, lifetime);
+    BackendManagedSandbox {
+        provider_ref: ProviderRef::new(machine.id),
+        state,
+        sandbox_id: metadata
+            .get(identity::SANDBOX)
+            .and_then(|id| id.parse().ok()),
+        operation_id: metadata
+            .get(identity::OPERATION)
+            .and_then(|id| id.parse().ok()),
+        consumer: metadata
+            .get(identity::CONSUMER)
+            .and_then(|value| SandboxConsumer::from_metadata(value)),
+        lifetime,
+    }
+}

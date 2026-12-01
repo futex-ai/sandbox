@@ -1487,6 +1487,7 @@ dependencies = [
  "tokio-rustls",
  "unimock",
  "url",
+ "uuid",
 ]
 
 [[package]]

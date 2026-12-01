@@ -10,10 +10,6 @@ use crate::{
 };
 
 /// InstaBox backend with its validated configuration and control client.
-#[expect(
-    dead_code,
-    reason = "The capability implementations use the stored configuration and client."
-)]
 pub struct InstaboxSandboxBackend {
     pub(super) config: InstaboxAdapterConfig,
     pub(super) control: Arc<dyn InstaboxControlApi>,

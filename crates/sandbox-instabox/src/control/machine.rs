@@ -4,6 +4,9 @@ use std::{collections::BTreeMap, fmt};
 
 use serde::Deserialize;
 
+/// Exact metadata labels stored on a machine and used to filter inventory.
+pub type MachineMetadata = BTreeMap<String, String>;
+
 /// Machine fields used at the control and runtime boundary.
 #[derive(Clone, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -15,7 +18,7 @@ pub struct Machine {
     /// Provider lifecycle state.
     pub state: MachineState,
     /// Exact labels stored on the machine.
-    pub metadata: BTreeMap<String, String>,
+    pub metadata: MachineMetadata,
     /// Readiness and process preservation facts.
     pub runtime: MachineRuntime,
     /// Outbound policy, when the machine has one.

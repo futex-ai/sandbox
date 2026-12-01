@@ -69,7 +69,12 @@ fn construct_instabox() -> Result<()> {
         })
         .and_then(InstaboxSandboxBackend::new);
     match backend {
-        Ok(_) => Ok(()),
+        Ok(backend) => {
+            let backend = Arc::new(backend);
+            let _lifecycle: Arc<dyn SandboxLifecycle> = backend.clone();
+            let _capacity: Arc<dyn SandboxAccountCapacity> = backend;
+            Ok(())
+        }
         Err(source) => Err(Error::SmokeInstaboxConfig { source }),
     }
 }
