@@ -52,22 +52,22 @@ async fn pause_confirms_suspended_after_one_empty_suspend_request() {
 #[tokio::test]
 async fn already_paused_machine_needs_only_its_initial_read() {
     let fixture = Fixture::empty().await;
-    let backend = fixture.backend();
-    for state in ["suspended", "suspending"] {
-        fixture.put_machine(observation(state, "idle_auto_pause"));
-        let result = backend.pause_sandbox(ProviderRef::new(MACHINE_ID)).await;
-        assert!(
-            matches!(result, Ok(ref machine) if machine.state == SandboxState::Paused),
-            "{result:?}"
-        );
-    }
+    fixture.put_machine(observation("suspended", "idle_auto_pause"));
+    let result = fixture
+        .backend()
+        .pause_sandbox(ProviderRef::new(MACHINE_ID))
+        .await;
+    assert!(
+        matches!(result, Ok(ref machine) if machine.state == SandboxState::Paused),
+        "{result:?}"
+    );
     assert_eq!(
         fixture
             .captured()
             .iter()
             .map(|call| (call.method.as_str(), call.path.as_str()))
             .collect::<Vec<_>>(),
-        [("GET", MACHINE_PATH), ("GET", MACHINE_PATH),]
+        [("GET", MACHINE_PATH)]
     );
 }
 
@@ -94,7 +94,7 @@ async fn one_shot_or_unknown_lifetime_rejects_pause_without_mutation() {
 }
 
 #[tokio::test]
-async fn pause_requires_the_machine_to_finish_suspending_after_the_operation() {
+async fn pause_waits_out_a_stale_suspending_read_after_the_operation() {
     let fixture = Fixture::empty().await;
     let initial = observation("running", "idle_auto_pause");
     fixture.put_machine(initial.clone());
@@ -109,13 +109,22 @@ async fn pause_requires_the_machine_to_finish_suspending_after_the_operation() {
         .pause_sandbox(ProviderRef::new(MACHINE_ID))
         .await;
     assert!(
-        matches!(
-            result,
-            Err(Error::SandboxStateConflict {
-                state: SandboxState::Paused
-            })
-        ),
+        matches!(result, Ok(ref machine) if machine.state == SandboxState::Paused),
         "{result:?}"
+    );
+    assert_eq!(
+        fixture
+            .captured()
+            .iter()
+            .map(|call| (call.method.as_str(), call.path.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("GET", MACHINE_PATH),
+            ("POST", SUSPEND_PATH),
+            ("GET", "/v1/operations/op_fixture-suspend-1?wait=30"),
+            ("GET", MACHINE_PATH),
+            ("GET", MACHINE_PATH),
+        ]
     );
 }
 

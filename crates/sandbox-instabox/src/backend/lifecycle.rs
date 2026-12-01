@@ -8,11 +8,11 @@ use sandbox_interface::{
 
 use crate::{
     control::{
-        creation::CreateMachineRequest,
+        creation::{CreateMachineRequest, MachineSource},
         machine::{Machine, MachineMetadata},
     },
     error::Error as AdapterError,
-    transport::identifiers::valid_machine_id,
+    transport::identifiers::{valid_machine_id, valid_snapshot_id},
 };
 
 use super::{configured::InstaboxSandboxBackend, identity, mapping, validation};
@@ -61,7 +61,7 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
                 );
             }
         }
-        reconcile(candidates, &expected)
+        reconcile(candidates, &expected, self.config.backend_id())
     }
 
     async fn list_managed_sandboxes(
@@ -133,6 +133,7 @@ fn create_not_sent(source: Error) -> Error {
 fn reconcile(
     mut candidates: Vec<Machine>,
     expected: &CreateMachineRequest,
+    backend_id: &str,
 ) -> Result<Option<BackendSandbox>> {
     let Some(candidate) = candidates.last() else {
         return Ok(None);
@@ -142,27 +143,56 @@ fn reconcile(
             "multiple InstaBox machines matched one create",
         ));
     }
-    if candidates
-        .iter()
-        .any(|machine| machine.network_policy.is_some())
-    {
-        return Err(Error::SandboxNetworkPolicyMismatch);
-    }
+    let mut consistent = true;
     for machine in &candidates {
-        if machine.name != expected.name
-            || machine.vault
-            || machine.metadata.get(identity::TTL) != expected.metadata.get(identity::TTL)
-            || !expected
-                .metadata
-                .iter()
-                .all(|(key, value)| machine.metadata.get(key) == Some(value))
-        {
-            return Err(Error::internal_message(
-                "InstaBox recovery request identity conflicts",
-            ));
-        }
+        consistent &= matches_create_request(machine, expected, backend_id)?;
+    }
+    if !consistent {
+        return Err(Error::internal_message(
+            "InstaBox recovery request identity conflicts",
+        ));
     }
     Ok(candidates.pop().map(mapping::sandbox))
+}
+
+fn matches_create_request(
+    machine: &Machine,
+    expected: &CreateMachineRequest,
+    backend_id: &str,
+) -> Result<bool> {
+    let CreateMachineRequest {
+        operation_id: _,
+        name,
+        source,
+        size,
+        auto_suspend_after_seconds: _,
+        delete_after_seconds: _,
+        metadata,
+    } = expected;
+    if machine.network_policy.is_some() {
+        return Err(Error::SandboxNetworkPolicyMismatch);
+    }
+    let reported_snapshot = machine
+        .snapshot
+        .as_ref()
+        .map(|snapshot| snapshot.id.as_str());
+    if reported_snapshot.is_some_and(|id| !valid_snapshot_id(id)) {
+        return Err(mapping::backend_unavailable(backend_id));
+    }
+    let expected_snapshot = match source {
+        MachineSource::Template(_) => None,
+        MachineSource::Snapshot(id) => Some(id.as_str()),
+    };
+    Ok(&machine.name == name
+        && !machine.vault
+        && machine.metadata.get(identity::TTL) == metadata.get(identity::TTL)
+        && metadata
+            .iter()
+            .all(|(key, value)| machine.metadata.get(key) == Some(value))
+        && reported_snapshot == expected_snapshot
+        && size.is_none_or(|size| {
+            machine.spec.vcpus == size.vcpus() && machine.spec.mem_mib == size.mem_mib()
+        }))
 }
 
 fn managed(machine: Machine) -> BackendManagedSandbox {

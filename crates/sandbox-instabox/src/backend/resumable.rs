@@ -41,25 +41,26 @@ async fn pause(
     id: &str,
     deadline: Instant,
 ) -> Result<BackendSandbox> {
-    let machine = backend.read_machine(id).await?;
+    let machine = read_until_suspension_settles(backend, id).await?;
     let lifetime = identity::lifetime(&machine.metadata);
     if lifetime != Some(SandboxLifetime::IdleAutoPause) {
         return Err(mapping::backend_unavailable(backend.config.backend_id()));
     }
-    match mapping::sandbox_state(&machine, lifetime) {
-        SandboxState::Paused => return Ok(mapping::sandbox(machine)),
-        SandboxState::Ready => (),
-        state => return Err(Error::SandboxStateConflict { state }),
+    if is_suspended(&machine, lifetime) {
+        return Ok(mapping::sandbox(machine));
+    }
+    let state = mapping::sandbox_state(&machine, lifetime);
+    if state != SandboxState::Ready {
+        return Err(Error::SandboxStateConflict { state });
     }
     mapping::control_result(
         backend.control.suspend_machine(id, deadline).await,
         backend.config.backend_id(),
         Some(ResourceKind::Sandbox),
     )?;
-    let observed = backend.read_machine(id).await?;
+    let observed = read_until_suspension_settles(backend, id).await?;
     let lifetime = identity::lifetime(&observed.metadata);
-    if observed.state != MachineState::Suspended || lifetime != Some(SandboxLifetime::IdleAutoPause)
-    {
+    if !is_suspended(&observed, lifetime) {
         return Err(Error::SandboxStateConflict {
             state: mapping::sandbox_state(&observed, lifetime),
         });
@@ -72,12 +73,7 @@ async fn resume(
     id: &str,
     deadline: Instant,
 ) -> Result<BackendSandbox> {
-    let mut machine = backend.read_machine(id).await?;
-    if machine.state == MachineState::Suspending
-        && identity::lifetime(&machine.metadata) == Some(SandboxLifetime::IdleAutoPause)
-    {
-        machine = read_until_suspension_settles(backend, id).await?;
-    }
+    let machine = read_until_suspension_settles(backend, id).await?;
     let lifetime = identity::lifetime(&machine.metadata);
     let state = mapping::sandbox_state(&machine, lifetime);
     if state == SandboxState::Ready {
@@ -101,15 +97,25 @@ async fn resume(
     read_until_ready(backend, id, started_resume).await
 }
 
+fn is_suspended(machine: &Machine, lifetime: Option<SandboxLifetime>) -> bool {
+    machine.state == MachineState::Suspended && lifetime == Some(SandboxLifetime::IdleAutoPause)
+}
+
 async fn read_until_suspension_settles(
     backend: &InstaboxSandboxBackend,
     id: &str,
 ) -> Result<Machine> {
+    let is_suspending = |machine: &Machine| {
+        machine.state == MachineState::Suspending
+            && identity::lifetime(&machine.metadata) == Some(SandboxLifetime::IdleAutoPause)
+    };
+    let initial = backend.read_machine(id).await?;
+    if !is_suspending(&initial) {
+        return Ok(initial);
+    }
     loop {
         let machine = backend.read_machine(id).await?;
-        if machine.state != MachineState::Suspending
-            || identity::lifetime(&machine.metadata) != Some(SandboxLifetime::IdleAutoPause)
-        {
+        if !is_suspending(&machine) {
             return Ok(machine);
         }
         sleep(MACHINE_POLL_INTERVAL).await;

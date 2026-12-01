@@ -1,11 +1,15 @@
 //! Recover-only reconciliation checks complete provider identity.
 
-use sandbox_interface::{BackendSandbox, Error, ProviderRef, SandboxLifecycle, SandboxState};
+use sandbox_interface::{
+    BackendCreateSandboxRequest, BackendSandbox, Error, ProviderRef, SandboxLifecycle, SandboxState,
+};
 use serde_json::json;
 
 use super::support::{
     fixture::Fixture,
     requests::{CREATE_NAME_PATH, CREATED_ID, OTHER_ID, RECOVERY_LIST_PATH, create_request},
+    snapshots::snapshot,
+    state::{MACHINE_ID, SNAPSHOT_ID},
     wire::{Body, Reply},
 };
 
@@ -144,6 +148,73 @@ async fn recovery_refuses_conflicting_reads_of_the_same_machine() {
 }
 
 #[tokio::test]
+async fn recovery_refuses_a_different_reported_snapshot_source() {
+    let (fixture, request) = with_restored_machine().await;
+    let mut conflict = fixture.machine(CREATED_ID);
+    conflict["snapshot"]["id"] = json!("sn_aaaaaaaaaaaaaaaaaaaaaaaaac");
+    fixture.reply_once(
+        "GET",
+        RECOVERY_LIST_PATH,
+        Reply::json(200, json!({"machines": [conflict], "nextCursor": null})),
+    );
+    let result = fixture.backend().recover_sandbox_create(request).await;
+    assert!(matches!(result, Err(Error::Internal(_))), "{result:?}");
+}
+
+#[tokio::test]
+async fn recovery_refuses_a_restore_with_no_reported_snapshot_source() {
+    let (fixture, request) = with_restored_machine().await;
+    let mut conflict = fixture.machine(CREATED_ID);
+    conflict.as_object_mut().unwrap().remove("snapshot");
+    fixture.put_machine(conflict);
+    let result = fixture.backend().recover_sandbox_create(request).await;
+    assert!(matches!(result, Err(Error::Internal(_))), "{result:?}");
+}
+
+#[tokio::test]
+async fn recovery_refuses_a_template_machine_with_a_reported_snapshot_source() {
+    let fixture = with_machine().await;
+    let mut conflict = fixture.machine(CREATED_ID);
+    conflict["snapshot"] = json!({"id": SNAPSHOT_ID});
+    fixture.put_machine(conflict);
+    let result = fixture
+        .backend()
+        .recover_sandbox_create(create_request())
+        .await;
+    assert!(matches!(result, Err(Error::Internal(_))), "{result:?}");
+}
+
+#[tokio::test]
+async fn recovery_can_retry_when_the_reported_snapshot_id_is_malformed() {
+    let (fixture, request) = with_restored_machine().await;
+    let mut malformed = fixture.machine(CREATED_ID);
+    malformed["snapshot"]["id"] = json!("sn_too-short");
+    fixture.put_machine(malformed);
+    let result = fixture.backend().recover_sandbox_create(request).await;
+    assert!(
+        matches!(result, Err(Error::BackendUnavailable { ref backend_id }) if backend_id == "fixture-backend"),
+        "{result:?}"
+    );
+}
+
+#[tokio::test]
+async fn recovery_refuses_a_machine_with_a_different_reported_size() {
+    let fixture = with_machine().await;
+    let original = fixture.machine(CREATED_ID);
+    let backend = fixture.backend();
+    for (field, value) in [("vcpus", 8), ("memMiB", 16384)] {
+        let mut conflict = original.clone();
+        conflict["spec"][field] = json!(value);
+        fixture.put_machine(conflict);
+        let result = backend.recover_sandbox_create(create_request()).await;
+        assert!(
+            matches!(result, Err(Error::Internal(_))),
+            "{field}: {result:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn recovery_rejects_a_correlated_machine_with_a_network_policy() {
     let fixture = with_machine().await;
     let mut restricted = fixture.machine(CREATED_ID);
@@ -167,6 +238,19 @@ async fn with_machine() -> Fixture {
         "{result:?}"
     );
     fixture
+}
+
+async fn with_restored_machine() -> (Fixture, BackendCreateSandboxRequest) {
+    let fixture = Fixture::empty().await;
+    fixture.put_snapshot(snapshot(SNAPSHOT_ID, "saved-template", MACHINE_ID, "ready"));
+    let mut request = create_request();
+    request.snapshot_provider_ref = Some(ProviderRef::new(SNAPSHOT_ID));
+    let result = fixture.backend().create_sandbox(request.clone()).await;
+    assert!(
+        matches!(result, Ok(ref sandbox) if sandbox.provider_ref.as_str() == CREATED_ID),
+        "{result:?}"
+    );
+    (fixture, request)
 }
 
 fn ready() -> BackendSandbox {
