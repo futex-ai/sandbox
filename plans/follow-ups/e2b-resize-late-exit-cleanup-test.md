@@ -66,9 +66,14 @@
 - **Previous examples:** Commit `8f9a785` added the readiness and release
   events that the Linux test uses to prove that timeout cleanup kills a
   child.
-- **Related:** `plans/follow-ups/e2b-resize-supervisor-fault-table.md`: both
-  add fault prologues to the same Linux test. Its `os.killpg` row can reuse
-  the child fixture. Neither item waits for the other.
+- **Related:**
+  - `plans/follow-ups/e2b-resize-supervisor-fault-table.md`: both add fault
+    prologues to the same Linux test. Its `os.killpg` row can reuse the
+    child fixture. Neither item waits for the other.
+  - `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md` and
+    `plans/follow-ups/e2b-resize-deadline-starts-before-start.md`: the same
+    supervisor and the same Linux test, which can hold their regression
+    tests. Neither item waits for the other.
 - **Recommendation:** A. It pins the documented cleanup rule with one row
   and the existing fixture.
 - **Action:** fix after merge, apply A, because the branch that found it

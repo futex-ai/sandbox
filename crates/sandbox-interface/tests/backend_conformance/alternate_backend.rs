@@ -1,6 +1,6 @@
 //! Fake alternate backend used by provider-neutral conformance coverage.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -23,6 +23,7 @@ pub(super) struct AlternateBackend {
     next_sandbox: AtomicU64,
     next_snapshot: AtomicU64,
     sandboxes: Mutex<HashMap<OperationId, (ProviderRef, SandboxNetworkPolicy)>>,
+    paused_sandboxes: Mutex<HashSet<ProviderRef>>,
     snapshots: Mutex<Vec<ProviderRef>>,
     pub(super) files: Mutex<HashMap<String, Vec<u8>>>,
     pub(super) faults: AlternateBackendFaults,
@@ -81,13 +82,26 @@ impl SandboxLifecycle for AlternateBackend {
     }
 
     async fn inspect_sandbox(&self, provider_ref: ProviderRef) -> Result<BackendSandbox> {
+        let paused = self
+            .paused_sandboxes
+            .lock()
+            .expect("paused sandbox lock")
+            .contains(&provider_ref);
         Ok(BackendSandbox {
             provider_ref,
-            state: SandboxState::Ready,
+            state: if paused {
+                SandboxState::Paused
+            } else {
+                SandboxState::Ready
+            },
         })
     }
 
     async fn destroy_sandbox(&self, provider_ref: ProviderRef) -> Result<()> {
+        self.paused_sandboxes
+            .lock()
+            .expect("paused sandbox lock")
+            .remove(&provider_ref);
         self.faults.record_sandbox_destroy(&provider_ref);
         Ok(())
     }
@@ -96,10 +110,21 @@ impl SandboxLifecycle for AlternateBackend {
 #[async_trait]
 impl SandboxResumableLifecycle for AlternateBackend {
     async fn resume_sandbox(&self, provider_ref: ProviderRef) -> Result<BackendSandbox> {
-        self.inspect_sandbox(provider_ref).await
+        self.paused_sandboxes
+            .lock()
+            .expect("paused sandbox lock")
+            .remove(&provider_ref);
+        Ok(BackendSandbox {
+            provider_ref,
+            state: SandboxState::Ready,
+        })
     }
 
     async fn pause_sandbox(&self, provider_ref: ProviderRef) -> Result<BackendSandbox> {
+        self.paused_sandboxes
+            .lock()
+            .expect("paused sandbox lock")
+            .insert(provider_ref.clone());
         Ok(BackendSandbox {
             provider_ref,
             state: SandboxState::Paused,

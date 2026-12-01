@@ -26,6 +26,12 @@ Image, process, file, ingress, terminal, and screen probes require only their
 own capability dependencies. A provider's supported probe keeps every safety
 assertion when the required backend interface changes.
 
+Port ingress, resumable lifecycle, terminals, and screens each have an
+independent probe. A provider can run each independent probe without the
+complete harness. A provider that implements every capability of the complete
+harness also runs the complete harness. Boat runs the complete harness on its
+fake server.
+
 ## Process And Network Fixtures
 
 The process probe runs one `/bin/sh` command with `/workspace` as its working
@@ -54,6 +60,8 @@ Every sandbox and snapshot request is retained before dispatch. After each
 accepted or uncertain create, including immediate success, probes prove the correlated identity
 through recover-only polling. They never redispatch creation. Pending recovery
 waits one second before its next poll, with no more than 60 waits.
+After recovery, all sandbox-creating probes except the lifecycle and one-shot
+lifetime probes wait up to 60 seconds for `Ready`.
 Definitive start or unsupported-size refusals stop recovery for that request.
 They leave no resource or pending cleanup obligation for the refused start.
 

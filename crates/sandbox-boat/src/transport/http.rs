@@ -93,6 +93,7 @@ impl BoatHttpTransport for ReqwestBoatHttpTransport {
         let mut builder = match request.method {
             BoatHttpMethod::Get => self.client.get(url),
             BoatHttpMethod::Post => self.client.post(url),
+            BoatHttpMethod::Patch => self.client.patch(url),
             BoatHttpMethod::Delete => self.client.delete(url),
         }
         .bearer_auth(self.config.api_key())
@@ -114,7 +115,7 @@ impl BoatHttpTransport for ReqwestBoatHttpTransport {
                 .header("Content-Type", "application/json")
                 .body(body);
         }
-        let ambiguous = request.method == BoatHttpMethod::Post;
+        let ambiguous = matches!(request.method, BoatHttpMethod::Post | BoatHttpMethod::Patch);
         let mut response = match builder.send().await {
             Ok(response) => response,
             Err(_) => return Err(delivery_error(ambiguous)),

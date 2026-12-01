@@ -16,22 +16,47 @@ use super::{
     stream,
 };
 
+/// Selects the limits and lifetime policy of the public process call.
+pub(crate) enum ProcessMode {
+    /// The deadline can lengthen the provider TTL.
+    Streaming,
+    /// Standard idle TTL with separate output limits.
+    Collected,
+    /// Standard idle TTL with a combined output limit.
+    ReadOnly,
+}
+
 pub(crate) async fn stream(
     runtime: &BoatTrustedRuntime,
     request: BackendStreamProcessRequest,
-    combined: Option<usize>,
+    mode: ProcessMode,
 ) -> Result<ProcessEventStream> {
     let origin = Instant::now();
     settings::validate(&request)?;
     let deadline = origin
         .checked_add(request.deadline)
         .ok_or_else(|| Error::internal_message("Boat process deadline overflow"))?;
+    let reservation = match mode {
+        ProcessMode::Streaming => {
+            crate::backend::access_gate::ReservePolicy::Stream(request.deadline)
+        }
+        ProcessMode::Collected | ProcessMode::ReadOnly => {
+            crate::backend::access_gate::ReservePolicy::Idle
+        }
+    };
+    if runtime
+        .access(&request.sandbox_provider_ref, deadline, reservation)
+        .await?
+        .is_none()
+    {
+        return Ok(expired());
+    }
     let settings = Settings {
         deadline,
         idle_timeout: request.idle_timeout,
         stdout: request.stdout_limit,
         stderr: request.stderr_limit,
-        combined,
+        combined: matches!(mode, ProcessMode::ReadOnly).then_some(request.stdout_limit),
     };
     let manifest = Manifest::Process {
         command: request.command,
@@ -50,11 +75,13 @@ pub(crate) async fn stream(
     let attempt = match tokio::time::timeout_at(deadline, prepare).await {
         Ok(Ok(attempt)) => attempt,
         Ok(Err(StepError::Failed(_))) => return Err(runtime.unavailable()),
-        Ok(Err(StepError::Expired)) | Err(_) => {
-            return Ok(Box::pin(futures_util::stream::iter([
-                ProcessStreamEvent::Outcome(ProcessStreamOutcome::DeadlineExpired),
-            ])));
-        }
+        Ok(Err(StepError::Expired)) | Err(_) => return Ok(expired()),
     };
     Ok(stream::events(attempt, settings))
+}
+
+fn expired() -> ProcessEventStream {
+    Box::pin(futures_util::stream::iter([ProcessStreamEvent::Outcome(
+        ProcessStreamOutcome::DeadlineExpired,
+    )]))
 }

@@ -1,19 +1,62 @@
-//! Lifecycle behavior after a durable terminal's provider process exits.
+//! Terminal input validation and behavior after the provider process exits.
 
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use sandbox_interface::{
     BackendInputRequest, BackendOutputRequest, Error, OperationId, ProviderRef, SandboxTerminals,
-    TerminalId, TerminalState,
+    TERMINAL_INPUT_MAX_BYTES, TerminalId, TerminalState,
 };
 use unimock::{MockFn, Unimock, matching};
 
 use crate::{
-    ControlSandboxAccess, E2bAdapterConfig, E2bControlApiMock, E2bProfile, ProcessFileChunk,
-    ProcessRegularFileRequest, ProcessSelector, ProcessTransportMock,
+    ControlSandboxAccess, E2bAdapterConfig, E2bAdapterError, E2bControlApiMock, E2bProfile,
+    ProcessFileChunk, ProcessRegularFileRequest, ProcessSelector, ProcessTransportMock,
 };
 
 use super::configured::E2bSandboxBackend;
+
+#[tokio::test]
+async fn oversized_terminal_input_is_rejected_before_provider_access() {
+    let accessed = Arc::new(AtomicBool::new(false));
+    let saw_access = accessed.clone();
+    let control = Unimock::new(
+        E2bControlApiMock::connect_sandbox
+            .each_call(matching!(_))
+            .answers_arc(Arc::new(move |_, _| {
+                saw_access.store(true, Ordering::Relaxed);
+                Err(E2bAdapterError::NotFound)
+            })),
+    )
+    .no_verify_in_drop();
+    let backend =
+        E2bSandboxBackend::with_transports(config(), Arc::new(control), Arc::new(Unimock::new(())));
+
+    let result = backend
+        .write_terminal(BackendInputRequest {
+            sandbox_provider_ref: ProviderRef::new("sandbox"),
+            terminal_provider_ref: terminal_ref(TerminalId::new()),
+            input: vec![0; TERMINAL_INPUT_MAX_BYTES + 1],
+        })
+        .await;
+
+    assert!(
+        !accessed.load(Ordering::Relaxed),
+        "oversized input accessed the sandbox"
+    );
+    assert!(matches!(
+        result,
+        Err(Error::InputTooLarge {
+            limit: TERMINAL_INPUT_MAX_BYTES
+        })
+    ));
+}
 
 #[tokio::test]
 async fn terminal_input_rejects_an_exited_process_before_dispatch() {

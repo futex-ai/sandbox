@@ -38,9 +38,13 @@ Use explicit capability objects in their place.
 Run the applicable conformance probes. A provider needs no unsupported
 capability to run a supported probe.
 
-Boat adoption in Juno remains separate. This repository's Boat adapter serves
-ciproxy's approved scope. This change does not switch Juno's provider or edit
-Juno or ciproxy.
+Boat adoption in Juno remains a separate change. Changes in this repository do
+not switch Juno's provider or edit Juno. The
+[Boat adapter contract](boat-adapter.md) states the capabilities that Boat
+implements. Its
+[remaining gaps](boat-adapter.md#remaining-gaps) are the egress allowlist, a
+pause that is sure to keep memory, and one-shot port ingress. Each gap has a
+Boat reason there.
 
 E2B and Boat share the internal `sandbox-runtime-assets` package. Cargo resolves
 that package from the same reviewed repository revision. Juno needs no direct

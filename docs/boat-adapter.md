@@ -1,19 +1,29 @@
 # Boat Adapter Contract
 
-The Boat adapter implements lifecycle, saved snapshots, processes, files, and
-account capacity. It does not require a local Boat CLI. It follows the
+The Boat adapter implements lifecycle, resumable lifecycle, saved snapshots,
+image preparation, processes, files, terminals, port ingress, screens, and
+account capacity. Each capability is an independent capability object. The
+adapter does not require a local Boat CLI. It follows the
 [shared sandbox contract](sandbox-contract.md) for each supported capability.
-
-The adapter exposes lifecycle, saved snapshots, processes, files, and account
-capacity through independent capability objects.
 See the [crate README](../crates/sandbox-boat/README.md) for construction and
 the capabilities available in the current implementation.
 
-Resumable lifecycle, image preparation, terminals, port ingress, and screens
-are outside this adapter's supported capabilities. Boat's own stop operation
-ends processes and retains disk only when snapshots are enabled. It is not
-the shared resumable idle-auto-pause lifecycle.
-See [Boat concepts](https://docs.boat.dev/concepts.md).
+The [Boat runtime contract](boat-runtime.md) is part of this contract. It
+states the requirements for processes, files, port ingress, stop and resume,
+terminals, image preparation, and screens.
+
+## Remaining Gaps
+
+The adapter does not offer these behaviors. Each gap has a Boat reason.
+
+| Gap | Boat reason |
+| --- | --- |
+| Egress allowlist | Only the admin-preset `network.write` action can set a policy, and the adapter needs no account administration. |
+| A pause that is sure to keep memory | Boat has no pause. A stop can remove the machine. Boat says that a resume within 10 minutes usually keeps memory, but "Do not count on it". |
+| One-shot port ingress | `POST /host` registers a route, and one-shot access must not mutate. |
+
+See [Boat concepts](https://docs.boat.dev/concepts.md) and
+[stop a sandbox](https://docs.boat.dev/snapshots/stop.md).
 
 ## Authentication And Transport
 
@@ -26,29 +36,51 @@ Credentialed requests never follow redirects. Response bodies, process output,
 and operation time are bounded.
 See the [API overview](https://docs.boat.dev/api/v1.md).
 
-The configured key needs the actions used by the selected capabilities.
-These include account reads, sandbox create/read/delete, and snapshot reads
-and writes. Process and file transport also needs its documented actions.
-The adapter does not require account administration or access to the
-organization-forbidden deletion-operation endpoint.
+The configured key needs the actions of the capabilities that the adapter
+exposes. These include account reads, sandbox create/read/delete, and snapshot
+reads and writes. Process and file transport also needs its documented actions.
+Port ingress needs `host`. A deadline update needs `sandbox.update`. Pause
+needs `sandbox.stop`, and resume needs `sandbox.resume`. An older Boat `ci`
+preset key does not have `sandbox.resume`. The adapter uses one key. It has no
+key kinds and no mapping from key scope to capability. The adapter does not
+require account administration or access to the organization-forbidden
+deletion-operation endpoint.
 See [key scopes](https://docs.boat.dev/api-keys/scopes.md).
 
-## Disposable Creation And Recovery
+One validated Boat conventions value holds the deployment values: the routing
+domain, the ingress `localhost` value, the idle timeout, the terminal tag
+prefix, the screen-helper path, and the image process names. The routing
+domain defaults to `on.boat.dev`. The ingress `localhost` value defaults to
+`false`. The other values have neutral defaults. The
+[crate README](../crates/sandbox-boat/README.md#deployment-conventions) lists
+each default and the accepted values.
+
+## Creation And Recovery
 
 Every valid adapter create sends one `POST /sandboxes` with these settings:
 
 - `noEnv: true`.
-- `snapshots: false`.
 - `monitoring: false`.
-- The selected provider size and one-shot TTL.
-- Stable labels for owner, consumer, operation, and request correlation.
+- For a one-shot sandbox, `snapshots: false` and the one-shot TTL.
+- For an `IdleAutoPause` sandbox, `snapshots: true` and the configured idle
+  timeout as `ttlSeconds`.
+- The selected provider size.
+- Stable labels for owner, consumer, lifetime, operation, and request correlation.
 - The saved snapshot name or shared reference when the request selects restoration.
+
+Boat's create answer has no `snapshots` field. After an `IdleAutoPause` create,
+the adapter reads the sandbox and requires `snapshots: true`. A mismatch is
+delivery-ambiguous.
+A Boat create can return while the sandbox is `Creating`, so runtime calls,
+resume, and resumable pause return `SandboxStateConflict { state: Creating }`
+until it is `Ready`.
 
 The adapter derives `Idempotency-Key` from the durable create operation.
 It preserves the same request identity for recovery. It does not perform an
 inventory preflight or repeat create after dispatch begins. Recovery reads
 provider inventory and adopts exactly one matching resource. Missing inventory
-remains in progress. Conflicting or multiple candidates fail closed.
+remains in progress. Conflicting or multiple candidates fail closed. Recovery
+also checks the lifetime and the `snapshots` value.
 Boat retains create idempotency keys for 24 hours. That limit does not permit
 an adapter to replay a create after recovery becomes uncertain.
 See [create sandbox](https://docs.boat.dev/api/reference/sandboxes/create-sandbox.md).
@@ -65,8 +97,9 @@ format before an authenticated route uses them.
 
 ## Lifetimes
 
-The adapter supports bounded one-shot work. It accepts six hours on an eligible
-paid account. Boat's maximum TTL is 2,592,000 seconds, or 30 days.
+The adapter supports bounded one-shot work and `IdleAutoPause`. It accepts six
+hours of one-shot work on an eligible paid account. Boat's maximum TTL is
+2,592,000 seconds, or 30 days.
 The adapter validates positive whole seconds and this provider maximum before
 provider access. It preserves the original requested lifetime in recovery data.
 
@@ -76,27 +109,41 @@ six-hour request to two hours. Account capacity remains advisory.
 See [auto-stop](https://docs.boat.dev/long-running-tasks/auto-stop.md).
 
 Ordinary process and file access must not resume, extend, or replace the
-one-shot sandbox. The adapter must not invoke Boat's integrated agent prompts,
+one-shot sandbox. The adapter treats a sandbox with an unknown or malformed
+lifetime label as one-shot. It never sends a deadline update or a resume to
+such a sandbox. The adapter must not invoke Boat's integrated agent prompts,
 which can extend auto-stop. At expiry, snapshots-disabled sandboxes lose their
-machine and disk. Consumers still destroy completed work explicitly.
+machine and disk. At its deadline, Boat stops an `IdleAutoPause` sandbox and
+keeps its disk. Consumers still destroy completed work explicitly.
 See [snapshots and monitoring off](https://docs.boat.dev/data-retention/snapshots-and-monitoring-off.md).
 
 ## Secrets And Network Boundary
 
 `noEnv: true` excludes account environment variables, secret files, GitHub
 credentials, AI logins, and the in-sandbox account API key.
-Boat still provides `ASCII_TOKEN`, which can publish ports of that sandbox.
+`ASCII_TOKEN` survives `noEnv`. Boat puts it in the controller's command
+environment and in the controller's `~/.bashrc`. It can publish any port of
+that sandbox on a public URL. The workload never receives it. Workload
+processes, terminal shells, image setup, and screen helpers start with a fresh
+environment, and the workload cannot read the controller home.
 The adapter must not describe a protected sandbox as containing no credentials.
 Monitoring off prevents retained command/output history, process inventory,
 and resource samples. Live process output remains available.
 See [security](https://docs.boat.dev/security.md) and
 [snapshots and monitoring off](https://docs.boat.dev/data-retention/snapshots-and-monitoring-off.md).
 
-Boat has no API setting that enforces sandbox egress rules. The adapter can
-support `Open`. It must reject `Allowlist` before provider dispatch rather than
-claim that workload-controlled firewall rules enforce it. It must also refuse
-any configuration whose deployment denies it cannot preserve.
-See [Boat network security](https://docs.boat.dev/security.md#network).
+The adapter supports `Open`. It must reject `Allowlist` before provider
+dispatch rather than claim that workload-controlled firewall rules enforce it.
+It must also refuse any configuration whose deployment denies it cannot
+preserve. A Boat create can set a policy other than the inherited one only
+with the `network.write` action. Only Boat's `admin` preset holds that action,
+and the adapter must not need account administration. Egress is an account
+administration setting, not a request for each sandbox. So the adapter does
+not use an admin key for each request, Boat environments that the deployment
+owns, or an in-sandbox firewall. Boat's hosted ports and desktop work in every
+outbound mode.
+See [who can change a policy](https://docs.boat.dev/network-policy/reference.md#who-can-change-it)
+and [outbound modes](https://docs.boat.dev/network-policy/outbound.md).
 
 Boat's default `user` account has passwordless sudo. It is a trusted controller.
 Caller processes use a distinct restricted non-root workload account. The
@@ -154,7 +201,7 @@ See [limits and errors](https://docs.boat.dev/limits.md).
 
 Saved snapshots use `/saved-snapshots`. Automatic sandbox snapshots are a
 different provider resource. Create-from-snapshot restores a saved snapshot
-into a disposable sandbox with all required create settings.
+into a new sandbox with all required create settings of its lifetime.
 
 Restoration accepts a plain saved-snapshot name or a secret share code with the
 `bsh_` prefix. Plain names retain their existing validation. Shared references
@@ -162,12 +209,13 @@ must reach the create request unchanged. Recovery must verify the same source
 without placing the secret share code in provider labels or diagnostics.
 See [shared saved snapshots](https://docs.boat.dev/snapshots/templates.md#share-a-saved-snapshot-with-another-account).
 
-Snapshots-disabled sandboxes cannot be captured. Every adapter-created sandbox
-keeps snapshots disabled, including a sandbox restored from a saved snapshot.
-Saved-snapshot capture accepts a separately prepared source with snapshots
-enabled in the same Boat account. The caller owns that source and supplies its
-provider reference. The adapter does not enable snapshots on a disposable
-source or create a hidden capture source.
+Snapshots-disabled sandboxes cannot be captured. Every one-shot create keeps
+snapshots disabled, including a one-shot sandbox restored from a saved
+snapshot. Saved-snapshot capture accepts a capture-enabled source in the same
+Boat account: an `IdleAutoPause` sandbox, or a separately prepared
+caller-owned source with snapshots enabled. The caller supplies the provider
+reference of the source. The adapter does not enable snapshots on a one-shot
+sandbox or create a hidden capture source.
 See [snapshots and monitoring off](https://docs.boat.dev/data-retention/snapshots-and-monitoring-off.md).
 
 Snapshot create dispatches once with a stable correlation name. It must not
@@ -180,50 +228,6 @@ Deleting the original source does not delete a saved snapshot.
 See [save snapshot](https://docs.boat.dev/api/reference/snapshots/save-saved-snapshot.md) and
 [list saved snapshots](https://docs.boat.dev/api/reference/snapshots/list-saved-snapshots.md).
 
-## Processes And Files
-
-The adapter preserves the shared direct-argv, execution-context, output-bound,
-deadline, idle-timeout, process-identity, completion, and cleanup guarantees.
-It must preserve stdout and stderr independently. File transfers preserve
-regular-file confinement, digest verification, atomic replacement, trusted
-fences, and uncertain-write handling.
-
-Boat's exec API accepts shell strings. Its direct streaming start frame does
-not supply an operating-system PID. Detached start supplies both `processId`
-and `pid`. Detached attach supports byte offsets and reconnection.
-The exec request does not document stdin input. The adapter must not promise
-stdin support based on that API.
-See [command execution](https://docs.boat.dev/api/reference/agent/execute-sandbox-command.md) and
-[detached attach](https://docs.boat.dev/api/reference/agent/attach-command.md).
-
-The implemented transport uses only the configured HTTPS origin. Caller argv,
-cwd, and environment travel in a private typed manifest. Trusted launchers do
-not interpolate that data into a shell command. Binary output travels in
-bounded authenticated-identity base64 frames. Public start events identify the
-actual workload child. Boat launcher PID and command identity stay separate.
-A release handshake keeps short commands available for their first live attach.
-A final acknowledgment keeps the supervisor available until completion can be
-validated. Completion requires child exit, trusted success, a normal supervisor
-exit, Boat's final exit, and transport EOF. Reconnect retains exact offsets and
-partial inner frames. Heartbeats and reconnect do not extend idle time.
-
-Native file calls transfer only protected chunks of at most 4 MiB. They never
-read or write a caller's final workload path. The public file bound remains
-256 MiB. Upload and download acknowledgments must name the requested file after
-path normalization. Relative acknowledgment paths resolve against Boat's
-documented `/home/user` directory. Repeated separators and `.` parts do not
-change file identity. Any `..` part, path outside that home, or different file
-must fail acknowledgment validation. Success, encoding, and byte-count checks
-still apply.
-See [file writes](https://docs.boat.dev/api/reference/agent/write-sandbox-file.md)
-and [file reads](https://docs.boat.dev/api/reference/agent/read-sandbox-file.md).
-
-Trusted reads use one no-follow descriptor traversal and preserve the
-full original size. Trusted writes verify the full caller-computed digest
-before atomic replacement. Uncertain writes retain their trusted fence and
-return `FileWriteUnconfirmed` unless exact commit or revocation is proven.
-Resolved transient staging is removed with bounded trusted cleanup.
-
 ## Destruction And Conformance
 
 Destruction repeatedly uses `DELETE /sandboxes/{id}` with
@@ -235,6 +239,12 @@ on `/deletion-operations/{id}`. Saved snapshots remain independent resources.
 See [sandbox deletion](https://docs.boat.dev/api/reference/sandboxes/permanently-delete-sandbox-data.md).
 
 Offline tests and construction smoke checks make no real Boat or E2B calls.
-Boat runs only its supported [capability probes](sandbox-conformance.md).
-Snapshot conformance receives a separate capture-enabled source. Fake-server
-coverage must also prove rejection of capture from snapshots-disabled sources.
+Boat runs the complete [conformance harness](sandbox-conformance.md) and its
+independent probes on its fake server. Snapshot conformance receives a separate
+capture-enabled source. Fake-server coverage must also prove rejection of
+capture from snapshots-disabled sources. The `live-boat` feature compiles the
+live Boat tests, and each live test is also ignored. Every live client follows
+no redirect. Every live test cleans up what it creates. The general live
+command skips the screen test. The separate screen test requires
+`BOAT_SCREEN_SNAPSHOT` to name a screen-capable saved snapshot. It fails with a
+configuration error when that variable is unset.

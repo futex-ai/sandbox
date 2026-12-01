@@ -16,9 +16,15 @@ use crate::{
 use super::{
     acknowledgment,
     api::BoatControlApi,
-    deletion, payload, sandboxes, snapshots,
+    deletion,
+    host::{self, BoatHostPortRequest, BoatHostPortResponse},
+    lifecycle,
+    network::{self, BoatNetworkPolicy},
+    payload, sandboxes, snapshots,
+    stop::{self, BoatStopOperation, BoatStopRequest, BoatStopResponse},
     types::{
-        BoatCreateSandbox, BoatLabels, BoatLimits, BoatSandbox, BoatSaveSnapshot, BoatSavedSnapshot,
+        BoatCreateSandbox, BoatLabels, BoatLimits, BoatResumeRequest, BoatResumeResponse,
+        BoatSandbox, BoatSaveSnapshot, BoatSavedSnapshot, BoatUpdateSandboxRequest,
     },
 };
 
@@ -47,6 +53,42 @@ impl BoatControlApi for ReqwestBoatControlApi {
 
     async fn get_sandbox(&self, id: &str) -> Result<BoatSandbox> {
         sandboxes::get(self, id).await
+    }
+
+    async fn host_port(
+        &self,
+        id: &str,
+        request: BoatHostPortRequest,
+    ) -> Result<BoatHostPortResponse> {
+        host::register(self, id, request).await
+    }
+
+    async fn stop_sandbox(&self, id: &str, request: BoatStopRequest) -> Result<BoatStopResponse> {
+        stop::start(self, id, request).await
+    }
+
+    async fn get_stop(&self, id: &str, stop_id: &str) -> Result<BoatStopOperation> {
+        stop::get(self, id, stop_id).await
+    }
+
+    async fn resume_sandbox(
+        &self,
+        id: &str,
+        request: BoatResumeRequest,
+    ) -> Result<BoatResumeResponse> {
+        lifecycle::resume(self, id, request).await
+    }
+
+    async fn update_sandbox(
+        &self,
+        id: &str,
+        request: BoatUpdateSandboxRequest,
+    ) -> Result<BoatSandbox> {
+        lifecycle::update(self, id, request).await
+    }
+
+    async fn get_network_policy(&self, id: &str) -> Result<BoatNetworkPolicy> {
+        network::get(self, id).await
     }
 
     async fn delete_sandbox(&self, id: &str) -> Result<()> {

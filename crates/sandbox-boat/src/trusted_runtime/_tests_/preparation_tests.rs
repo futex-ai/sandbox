@@ -12,6 +12,7 @@ use crate::{
     runtime::{
         api::{BoatRuntimeApiMock, HelperOutput},
         configured::{BoatRuntime, BoatTrustedRuntime},
+        control_support::{mock_origin, ready_control},
     },
 };
 
@@ -57,7 +58,7 @@ async fn failed_bootstrap_attempts_bounded_abandon_without_opening_a_workload() 
         };
         let config = BoatAdapterConfig::new(
             "boat",
-            "https://boat.dev",
+            mock_origin(),
             "key",
             BTreeMap::from([(
                 "general".to_owned(),
@@ -69,7 +70,7 @@ async fn failed_bootstrap_attempts_bounded_abandon_without_opening_a_workload() 
             )]),
         )
         .unwrap();
-        let runtime = BoatTrustedRuntime::new(config, Arc::new(api));
+        let runtime = BoatTrustedRuntime::new(config, ready_control(), Arc::new(api));
         let result = runtime
             .stream_process(BackendStreamProcessRequest {
                 sandbox_provider_ref: ProviderRef::new("bx_abcdefgh"),
@@ -123,6 +124,7 @@ async fn canceled_bootstrap_attempts_bounded_abandon_without_opening_a_workload(
     };
     let runtime = Arc::new(BoatTrustedRuntime::new(
         super::preparation_support::config(),
+        ready_control(),
         Arc::new(gate),
     ));
     let pending_runtime = runtime.clone();

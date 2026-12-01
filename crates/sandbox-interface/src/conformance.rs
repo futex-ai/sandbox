@@ -10,14 +10,17 @@ use crate::{
     BackendTerminalCreateRequest, Error, OperationId, ProviderRef, ResourceOwner, Result,
     SandboxConsumer, SandboxFiles, SandboxId, SandboxImagePreparation, SandboxLifecycle,
     SandboxLifetime, SandboxNetworkPolicy, SandboxPortIngress, SandboxProcesses,
-    SandboxResumableLifecycle, SandboxSnapshots, SandboxTerminals, SnapshotId, TerminalId,
-    conformance_image, conformance_network,
+    SandboxResumableLifecycle, SandboxSnapshots, SandboxState, SandboxTerminals, SnapshotId,
+    TerminalId, conformance_image, conformance_network,
     conformance_resources::{ConformanceResources, TokioRecoverySleeper, finish},
+    conformance_resumable::require_transition,
 };
 
 pub use crate::conformance_files::exercise_files;
 pub use crate::conformance_probes::{exercise_lifecycle, exercise_snapshots};
 pub use crate::conformance_process::exercise_processes;
+pub use crate::conformance_resumable::exercise_resumable_lifecycle;
+pub use crate::conformance_terminals::exercise_terminals;
 
 /// Explicit capabilities used by the complete provider conformance flow.
 ///
@@ -92,7 +95,10 @@ pub async fn exercise_one_shot_lifetime(
             max_lifetime: Duration::from_secs(60),
         },
     );
-    let outcome = match resources.create_sandbox(backend, request).await {
+    let outcome = match resources
+        .create_sandbox_without_wait(backend, request)
+        .await
+    {
         Ok(sandbox) => backend.destroy_sandbox(sandbox.provider_ref).await,
         Err(error) => Err(error),
     };
@@ -117,18 +123,15 @@ async fn exercise_backend_with_resources<'a>(
             sandbox_request(owner, profile, None, SandboxLifetime::IdleAutoPause),
         )
         .await?;
+    let source_ref = &source.provider_ref;
     backend
         .lifecycle
-        .inspect_sandbox(source.provider_ref.clone())
+        .inspect_sandbox(source_ref.clone())
         .await?;
-    let paused = backend
-        .resumable
-        .pause_sandbox(source.provider_ref.clone())
-        .await?;
-    backend
-        .resumable
-        .resume_sandbox(paused.provider_ref)
-        .await?;
+    let paused = backend.resumable.pause_sandbox(source_ref.clone()).await?;
+    require_transition(backend.lifecycle, &paused, source_ref, SandboxState::Paused).await?;
+    let resumed = backend.resumable.resume_sandbox(source_ref.clone()).await?;
+    require_transition(backend.lifecycle, &resumed, source_ref, SandboxState::Ready).await?;
     let ingress = backend
         .ingress
         .port_ingress(BackendPortIngressRequest {

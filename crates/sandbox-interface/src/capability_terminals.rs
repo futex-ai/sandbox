@@ -26,8 +26,9 @@ pub trait SandboxTerminals: Send + Sync {
         request: BackendTerminalCreateRequest,
     ) -> Result<BackendTerminal>;
     /// Recovers a correlated terminal create without allocating a new PTY,
-    /// including the original provider reference in `Exited` state when only
-    /// trusted identity state remains.
+    /// including the original provider reference when only trusted identity
+    /// state remains. Such a terminal is `Exited`, or `Failed` when the adapter
+    /// detects that transcript storage failed, as the terminal contract states.
     ///
     /// The transcript limit has the same pre-provider-access bound as create.
     async fn recover_terminal_create(

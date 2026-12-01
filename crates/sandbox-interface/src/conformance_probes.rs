@@ -25,7 +25,7 @@ pub async fn exercise_lifecycle(
             .list_managed_sandboxes("backend-conformance".to_owned())
             .await?;
         let sandbox = resources
-            .create_sandbox(
+            .create_sandbox_without_wait(
                 lifecycle,
                 sandbox_request(
                     ResourceOwner::agent(Uuid::now_v7(), Uuid::now_v7()),

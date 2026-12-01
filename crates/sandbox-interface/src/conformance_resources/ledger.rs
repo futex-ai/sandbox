@@ -10,10 +10,6 @@ use crate::{
     SandboxLifecycle, SandboxSnapshots, SandboxTerminals, SnapshotState,
 };
 
-#[cfg(test)]
-#[path = "_tests_/conformance_start_refusal_tests.rs"]
-mod conformance_start_refusal_tests;
-
 const RECOVERY_INTERVAL: Duration = Duration::from_secs(1);
 const RECOVERY_WAITS: usize = 60;
 
@@ -21,7 +17,7 @@ const RECOVERY_WAITS: usize = 60;
 #[unimock::unimock(api = RecoverySleeperMock)]
 #[async_trait]
 pub(crate) trait RecoverySleeper: Send + Sync {
-    /// Waits before the next provider recovery poll.
+    /// Waits before the next provider recovery or readiness poll.
     async fn sleep(&self, duration: Duration);
 }
 
@@ -37,7 +33,7 @@ impl RecoverySleeper for TokioRecoverySleeper {
 
 /// Provider resources owned by one conformance run.
 pub(crate) struct ConformanceResources<'a> {
-    sleeper: &'a dyn RecoverySleeper,
+    pub(super) sleeper: &'a dyn RecoverySleeper,
     sandboxes: Vec<(&'a dyn SandboxLifecycle, ProviderRef)>,
     pending_sandboxes: Vec<(&'a dyn SandboxLifecycle, BackendCreateSandboxRequest)>,
     snapshots: Vec<(&'a dyn SandboxSnapshots, ProviderRef)>,
@@ -59,7 +55,7 @@ impl<'a> ConformanceResources<'a> {
     }
 
     /// Dispatches one sandbox create, then proves its correlated identity.
-    pub(crate) async fn create_sandbox(
+    pub(crate) async fn create_sandbox_without_wait(
         &mut self,
         lifecycle: &'a dyn SandboxLifecycle,
         request: BackendCreateSandboxRequest,

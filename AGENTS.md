@@ -1,14 +1,16 @@
 # A guide for agents
 
 This repository is a standalone Rust workspace with a provider-neutral
-contract for remote development sandboxes and its first provider adapter.
+contract for remote development sandboxes and two provider adapters.
 `crates/sandbox-interface` holds the IDs, data types, errors, service and
 backend traits, mocks, and the backend conformance harness.
 `crates/sandbox-e2b` implements the contract with the E2B control and envd
-APIs. The `cargo xtask` task runner is under `xtask/`. The protocol docs are
-in `docs/`: `sandbox-contract.md` for the shared contract, `e2b-adapter.md`
-for the adapter guarantees, and `process-diagnostics.md` for process data
-and diagnostics. The repository has no `docs/protocol/` directory.
+APIs. `crates/sandbox-boat` implements the contract with the Boat API. The
+`cargo xtask` task runner is under `xtask/`. The protocol docs are in
+`docs/`: `sandbox-contract.md` for the shared contract, `e2b-adapter.md`,
+`boat-adapter.md`, and `boat-runtime.md` for the adapter guarantees, and
+`process-diagnostics.md` for process data and diagnostics. The repository
+has no `docs/protocol/` directory.
 
 This file holds the rules that are specific to this repository. The
 always-on rules and the detailed procedures live in the shared skills from
@@ -56,7 +58,8 @@ skill at that moment instead of guessing the rule.
   `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`,
   and `cargo xtask rust-file-length-lint`
 - Smoke test: `cargo xtask smoke-test`. It constructs the interface types and
-  the E2B adapter with placeholder credentials. It sends no provider request.
+  the E2B and Boat adapters with placeholder credentials. It sends no
+  provider request.
 - Complete gate: `cargo xtask check`. A local run stops at the first failed
   step. CI runs the same steps. The gate runs these steps in this order:
   1. The locked `cargo metadata` check
@@ -82,6 +85,8 @@ skill at that moment instead of guessing the rule.
   diagnostics, error prefixes, fixtures, provider metadata keys, process tags,
   and helper names never carry the brand of a consumer product. Docs may name
   Juno as the source repository and as a consumer.
+- Protocol docs under `docs/` and crate `README.md` files may carry a status
+  line. The `documentation` skill defines a status line.
 
 ## Review focus
 
@@ -90,13 +95,14 @@ skill at that moment instead of guessing the rule.
   An example is a streaming process path that skips a check of the collected
   path.
 - Provider calls in default tests: unit tests, integration tests,
-  `cargo xtask check`, and CI never contact E2B or need provider
+  `cargo xtask check`, and CI never contact E2B or Boat or need provider
   credentials. Each live E2B test must have both the `live-e2b` feature gate
-  and `#[ignore]`, because live tests can cost money.
+  and `#[ignore]`. Each live Boat test must have both the `live-boat`
+  feature gate and `#[ignore]`. Live tests can cost money.
 - Recovery and identity fencing: recovery after a sandbox or snapshot create
   with ambiguous delivery, and the identity checks of sandboxes, snapshots,
-  and terminals. `docs/sandbox-contract.md` and `docs/e2b-adapter.md` state
-  the requirements.
+  and terminals. `docs/sandbox-contract.md`, `docs/e2b-adapter.md`,
+  `docs/boat-adapter.md`, and `docs/boat-runtime.md` state the requirements.
 - Secret exposure: API keys, access tokens, and the contents of commands,
   environment entries, paths, file writes, and process output in logs,
   `Debug` formatting, and error text. `docs/process-diagnostics.md` says
@@ -106,14 +112,19 @@ skill at that moment instead of guessing the rule.
   of unfinished processes.
 - Deployment conventions: the E2B metadata prefix, the terminal tag prefix,
   the screen-helper path, and the process and account names come from
-  validated `E2bRuntimeConventions` values or neutral defaults. A change
-  must not hard-code the values of one deployment.
+  validated `E2bRuntimeConventions` values or neutral defaults. The Boat
+  routing domain, ingress `localhost` default, idle timeout, terminal tag
+  prefix, screen-helper path, and image process names come from the
+  validated Boat conventions value or neutral defaults. A change must not
+  hard-code the values of one deployment.
 - Stale source paths: references to files, crates, or commands that exist
   only in Juno or in the AI shared-library repository. The Provenance
   section of `README.md` names both source commits.
 - Unintended dependencies: a new external crate, and any break of the
-  dependency direction `application -> sandbox-interface <- sandbox-e2b`.
-  Only a composition root depends on `sandbox-e2b`.
+  dependency directions `application -> sandbox-interface <- sandbox-e2b`
+  and `application -> sandbox-interface <- sandbox-boat`. Only a
+  composition root depends on an adapter crate, `sandbox-e2b` or
+  `sandbox-boat`.
 
 ## Status
 

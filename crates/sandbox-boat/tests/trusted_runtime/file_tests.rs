@@ -53,6 +53,28 @@ fn atomic_replace_hands_owner_and_mode_to_an_isolated_workload() {
 }
 
 #[test]
+fn confirmed_write_leaves_only_the_bundle_without_cleanup() {
+    let fixture = Fixture::new();
+    let contents = [vec![0x5a; 4 * 1024 * 1024], b"last-chunk".to_vec()].concat();
+    let attempt = fixture.attempt(Attempt::write_manifest(&fixture, "file", &contents));
+    let (first, last) = contents.split_at(contents.len() - b"last-chunk".len());
+    attempt.stage("chunk-0", first);
+    attempt.stage("chunk-1", last);
+
+    assert_eq!(attempt.run("assemble").status.code(), Some(0));
+    assert_eq!(attempt.run("write").status.code(), Some(0));
+    assert!(read_root_file(&fixture.destination("file")) == contents);
+
+    let upload = fixture.home.join(".sandbox-boat").join(&attempt.id);
+    let mut staged = fs::read_dir(upload)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect::<Vec<_>>();
+    staged.sort();
+    assert_eq!(staged, ["bundle.json"]);
+}
+
+#[test]
 fn descriptor_read_returns_selected_bytes_full_size_and_rejects_nonregular_paths() {
     let fixture = Fixture::new();
     let attempt = fixture.attempt(

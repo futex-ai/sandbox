@@ -5,8 +5,10 @@ import os
 import pwd
 import stat
 import sys
+import time
 
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+TERMINAL_INPUT_MAX_BUDGET_MS = 27000
 
 
 def open_path(path):
@@ -25,11 +27,28 @@ def open_path(path):
         raise
 
 
-def load(home, state, controller, attempt, digest, action):
+def terminal_arguments(action, argument):
+    if action == 'terminal-supervise':
+        return {'launch_tag': argument}
+    if action != 'terminal-input':
+        if argument is not None:
+            raise ValueError()
+        return {}
+    if (argument is None or not 1 <= len(argument) <= 5
+            or not argument.isascii() or not argument.isdecimal()):
+        raise ValueError()
+    budget_ms = int(argument)
+    if str(budget_ms) != argument or budget_ms > TERMINAL_INPUT_MAX_BUDGET_MS:
+        raise ValueError()
+    return {'input_cutoff': time.monotonic() + budget_ms / 1000}
+
+
+def load(home, state, controller, attempt, digest, action, argument=None):
     if os.geteuid() != 0 or len(attempt) != 32 or any(c not in '0123456789abcdef' for c in attempt):
         raise ValueError()
     if len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
         raise ValueError()
+    arguments = terminal_arguments(action, argument)
     account = pwd.getpwnam(controller)
     stage = open_path(home + '/.sandbox-boat/' + attempt)
     state_fd = open_path(state + '/' + attempt)
@@ -58,12 +77,19 @@ def load(home, state, controller, attempt, digest, action):
     namespace = {'__name__': 'boat_trusted_runtime', 'bundle': bundle, 'stage': stage,
                  'state_fd': state_fd, 'state_root': state, 'home_root': home,
                  'controller_uid': account.pw_uid, 'controller_gid': account.pw_gid,
-                 'action': action, 'attempt': attempt}
+                 'action': action, 'attempt': attempt, **arguments}
     sources = bundle['sources']
     for name in ['common', 'process', 'files']:
         exec(compile(base64.b64decode(sources[name], validate=True),
                      '<boat-trusted-' + name + '>', 'exec'), namespace)
-    namespace['dispatch']()
+    if action.startswith('terminal-'):
+        for name in ['terminal_storage', 'terminal_identity', 'terminal_pty', 'terminal',
+                     'terminal_control', 'terminal_cleanup']:
+            exec(compile(base64.b64decode(sources[name], validate=True),
+                         '<boat-trusted-' + name + '>', 'exec'), namespace)
+        namespace['terminal_dispatch']()
+    else:
+        namespace['dispatch']()
 
 
 try:

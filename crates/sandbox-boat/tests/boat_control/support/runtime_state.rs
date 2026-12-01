@@ -5,6 +5,8 @@ use std::{collections::BTreeMap, sync::Arc};
 use serde_json::Value;
 use tokio::sync::Notify;
 
+use super::{image_fixture::PhaseReply, wire::Reply};
+
 #[derive(Clone, Copy, Default, Debug)]
 pub enum Fault {
     #[default]
@@ -29,13 +31,23 @@ pub struct Process {
     pub offset: u64,
 }
 
+#[derive(Default)]
+pub struct ProcessOutput {
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub code: i32,
+}
+
 pub struct RuntimeState {
     pub bundles: BTreeMap<String, Value>,
     pub staging: BTreeMap<String, Vec<u8>>,
     pub files: BTreeMap<String, Vec<u8>>,
     pub processes: BTreeMap<u64, Process>,
+    pub process_outputs: BTreeMap<u64, ProcessOutput>,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
+    pub image_phases: Vec<PhaseReply>,
+    pub image_helper_replies: BTreeMap<&'static str, Reply>,
     pub code: i32,
     pub start_pid: u32,
     pub exited: bool,
@@ -50,6 +62,7 @@ pub struct RuntimeState {
     pub cleanup_failure: bool,
     pub upload_tamper: bool,
     pub read_tamper: bool,
+    pub terminals: super::terminal_routes::Terminals,
 }
 
 impl Default for RuntimeState {
@@ -59,8 +72,11 @@ impl Default for RuntimeState {
             staging: BTreeMap::new(),
             files: BTreeMap::new(),
             processes: BTreeMap::new(),
+            process_outputs: BTreeMap::new(),
             stdout: b"stdout".to_vec(),
             stderr: b"stderr".to_vec(),
+            image_phases: Vec::new(),
+            image_helper_replies: BTreeMap::new(),
             code: 0,
             start_pid: 100,
             exited: true,
@@ -75,6 +91,7 @@ impl Default for RuntimeState {
             cleanup_failure: false,
             upload_tamper: false,
             read_tamper: false,
+            terminals: Default::default(),
         }
     }
 }

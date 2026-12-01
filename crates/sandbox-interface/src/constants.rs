@@ -27,3 +27,6 @@ pub const FILE_TRANSFER_MAX_BYTES: usize = 256 * 1024 * 1024;
 
 /// Maximum UTF-8 byte length of a transfer root or relative path.
 pub const FILE_TRANSFER_PATH_MAX_BYTES: usize = 4096;
+
+/// Maximum raw input bytes accepted by one terminal write.
+pub const TERMINAL_INPUT_MAX_BYTES: usize = 4 * 1024 * 1024;

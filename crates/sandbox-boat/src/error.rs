@@ -23,6 +23,9 @@ pub enum Error {
     /// The provider rejected authorization.
     #[error("[sandbox_boat/error] provider authorization failed")]
     Unauthorized,
+    /// The provider refused the requested port registration.
+    #[error("[sandbox_boat/error] provider refused port registration")]
+    HostPortRefused,
     /// A read or idempotent operation is temporarily unavailable.
     #[error("[sandbox_boat/error] provider is unavailable")]
     Unavailable,

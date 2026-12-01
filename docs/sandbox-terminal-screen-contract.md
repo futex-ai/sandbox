@@ -9,6 +9,9 @@ A terminal output long poll is at most 30 seconds. Terminal create and recovery
 must not accept a transcript limit above the 256 MiB regular-file ceiling.
 Validate these bounds before provider access.
 
+Terminal input is at most 4 MiB per write. Adapters refuse larger input with
+`InputTooLarge { limit }` before provider access. The refusal delivers nothing.
+
 Provider terminal storage creation and restored cleanup must traverse absolute
 paths through non-following directory descriptors. An intermediate symlink
 must fail closed without creating or removing anything through its target.
@@ -46,20 +49,21 @@ attempting an identity read. The final record name must remain absent while
 its private inode is written and synced, then be published atomically without
 replacing another record and followed by a directory sync. Recovery validates
 that versioned record against the original request. If the process has already
-disappeared, recovery and inspection return the recorded provider reference and
-`Exited`; they never allocate a
-replacement. Unknown record versions, malformed records, identity conflicts,
-and duplicate selectors fail closed. A live legacy terminal without a record
-remains discoverable by its exact selector, but an exited legacy terminal has
-no recoverable provider identity. Input rejects an exited terminal. Explicit
-close stays idempotent and retains its identity record so final transcript
-bytes remain readable; restored-sandbox cleanup removes all retained terminal
-identity state.
+disappeared, recovery and inspection keep its recorded provider reference and
+report `Exited` by default. An adapter that detects a transcript storage
+failure reports the terminal as `Failed`. Unknown record versions, malformed
+records, identity conflicts, and duplicate selectors fail closed. A live legacy
+terminal without a record remains discoverable by its exact selector. An exited
+legacy terminal has no recoverable provider identity. Input rejects terminals
+in `Exited` or `Failed`. Explicit close stays idempotent and retains its identity
+record so final transcript bytes remain readable. Close leaves transcript
+draining and persistence to the supervisor. Restored-sandbox cleanup removes
+all retained terminal identity state.
 Inspection and output reads must share the same record-aware identity
 resolution. They validate any present record even while its exact process is
 live, and use selector-only compatibility only when no record exists. If an
-unrelated process reuses an exited terminal's numeric PID, the trusted record
-proves the original terminal is `Exited` and its retained transcript remains
+unrelated process reuses an ended terminal's numeric PID, the trusted record
+proves the original process has ended and its retained transcript remains
 readable. A conflicting process using the expected terminal tag still fails
 closed. Only a typed missing-file result may enable the legacy fallback;
 provider-level terminal absence and every other read error must propagate.

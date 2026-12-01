@@ -33,7 +33,10 @@
 - **Left out:** A retry, because it hides the cause.
 - **Wider fix:** None. The `testing` skill rule is in force.
 - **Previous examples:** None found.
-- **Related:** None.
+- **Related:** `plans/follow-ups/boat-terminal-harness-uses-wall-time.md`:
+  the same cause in the Boat terminal harness, test budgets on real time.
+  The fixes are separate, because the two adapters have separate test
+  harnesses. Neither item waits for the other.
 - **Recommendation:** B. It removes the speed dependence, and it raises no
   time limit.
 - **Action:** fix after merge, apply B, because the file is outside the

@@ -42,6 +42,15 @@ Its `lifecycle` method returns `Arc<dyn SandboxLifecycle>`. Optional capability
 methods return `Result<Option<Arc<dyn Capability>>>`, with `None` for an
 unsupported capability. `SandboxReadOnly` exposes narrow consumer inspection.
 
+`SandboxPortIngress` returns a call-local `PortIngress` upstream with an
+optional `PortIngressCredential`. The credential is a header credential or a
+cookie credential. A consumer sends a header credential as that header. A
+consumer adds a cookie credential to the cookies that it forwards and replaces
+a cookie with the same name. It never replaces the whole `Cookie` header.
+`Debug` redacts the upstream URL and the credential value. The
+[port-ingress rule](../../docs/sandbox-contract.md#port-ingress) states the
+requirement.
+
 `Error::Internal` wraps `InternalError` from the `internal-error` crate. A
 consumer that converts its own `InternalError` values to or from `Error` must
 use the Git source and revision that this workspace's
@@ -214,8 +223,8 @@ descriptor to the interactive shell. Image cleanup must refuse symlinked
 parents instead of traversing them.
 The adapter must persist a trusted, versioned terminal identity before the
 shell can exit. Recovery and inspection return the same provider reference as
-`Exited` when only that identity and transcript remain; input rejects that
-state, close retains the identity for final output reads, and unknown record
+`Exited` when only that identity and transcript remain, or as `Failed` when
+the adapter detects a transcript storage failure; input rejects both states, close retains the identity for final output reads, and unknown record
 versions fail closed. Restored cleanup removes retained identity state. Storage
 initialization precedes identity lookup, and the final record name becomes
 visible only after its contents are synced and atomically published without

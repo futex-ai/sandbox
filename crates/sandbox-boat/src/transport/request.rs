@@ -11,6 +11,8 @@ pub enum BoatHttpMethod {
     Get,
     /// Initial resource mutation.
     Post,
+    /// Update to an existing resource.
+    Patch,
     /// Idempotent resource deletion.
     Delete,
 }
@@ -27,6 +29,21 @@ pub enum BoatRoute {
     },
     /// Exact sandbox identity.
     Sandbox(String),
+    /// Port registration for one sandbox.
+    SandboxHost(String),
+    /// Stop request for one sandbox.
+    SandboxStop(String),
+    /// One stop operation of one sandbox.
+    SandboxStopStatus {
+        /// Exact sandbox identity.
+        sandbox_id: String,
+        /// Exact stop operation identity.
+        stop_id: String,
+    },
+    /// Resume request for one sandbox.
+    SandboxResume(String),
+    /// Network policy of one sandbox.
+    SandboxNetwork(String),
     /// Initial saved-snapshot creation.
     SavedSnapshots,
     /// Exact saved-snapshot name.
@@ -98,10 +115,32 @@ impl BoatRoute {
             {
                 "/sandboxes".to_owned()
             }
-            (Self::Sandbox(id), BoatHttpMethod::Get | BoatHttpMethod::Delete)
-                if valid_sandbox_id(id) =>
-            {
+            (
+                Self::Sandbox(id),
+                BoatHttpMethod::Get | BoatHttpMethod::Patch | BoatHttpMethod::Delete,
+            ) if valid_sandbox_id(id) => {
                 format!("/sandboxes/{id}")
+            }
+            (Self::SandboxHost(id), BoatHttpMethod::Post) if valid_sandbox_id(id) => {
+                format!("/sandboxes/{id}/host")
+            }
+            (Self::SandboxStop(id), BoatHttpMethod::Post) if valid_sandbox_id(id) => {
+                format!("/sandboxes/{id}/stop")
+            }
+            (
+                Self::SandboxStopStatus {
+                    sandbox_id,
+                    stop_id,
+                },
+                BoatHttpMethod::Get,
+            ) if valid_sandbox_id(sandbox_id) && valid_stop_id(stop_id) => {
+                format!("/sandboxes/{sandbox_id}/stops/{stop_id}")
+            }
+            (Self::SandboxResume(id), BoatHttpMethod::Post) if valid_sandbox_id(id) => {
+                format!("/sandboxes/{id}/resume")
+            }
+            (Self::SandboxNetwork(id), BoatHttpMethod::Get) if valid_sandbox_id(id) => {
+                format!("/sandboxes/{id}/network")
             }
             (Self::SavedSnapshots, BoatHttpMethod::Post) => "/saved-snapshots".to_owned(),
             (Self::SavedSnapshot(name), BoatHttpMethod::Get | BoatHttpMethod::Delete)
@@ -122,6 +161,14 @@ pub(crate) fn valid_sandbox_id(id: &str) -> bool {
         && id.as_bytes()[3..]
             .iter()
             .all(|byte| b"23456789abcdefghjkmnpqrstuvwxyz".contains(byte))
+}
+
+pub(crate) fn valid_stop_id(id: &str) -> bool {
+    (1..=255).contains(&id.len())
+        && !matches!(id, "." | "..")
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~'))
 }
 
 pub(crate) fn valid_snapshot_name(name: &str) -> bool {

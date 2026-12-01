@@ -58,18 +58,9 @@ pub(super) async fn save(
         })
         .await?;
     if response.status != 202 {
-        return Err(
-            if matches!(response.status, 400 | 401 | 402 | 403 | 404 | 409) {
-                acknowledgment::read_status(response.status)
-            } else {
-                Error::DeliveryAmbiguous
-            },
-        );
+        return Err(acknowledgment::mutation_status(response.status));
     }
-    let envelope: SaveEnvelope = match payload::decode(&response.body) {
-        Ok(value) => value,
-        Err(_) => return Err(Error::DeliveryAmbiguous),
-    };
+    let envelope: SaveEnvelope = payload::decode_mutation(&response.body)?;
     if !envelope.ok
         || envelope.kind != "snapshot.saved.saving"
         || envelope.status != "saving"

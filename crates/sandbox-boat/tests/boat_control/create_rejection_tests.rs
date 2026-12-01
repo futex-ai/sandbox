@@ -31,7 +31,8 @@ async fn control_pre_dispatch_rejections_keep_their_typed_cause() {
     let control = ReqwestBoatControlApi::with_transport(Arc::new(Unimock::new(
         BoatHttpTransportMock::send
             .some_call(matching!(_))
-            .returns(Err(BoatAdapterError::InvalidRequest)),
+            .returns(Err(BoatAdapterError::InvalidRequest))
+            .once(),
     )));
     let result = control.create_sandbox(control_request()).await;
     assert!(

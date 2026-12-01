@@ -5,7 +5,7 @@ use sandbox_interface::{
     ResourceKind, Result, SandboxConsumer,
 };
 
-use crate::control::types::BoatLabels;
+use crate::control::types::{BoatLabels, CreateIdentityCheck};
 
 use super::{configured::BoatSandboxBackend, identity, mapping, validation};
 
@@ -21,11 +21,22 @@ pub(super) async fn create(
             });
         }
     };
-    let value = mapping::create_result(
-        backend.control.create_sandbox(request).await,
-        backend.config.backend_id(),
-    )?;
-    Ok(mapping::sandbox(value))
+    let expected = request.snapshots.then(|| request.clone());
+    let backend_id = backend.config.backend_id();
+    let value = mapping::create_result(backend.control.create_sandbox(request).await, backend_id)?;
+    let Some(expected) = expected else {
+        return Ok(mapping::sandbox(value));
+    };
+
+    match backend.control.get_sandbox(&value.id).await {
+        Ok(read)
+            if read.id == value.id
+                && expected.matches_sandbox(&read, CreateIdentityCheck::FollowUp) =>
+        {
+            Ok(mapping::sandbox(read))
+        }
+        _ => Err(mapping::backend_unavailable(backend_id)),
+    }
 }
 
 pub(super) async fn recover(
@@ -61,15 +72,7 @@ pub(super) async fn recover(
     if candidate.labels.get(identity::NETWORK) != expected.labels.get(identity::NETWORK) {
         return Err(Error::SandboxNetworkPolicyMismatch);
     }
-    if expected
-        .labels
-        .iter()
-        .any(|(key, value)| candidate.labels.get(key) != Some(value))
-        || candidate.machine_type.as_deref() != Some(&expected.machine_type)
-        || candidate.ttl_seconds != Some(expected.ttl_seconds)
-        || candidate.snapshots == Some(true)
-        || candidate.monitoring == Some(true)
-    {
+    if !expected.matches_sandbox(&candidate, CreateIdentityCheck::Recovery) {
         return Err(Error::internal_message(
             "Boat recovery request identity conflicts",
         ));
@@ -90,22 +93,26 @@ pub(super) async fn managed(
     Ok(rows
         .into_iter()
         .filter(|row| row.labels.get(identity::DEPLOYMENT) == Some(&deployment_id))
-        .map(|row| BackendManagedSandbox {
-            provider_ref: ProviderRef::new(row.id),
-            state: mapping::sandbox_state(row.state),
-            sandbox_id: row
-                .labels
-                .get(identity::SANDBOX)
-                .and_then(|value| value.parse().ok()),
-            operation_id: row
-                .labels
-                .get(identity::OPERATION)
-                .and_then(|value| value.parse().ok()),
-            consumer: row
-                .labels
-                .get(identity::CONSUMER)
-                .and_then(|value| SandboxConsumer::from_metadata(value)),
-            lifetime: identity::lifetime(&row.labels),
+        .map(|row| {
+            let lifetime = identity::lifetime(&row.labels);
+            let state = mapping::sandbox_state(&row, lifetime);
+            BackendManagedSandbox {
+                provider_ref: ProviderRef::new(row.id),
+                state,
+                sandbox_id: row
+                    .labels
+                    .get(identity::SANDBOX)
+                    .and_then(|value| value.parse().ok()),
+                operation_id: row
+                    .labels
+                    .get(identity::OPERATION)
+                    .and_then(|value| value.parse().ok()),
+                consumer: row
+                    .labels
+                    .get(identity::CONSUMER)
+                    .and_then(|value| SandboxConsumer::from_metadata(value)),
+                lifetime,
+            }
         })
         .collect())
 }

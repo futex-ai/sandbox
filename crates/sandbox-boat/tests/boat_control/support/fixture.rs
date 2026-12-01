@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use sandbox_boat::{
-    BoatAdapterConfig, BoatProfile, BoatSandboxBackend,
+    BoatAdapterConfig, BoatProfile, BoatRuntimeConventions, BoatSandboxBackend,
     control::client::ReqwestBoatControlApi,
     runtime::{client::HttpsBoatRuntimeApi, configured::BoatTrustedRuntime},
     transport::{http::ReqwestBoatHttpTransport, settings::BoatHttpSettings},
@@ -22,6 +22,10 @@ pub struct Fixture {
 
 impl Fixture {
     pub async fn start() -> Self {
+        Self::start_with_conventions(BoatRuntimeConventions::default()).await
+    }
+
+    pub async fn start_with_conventions(conventions: BoatRuntimeConventions) -> Self {
         let (listener, acceptor, ca) = tls::listener().await;
         let origin = format!(
             "https://127.0.0.1:{}",
@@ -54,22 +58,22 @@ impl Fixture {
                 }
             }
         });
-        let config = config(&origin);
-        let transport = ReqwestBoatHttpTransport::with_settings(
-            config.clone(),
-            BoatHttpSettings::default(),
-            Some(&ca),
-        )
-        .unwrap();
-        let transport = Arc::new(transport);
-        let backend = BoatSandboxBackend::with_clients(
-            config.clone(),
-            Arc::new(ReqwestBoatControlApi::with_transport(transport.clone())),
-            Arc::new(BoatTrustedRuntime::new(
-                config,
-                Arc::new(HttpsBoatRuntimeApi::new(transport)),
-            )),
+        let config = config(&origin).with_runtime_conventions(conventions);
+        let transport = Arc::new(
+            ReqwestBoatHttpTransport::with_settings(
+                config.clone(),
+                BoatHttpSettings::default(),
+                Some(&ca),
+            )
+            .unwrap(),
         );
+        let control = Arc::new(ReqwestBoatControlApi::with_transport(transport.clone()));
+        let runtime = Arc::new(BoatTrustedRuntime::new(
+            config.clone(),
+            control.clone(),
+            Arc::new(HttpsBoatRuntimeApi::new(transport)),
+        ));
+        let backend = BoatSandboxBackend::with_trusted_runtime(config, control, runtime);
         Self {
             origin,
             ca,

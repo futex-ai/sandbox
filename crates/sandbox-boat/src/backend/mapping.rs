@@ -1,14 +1,19 @@
 //! Provider-neutral Boat lifecycle, snapshot, and failure mappings.
 
 use sandbox_interface::{
-    BackendSandbox, BackendSnapshot, Error, ProviderRef, ResourceKind, Result, SandboxState,
-    SnapshotState,
+    BackendSandbox, BackendSnapshot, Error, ProviderRef, ResourceKind, Result, SandboxLifetime,
+    SandboxState, SnapshotState,
 };
 
 use crate::{
-    control::types::{BoatSandbox, BoatSandboxState, BoatSavedSnapshot, BoatSavedSnapshotStatus},
+    control::{
+        stop::BoatStopStatus,
+        types::{BoatSandbox, BoatSandboxState, BoatSavedSnapshot, BoatSavedSnapshotStatus},
+    },
     error::{Error as AdapterError, Result as AdapterResult},
 };
+
+use super::identity;
 
 pub(super) fn create_result(
     result: AdapterResult<BoatSandbox>,
@@ -47,22 +52,60 @@ pub(super) fn control_result<T>(
             | AdapterError::InvalidResponse
             | AdapterError::InvalidPagination
             | AdapterError::ResponseTooLarge,
-        ) => Err(Error::BackendUnavailable {
-            backend_id: backend_id.to_owned(),
-        }),
+        ) => Err(backend_unavailable(backend_id)),
         Err(error) => Err(Error::internal_with(error, "Boat control adapter")),
     }
 }
 
-pub(super) fn sandbox(value: BoatSandbox) -> BackendSandbox {
-    BackendSandbox {
-        provider_ref: ProviderRef::new(value.id),
-        state: sandbox_state(value.state),
+/// Maps provider failures that cannot confirm the requested outcome.
+pub(super) fn backend_unavailable(backend_id: &str) -> Error {
+    Error::BackendUnavailable {
+        backend_id: backend_id.to_owned(),
     }
 }
 
-pub(super) fn sandbox_state(state: BoatSandboxState) -> SandboxState {
-    match state {
+pub(super) fn sandbox(value: BoatSandbox) -> BackendSandbox {
+    let state = sandbox_state(&value, identity::lifetime(&value.labels));
+    BackendSandbox {
+        provider_ref: ProviderRef::new(value.id),
+        state,
+    }
+}
+
+pub(super) fn sandbox_state(
+    sandbox: &BoatSandbox,
+    lifetime: Option<SandboxLifetime>,
+) -> SandboxState {
+    if matches!(
+        (lifetime, sandbox.snapshots),
+        (Some(SandboxLifetime::IdleAutoPause), Some(false))
+            | (Some(SandboxLifetime::OneShot { .. }), Some(true))
+    ) {
+        return SandboxState::Failed;
+    }
+
+    let stopping = sandbox.stop.as_ref().is_some_and(|stop| {
+        matches!(
+            stop.status,
+            BoatStopStatus::Pending | BoatStopStatus::Failing
+        )
+    });
+    let expired = sandbox.data_expired_at.is_some();
+    match sandbox.state {
+        BoatSandboxState::Error => SandboxState::Failed,
+        BoatSandboxState::Cancelled => SandboxState::Destroyed,
+        BoatSandboxState::Archived if stopping => SandboxState::Failed,
+        BoatSandboxState::Archived
+            if !expired
+                && lifetime == Some(SandboxLifetime::IdleAutoPause)
+                && sandbox.snapshots == Some(true) =>
+        {
+            SandboxState::Paused
+        }
+        BoatSandboxState::Archived => SandboxState::Destroyed,
+        _ if expired => SandboxState::Failed,
+        _ if stopping => SandboxState::Destroying,
+        BoatSandboxState::Archiving => SandboxState::Destroying,
         BoatSandboxState::Init
         | BoatSandboxState::Provisioning
         | BoatSandboxState::Provisioned
@@ -70,9 +113,6 @@ pub(super) fn sandbox_state(state: BoatSandboxState) -> SandboxState {
         BoatSandboxState::Ready | BoatSandboxState::Idle | BoatSandboxState::Running => {
             SandboxState::Ready
         }
-        BoatSandboxState::Archiving => SandboxState::Destroying,
-        BoatSandboxState::Archived | BoatSandboxState::Cancelled => SandboxState::Destroyed,
-        BoatSandboxState::Error => SandboxState::Failed,
     }
 }
 

@@ -6,6 +6,7 @@ use crate::{
     catalogue,
     config::canonical,
     error::{Error, Result},
+    runtime_conventions::valid_ttl_seconds,
     transport::request::{BoatHttpMethod, BoatHttpRequest, BoatRoute, valid_snapshot_source},
 };
 
@@ -14,7 +15,7 @@ use super::{
     client::ReqwestBoatControlApi,
     payload::{self, CreateEnvelope, ListEnvelope, SandboxEnvelope},
     refusal,
-    types::{BoatCreateSandbox, BoatLabels, BoatSandbox},
+    types::{BoatCreateSandbox, BoatLabels, BoatSandbox, CreateIdentityCheck},
 };
 
 pub(super) async fn create(
@@ -43,31 +44,13 @@ pub(super) async fn create(
         }
         return Err(Error::DeliveryAmbiguous);
     }
-    let created: CreateEnvelope = match payload::decode(&response.body) {
-        Ok(created) => created,
-        Err(_) => return Err(Error::DeliveryAmbiguous),
-    };
+    let created: CreateEnvelope = payload::decode_mutation(&response.body)?;
     if !created.ok
         || created.kind != "sandbox.created"
         || !matches!(created.status.as_str(), "provisioning" | "ready")
         || created.ttl_seconds != request.ttl_seconds
         || acknowledgment::sandbox(&created.sandbox).is_err()
-        || created
-            .sandbox
-            .machine_type
-            .as_ref()
-            .is_some_and(|value| value != &request.machine_type)
-        || created
-            .sandbox
-            .ttl_seconds
-            .is_some_and(|value| value != request.ttl_seconds)
-        || created.sandbox.snapshots == Some(true)
-        || created.sandbox.monitoring == Some(true)
-        || (!created.sandbox.labels.is_empty()
-            && request
-                .labels
-                .iter()
-                .any(|(key, expected)| created.sandbox.labels.get(key) != Some(expected)))
+        || !request.matches_sandbox(&created.sandbox, CreateIdentityCheck::CreateReply)
     {
         return Err(Error::DeliveryAmbiguous);
     }
@@ -170,9 +153,9 @@ fn create_request(request: &BoatCreateSandbox) -> Result<BoatHttpRequest> {
 
 fn validate_create(request: &BoatCreateSandbox) -> Result<()> {
     if catalogue::offer(&request.machine_type).is_none()
-        || !(1..=2_592_000).contains(&request.ttl_seconds)
+        || !valid_ttl_seconds(request.ttl_seconds)
         || !request.no_env
-        || request.snapshots
+        || !payload::create_lifetime_matches_snapshots(request)
         || request.monitoring
         || request
             .from
