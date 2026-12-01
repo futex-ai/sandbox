@@ -574,7 +574,7 @@ Depends on: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18
       items under `plans/follow-ups/` for the rest, re-review once, and
       report.
 - [x] Record the inherited-policy follow-up item.
-- [ ] Review Milestones 16 and 17 with the `implementation-review` skill
+- [x] Review Milestones 16 and 17 with the `implementation-review` skill
       after their push. Both fix rounds are used, so confirmed `fix now`
       findings become follow-up items, and a critical finding goes to the
       user.
