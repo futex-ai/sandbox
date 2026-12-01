@@ -78,9 +78,9 @@ deployment label of the configuration.
 With `failFast`, InstaBox refuses a create at once when no host has room, and
 it creates nothing. When an accepted create fails before placement, InstaBox
 deletes its machine. Recovery then stays in progress until the consumer's
-bound ends. `template_job_only` and `template_limit` are definitive errors that
-made no machine. `template_unavailable` and `kernel_unavailable` are temporary
-refusals. None of the four enters recovery. A duplicate machine name gets `409 operation_conflict` with
+bound ends. `template_unavailable` and `kernel_unavailable` are temporary refusals, so
+they never enter recovery. A non-`202` create answer without a typed refusal
+is delivery-ambiguous, and recovery reads run. A duplicate machine name gets `409 operation_conflict` with
 `retryable: false`. The adapter treats it as delivery-ambiguous and recovers,
 because only this operation can hold that name.
 
