@@ -6,8 +6,9 @@
   `calummoore/instabox-control-plane-5t45`, review finding 1.
 - **Location:** `crates/sandbox-instabox/src/backend/snapshots.rs:84-106`
   (`recover_snapshot_create`), `:142-152` (`snapshots_by_name`), `:162-164`
-  (`matches_identity`), `crates/sandbox-instabox/src/control/snapshots.rs:64-94`
-  (`create`), `docs/instabox-adapter.md:176-193` (Saved Snapshots).
+  (`matches_identity`), `crates/sandbox-instabox/src/control/snapshots.rs:68-112`
+  (`create` and `capture_rejection`), `docs/instabox-adapter.md:179-196`
+  (Saved Snapshots).
 - **Reason:** Each fix adds an identity rule that the InstaBox protocol doc
   does not state, so the user chooses it.
 
@@ -25,12 +26,19 @@
   with `{"name": <correlation name>}` and an `Idempotency-Key` equal to the
   snapshot operation ID. InstaBox snapshot names are unique in a workspace,
   and the API check of 1 December 2026 showed that a duplicate name gets
-  `409 operation_conflict` with `retryable: false`. The adapter treats every
-  reply other than `201` or `202`, and every transport failure, as
-  delivery-ambiguous (`control/snapshots.rs:86-88`). Recovery then reads the
+  `409 operation_conflict` with `retryable: false`. The adapter gives a
+  typed error only for a reply that proves that InstaBox made no snapshot:
+  `400` to `404`, `409 machine_not_running`, and `429 quota_exceeded`, each
+  with an error envelope. It treats every other reply, the duplicate-name
+  `409 operation_conflict` included, and every transport failure as
+  delivery-ambiguous (`control/snapshots.rs:89-112`). Recovery then reads the
   full `GET /v1/snapshots` list and adopts the one snapshot with the
   correlation name and the requested `sourceMachineId`. InstaBox snapshots
-  have no labels.
+  have no labels. The shared request documents the correlation name as an
+  "Opaque provider correlation name derived from the operation ID"
+  (`crates/sandbox-interface/src/backend.rs:95`), but the adapter cannot
+  check that derivation, and a person or another caller can choose the same
+  name.
 - **Problem:** A same-name snapshot from the same source that appears after
   the `before` read, for example from another request or a person, makes
   the capture fail with the duplicate-name `409`, and recovery then adopts
@@ -79,7 +87,9 @@
   - A second inventory read before dispatch: a gap stays between the read
     and the dispatch.
   - Handling only a received duplicate reply: a lost reply still reaches
-    recovery, and the reference caller recovers after every create result.
+    recovery, and the reference caller, `create_snapshot` in
+    `crates/sandbox-interface/src/conformance_resources/ledger.rs:114-166`,
+    recovers after every create result.
   - Comparing `createdAt` with the time in the UUIDv7 operation ID: the gap
     comes after the ID exists, and the clocks differ.
   - A second POST with the same key during recovery: recovery must never
@@ -94,6 +104,24 @@
   option D settles both items. `plans/follow-ups/instabox-snapshot-list-malformed-id.md`
   changes the same recovery check: a row with an unusable ID is retryable,
   and a valid row that fails identity is a conflict.
+  `plans/follow-ups/instabox-large-snapshot-inventory.md` changes how
+  recovery reads the list; the `description` marker of A has no length
+  limit in the OpenAPI document, and under the recommended option of that
+  item neither item waits for the other.
+  `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md` adds a typed
+  capture refusal to the shared contract; it must keep the duplicate-name
+  `409 operation_conflict` delivery-ambiguous until this item is answered.
+  `docs/instabox-adapter.md` has 310 lines, past the 250-line target of the
+  `documentation` skill, so the first change that edits its body splits it
+  into linked pages. A and C change its Saved Snapshots section, and their
+  effort grades leave the split out. These items also change that doc:
+  `plans/follow-ups/instabox-size-selection-unspecified.md`,
+  `plans/follow-ups/instabox-restore-failure-result.md`,
+  `plans/follow-ups/instabox-failed-resume-loses-retry-timing.md`,
+  `plans/follow-ups/instabox-refusals-ignore-reason.md`,
+  `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md`,
+  `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`, and
+  `plans/follow-ups/instabox-large-snapshot-inventory.md`.
 - **Recommendation:** A. It copies the operation fence of the machine path
   to snapshots through a field that InstaBox documents. Use C if a live run
   shows that InstaBox drops `description`.

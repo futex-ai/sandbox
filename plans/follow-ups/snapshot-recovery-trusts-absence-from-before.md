@@ -41,10 +41,12 @@
 - **Options:**
   - **A.** Keep the rule, and state in `docs/sandbox-image-contract.md` that
     each capture must use a correlation name that no other capture uses. The
-    code already assumes it: Boat's `BoatSaveSnapshot.name` doc comment says
-    "Stable unique correlation name owned by this operation"
-    (`crates/sandbox-boat/src/control/types.rs:209`), and the shared probes
-    build `sandbox-conformance-<new operation ID>`
+    code already assumes it: the shared request field is an "Opaque provider
+    correlation name derived from the operation ID"
+    (`crates/sandbox-interface/src/backend.rs:95`), Boat's
+    `BoatSaveSnapshot.name` doc comment says "Stable unique correlation name
+    owned by this operation" (`crates/sandbox-boat/src/control/types.rs:209`),
+    and the shared probes build `sandbox-conformance-<new operation ID>`
     (`crates/sandbox-interface/src/conformance_probes.rs:59`). Cost: the
     safety rests on every caller, and a person can still make a same-name
     snapshot. Effort: Small.
@@ -67,7 +69,16 @@
   `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`.
 - **Related:** `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`
   is the InstaBox case. Its option D is option B here, so one answer settles
-  both.
+  both. `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md` proposes
+  a typed capture refusal that changes the same rule of
+  `docs/sandbox-image-contract.md:31-35`, step 4 of Durable Image Phases,
+  which allows only snapshot-create recovery after an uncertain dispatch,
+  and the snapshot path of
+  `crates/sandbox-interface/src/conformance_resources/ledger.rs`; one shared
+  contract change can carry both, and neither waits for the other.
+  `plans/follow-ups/instabox-large-snapshot-inventory.md` changes how
+  InstaBox recovery reads the snapshot list that this rule checks; under its
+  recommended option, neither item waits for the other.
 - **Recommendation:** B. It makes recovery safe whatever names callers
   choose.
 - **Action:** ask the user, because B changes a requirement of the shared

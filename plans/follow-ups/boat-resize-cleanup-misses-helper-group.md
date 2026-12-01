@@ -234,6 +234,11 @@
     `loader.py`. If option B here adds a helper module, the copied source map
     of the real-UID tests must get it too. Until that item is fixed, the
     real-UID tests can pass with a module that production lacks.
+  - `plans/follow-ups/boat-resize-deadline-test-loses-child-status.md`: the
+    test `shipped_resize_supervisor_kills_the_helper_and_child_at_deadline`,
+    which commit `f38453e` added, fails at random when the fixture's helper
+    reaps the child first. Option B here removes the supervisor script, so
+    that test changes with it.
 - **Recommendation:** B. It closes both gaps with one change, it needs no
   provider call at the cutoff, and it costs less than C. C best protects the
   codebase, because it also stops processes that leave the group, but it

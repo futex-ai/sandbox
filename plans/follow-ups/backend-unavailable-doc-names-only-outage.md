@@ -92,6 +92,18 @@
     command with a NUL byte, which is an error in the caller's input. Its
     option A adds a typed variant to `Error`, as options B and C here do. If
     the user chooses both, give the new variants one naming scheme.
+  - `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md`: its
+    options A and F return `BackendUnavailable` for an InstaBox refusal,
+    which option A here must name.
+  - `plans/follow-ups/instabox-large-snapshot-inventory.md`: an InstaBox
+    snapshot list over the reply bound gives a `BackendUnavailable` that no
+    retry clears. Its option E changes that result.
+  - `plans/follow-ups/instabox-snapshot-list-malformed-id.md`: its option D
+    adds three InstaBox causes of `BackendUnavailable` for bad snapshot
+    rows.
+  - `plans/follow-ups/instabox-failed-resume-loses-retry-timing.md`: its
+    option B keeps `BackendUnavailable` for a failed InstaBox resume
+    operation, one more cause.
 - **Recommendation:** A. It aligns the shared definition with the behaviour
   in force, and it changes no result. C best protects callers, but it
   changes results on `origin/main`.

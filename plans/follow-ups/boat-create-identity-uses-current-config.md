@@ -161,6 +161,10 @@
     the same network label in `identity.rs` and the same recovery code in
     `lifecycle.rs`. Its option C adds a policy read to recovery. Option B
     here keeps the network label check. The changes do not conflict.
+  - `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`: its option
+    F copies the Boat recovery matcher for the provider TTL, and keeps the
+    configured idle timeout out of the recovery identity, as option B here
+    does. Neither item waits for the other.
 - **Recommendation:** B. It follows the identity list of the contract,
   matches E2B recovery, and removes the special cases for values that change
   after create.

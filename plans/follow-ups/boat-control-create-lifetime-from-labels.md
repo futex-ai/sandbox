@@ -178,6 +178,9 @@
     metadata marker whether a sandbox is one-shot. Its create type already
     holds a typed lifetime, the model for option C. Neither item waits for
     the other.
+  - `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`: the same
+    class in the InstaBox adapter, which also reads the lifetime from its
+    own labels. Neither item waits for the other.
 - **Recommendation:** C. It removes the second source of the lifetime from
   the public payload, closes the TTL-label gap by construction, and matches
   the E2B control type.

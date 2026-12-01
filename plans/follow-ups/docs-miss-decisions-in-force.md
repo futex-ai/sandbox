@@ -336,6 +336,9 @@
     entry "Close keeps the identity record instead of draining the
     transcript" here. When this item adds the decision to the docs, those
     items can cite it there. Neither item waits for this one.
+  - `plans/follow-ups/adapter-docs-omit-size-selection-rules.md`: its option
+    A changes `docs/e2b-adapter.md:193-196`. The first change that lands
+    splits it.
 - **Recommendation:** A, because only the deleted plans hold these reasons
   now, and the `documentation` skill puts each decision in force next to its
   requirement. C best protects the docs.

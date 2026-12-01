@@ -89,7 +89,7 @@
     branch.
   - `plans/follow-ups/readme-presents-e2b-id-rule-as-shared.md`: the same
     cause, the E2B DNS-label ID rule in a provider-neutral doc, here in
-    `README.md:99-100`. Commit `9658361` moved the E2B sentence that option A
+    `README.md:100-101`. Commit `9658361` moved the E2B sentence that option A
     here deletes from `docs/sandbox-contract.md:197-198` to
     `docs/sandbox-transport-safety.md:26-27`. The options of that item rely
     only on the general rule at `docs/sandbox-transport-safety.md:25-26` and

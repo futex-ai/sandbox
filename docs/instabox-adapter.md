@@ -2,12 +2,15 @@
 
 Status: These parts are not built yet:
 [the typed refusal of `spec_not_allowed` and `template_not_allowed`](../plans/instabox-adapter.md#milestone-5-lifecycle-and-account-capacity),
+[retry timing for a resume whose memory restore fails](../plans/follow-ups/instabox-restore-failure-result.md),
 [the workload boundary and processes](../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes), [files](../plans/instabox-adapter.md#milestone-9-files),
 [terminals](../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../plans/instabox-adapter.md#milestone-11-image-preparation),
 [port ingress](../plans/instabox-adapter.md#milestone-12-port-ingress), [screens and the complete harness](../plans/instabox-adapter.md#milestone-13-screens),
 and [the live tests](../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
 Today both refusal codes are delivery-ambiguous, so a Free account's refusal
-of a one-shot create is not yet a typed provider refusal.
+of a one-shot create is not yet a typed provider refusal. Today a resume whose
+memory restore fails gives a state conflict with the `Failed` state and no
+retry timing.
 
 The InstaBox adapter implements lifecycle, resumable lifecycle, saved
 snapshots, image preparation, processes, files, terminals, port ingress,
