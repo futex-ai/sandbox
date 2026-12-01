@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use sandbox_interface::OperationId;
 use serde::de::DeserializeOwned;
+use tokio::time::Instant;
 
 use crate::{
     error::{Error, Result},
@@ -23,6 +25,8 @@ use super::{
     machine::{Machine, MachineMetadata},
     operation::Operation,
     payload,
+    snapshots::{self, Snapshot},
+    transition::{self, Transition},
 };
 
 /// Typed control client with an injectable HTTPS transport.
@@ -81,6 +85,35 @@ impl InstaboxControlApi for ReqwestInstaboxControlApi {
 
     async fn delete_machine(&self, id: &str) -> Result<()> {
         deletion::delete(self, id).await
+    }
+
+    async fn suspend_machine(&self, id: &str, deadline: Instant) -> Result<()> {
+        transition::apply(self, id, deadline, Transition::Suspend).await
+    }
+
+    async fn resume_machine(&self, id: &str, deadline: Instant) -> Result<()> {
+        transition::apply(self, id, deadline, Transition::Resume).await
+    }
+
+    async fn save_snapshot(
+        &self,
+        source: &str,
+        name: &str,
+        operation_id: OperationId,
+    ) -> Result<Snapshot> {
+        snapshots::create(self, source, name, operation_id).await
+    }
+
+    async fn list_snapshots(&self) -> Result<Vec<Snapshot>> {
+        snapshots::list(self).await
+    }
+
+    async fn get_snapshot(&self, id: &str) -> Result<Snapshot> {
+        self.read(InstaboxRoute::Snapshot(id.to_owned())).await
+    }
+
+    async fn delete_snapshot(&self, id: &str) -> Result<()> {
+        snapshots::delete(self, id).await
     }
 
     async fn allowed_specs(&self) -> Result<Vec<AllowedMachineSpec>> {

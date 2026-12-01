@@ -26,6 +26,9 @@ pub(super) fn control_result<T>(
             backend_id: backend_id.to_owned(),
             refusal,
         }),
+        Err(AdapterError::RestoreFailed) => Err(Error::SandboxStateConflict {
+            state: SandboxState::Failed,
+        }),
         Err(
             AdapterError::Unavailable
             | AdapterError::DeliveryAmbiguous

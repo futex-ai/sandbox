@@ -9,22 +9,20 @@ use uuid::Uuid;
 use crate::{
     error::{Error, Result},
     transport::{
-        identifiers::{valid_machine_id, valid_operation_id},
+        identifiers::valid_machine_id,
         request::{InstaboxHttpMethod, InstaboxHttpRequest, InstaboxRoute},
     },
 };
 
 use super::{
     acknowledgment,
-    api::InstaboxControlApi,
     client::ReqwestInstaboxControlApi,
     operation::{Operation, OperationKind, OperationState},
     payload::{self, InstaboxProviderError},
-    refusal,
+    polling, refusal,
 };
 
 const DESTROY_BUDGET: Duration = Duration::from_secs(120);
-const POLL_WAIT_SECONDS: u8 = 30;
 
 pub(super) async fn delete(client: &ReqwestInstaboxControlApi, id: &str) -> Result<()> {
     if !valid_machine_id(id) {
@@ -61,26 +59,26 @@ async fn delete_until_complete(
                 if operation.kind != OperationKind::Delete {
                     return Err(Error::InvalidResponse);
                 }
-                return match wait_for_terminal(client, operation, id, deadline).await? {
+                return match polling::wait_for_terminal(client, operation, id, deadline)
+                    .await?
+                    .state
+                {
                     OperationState::Succeeded => Ok(()),
                     _ => Err(Error::Unavailable),
                 };
             }
             409 => {
-                if let Some(error) = InstaboxProviderError::from_envelope(&response.body)
-                    && error.code == "operation_conflict"
-                {
-                    wait_after_conflict(
-                        client,
-                        id,
-                        deadline,
-                        &error,
-                        response.retry_after.as_deref(),
-                    )
-                    .await?;
-                } else {
+                let Some(error) = InstaboxProviderError::from_envelope(&response.body) else {
                     return Err(acknowledgment::mutation_status(409));
-                }
+                };
+                wait_after_conflict(
+                    client,
+                    id,
+                    deadline,
+                    &error,
+                    response.retry_after.as_deref(),
+                )
+                .await?;
             }
             status => return Err(acknowledgment::mutation_status(status)),
         }
@@ -95,9 +93,10 @@ async fn wait_after_conflict(
     error: &InstaboxProviderError,
     header: Option<&str>,
 ) -> Result<()> {
-    if let Some(id) = &error.operation_id {
-        let operation = read_operation(client, id, deadline).await?;
-        wait_for_terminal(client, operation, machine_id, deadline).await?;
+    if error.code != "operation_conflict" {
+        return Err(acknowledgment::mutation_status(409));
+    }
+    if polling::wait_for_conflict(client, machine_id, error, deadline).await? {
         return Ok(());
     }
     if !error.retryable {
@@ -114,47 +113,6 @@ async fn wait_after_conflict(
         .unwrap_or(Duration::from_secs(1));
     sleep(delay.min(deadline.saturating_duration_since(Instant::now()))).await;
     Ok(())
-}
-
-async fn wait_for_terminal(
-    client: &ReqwestInstaboxControlApi,
-    mut operation: Operation,
-    machine_id: &str,
-    deadline: Instant,
-) -> Result<OperationState> {
-    let id = operation.id.clone();
-    let kind = operation.kind;
-    if !valid_operation_id(&id) {
-        return Err(Error::InvalidResponse);
-    }
-    loop {
-        if operation.machine_id != machine_id || operation.kind != kind {
-            return Err(Error::InvalidResponse);
-        }
-        match operation.state {
-            terminal @ (OperationState::Succeeded | OperationState::Failed) => return Ok(terminal),
-            OperationState::Queued | OperationState::Running => {
-                operation = read_operation(client, &id, deadline).await?;
-            }
-        }
-    }
-}
-
-async fn read_operation(
-    client: &ReqwestInstaboxControlApi,
-    id: &str,
-    deadline: Instant,
-) -> Result<Operation> {
-    if !valid_operation_id(id) {
-        return Err(Error::InvalidResponse);
-    }
-    if Instant::now() >= deadline {
-        return Err(Error::Unavailable);
-    }
-    match client.get_operation(id, POLL_WAIT_SECONDS).await {
-        Err(Error::NotFound) => Err(Error::Unavailable),
-        result => result,
-    }
 }
 
 #[cfg(test)]

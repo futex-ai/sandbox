@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 use super::support::{
     fixture::Fixture,
     requests::{CREATED_ID, OPERATION_KEY, create_request},
-    state::{SNAPSHOT_ID, operation},
+    snapshots::snapshot,
+    state::{MACHINE_ID, SNAPSHOT_ID, operation},
     wire::Reply,
 };
 
@@ -75,6 +76,7 @@ async fn provider_size_overrides_profile_and_records_the_selection() {
 #[tokio::test]
 async fn snapshot_source_sends_only_snapshot_and_any_explicit_size() {
     let fixture = Fixture::empty().await;
+    fixture.put_snapshot(snapshot(SNAPSHOT_ID, "saved-template", MACHINE_ID, "ready"));
     let backend = fixture.backend();
     let mut request = create_request();
     request.snapshot_provider_ref = Some(ProviderRef::new(SNAPSHOT_ID));

@@ -111,9 +111,14 @@ impl Fixture {
 
     /// Dispatches the next create normally and replaces only its response.
     pub(crate) fn replace_create_reply(&self, reply: Reply) {
+        self.replace_post_reply("/v1/machines", reply);
+    }
+
+    /// Replaces the response after the fake server handles the POST.
+    pub(crate) fn replace_post_reply(&self, path: &str, reply: Reply) {
         self.state.lock().unwrap().overrides.push_back(Override {
             method: "POST".to_owned(),
-            path: "/v1/machines".to_owned(),
+            path: path.to_owned(),
             reply,
             dispatch: true,
         });
@@ -138,6 +143,35 @@ impl Fixture {
     /// Limits the number of rows per inventory page for the test.
     pub(crate) fn set_page_size(&self, size: usize) {
         self.state.lock().unwrap().page_size = Some(size);
+    }
+
+    /// Selects whether the next successful resume reports preserved processes.
+    pub(crate) fn set_resume_processes_preserved(&self, preserved: bool) {
+        self.state.lock().unwrap().resume_processes_preserved = Some(preserved);
+    }
+
+    /// Sets the status visible after the next live snapshot's acknowledgment.
+    pub(crate) fn set_snapshot_completion(&self, status: &'static str) {
+        self.state.lock().unwrap().snapshot_completion = Some(status);
+    }
+
+    /// Inserts or replaces a saved snapshot.
+    pub(crate) fn put_snapshot(&self, snapshot: Value) {
+        let mut state = self.state.lock().unwrap();
+        if let Some(row) = state
+            .snapshots
+            .iter_mut()
+            .find(|row| row["id"] == snapshot["id"])
+        {
+            *row = snapshot;
+        } else {
+            state.snapshots.push(snapshot);
+        }
+    }
+
+    /// Counts snapshots still in the fake account.
+    pub(crate) fn snapshot_count(&self) -> usize {
+        self.state.lock().unwrap().snapshots.len()
     }
 
     /// Supplies successive replies for one operation's progress.

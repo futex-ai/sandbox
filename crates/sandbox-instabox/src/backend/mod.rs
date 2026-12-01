@@ -5,4 +5,6 @@ pub(super) mod configured;
 mod identity;
 mod lifecycle;
 mod mapping;
+mod resumable;
+mod snapshots;
 mod validation;

@@ -23,10 +23,19 @@ pub(super) fn create(state: &mut State, request: &CapturedRequest) -> Reply {
     if state.machines.values().any(|row| row["name"] == name) {
         return error(409, "operation_conflict");
     }
-    let id = state.allocate_machine();
     let body = &request.body;
+    let snapshot = body["snapshotId"].as_str();
+    if let Some(snapshot_id) = snapshot {
+        let Some(saved) = state.snapshots.iter().find(|row| row["id"] == snapshot_id) else {
+            return error(404, "not_found");
+        };
+        if saved["status"] != "ready" {
+            return error(409, "operation_conflict");
+        }
+    }
+    let id = state.allocate_machine();
     let mut row = machine(&id, name, body["metadata"].clone());
-    if let Some(source) = body["snapshotId"].as_str() {
+    if let Some(source) = snapshot {
         row["snapshot"] = json!({"id": source});
     }
     if let Some(vcpus) = body["vcpus"].as_u64() {

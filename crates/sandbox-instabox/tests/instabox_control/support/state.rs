@@ -27,8 +27,12 @@ pub(super) struct State {
     pub(super) machines: BTreeMap<String, Value>,
     pub(super) operations: BTreeMap<String, VecDeque<Value>>,
     pub(super) page_size: Option<usize>,
+    pub(super) resume_processes_preserved: Option<bool>,
+    pub(super) snapshots: Vec<Value>,
+    pub(super) snapshot_completion: Option<&'static str>,
     next_machine: usize,
     next_operation: usize,
+    next_snapshot: usize,
 }
 
 impl State {
@@ -50,20 +54,28 @@ impl State {
 
     pub(super) fn allocate_machine(&mut self) -> String {
         self.next_machine += 1;
-        let mut number = self.next_machine;
-        let mut suffix = [b'a'; 26];
-        let alphabet = b"abcdefghijklmnopqrstuvwxyz234567";
-        for digit in suffix.iter_mut().rev() {
-            *digit = alphabet[number % 32];
-            number /= 32;
-        }
-        format!("m_{}", std::str::from_utf8(&suffix).unwrap())
+        numbered_id("m", self.next_machine)
     }
 
     pub(super) fn allocate_operation(&mut self, kind: &str) -> String {
         self.next_operation += 1;
         format!("op_fixture-{kind}-{}", self.next_operation)
     }
+
+    pub(super) fn allocate_snapshot(&mut self) -> String {
+        self.next_snapshot += 1;
+        numbered_id("sn", self.next_snapshot)
+    }
+}
+
+fn numbered_id(prefix: &str, mut number: usize) -> String {
+    let mut suffix = [b'a'; 26];
+    let alphabet = b"abcdefghijklmnopqrstuvwxyz234567";
+    for digit in suffix.iter_mut().rev() {
+        *digit = alphabet[number % 32];
+        number /= 32;
+    }
+    format!("{prefix}_{}", std::str::from_utf8(&suffix).unwrap())
 }
 
 /// Builds one machine with the required provider response fields.

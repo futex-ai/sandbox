@@ -19,6 +19,16 @@ pub(crate) fn valid_snapshot_id(value: &str) -> bool {
         .is_some_and(valid_base32_id)
 }
 
+pub(crate) fn valid_snapshot_name(value: &str) -> bool {
+    (1..=128).contains(&value.len())
+        && value.as_bytes()[0].is_ascii_alphanumeric()
+        && !value.starts_with("sn_")
+        && !value.starts_with("im_")
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
 pub(crate) fn valid_operation_id(value: &str) -> bool {
     value.len() <= 255
         && value.strip_prefix("op_").is_some_and(|suffix| {

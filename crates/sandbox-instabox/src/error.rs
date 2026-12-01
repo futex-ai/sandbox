@@ -43,6 +43,9 @@ pub enum Error {
         /// Provider-neutral refusal and any supplied retry timing.
         refusal: SandboxStartRefusal,
     },
+    /// A resume could not restore memory and left the machine stopped.
+    #[error("[sandbox_instabox/error] machine restore failed")]
+    RestoreFailed,
     /// An unexpected implementation failure with its typed source.
     #[error("[sandbox_instabox/error] internal failure")]
     Internal(#[from] InternalError),

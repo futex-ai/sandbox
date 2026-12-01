@@ -10,4 +10,7 @@ mod inventory;
 pub mod machine;
 pub mod operation;
 pub mod payload;
+mod polling;
 mod refusal;
+pub mod snapshots;
+mod transition;

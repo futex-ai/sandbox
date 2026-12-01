@@ -1,0 +1,115 @@
+//! Saved snapshot wire types and scoped control requests.
+
+use std::fmt;
+
+use sandbox_interface::OperationId;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    error::{Error, Result},
+    transport::{
+        identifiers::{valid_machine_id, valid_snapshot_name},
+        request::{InstaboxHttpMethod, InstaboxHttpRequest, InstaboxRoute},
+    },
+};
+
+use super::{acknowledgment, client::ReqwestInstaboxControlApi, payload};
+
+/// Provider snapshot identity and status.
+#[derive(Clone, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    /// Provider-assigned snapshot ID.
+    pub id: String,
+    /// Correlation name used during capture.
+    pub name: String,
+    /// Provider ID of the machine that was captured.
+    pub source_machine_id: String,
+    /// State of the capture.
+    pub status: SnapshotStatus,
+}
+
+impl fmt::Debug for Snapshot {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Snapshot")
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
+}
+
+/// State of a provider snapshot.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum SnapshotStatus {
+    /// The provider is still saving the snapshot.
+    Pending,
+    /// The snapshot can be restored.
+    Ready,
+    /// Capture failed and the snapshot can be cleaned up.
+    Failed,
+}
+
+#[derive(Deserialize)]
+struct SnapshotList {
+    snapshots: Vec<Snapshot>,
+}
+
+#[derive(Serialize)]
+struct CreateBody<'a> {
+    name: &'a str,
+}
+
+pub(super) async fn create(
+    client: &ReqwestInstaboxControlApi,
+    source: &str,
+    name: &str,
+    operation_id: OperationId,
+) -> Result<Snapshot> {
+    if !valid_machine_id(source) || !valid_snapshot_name(name) {
+        return Err(Error::InvalidRequest);
+    }
+    let Ok(body) = serde_json::to_vec(&CreateBody { name }) else {
+        return Err(Error::InvalidRequest);
+    };
+    let result = client
+        .transport
+        .send(InstaboxHttpRequest {
+            method: InstaboxHttpMethod::Post,
+            route: InstaboxRoute::MachineSnapshots(source.to_owned()),
+            body: Some(body),
+            idempotency_key: Some(operation_id.to_string()),
+        })
+        .await;
+    let reply = match result {
+        Ok(reply) if matches!(reply.status, 201 | 202) => reply,
+        Err(Error::InvalidRequest) => return Err(Error::InvalidRequest),
+        _ => return Err(Error::DeliveryAmbiguous),
+    };
+    match payload::decode(&reply.body) {
+        Ok(snapshot) => Ok(snapshot),
+        Err(_) => Err(Error::DeliveryAmbiguous),
+    }
+}
+
+pub(super) async fn list(client: &ReqwestInstaboxControlApi) -> Result<Vec<Snapshot>> {
+    let result: SnapshotList = client.read(InstaboxRoute::Snapshots).await?;
+    Ok(result.snapshots)
+}
+
+pub(super) async fn delete(client: &ReqwestInstaboxControlApi, id: &str) -> Result<()> {
+    let response = client
+        .transport
+        .send(InstaboxHttpRequest {
+            method: InstaboxHttpMethod::Delete,
+            route: InstaboxRoute::Snapshot(id.to_owned()),
+            body: None,
+            idempotency_key: Some(Uuid::new_v4().to_string()),
+        })
+        .await?;
+    match response.status {
+        204 | 404 => Ok(()),
+        status => Err(acknowledgment::mutation_status(status)),
+    }
+}

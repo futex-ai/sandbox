@@ -80,22 +80,9 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
     }
 
     async fn inspect_sandbox(&self, provider_ref: ProviderRef) -> Result<BackendSandbox> {
-        let id = provider_ref.as_str();
-        if !valid_machine_id(id) {
-            return Err(Error::internal_with(
-                AdapterError::InvalidRequest,
-                "InstaBox inspect",
-            ));
-        }
-        let machine = mapping::control_result(
-            self.control.get_machine(id).await,
-            self.config.backend_id(),
-            Some(ResourceKind::Sandbox),
-        )?;
-        if machine.id != id {
-            return Err(mapping::backend_unavailable(self.config.backend_id()));
-        }
-        Ok(mapping::sandbox(machine))
+        Ok(mapping::sandbox(
+            self.read_machine(provider_ref.as_str()).await?,
+        ))
     }
 
     async fn destroy_sandbox(&self, provider_ref: ProviderRef) -> Result<()> {
@@ -108,6 +95,25 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
 }
 
 impl InstaboxSandboxBackend {
+    /// Reads the exact machine ID before returning data used for a capability.
+    pub(super) async fn read_machine(&self, id: &str) -> Result<Machine> {
+        if !valid_machine_id(id) {
+            return Err(Error::internal_with(
+                AdapterError::InvalidRequest,
+                "InstaBox machine read",
+            ));
+        }
+        let machine = mapping::control_result(
+            self.control.get_machine(id).await,
+            self.config.backend_id(),
+            Some(ResourceKind::Sandbox),
+        )?;
+        if machine.id != id {
+            return Err(mapping::backend_unavailable(self.config.backend_id()));
+        }
+        Ok(machine)
+    }
+
     async fn list_by_label(&self, label: &str, value: String) -> Result<Vec<Machine>> {
         let metadata = MachineMetadata::from([(label.to_owned(), value)]);
         mapping::control_result(
