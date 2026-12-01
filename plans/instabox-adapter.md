@@ -344,8 +344,13 @@ live check.
   snapshot gets the snapshot's size. `template_not_allowed` refuses a
   template. A refused create makes no sandbox. The shared refusal types are
   `Temporary`, `PlanSize`, `Billing`, and `TrialAutoStopRequired`.
-- **Problem:** No shared type names a refused template, and `403` can hide a
-  lifetime refusal.
+  `template_job_only` refuses a hand-made create of a CI box on the Free
+  plan, and `template_limit` refuses a create when an internal-test template
+  has reached its machine limit. Both are `403` and create nothing.
+- **Problem:** No shared type names a refused template, a template limit, or
+  a CI-only template, and `403` can hide a lifetime refusal. Until this item
+  is answered, all four codes are delivery-ambiguous, so recovery runs and
+  finds nothing.
 - **Impact if no action:** A consumer reads a one-shot refusal on Free as a
   size problem.
 - **Root question:** How does a consumer learn the true cause of an InstaBox
@@ -363,13 +368,20 @@ live check.
     `alwaysOnAllowed`, and the idle choices. Fall back to B when a read
     fails. The read runs after a refusal that made no sandbox, so the create
     rule allows it. Effort: Medium.
+  - **E.** Keep all four codes delivery-ambiguous, as Boat treats a non-`202`
+    create answer without a typed refusal. It needs no new mapping, but every
+    such refusal runs recovery that stays in progress until the consumer's
+    bound ends. Effort: Small.
 - **Left out:** A plan read before the create, which the contract forbids.
   Matching the error message, which InstaBox says never to do.
 - **Wider fix:** D.
 - **Previous examples:** Boat's mapping of `trial_auto_stop_required`.
 - **Related:** None.
-- **Recommendation:** D. The options check changed it from B. D uses the
-  provider's own plan facts, so it stays right when sizes or grants change.
+- **Recommendation:** D, with `template_job_only` and `template_not_allowed`
+  as `PlanSize { PlanRequired }` and `template_limit` as a typed refusal from
+  option C. The options check changed it from B. D uses the provider's own
+  plan facts, so it stays right when sizes or grants change. Widened on
+  1 December 2026 to the two other `403` template codes, and option E added.
 - **Action:** ask the user, because D adds a typed mapping that no
   requirement covers. Blocks the refusal map of Milestone 5.
 
@@ -412,10 +424,19 @@ Lifecycle:
 - A create that fails before placement deletes its machine. Recovery then
   stays in progress until the consumer's bound ends. `failFast` turns most
   capacity failures into a typed refusal first.
-- `template_unavailable`, `kernel_unavailable`, `template_job_only`, and
-  `template_limit` are definitive refusals that made no machine. They map to
-  a definitive error, as Boat maps its definitive provider rejections, and
-  never enter recovery.
+- `template_unavailable` and `kernel_unavailable` are retryable `503`
+  refusals that made no machine. They map to a temporary start refusal with
+  the `NoReadyMachine` reason, as Boat maps `no_ready_machine`.
+  `template_job_only` and `template_limit` are `403` refusals that made no
+  machine and that a retry does not clear. No shared type names them. Until
+  item 10 is answered, they and the item 10 codes follow Boat's rule for a
+  non-`202` create answer without a typed refusal: the create is
+  delivery-ambiguous, and recovery reads run. Recovery then finds nothing and
+  stays in progress until the consumer's bound ends, as for a create that
+  InstaBox deletes before placement. Corrected on 1 December 2026: an earlier
+  call mapped them to `SandboxCreateNotSent`, but that error proves that no
+  request was sent, and Boat uses it only before dispatch. Corrected on 1 December 2026, after the control-plane lane found
+  that the first two are retryable.
 - One-shot sends `deleteAfterSeconds` equal to the maximum lifetime,
   `autoSuspendAfterSeconds: 0`, and `maxRunMinutes: -1`. The adapter accepts
   60 to 86,400 seconds and rejects other values before dispatch.

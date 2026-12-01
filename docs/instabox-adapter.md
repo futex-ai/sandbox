@@ -78,9 +78,9 @@ deployment label of the configuration.
 With `failFast`, InstaBox refuses a create at once when no host has room, and
 it creates nothing. When an accepted create fails before placement, InstaBox
 deletes its machine. Recovery then stays in progress until the consumer's
-bound ends. `template_unavailable`, `kernel_unavailable`, `template_job_only`,
-and `template_limit` are definitive errors that made no machine, so they never
-enter recovery. A duplicate machine name gets `409 operation_conflict` with
+bound ends. `template_unavailable` and `kernel_unavailable` are temporary refusals, so
+they never enter recovery. A non-`202` create answer without a typed refusal
+is delivery-ambiguous, and recovery reads run. A duplicate machine name gets `409 operation_conflict` with
 `retryable: false`. The adapter treats it as delivery-ambiguous and recovers,
 because only this operation can hold that name.
 
@@ -166,6 +166,7 @@ InstaBox error codes decide the handled create refusal:
 | --- | --- |
 | `rate_limited` | Temporary refusal with the `RateLimited` reason. Keep `retryAfterSeconds` or `Retry-After`. |
 | `no_capacity` | Temporary refusal with the `OutOfCapacity` reason. Keep the supplied retry timing. |
+| `template_unavailable`, `kernel_unavailable` | Temporary refusal with the `NoReadyMachine` reason. Keep the supplied retry timing. |
 | `concurrency_limit`, or `quota_exceeded` for the machine count | Temporary refusal with the `AccountConcurrencyLimit` reason. Keep supplied retry timing, and invent no delay. |
 | `credit_exhausted` | Billing refusal with the `TrialComputeLimitReached` reason. |
 | Every other `402` code | Billing refusal with the `BillingRequired` reason. |
