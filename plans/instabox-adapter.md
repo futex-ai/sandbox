@@ -485,10 +485,24 @@ Image preparation, ingress, and screens:
 
 Account capacity:
 
+- Capacity leaves out a size with GPUs, because an adapter create cannot
+  select a GPU. The shared contract forbids an invented price. Call of
+  1 December 2026.
 - Capacity reads `allowedSpecs` from `GET /v1/me` and reports each size with
   its vCPU, memory, and disk. The hourly price is vCPU times $0.004 plus GiB
   of memory times $0.00225, from the pricing page of 1 December 2026. The doc
   says that credits, the Free plan, extra disk, and egress are not in it.
+
+Calls of 1 December 2026 on questions from Milestone 1:
+
+- A runtime call on a machine that InstaBox suspended for idleness lets
+  InstaBox wake it, because that is the purpose of `IdleAutoPause`. Only a
+  manual suspend refuses runtime calls. Item 9 decides the one-shot case.
+- The template and its version live in the conventions value, not in each
+  profile, as the transport section above says.
+- `docs/instabox-adapter.md` stays one page of about 300 lines, because the
+  task lists only that doc file. A split into an adapter page and a runtime
+  page, as Boat has, needs Cal's approval of a new doc file.
 
 Tests and docs:
 
@@ -506,18 +520,22 @@ Depends on: none
 State the InstaBox requirements before code. Keep the shared contract
 unchanged, unless item 9 chooses its option C.
 
-- [ ] Write `docs/instabox-adapter.md`: configuration, transport, creation and
+- [x] Write `docs/instabox-adapter.md`: configuration, transport, creation and
       recovery, lifetimes, secrets and the network boundary, the workload
       account, account capacity and refusals, snapshots, runtime, terminals,
       image preparation, ingress, screens, destruction, conformance, and the
       gaps with their InstaBox reasons. Mark the sections that wait for open
       decisions.
-- [ ] Write `crates/sandbox-instabox/README.md` with a status line, the key
+- [x] Write `crates/sandbox-instabox/README.md` with a status line, the key
       scopes, and construction.
-- [ ] Add InstaBox to the provider list and the capability text of
+- [x] Add InstaBox to the provider list and the capability text of
       `README.md`.
-- [ ] Check that the three docs state the same rules, and run the Markdown
+- [x] Check that the three docs state the same rules, and run the Markdown
       link check.
+
+Milestone completed after the orchestrator read the three docs and checked
+them against the plan and the shared contract. Evidence:
+`.context/instabox-adapter/reports/milestone-1.md`.
 
 ## Milestone 2: Shared trusted helpers
 

@@ -5,7 +5,7 @@ adapters. The workspace keeps application code dependent on a provider-neutral
 interface while composition roots choose a concrete provider.
 
 ```text
-application -> sandbox-interface <- sandbox-e2b / sandbox-boat
+application -> sandbox-interface <- sandbox-e2b / sandbox-boat / sandbox-instabox
 ```
 
 ## Workspace
@@ -15,6 +15,7 @@ application -> sandbox-interface <- sandbox-e2b / sandbox-boat
 | [`sandbox-interface`](crates/sandbox-interface/README.md) | Stable IDs, data types, errors, service and capability traits, mocks, and supported capability conformance probes. |
 | [`sandbox-e2b`](crates/sandbox-e2b/README.md) | The first concrete backend, implemented with E2B control and envd APIs. |
 | [`sandbox-boat`](crates/sandbox-boat/README.md) | Boat lifecycle, resumable lifecycle, saved snapshots, image preparation, processes, files, terminals, port ingress, screens, and account capacity over verified HTTPS. |
+| [`sandbox-instabox`](crates/sandbox-instabox/README.md) | The InstaBox adapter. It has no code yet. The [InstaBox adapter contract](docs/instabox-adapter.md) states its requirements. |
 | [`sandbox-runtime-assets`](crates/sandbox-runtime-assets/README.md) | Internal trusted file-writer and reconciliation assets shared by adapters. |
 | [`xtask`](xtask/README.md) | Repeatable formatting, linting, test, smoke, file-length, and review commands. |
 
@@ -170,6 +171,17 @@ mode, and syncs the file and directory before success. Attempts with no possible
 live writer discard their resolved fence, while uncertain writers keep it. The
 interactive shell runs as an explicitly configured non-root account.
 
+The `sandbox-instabox` crate has no code yet. The
+[InstaBox adapter contract](docs/instabox-adapter.md) states its requirements
+for the same ten capabilities that Boat implements. Under that contract,
+InstaBox one-shot lifetimes accept 60 to 86,400 seconds on paid plans. Caller
+work runs as a restricted workload account, because the InstaBox login user
+has passwordless sudo. InstaBox port ingress returns a
+`__Host-instabox_port_auth` cookie credential. The
+[remaining InstaBox gaps](docs/instabox-adapter.md#remaining-gaps) are the
+egress allowlist, a pause that is sure to keep memory, and one-shot port
+ingress.
+
 ## Developer Setup
 
 The repository pins Rust 1.95.0 and installs `rustfmt` and Clippy through
@@ -273,5 +285,7 @@ copy application orchestration or provider template infrastructure.
   port-ingress, stop-and-resume, terminal, image, and screen requirements.
 - [`docs/process-diagnostics.md`](docs/process-diagnostics.md) separates exact
   sensitive process data from metadata-only diagnostics.
+- [`docs/instabox-adapter.md`](docs/instabox-adapter.md) defines the InstaBox
+  adapter contract.
 - [`docs/juno-adoption.md`](docs/juno-adoption.md) describes the separate
   consumer cutover.
