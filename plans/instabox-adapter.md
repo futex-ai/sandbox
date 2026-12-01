@@ -416,8 +416,11 @@ Lifecycle:
   refusals that made no machine. They map to a temporary start refusal with
   the `NoReadyMachine` reason, as Boat maps `no_ready_machine`.
   `template_job_only` and `template_limit` are definitive `403` refusals that
-  made no machine. They map to a definitive error. None of the four enters
-  recovery. Corrected on 1 December 2026, after the control-plane lane found
+  made no machine. They map to `Error::SandboxCreateNotSent` with an internal
+  cause, as Boat maps its definitive `400`, `402`, and `409` create rejections,
+  so that the caller corrects the request instead of running recovery. Until
+  item 10 is answered, `spec_not_allowed` and `template_not_allowed` map the
+  same way. None of these codes enters recovery. Corrected on 1 December 2026, after the control-plane lane found
   that the first two are retryable.
 - One-shot sends `deleteAfterSeconds` equal to the maximum lifetime,
   `autoSuspendAfterSeconds: 0`, and `maxRunMinutes: -1`. The adapter accepts
