@@ -58,7 +58,10 @@ import subprocess
 import sys
 
 child = subprocess.Popen([sys.executable, '-I', '-S', '-c', {CHILD!r}, str(os.getpid())])
-sys.exit(child.wait())
+# Preserve the child's wait status for the fixture subreaper.
+observed = os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
+status = observed.si_status if observed.si_code == os.CLD_EXITED else -observed.si_status
+os._exit(status)
 """
     python = [sys.executable, '-I', '-S', '-c']
     argv = python + [CLOCK_PROLOGUE + supervisor, '12000'] + python + [helper]
