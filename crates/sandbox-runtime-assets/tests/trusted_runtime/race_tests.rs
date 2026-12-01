@@ -68,17 +68,7 @@ fn a_leaf_replaced_during_pread_keeps_the_open_file_and_original_size() {
     assert_eq!(output.status.code(), Some(0), "{:?}", output.stderr);
     let result: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(result["total_size"], 10);
-    assert_eq!(
-        fs::read(
-            fixture
-                .home
-                .join(".sandbox-boat")
-                .join(&attempt.id)
-                .join("chunk-0")
-        )
-        .unwrap(),
-        b"234"
-    );
+    assert_eq!(fs::read(attempt.staged_path("chunk-0")).unwrap(), b"234");
 }
 
 #[test]
@@ -101,11 +91,7 @@ fn changed_bundle_and_hostile_python_startup_cannot_execute_untrusted_source() {
         .unwrap();
     assert_eq!(output.status.code(), Some(0));
     assert!(!sentinel.exists());
-    let bundle = fixture
-        .home
-        .join(".sandbox-boat")
-        .join(&attempt.id)
-        .join("bundle.json");
+    let bundle = attempt.staged_path("bundle.json");
     let mut content: Value = serde_json::from_slice(&fs::read(&bundle).unwrap()).unwrap();
     content["manifest"]["path"] = json!("evil");
     fs::write(bundle, serde_json::to_vec(&content).unwrap()).unwrap();

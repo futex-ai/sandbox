@@ -24,10 +24,31 @@ pub(super) const MAX_SCHEMA_BYTES: usize = STORED_RECORD_MAX_BYTES
         .len()
     - (4 * 36 + 255 + 10 + 20 + 1);
 
-/// Terminal record contents that passed the requested identity checks.
-pub struct TerminalRecord {
+/// Durable terminal ID and its process selector.
+#[derive(Eq, PartialEq)]
+pub struct TerminalIdentity {
+    /// Stable terminal identifier.
+    pub terminal_id: TerminalId,
     /// Boot and process identity from the stored record.
     pub selector: TerminalSelector,
+}
+
+impl TerminalIdentity {
+    /// Returns the transcript filename used by the terminal supervisor.
+    pub fn log_name(&self) -> String {
+        format!("{}.log", self.terminal_id)
+    }
+
+    /// Returns the transcript path in the checked terminal storage directory.
+    pub fn log_path(&self, layout: &RuntimeLayout<'_>) -> String {
+        format!("{}/{}", layout.terminal_storage_path(), self.log_name())
+    }
+}
+
+/// Terminal record contents that passed the requested identity checks.
+pub struct TerminalRecord {
+    /// Terminal and supervisor identity from the record.
+    pub identity: TerminalIdentity,
     /// State reported by the trusted helper.
     pub state: TerminalState,
 }
@@ -61,8 +82,9 @@ pub fn decode(
         .ok_or(RecordError::InvalidRecord)?;
     let operation =
         canonical::<OperationId>(&wire.operation_id).ok_or(RecordError::InvalidRecord)?;
+    let observed_id = canonical(&wire.terminal_id).ok_or(RecordError::InvalidRecord)?;
     if wire.schema != layout.parameters().terminal_schema
-        || canonical(&wire.terminal_id) != Some(terminal_id)
+        || observed_id != terminal_id
         || operation_id.is_some_and(|id| id != operation)
         || expected.is_some_and(|value| *value != selector)
         || wire.tag != terminal_tag(tag_prefix, terminal_id)
@@ -74,7 +96,13 @@ pub fn decode(
         State::Exited => TerminalState::Exited,
         State::Failed => TerminalState::Failed,
     };
-    Ok(TerminalRecord { selector, state })
+    Ok(TerminalRecord {
+        identity: TerminalIdentity {
+            terminal_id: observed_id,
+            selector,
+        },
+        state,
+    })
 }
 
 impl TerminalSelector {
@@ -150,3 +178,7 @@ enum State {
     Exited,
     Failed,
 }
+
+#[cfg(test)]
+#[path = "_tests_/terminal_record_tests.rs"]
+mod terminal_record_tests;

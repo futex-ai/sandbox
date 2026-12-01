@@ -82,12 +82,7 @@ fn supervisor_preserves_exact_argv_binary_output_and_actual_workload_identity() 
     assert_eq!(child.wait().unwrap().code(), Some(0));
     assert_eq!(attempt.run("clean").status.code(), Some(0));
     assert!(!fixture.destination("unexpected").exists());
-    assert_eq!(
-        fs::read_dir(fixture.home.join(".sandbox-boat"))
-            .unwrap()
-            .count(),
-        0
-    );
+    assert_eq!(fs::read_dir(&fixture.staging_root).unwrap().count(), 0);
 }
 
 #[test]

@@ -94,15 +94,7 @@ impl TerminalFixture {
     }
 
     pub(super) fn assert_input_removed(&self, attempt: &Attempt<'_>) {
-        assert!(
-            !self
-                .fixture
-                .home
-                .join(".sandbox-boat")
-                .join(&attempt.id)
-                .join(INPUT_FILE)
-                .exists()
-        );
+        assert!(!attempt.staged_path(INPUT_FILE).exists());
     }
 
     pub(super) fn file(&self, suffix: &str) -> PathBuf {

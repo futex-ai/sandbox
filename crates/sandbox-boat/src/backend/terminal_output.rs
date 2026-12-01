@@ -13,8 +13,7 @@ use crate::{files::validation, trusted_runtime::layout::LAYOUT};
 use super::{
     access_gate::ReservePolicy,
     configured::BoatSandboxBackend,
-    terminal_identity::TerminalIdentity,
-    terminal_record,
+    terminal_identity, terminal_record,
     terminals::{access, tag_prefix, validate_transcript_limit},
 };
 
@@ -34,9 +33,9 @@ pub(super) async fn read(
         });
     }
     validate_transcript_limit(request.provider_log_limit)?;
-    let identity = TerminalIdentity::parse(&request.terminal_provider_ref)?;
+    let identity = terminal_identity::parse(&request.terminal_provider_ref)?;
     let log_name = identity.log_name();
-    if request.provider_log_path != identity.log_path() {
+    if request.provider_log_path != identity.log_path(&LAYOUT) {
         return Err(Error::InvalidFilePath {
             field: "provider_log_path",
         });

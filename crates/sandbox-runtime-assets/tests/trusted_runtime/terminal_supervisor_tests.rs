@@ -99,14 +99,7 @@ exit 0"#,
         b"40 120\r\nshell-probed\r\n"
     );
 
-    assert!(
-        !terminal
-            .fixture
-            .home
-            .join(".sandbox-boat")
-            .join(&attempt.id)
-            .exists()
-    );
+    assert!(!attempt.staged_path("").exists());
     let modes = root_python(
         "import os,sys;assert not os.path.lexists(sys.argv[1]);print([(s.st_uid,oct(s.st_mode&0o777)) for s in map(os.lstat,sys.argv[2:])])",
     )

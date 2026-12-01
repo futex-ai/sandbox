@@ -15,11 +15,6 @@ import subprocess
 import sys
 import traceback
 
-HOME = '/home/user'
-STAGE = HOME + '/.sandbox-boat'
-STATE = '/var/lib/sandbox-boat'
-WORKSPACE = '/workspace'
-CONTROLLER = 'fixture-controller'
 CONTROLLER_ID = 10000
 WORKLOAD_ID = 10001
 IDS = ['1' * 32, '2' * 32, '3' * 32]

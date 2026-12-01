@@ -12,7 +12,7 @@ use sandbox_interface::{
     SCREEN_VIEWPORT_MIN_WIDTH, SandboxProcessOutput, SandboxScreens, ScreenStackCapabilities,
     ScreenStackOutcome, ScreenViewportSize,
 };
-use sandbox_runtime_assets::trusted_runtime::SCREEN_RESIZE_SUPERVISOR;
+use sandbox_runtime_assets::trusted_runtime::screen_resize::{self, Outcome};
 use serde::Deserialize;
 use tokio::time::Instant;
 
@@ -23,12 +23,6 @@ const STDERR_LIMIT: usize = 64 * 1024;
 const ENSURE_TIMEOUT: Duration = Duration::from_secs(300);
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(15);
 const TERMINATION_ALLOWANCE: Duration = Duration::from_secs(3);
-
-/// The helper ended with an error or a signal before its cutoff.
-const HELPER_FAILED: i32 = 3;
-
-/// The supervisor stopped the helper group and reaped the helper.
-const GROUP_STOPPED: i32 = 124;
 
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -55,16 +49,6 @@ enum CapabilityViewport {
         min_height: u32,
         max_height: u32,
         max_pixels: u64,
-    },
-}
-
-#[derive(Deserialize)]
-#[serde(untagged, deny_unknown_fields)]
-enum ResizeAcknowledgment {
-    Object {
-        version: u32,
-        width: u32,
-        height: u32,
     },
 }
 
@@ -172,18 +156,8 @@ async fn resize(
         .runtime
         .stream_process(BackendStreamProcessRequest {
             sandbox_provider_ref: request.sandbox_provider_ref,
-            command: "/usr/bin/python3".to_owned(),
-            args: vec![
-                "-I".to_owned(),
-                "-S".to_owned(),
-                "-c".to_owned(),
-                SCREEN_RESIZE_SUPERVISOR.to_owned(),
-                execution.as_millis().to_string(),
-                helper_path(backend).to_owned(),
-                "resize".to_owned(),
-                viewport.width().to_string(),
-                viewport.height().to_string(),
-            ],
+            command: screen_resize::SUPERVISOR_PROGRAM.to_owned(),
+            args: screen_resize::supervisor_arguments(execution, helper_path(backend), viewport),
             cwd: None,
             envs: Default::default(),
             stdout_limit: STDOUT_LIMIT,
@@ -214,10 +188,12 @@ async fn resize_result(
                 normal_exit = exited.then_some(exit_code);
             }
             ProcessStreamEvent::Outcome(ProcessStreamOutcome::Completed) => {
-                return match normal_exit {
-                    Some(0) => acknowledge_resize(backend, viewport, &stdout),
-                    Some(HELPER_FAILED | GROUP_STOPPED) => Err(unavailable(backend)),
-                    _ => Err(Error::ScreenViewportResizeUnconfirmed),
+                return match screen_resize::classify(normal_exit, viewport, &stdout) {
+                    Outcome::Acknowledged => Ok(viewport),
+                    Outcome::InvalidAcknowledgment
+                    | Outcome::HelperFailed
+                    | Outcome::GroupStopped => Err(unavailable(backend)),
+                    Outcome::Unconfirmed => Err(Error::ScreenViewportResizeUnconfirmed),
                 };
             }
             ProcessStreamEvent::Outcome(_) => break,
@@ -225,21 +201,6 @@ async fn resize_result(
         }
     }
     Err(Error::ScreenViewportResizeUnconfirmed)
-}
-
-fn acknowledge_resize(
-    backend: &BoatSandboxBackend,
-    viewport: ScreenViewportSize,
-    stdout: &[u8],
-) -> Result<ScreenViewportSize> {
-    match serde_json::from_slice::<ResizeAcknowledgment>(stdout) {
-        Ok(ResizeAcknowledgment::Object {
-            version: 1,
-            width,
-            height,
-        }) if width == viewport.width() && height == viewport.height() => Ok(viewport),
-        _ => Err(unavailable(backend)),
-    }
 }
 
 fn helper_path(backend: &BoatSandboxBackend) -> &str {

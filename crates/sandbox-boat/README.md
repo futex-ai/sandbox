@@ -372,8 +372,9 @@ every live test cleans up what it creates.
 - `src/backend/resumable.rs` and `src/backend/resumable_stop.rs` implement resume and pause.
 - `src/backend/ingress.rs` registers and confirms private ports.
 - `src/backend/terminals.rs` creates, recovers, and inspects terminals.
+- `src/backend/terminal_identity.rs` encodes and parses durable Boat terminal references.
 - `src/backend/images.rs` and `src/backend/image_scrub.rs` prepare, scrub, and measure image sources.
-- `src/backend/screens.rs` runs the screen helper and confirms resizes.
+- `src/backend/screens.rs` runs the screen helper and proves completion over Boat before checking the shared resize outcome.
 - `src/runtime/configured.rs` implements process, file, and trusted-helper orchestration.
 - `src/runtime/client.rs` decodes documented command and private-staging envelopes.
 - `src/process/reader.rs` enforces framing, arrival timing, bounded queues, and cleanup.

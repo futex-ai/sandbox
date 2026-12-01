@@ -9,6 +9,7 @@ use std::{
 };
 
 use sandbox_runtime_assets::trusted_runtime::{
+    command,
     layout::{LayoutParameters, RuntimeLayout},
     manifest::{Bundle, Manifest},
 };
@@ -40,7 +41,7 @@ impl Fixture {
         let temporary = tempfile::tempdir().unwrap();
         fs::set_permissions(temporary.path(), fs::Permissions::from_mode(0o755)).unwrap();
         let home = temporary.path().join("controller");
-        let staging_root = home.join(".sandbox-boat");
+        let staging_root = home.join(".test-stage");
         let state = temporary.path().join("state");
         let workspace = temporary.path().join("workspace");
         fs::create_dir(&home).unwrap();
@@ -112,12 +113,13 @@ impl Fixture {
         bundle["manifest"] = manifest;
         let bundle = serde_json::to_vec(&bundle).unwrap();
         let digest = digest(&bundle);
-        fs::write(self.staging_root.join(&id).join("bundle.json"), bundle).unwrap();
-        Attempt {
+        let attempt = Attempt {
             fixture: self,
             id,
             digest,
-        }
+        };
+        attempt.stage("bundle.json", &bundle);
+        attempt
     }
     pub fn workload(&self, code: &str) -> Output {
         Command::new("sudo")
@@ -142,8 +144,14 @@ impl Fixture {
 }
 
 impl Attempt<'_> {
+    /// Returns the staged file path or the attempt directory for an empty name.
+    pub(super) fn staged_path(&self, name: &str) -> PathBuf {
+        let path = command::staged_path(&self.fixture.layout(), &self.id, name);
+        PathBuf::from(path.trim_end_matches('/'))
+    }
+
     pub fn stage(&self, name: &str, bytes: &[u8]) {
-        fs::write(self.fixture.staging_root.join(&self.id).join(name), bytes).unwrap();
+        fs::write(self.staged_path(name), bytes).unwrap();
     }
     pub fn command(&self, action: &str) -> Command {
         let mut command = root_python(LOADER);

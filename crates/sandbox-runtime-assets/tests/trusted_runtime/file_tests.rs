@@ -100,12 +100,7 @@ fn atomic_replace_hands_owner_and_mode_to_an_isolated_workload() {
     assert_eq!(read_root_file(&fixture.destination("own")), b"allowed");
     assert_eq!(attempt.run("clean").status.code(), Some(0));
     assert!(!attempt.state_path("payload").exists());
-    assert_eq!(
-        fs::read_dir(fixture.home.join(".sandbox-boat"))
-            .unwrap()
-            .count(),
-        0
-    );
+    assert_eq!(fs::read_dir(&fixture.staging_root).unwrap().count(), 0);
 }
 
 #[test]
@@ -121,8 +116,7 @@ fn confirmed_write_leaves_only_the_bundle_without_cleanup() {
     assert_eq!(attempt.run("write").status.code(), Some(0));
     assert!(read_root_file(&fixture.destination("file")) == contents);
 
-    let upload = fixture.home.join(".sandbox-boat").join(&attempt.id);
-    let mut staged = fs::read_dir(upload)
+    let mut staged = fs::read_dir(attempt.staged_path(""))
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect::<Vec<_>>();
@@ -151,17 +145,7 @@ fn descriptor_read_returns_selected_bytes_full_size_and_rejects_nonregular_paths
     let result: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(result["total_size"], 10);
     assert_eq!(result["sizes"], json!([4]));
-    assert_eq!(
-        fs::read(
-            fixture
-                .home
-                .join(".sandbox-boat")
-                .join(&attempt.id)
-                .join("chunk-0")
-        )
-        .unwrap(),
-        b"3456"
-    );
+    assert_eq!(fs::read(attempt.staged_path("chunk-0")).unwrap(), b"3456");
     assert_eq!(
         super::fixture::root_python("import os,sys;os.symlink('/etc/passwd',sys.argv[1])")
             .arg(fixture.destination("link"))

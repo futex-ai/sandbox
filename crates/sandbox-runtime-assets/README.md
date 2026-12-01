@@ -74,6 +74,9 @@ The codecs check each helper reply before an adapter uses it:
   4 MiB.
 - `terminal_record::decode` accepts an identity record only when its schema ID,
   terminal ID, tag, and any expected operation and process selector match.
+  It returns the terminal ID and selector together with the reported state.
+  `TerminalIdentity` gives the transcript name and its path under the checked
+  terminal directory.
 - `image` adds an adapter extension to the image maintenance source, builds the
   root image commands, and parses the size and capture results.
 - `exit_codes` names the exit codes and the input acknowledgment of the helpers.
@@ -83,9 +86,9 @@ descriptors. It verifies the SHA-256 digest that the caller computed before it
 claims an atomic commit fence. `REGULAR_FILE_CLEANUP` revokes an unclaimed
 writer or finishes the exact replacement. The bundle loader runs both for staged
 writes and their reconciliation. E2B runs both with its own arguments.
-`trusted_runtime::SCREEN_RESIZE_SUPERVISOR` runs a screen resize helper with a
-deadline. It reports the exit of the helper or the confirmed stop of its process
-group.
+`trusted_runtime::screen_resize` builds the trusted supervisor arguments from
+the adapter's budget, helper path, and viewport. It classifies the supervisor's
+exit and checks the exact resize acknowledgment.
 
 This crate sends no provider request and holds no credential.
 
@@ -142,9 +145,9 @@ need Linux, passwordless `sudo`, Python 3.10 or later at `/usr/bin/python3`, and
 `/usr/bin/unshare`. A host without them fails the tests. The tests contact no
 provider and need no credential.
 
-`cargo test -p sandbox-runtime-assets --lib` runs the unit tests of the layout
-checks. `cargo test -p sandbox-boat` tests the other Rust codecs through the
-Boat callers. `cargo test -p sandbox-e2b regular_file` tests the
+`cargo test -p sandbox-runtime-assets --lib` runs the layout, terminal record,
+and resize codec unit tests. `cargo test -p sandbox-boat` tests the codecs
+through the Boat callers. `cargo test -p sandbox-e2b regular_file` tests the
 writer and the reconciler through E2B. The Boat target
 `cargo test -p sandbox-boat --test trusted_runtime` includes the fixture
 modules of this crate through `#[path]` and tests the Boat image token helper.
@@ -165,7 +168,8 @@ the adapter.
 - `src/trusted_runtime/manifest.rs` defines `Manifest`, `Bundle`, `TerminalSelector`, and the helper `source_map`.
 - `src/trusted_runtime/staged.rs` checks staged payloads and file exports against their size and digest.
 - `src/trusted_runtime/process.rs` and `src/trusted_runtime/lines.rs` decode the supervisor event lines in order.
-- `src/trusted_runtime/terminal_record.rs` decodes terminal identity records and builds terminal tags.
+- `src/trusted_runtime/terminal_record.rs` decodes terminal records and builds terminal tags and transcript paths.
+- `src/trusted_runtime/screen_resize.rs` builds resize arguments and checks the supervisor outcome and acknowledgment.
 - `src/trusted_runtime/image.rs` composes the image helper source, defines its steps, and parses its results.
 - `src/trusted_runtime/exit_codes.rs` names the exit codes of the helpers.
 - `src/trusted_runtime/helpers/` holds the Python helpers that the adapters run in the sandbox.

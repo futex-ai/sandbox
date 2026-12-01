@@ -16,8 +16,7 @@ use crate::runtime::configured::BoatTrustedRuntime;
 use super::{
     access_gate::ReservePolicy,
     configured::BoatSandboxBackend,
-    terminal_identity::TerminalIdentity,
-    terminal_record,
+    terminal_identity, terminal_record,
     terminals::{COMMAND_BUDGET, access, tag_prefix},
 };
 
@@ -30,7 +29,7 @@ pub(super) async fn write(
             limit: TERMINAL_INPUT_MAX_BYTES,
         });
     }
-    let identity = TerminalIdentity::parse(&request.terminal_provider_ref)?;
+    let identity = terminal_identity::parse(&request.terminal_provider_ref)?;
     let completion = Instant::now() + COMMAND_BUDGET;
     let access = access(
         backend,
@@ -49,8 +48,8 @@ pub(super) async fn write(
     access
         .input(
             Manifest::TerminalInput {
-                terminal_id: identity.terminal_id,
-                expected: identity.selector,
+                terminal_id: record.identity.terminal_id,
+                expected: record.identity.selector,
                 tag_prefix: prefix.to_owned(),
                 payload: StagedPayload::new(&request.input),
             },
@@ -65,7 +64,7 @@ pub(super) async fn close(
     sandbox: ProviderRef,
     reference: ProviderRef,
 ) -> Result<()> {
-    let identity = TerminalIdentity::parse(&reference)?;
+    let identity = terminal_identity::parse(&reference)?;
     let completion = Instant::now() + COMMAND_BUDGET;
     let access = access(backend, &sandbox, completion, ReservePolicy::Idle).await?;
     let output = access

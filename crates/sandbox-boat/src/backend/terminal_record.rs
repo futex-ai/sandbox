@@ -2,20 +2,17 @@
 
 use std::time::Duration;
 
-use sandbox_interface::{Error, OperationId, ResourceKind, Result, TerminalId, TerminalState};
-use sandbox_runtime_assets::trusted_runtime::{exit_codes, manifest::Manifest, terminal_record};
+use sandbox_interface::{Error, OperationId, ResourceKind, Result, TerminalId};
+use sandbox_runtime_assets::trusted_runtime::{
+    exit_codes,
+    manifest::Manifest,
+    terminal_record::{self, TerminalIdentity, TerminalRecord},
+};
 use tokio::time::Instant;
 
 use crate::{runtime::configured::terminals::TerminalAccess, trusted_runtime::layout::LAYOUT};
 
-use super::terminal_identity::TerminalIdentity;
-
 pub(super) const IDENTITY_READ_LIMIT: Duration = Duration::from_secs(10);
-
-pub(super) struct TerminalRecord {
-    pub(super) identity: TerminalIdentity,
-    pub(super) state: TerminalState,
-}
 
 pub(super) async fn resolve(
     access: &TerminalAccess,
@@ -74,13 +71,7 @@ pub(super) async fn read(
             ) else {
                 return Err(invalid_record());
             };
-            Ok(Some(TerminalRecord {
-                identity: TerminalIdentity {
-                    terminal_id,
-                    selector: record.selector,
-                },
-                state: record.state,
-            }))
+            Ok(Some(record))
         }
         Some(exit_codes::NOT_REGULAR | exit_codes::FAILED) => Err(invalid_record()),
         _ => Err(access.unavailable()),

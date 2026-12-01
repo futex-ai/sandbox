@@ -106,7 +106,7 @@ def dispatch():
             if cleanup:
                 manifest['retain_fence'] = action == 'reconcile'
             status = writer(cleanup)
-            finished = True
+            finished = status == 0 or (cleanup and status == 51)
             raise SystemExit(status)
         else:
             control()

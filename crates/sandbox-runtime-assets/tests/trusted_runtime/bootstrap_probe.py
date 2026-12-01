@@ -90,7 +90,8 @@ def cancelled(source, abandoned_source, scenario):
 
 def probe(source, scenario):
     os.makedirs(HOME)
-    os.makedirs('/var/lib')
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    os.makedirs(os.path.dirname(WORKSPACE), exist_ok=True)
     os.chown(HOME, CONTROLLER_ID, CONTROLLER_ID)
     with open('/accounts.json', 'w') as target:
         json.dump({'uid': None if scenario == 'account' else WORKLOAD_ID, 'creations': 0}, target)
@@ -99,7 +100,7 @@ def probe(source, scenario):
     return concurrent(source, scenario)
 
 
-source, abandoned_source, root, scenario = sys.argv[1:]
+source, abandoned_source, root, scenario, HOME, STAGE, STATE, WORKSPACE, CONTROLLER = sys.argv[1:]
 codecs.lookup('ascii')
 pid = os.fork()
 if pid == 0:

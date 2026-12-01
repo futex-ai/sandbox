@@ -7,6 +7,7 @@ pub mod layout;
 pub mod lines;
 pub mod manifest;
 pub mod process;
+pub mod screen_resize;
 pub mod staged;
 pub mod terminal_record;
 
