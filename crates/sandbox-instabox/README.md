@@ -1,12 +1,13 @@
 # sandbox-instabox
 
-Status: Nothing in this crate is built yet. Plan milestones build
-[the crate, its configuration, and its client](../../plans/instabox-adapter.md#milestone-4-crate-client-and-fake-server), [lifecycle and capacity](../../plans/instabox-adapter.md#milestone-5-lifecycle-and-account-capacity),
-[pause and resume](../../plans/instabox-adapter.md#milestone-6-resumable-lifecycle), [snapshots](../../plans/instabox-adapter.md#milestone-7-snapshots),
-[the workload boundary and processes](../../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes), and [files](../../plans/instabox-adapter.md#milestone-9-files).
-They then build [terminals](../../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../../plans/instabox-adapter.md#milestone-11-image-preparation),
-[port ingress](../../plans/instabox-adapter.md#milestone-12-port-ingress), [screens](../../plans/instabox-adapter.md#milestone-13-screens),
+Status: These parts are not built yet:
+[the typed refusal of `spec_not_allowed` and `template_not_allowed`](../../plans/instabox-adapter.md#milestone-5-lifecycle-and-account-capacity),
+[the workload boundary and processes](../../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes), [files](../../plans/instabox-adapter.md#milestone-9-files),
+[terminals](../../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../../plans/instabox-adapter.md#milestone-11-image-preparation),
+[port ingress](../../plans/instabox-adapter.md#milestone-12-port-ingress), [screens and the complete harness](../../plans/instabox-adapter.md#milestone-13-screens),
 and [the live tests](../../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
+Today both refusal codes are delivery-ambiguous, so a Free account's refusal
+of a one-shot create is not yet a typed refusal.
 
 `sandbox-instabox` is the InstaBox adapter for the `sandbox-interface`
 capabilities: lifecycle, resumable lifecycle, saved snapshots, image
@@ -18,8 +19,7 @@ should receive only the interface trait objects that they need.
 `sandbox-e2b` and `sandbox-boat` are separate providers and are not
 dependencies of this crate. This crate owns the InstaBox transport and wiring.
 The trusted helpers that run inside a sandbox come from
-`sandbox-runtime-assets`, which `sandbox-boat` uses too. Today the directory
-holds only this README. It has no `Cargo.toml` and is not a workspace member.
+`sandbox-runtime-assets`, which `sandbox-boat` uses too.
 
 ## Responsibilities
 
@@ -39,7 +39,10 @@ holds only this README. It has no `Cargo.toml` and is not a workspace member.
 
 ## What This Crate Does
 
-The crate has no code yet. The
+`InstaboxSandboxBackend` implements `SandboxLifecycle`,
+`SandboxResumableLifecycle`, `SandboxSnapshots`, and `SandboxAccountCapacity`.
+Composition roots share one backend with `Arc` and give each service only the
+capability objects that it needs. The
 [InstaBox adapter contract](../../docs/instabox-adapter.md) states every
 requirement that the code must meet. The crate does not offer an egress
 allowlist, a pause that is sure to keep memory, or port ingress on a one-shot
@@ -51,31 +54,70 @@ give the InstaBox reason for each.
 - Each create sends one `POST /v1/machines` with an `Idempotency-Key` from the
   durable create operation. An uncertain create recovers only through reads by
   label and by machine name.
+- A create that fails local validation returns `Error::SandboxCreateNotSent`
+  with the typed cause in `source`. That create sends no request. A refusal
+  that the [refusal table](../../docs/instabox-adapter.md#account-capacity-and-refusals)
+  maps returns `Error::SandboxStartRefused`. Every other failure after
+  dispatch returns `Error::BackendUnavailable`. That create is
+  delivery-ambiguous and needs `recover_sandbox_create` with the original
+  request.
 - One-shot sandboxes accept 60 to 86,400 seconds and need a paid plan. The
   refusal of a Free account stays a typed provider refusal. `IdleAutoPause`
   machines use the configured idle timeout.
+- A profile names an `InstaboxSize` of vCPUs and MiB of memory. Its provider
+  size name is `<vcpus>vcpu-<memMiB>mib`, for example `4vcpu-8192mib`.
+  Account capacity reports these names, and
+  `SandboxSizeSelection::ProviderSize` accepts them. A selection of resource
+  amounts fails with `UnsupportedSizeSelection` before provider access.
+- A create from the template sends the selected size. Without a selection, it
+  sends the profile size. A create from a snapshot sends a size only for an
+  explicit selection.
 - The adapter supports `Open` egress only. It rejects `Allowlist` before
-  provider access.
+  provider access. Configuration rejects a profile that does not allow public
+  egress or that has deny rules.
 - Pause is an InstaBox suspend, and resume is an InstaBox resume. A resume can
-  boot the machine fresh with its files.
+  boot the machine fresh with its files. Pause waits up to 120 seconds for the
+  suspend. Resume waits up to 180 seconds for a ready machine.
+- On a one-shot sandbox, pause returns `BackendUnavailable` before any
+  mutation. Resume on a one-shot sandbox only reads the machine.
+- A saved snapshot takes the correlation name as its InstaBox name. Recovery
+  reads the full snapshot list and adopts one snapshot with that name and
+  source.
+- Destroy sends `X-Confirm-Delete` with the exact machine ID. It waits up to
+  120 seconds for the delete operation to succeed or for a `404`.
 - Caller work runs as a restricted non-root workload account under trusted
   helpers, because the InstaBox login user has passwordless sudo.
 - A runtime call fails while the built-in desktop runs or a VNC server listens
   on loopback. Never start the built-in desktop on a sandbox of this adapter.
 - Port ingress returns a `__Host-instabox_port_auth` cookie credential for a
   private port. It refuses one-shot sandboxes.
-- Account capacity reads `allowedSpecs` from `GET /v1/me`. It prices each size
-  from the published vCPU and memory unit prices.
+- Account capacity reads `allowedSpecs` from `GET /v1/me`. It leaves out sizes
+  with GPUs. It prices each size from the published vCPU and memory unit
+  prices.
 
 ### Construction
 
-A composition root builds one backend from an adapter configuration. The
-configuration holds a stable backend ID, the HTTPS API origin, one API key,
-the profiles, and the conventions value. The origin defaults to
-`https://api.instabox.sh`. Another origin must be a validated HTTPS origin,
-such as a local fake server in tests. Construction validates the configuration
-and sends no provider request. The composition root shares the backend with
-`Arc` and gives each service only the capability objects that it needs.
+A composition root builds one backend from an adapter configuration.
+`InstaboxAdapterConfig::new(backend_id, api_key, profiles, conventions)`
+validates the backend ID, the API key, and 1 to 32 profiles. It also takes the
+validated conventions value. The origin defaults to `https://api.instabox.sh`.
+`with_api_origin` selects another validated HTTPS origin, such as a local fake
+server in tests. An invalid value returns `InstaboxAdapterError::InvalidRequest`.
+
+- `InstaboxSandboxBackend::new(config)` builds the production HTTPS control
+  client.
+- `InstaboxSandboxBackend::with_clients(config, control)` takes an injected
+  `Arc<dyn InstaboxControlApi>`.
+- `ReqwestInstaboxControlApi::with_transport(transport)` decodes the control
+  API over an injected `Arc<dyn InstaboxHttpTransport>`.
+- `ReqwestInstaboxHttpTransport::with_settings(config, settings, extra_root_pem)`
+  takes explicit budgets and an optional additional PEM root. Certificate and
+  host verification stay on with that root.
+
+Construction sends no provider request. The HTTPS client sends the key in the
+`X-API-Key` header. It follows no redirect. Each control response has a 1 MiB
+limit. Each control request has a 60-second limit. `Debug` output of the
+configuration hides the API key, the backend ID, and the profile names.
 
 ### API Key
 
@@ -96,53 +138,99 @@ Account capacity works with any scope. A key reaches only its own workspace.
 
 ### Deployment Conventions
 
-One validated conventions value holds the deployment values. Configuration
-rejects an invalid value before the adapter sends a request.
+`InstaboxRuntimeConventions` holds the validated deployment values.
+`InstaboxRuntimeConventions::new(template_id)` requires the template and sets
+neutral defaults for the other values. Each fallible setter returns
+`InstaboxAdapterError::InvalidRequest` for an invalid value. So an invalid
+value fails before the adapter sends a request.
 
-- The routing domain of private ports. It must be a DNS name, and it defaults
-  to `instabox.tech`.
-- The idle timeout of `IdleAutoPause` machines. It accepts 300 to 1,800
-  seconds in whole minutes. A Free account accepts only 1,800 seconds.
-- The template, with an optional version.
-- The terminal tag prefix, the screen-helper path, and the image process
-  names. Each has a neutral default.
+| Value | Setter | Default | Accepted values |
+| --- | --- | --- | --- |
+| Template | `new` | None. The template is required. | 1 to 128 bytes of ASCII letters, digits, `-`, `_`, and `.` that start with a letter or digit. |
+| Template version | `with_template_version` | None | The same rule as the template. A create sends `<template>@<version>` as `templateId`. |
+| Routing domain of private ports | `with_routing_domain` | `instabox.tech` | A DNS name of at most 253 bytes. Each label has 1 to 63 ASCII letters, digits, or hyphens and starts and ends with a letter or digit. An IP address fails. The setter stores the name in lowercase. |
+| Idle timeout of `IdleAutoPause` machines | `with_idle_timeout_seconds` | 1,800 seconds | 300 to 1,800 seconds in whole minutes. A Free account accepts only 1,800 seconds. |
+| Terminal tag prefix | `with_terminal_tag_prefix` | `sandbox-terminal-` | At most 255 bytes of ASCII letters, digits, `-`, `_`, and `.` that end with `-`. |
+| Screen-helper path | `with_screen_helper_path` | `/usr/local/bin/sandbox-screen` | An absolute path of at most 255 bytes with no empty, `.`, or `..` part and no whitespace or control character. |
+| Image helper and agent process names | `with_image_process_names` | `sandbox-helper` and `sandbox-agent` | Each name has 1 to 15 bytes of ASCII letters, digits, `-`, `_`, and `.`, and is not `.` or `..`. |
+
+`Debug` output of the value hides the template and its version. It redacts the
+screen-helper path.
 
 ## Quick Start
 
-The crate has no code yet, so this section has no example code. The intended
-construction has these steps:
+```rust,no_run
+use std::{collections::BTreeMap, sync::Arc};
+use sandbox_instabox::{
+    InstaboxAdapterConfig, InstaboxProfile, InstaboxRuntimeConventions, InstaboxSandboxBackend,
+    InstaboxSize,
+};
+use sandbox_interface::{
+    SandboxAccountCapacity, SandboxLifecycle, SandboxResumableLifecycle, SandboxSnapshots,
+};
 
-1. Build the conventions value.
-2. Build the adapter configuration from the backend ID, the API key, the
-   profiles, and the conventions value.
-3. Build the backend from the configuration. This step sends no provider
-   request.
-4. Give each service only the capability objects that it needs.
-
-```bash
-# These commands work after the crate exists:
-# cargo build -p sandbox-instabox
-# cargo xtask smoke-test
+# fn example(key: String) -> Result<(), Box<dyn std::error::Error>> {
+let conventions = InstaboxRuntimeConventions::new("base-template")?
+    .with_idle_timeout_seconds(1_800)?;
+let profiles = BTreeMap::from([("general".to_owned(), InstaboxProfile {
+    size: InstaboxSize::new(4, 8192)?,
+    allow_public_egress: true,
+    denied_destinations: Vec::new(),
+})]);
+let config = InstaboxAdapterConfig::new("instabox", key, profiles, conventions)?
+    .with_api_origin("https://api.instabox.sh")?;
+let backend = Arc::new(InstaboxSandboxBackend::new(config)?);
+let lifecycle: Arc<dyn SandboxLifecycle> = backend.clone();
+let resumable: Arc<dyn SandboxResumableLifecycle> = backend.clone();
+let snapshots: Arc<dyn SandboxSnapshots> = backend.clone();
+let capacity: Arc<dyn SandboxAccountCapacity> = backend;
+# Ok(())
+# }
 ```
+
+Replace `base-template` with a template that the account can use. The key
+must hold the scopes that the [API Key](#api-key) table names for the
+capabilities that the composition root uses. Keep the key outside the
+workload.
 
 ## Development
 
-Default tests use a local TLS fake server with the production HTTPS client.
-They need no provider key and contact no InstaBox, Boat, or E2B service. The
-`live-instabox` feature compiles the live tests. Each live test is also
+```bash
+cargo build -p sandbox-instabox
+cargo test -p sandbox-instabox
+cargo clippy -p sandbox-instabox --all-targets -- -D warnings
+cargo xtask smoke-test
+```
+
+The integration tests use the production HTTPS client and a local TLS fake
+server. On that server, they run the shared lifecycle, one-shot, resumable,
+and snapshot probes. Default tests need no provider key and contact no
+InstaBox, Boat, or E2B service. `cargo xtask smoke-test` constructs the
+backend with placeholder credentials and sends no provider request.
+
+The `live-instabox` feature compiles the live tests. Each live test is also
 ignored, reads `INSTABOX_API_KEY`, and can cost money. Every live test cleans
 up what it creates. A live snapshot can take minutes to become ready.
 
-```bash
-# These commands work after the crate exists:
-# cargo test -p sandbox-instabox
-# cargo clippy -p sandbox-instabox --all-targets -- -D warnings
-# INSTABOX_API_KEY=... cargo test -p sandbox-instabox --features live-instabox -- --ignored
-```
-
 ### Key Code
 
-The crate has no code yet, so it has no entry points.
+- `src/backend/configured.rs` defines `InstaboxSandboxBackend` and its constructors.
+- `src/config.rs` validates `InstaboxAdapterConfig` and `InstaboxProfile`.
+- `src/runtime_conventions.rs` validates `InstaboxRuntimeConventions`.
+- `src/size.rs` defines `InstaboxSize` and its provider size name.
+- `src/error.rs` defines the adapter error that the crate exports as `InstaboxAdapterError`.
+- `src/backend/lifecycle.rs` implements create, recover-only reconciliation, inspection, managed inventory, and destroy.
+- `src/backend/validation.rs` validates each create request and selects its size before dispatch.
+- `src/backend/resumable.rs` implements pause and resume.
+- `src/backend/snapshots.rs` implements snapshot inventory, capture, recovery, inspection, and deletion.
+- `src/backend/capacity.rs` reports the account sizes with exact hourly prices.
+- `src/control/api.rs` defines the typed, injectable control boundary, `InstaboxControlApi`.
+- `src/control/client.rs` implements that boundary over the HTTP transport as `ReqwestInstaboxControlApi`.
+- `src/control/refusal.rs` maps create refusal codes to shared refusal types and reads their retry timing.
+- `src/transport/http.rs` enforces HTTPS, the redacted key, no redirects, and the response bound.
+- `src/transport/request.rs` validates routes and derives the delete confirmation.
+- `tests/instabox_control/mod.rs` runs the HTTP contracts and the shared probes.
+- `tests/instabox_control/support/fixture.rs` points the production clients at the local TLS fake server.
 
 ### Related Docs
 

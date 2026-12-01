@@ -1,12 +1,13 @@
 # InstaBox Adapter Contract
 
-Status: Nothing on this page is built yet. Plan milestones build
-[transport and configuration](../plans/instabox-adapter.md#milestone-4-crate-client-and-fake-server), [lifecycle, network policy, refusals, and capacity](../plans/instabox-adapter.md#milestone-5-lifecycle-and-account-capacity),
-[pause and resume](../plans/instabox-adapter.md#milestone-6-resumable-lifecycle), [snapshots](../plans/instabox-adapter.md#milestone-7-snapshots),
-[the workload boundary and processes](../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes), and [files](../plans/instabox-adapter.md#milestone-9-files).
-They then build [terminals](../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../plans/instabox-adapter.md#milestone-11-image-preparation),
+Status: These parts are not built yet:
+[the typed refusal of `spec_not_allowed` and `template_not_allowed`](../plans/instabox-adapter.md#milestone-5-lifecycle-and-account-capacity),
+[the workload boundary and processes](../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes), [files](../plans/instabox-adapter.md#milestone-9-files),
+[terminals](../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../plans/instabox-adapter.md#milestone-11-image-preparation),
 [port ingress](../plans/instabox-adapter.md#milestone-12-port-ingress), [screens and the complete harness](../plans/instabox-adapter.md#milestone-13-screens),
-and [live tests](../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
+and [the live tests](../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
+Today both refusal codes are delivery-ambiguous, so a Free account's refusal
+of a one-shot create is not yet a typed provider refusal.
 
 The InstaBox adapter implements lifecycle, resumable lifecycle, saved
 snapshots, image preparation, processes, files, terminals, port ingress,
