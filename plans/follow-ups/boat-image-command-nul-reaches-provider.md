@@ -64,14 +64,6 @@
     raises `ValueError: embedded null byte`. A local Python run confirms that
     error. The phase stream ends without a start, and `run` returns
     `BackendUnavailable` (`image_phase.rs:92-125`).
-    - Since 1 December 2026, read and write attempts write the root-owned
-      `finished` marker, as process attempts do. The `read` action writes it
-      whenever it ends, also on an error
-      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:100-104`).
-      The write wrapper `writer` writes it after the shared writer or
-      reconciler exits (`files.py:84-91`). That change is in `files.py`, and
-      `process.py` did not change. So the evidence of this item at
-      `process.py:17` still holds.
   - On 2026-11-30 the final review call chose where the check lives. It
     rejects a NUL byte in the setup script and in each verification command
     inside `ImagePhaseRequest::new`. Its regression test sees zero provider
@@ -182,6 +174,12 @@
     that both adapters call. The shared argument validator in **Background**
     here would add the NUL rule to that function. Neither item waits for the
     other.
+  - `plans/follow-ups/boat-old-python-image-fails-after-caller-command.md`:
+    a weaker link, the same runner start, `process.py:17`. Here
+    `subprocess.Popen` refuses a NUL byte, so the phase fails before its
+    command starts. There the supervisor fails after the command started, on
+    an image with an old Python. The fixes do not conflict, and neither item
+    waits for the other.
 - **Recommendation:** A. It moves the existing failure before provider access
   with an error that names the caller's input, and it changes no shared rule.
 - **Action:** ask the user, because option A adds a new error at the shared

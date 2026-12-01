@@ -103,7 +103,7 @@
     `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_transcript_failure.py`
     mounts a 64 KiB tmpfs to force `ENOSPC` on the transcript.
   - Each helper call sends the helper sources of the adapter build in its
-    bundle (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:152-205`).
+    bundle (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:141-194`).
     A supervisor keeps the code that it started with. So a newer identity
     helper can read an entry that an older supervisor completed.
 - **Problem:**
@@ -137,7 +137,7 @@
     - The lookup that loses the `unlink` race gets `FileNotFoundError`.
       `terminal_dispatch` turns it into exit 44 (`terminal_control.py:205-206`).
       The adapter reads exit 44 as no record and reports `NotFound`
-      (`crates/sandbox-boat/src/backend/terminal_record.rs:38-40`, `:69`).
+      (`crates/sandbox-boat/src/backend/terminal_record.rs:35-37`, `:65`).
     - So B needs the exclusive lock, or an `unlink` that tolerates the race.
       This adds to its cost.
     - B cannot recover a completion that fails before the replace, for
@@ -167,7 +167,7 @@
     - Seven test places check or write the word `pending`, all under
       `crates/sandbox-runtime-assets/tests/trusted_runtime/`:
       `terminal_capture_tests.rs:73`, `:95`, `:153`, and `:176`,
-      `terminal_supervisor_tests.rs:65`, `terminal_identity_tests.rs:185`,
+      `terminal_supervisor_tests.rs:65`, `terminal_identity_tests.rs:189`,
       and `terminal_transcript_failure.py:56`. A new pending word changes
       them. The close case of
       `plans/follow-ups/boat-stall-tests-race-and-skip-close.md` adds an
@@ -228,6 +228,11 @@
     file, `terminal_capture_tests.rs`. Its close case checks for the word
     `pending`, so option D here must change that place too if the close case
     lands first. Neither item waits for the other.
+  - `plans/follow-ups/ci-python-newer-than-test-minimum.md`: a weak link.
+    The full-disk test of option D follows `terminal_transcript_failure.py`,
+    which uses `fcntl.F_GETPIPE_SZ`, a Python 3.10 constant. That test must
+    keep to the documented test minimum, Python 3.10. That item decides
+    whether CI checks it. Neither item waits for the other.
 - **Recommendation:** D. It removes the second publication step that makes
   the window. It also removes the new file that a full disk can block after
   the transcript is stored. C is the direct fix if a later branch splits the

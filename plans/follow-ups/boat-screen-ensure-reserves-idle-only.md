@@ -41,7 +41,7 @@
     duration (`execution.rs:41-42`). Trusted maintenance reserves the
     helper's remaining time with `HelperDeadline`
     (`crates/sandbox-boat/src/runtime/configured.rs:161`,
-    `crates/sandbox-boat/src/backend/terminal_operations.rs:103`).
+    `crates/sandbox-boat/src/backend/terminal_operations.rs:101`).
   - `docs/boat-runtime.md:121-131` states the rule. Each `PATCH ttlSeconds`
     reserves at least the idle timeout, the remaining time reserved by this
     process, and the remaining time from Boat's `archiveAfter`. Streaming
@@ -146,9 +146,10 @@
     the two items together, so that the two adapters keep one rule.
   - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same
     reservation gap. Terminal close reserves only the idle timeout
-    (`crates/sandbox-boat/src/backend/terminal_operations.rs:71`), and option
-    A there lets a close wait up to its 30-second budget. Options C and D
-    here also cover close. Neither item waits for the other.
+    (`crates/sandbox-boat/src/backend/terminal_operations.rs:70`), and option
+    A there lets a close wait up to about 26 seconds of its 30-second
+    budget. Options C and D here also cover close. Neither item waits for
+    the other.
 - **Recommendation:** C. It gives every ordinary call its own deadline, as
   trusted maintenance already has. B is the smallest change that covers
   ensure alone.

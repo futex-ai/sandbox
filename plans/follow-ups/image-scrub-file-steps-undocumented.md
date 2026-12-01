@@ -44,10 +44,10 @@
     `image_as_workload` at
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:86-89`.
     The test case `credential_links` at
-    `crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py:317`
+    `crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py:313`
     pins that identity.
   - Boat runs its credential-environment check as root. Root reads the
-    environment of each live workload process, at `image_scrub.py:105-110`.
+    environment of each live workload process, at `image_scrub.py:104-109`.
   - Boat also runs the named-process stop, the drive work, the token
     removal, the staging cleanup, and the measurement as root.
   - Since 1 December 2026, the workload stop of the Boat scrub also selects

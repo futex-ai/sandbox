@@ -7,10 +7,10 @@
   `calummoore/boat-parity-terminals-b25n`, PR #22, review finding 11 of round
   3 and its finding check of 2026-11-29. The lane merged into
   `calummoore/boat-adapter-capability-parity-v3l7`.
-- **Location:** `crates/sandbox-boat/src/backend/terminal_output.rs:57`,
-  `crates/sandbox-boat/src/backend/terminal_output.rs:96`,
-  `crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:15`,
-  `crates/sandbox-boat/src/backend/terminal_record.rs:89`,
+- **Location:** `crates/sandbox-boat/src/backend/terminal_output.rs:61`,
+  `crates/sandbox-boat/src/backend/terminal_output.rs:100`,
+  `crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:13`,
+  `crates/sandbox-boat/src/backend/terminal_record.rs:85`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:42`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:79`.
 - **Reason:** The false result needs a rare interleaving with restored
@@ -32,14 +32,14 @@
     bootstrap, an upload, a run, and a cleanup.
 - **Background:**
   - Each poll of a Boat output read runs two helper calls
-    (`terminal_output.rs:56-110`). First, the identity helper resolves the
+    (`terminal_output.rs:60-114`). First, the identity helper resolves the
     record under the shared storage lock. The lock ends when that helper
     exits. Then a separate `read` attempt exports the transcript through the
-    generic file export, without the storage lock (`transcript.rs:15-41`).
+    generic file export, without the storage lock (`transcript.rs:13-39`).
   - When the export finds no transcript and the record is `Ready`, the read
     polls again. Any other state returns `NotFound(Terminal)`. At the end of
     the wait, it returns empty bytes with the state `Ready` and `total_size`
-    equal to the caller's offset (`terminal_output.rs:88-105`).
+    equal to the caller's offset (`terminal_output.rs:92-109`).
   - This copies the E2B rule that a missing transcript means "no output
     yet". On Boat, that rule has no valid case. The supervisor creates the
     transcript before it publishes the record
@@ -66,10 +66,10 @@
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:100-105`).
   - The Rust identity read maps exits 46 and 49 to the internal error "Boat
     terminal identity record is invalid or conflicts"
-    (`terminal_record.rs:89`, `:94-96`). Input maps them to "Boat terminal
+    (`terminal_record.rs:85`, `:90-92`). Input maps them to "Boat terminal
     input was refused" (`crates/sandbox-boat/src/runtime/configured/terminals.rs:164-166`).
     Close maps every exit except 0 and 44 to "Boat terminal close could not
-    confirm the selector" (`crates/sandbox-boat/src/backend/terminal_operations.rs:84-95`).
+    confirm the selector" (`crates/sandbox-boat/src/backend/terminal_operations.rs:82-93`).
 - **Problem:**
   - Restored cleanup can remove the storage between the two helper calls of
     one poll. A zero-wait read then returns `Ok` with the state `Ready` and
@@ -104,14 +104,21 @@
       the result.
     - Write the root-owned `finished` marker in the combined helper whenever
       it ends, also on an error. Otherwise the image staging step keeps its
-      chunks.
-      - Since 1 December 2026, read and write attempts write that marker, as
-        process attempts do. The `read` action writes it whenever it ends,
-        also on an error
-        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:100-104`).
-        The write wrapper `writer` writes it after the shared writer or
-        reconciler exits (`files.py:84-91`). The transcript export runs the
-        same `read` action (`transcript.rs:49`), so it writes the marker too.
+      chunks. A failure to save the marker must not change the exit status
+      of the action, as in `dispatch()`.
+      - Since 1 December 2026, read, write, and reconcile attempts write that
+        marker in one completion step at the end of `dispatch()`
+        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:94-122`).
+        A read is marked whenever its action ends, also on an error
+        (`:99-101`, `:119-122`). A write or a reconciliation is marked after
+        the shared writer or reconciler returns its exit status (`:104-110`).
+        The step is best effort: a failure to save the marker (`OSError` or
+        `ValueError`) does not change the exit status of the action. The test
+        `completion_record_failures_preserve_committed_and_missing_file_results`
+        (`crates/sandbox-runtime-assets/tests/trusted_runtime/file_tests.rs:33-63`)
+        covers it.
+      - The transcript export runs the same `read` action
+        (`transcript.rs:47`), so it writes the marker too.
       - The image staging step keeps its one rule: a valid marker and no
         write fence
         (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`).
@@ -178,7 +185,7 @@
     changes those drive steps. Neither item waits for the other.
   - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same code.
     That item copies the drop guard of the transcript export
-    (`transcript.rs:34`), and option C here replaces that export. Keep the
+    (`transcript.rs:32`), and option C here replaces that export. Keep the
     guard in the combined helper.
   - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`: the
     lock timeout becomes one more cause of `BackendUnavailable`. That item
@@ -204,6 +211,11 @@
       becomes `BackendUnavailable` too.
     - Option A there also releases the storage lock before the close waits.
       Neither item waits for the other.
+  - `plans/follow-ups/trusted-helpers-lack-one-directory-api.md`: the same
+    walk, `terminal_path_parent`. That item gives the trusted helpers one
+    directory API. If it lands first, the combined helper of option C here
+    opens terminal storage through that API, with the root rule of terminal
+    storage. Neither item waits for the other.
 - **Recommendation:** C. One shared lock covers the record, the selector,
   and the transcript open, so no interleaving can mix two storage states. It
   also halves the helper calls of each poll.

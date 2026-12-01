@@ -141,16 +141,33 @@
     - Keep the `finished` marker of the process supervisor
       (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:52-61`).
       B changes `process.py`, and the image staging step needs that marker.
-      - Since 1 December 2026, read and write attempts write the root-owned
-        `finished` marker, as process attempts do. The `read` action writes
-        it whenever it ends, also on an error
-        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:100-104`).
-        The write wrapper `writer` writes it after the shared writer or
-        reconciler exits (`files.py:84-91`). That change did not touch
-        `process.py`.
+      - Since 1 December 2026, read, write, and reconcile attempts write the
+        root-owned `finished` marker, as process attempts do. They write it
+        in one completion step at the end of `dispatch()`
+        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:94-122`).
+        A read is marked whenever its action ends, also on an error
+        (`:99-101`, `:119-122`). A write or a reconciliation is marked after
+        the shared writer or reconciler returns its exit status
+        (`:104-110`). The step is best effort: a failure to save the marker
+        (`OSError` or `ValueError`) does not change the exit status of the
+        action. The test
+        `completion_record_failures_preserve_committed_and_missing_file_results`
+        (`crates/sandbox-runtime-assets/tests/trusted_runtime/file_tests.rs:33-63`)
+        covers it. That change did not touch `process.py`.
       - The image staging step keeps its one rule: a valid marker and no
         write fence
         (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`).
+    - If B adds a helper module, add it to `source_map`
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:165-194`)
+      and to the source lists of the production loader (`loader.py:87-94`).
+      The real-account tests then get it with no second list. Since
+      1 December 2026, the real-account fixture builds each test bundle with
+      `Bundle::new`, which takes its sources from `source_map`. It uses a
+      test layout with neutral values (`test-terminal-identity-v1`,
+      `test-terminal`, `.test-write-`), and then puts the test's JSON
+      manifest into the `manifest` field
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:71-83`,
+      `:105-112`). `helper_sources.rs` holds only the loader.
   - **C.** Run the helper in its own cgroup, kill the cgroup, and confirm
     that it is empty. This also stops processes that leave the group.
     Effort: Large. It needs cgroup v2 control inside Boat sandboxes. No doc
@@ -245,10 +262,17 @@
     `loader.py`. Its option B adds a module to the source lists at
     `loader.py:87-94`, and option B here adds the release cutoff to the same
     file. The changes do not conflict.
-  - `plans/follow-ups/boat-tests-copy-helper-source-map.md`: the same loader,
-    `loader.py`. If option B here adds a helper module, the copied source map
-    of the real-UID tests must get it too. Until that item is fixed, the
-    real-UID tests can pass with a module that production lacks.
+  - `plans/follow-ups/boat-reconcile-limit-shorter-than-e2b.md`: the same
+    function, `Attempt::cleanup`
+    (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:148-157`). That
+    item gives reconciliation a longer limit, and it keeps the 2-second
+    cleanup call that option D here must stay inside. Neither item waits
+    for the other.
+  - `plans/follow-ups/boat-old-python-image-fails-after-caller-command.md`:
+    a weaker link, the same file, `process.py`. That item records that the
+    runner fails at `process.py:41` on an image with Python older than 3.9,
+    after the caller command started. Its fix is a check in bootstrap, so
+    option B here does not change it. Neither item waits for the other.
 - **Recommendation:** B. It closes both gaps with one change, it needs no
   provider call at the cutoff, and it costs less than C. C best protects the
   codebase, because it also stops processes that leave the group, but it

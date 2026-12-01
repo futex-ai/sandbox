@@ -1,0 +1,200 @@
+# Trusted helpers lack one directory API
+
+- **Severity:** Medium. **Effort:** Large. **Confidence:** Medium. **Harder later:** Yes.
+- **Kind:** Fix after merge.
+- **Category:** Security.
+- **Added:** 2026-12-01, from the branch
+  `calummoore/instabox-shared-helpers-and-fixes-n11o`, review round 1
+  finding 1 and its finding check. The final call of 1 December 2026 fixed
+  bootstrap in commit `e463cdb` and kept one directory API for all helpers
+  for after the merge.
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:29`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:14`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/abandon.py:9`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:6`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:1`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_paths.py:21`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:172-181`.
+- **Reason:** Commit `e463cdb` already protects the bootstrap paths that the
+  review found, and one API changes the directory handling of every helper
+  beyond the reviewed diff.
+
+- **Terms:**
+  - **Trusted helpers:** the root Python helpers under
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/`. Boat runs
+    them today, and the InstaBox adapter will run them too.
+  - **Workload:** the restricted non-root account that runs caller code.
+  - **No-follow traversal:** a walk that opens each part of a path with
+    `O_NOFOLLOW`, relative to the descriptor of its parent. A symlink in the
+    path then fails the open.
+  - **Runtime layout:** the checked paths and names that an adapter gives to
+    the helpers (`RuntimeLayout`,
+    `crates/sandbox-runtime-assets/src/trusted_runtime/layout.rs`).
+- **Background:**
+  - The helpers run as root. Since commit `e463cdb` of 1 December 2026, the
+    runtime layout names four directories: the controller home, the staging
+    root, the root state, and the workspace (`layout.rs:82-87`). Terminal
+    storage is not a layout setting. It is the child `terminals` of the root
+    state (`layout.rs:121-124`,
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:60`).
+  - Each helper reaches its directories through its own no-follow
+    traversal. There are six, and each keeps its own ancestor rule:
+    - `directory_parent` and `directory` in `bootstrap.py:29` and `:43`.
+      Each ancestor must belong to root or to the expected owner, and no
+      group or other account may write it, unless root owns it and it is
+      sticky (`check_ancestor`, `bootstrap.py:20-25`). For the workspace, the
+      expected owner is root (`prepare_workspace`, `:99-104`).
+    - `terminal_path_parent` in `terminal_storage.py:6-25`. Each ancestor
+      below `/` must belong to root, and no group or other account may write
+      it, unless it is sticky (`:18-21`).
+    - `open_path` in `loader.py:14-27`, `directory` in `abandon.py:9-19`,
+      `confined_file` in `files.py:1-17`, and `image_directory` in
+      `image_paths.py:21-37`. These four check no ancestor. They only refuse
+      symlinks, and their callers check the leaf where they need to.
+  - `clean_attempt` removes the two attempt directories by full path:
+    `os.rmdir(staging_root + '/' + attempt)` and
+    `os.rmdir(state_root + '/' + attempt)` (`common.py:180-181`). Today the
+    parents are private: the controller owns the staging root with mode
+    `0700`, and root owns the root state.
+  - Two removals through descriptors already exist: `remove` in
+    `abandon.py:22-44`, and `image_remove_staging_directory` in
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:50`.
+  - Some root operations take full paths outside these walks:
+    - The unmount steps run `mountpoint`, `fusermount3`, and `umount -l` on
+      the full path of the drive mount
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:30-39`,
+      `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:48-59`).
+      Before that, each step checks the parent of the mount through a
+      descriptor (`terminal_cleanup.py:25-29`, `image_scrub.py:36-45`).
+    - The shared writer and reconciler have their own walks
+      (`crates/sandbox-runtime-assets/src/regular_file_write.py:46`, `:55`,
+      `crates/sandbox-runtime-assets/src/regular_file_cleanup.py:38`, `:51`).
+      Both adapters run them as whole scripts in their own namespace. Boat
+      runs them at `files.py:81-86`, and E2B runs them too.
+  - Review round 1 of this branch found that bootstrap called `mkdir` and
+    `chown` on full paths before it checked them. A symlink in a parent
+    directory could redirect both calls. A local test on the base branch
+    showed that a parent symlink redirected `os.mkdir`, and that the
+    `O_NOFOLLOW` open went through the parent symlink. Boat's layout and the
+    planned InstaBox layout were safe.
+  - Commit `e463cdb` of 1 December 2026, on the branch
+    `calummoore/instabox-shared-helpers-and-fixes-n11o`, fixed bootstrap. It
+    now creates the staging root and the workspace through checked parent
+    descriptors, and it changes their owner with `fchown` on the opened leaf
+    (`owned_directory`, `bootstrap.py:63-76`; `staging_directory`,
+    `:79-96`; `prepare_workspace`, `:99-104`). The test
+    `bootstrap_rejects_a_workspace_parent_symlink_without_creating_the_workspace`
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/bootstrap_tests.rs:76-106`)
+    covers it.
+  - The final call of 1 December 2026 kept one directory API for after the
+    merge, because it changes the directory handling of every helper beyond
+    the reviewed diff, and because the InstaBox lanes will use it.
+  - The severity is Medium, not High, because no current layout lets the
+    workload redirect a root operation. The class is a risk for later
+    layouts and later callers. The confidence is Medium, because the code
+    shows the separate walks and the removal by full path, but nobody showed
+    a redirect with a current layout.
+- **Problem:** Each helper builds its own path walk, with its own checks, and
+  `clean_attempt` still removes directories by full path. Nothing in the code
+  stops a new root call on a full path, or a walk without the ancestor
+  checks. Three earlier defects of this kind each needed a review to find.
+- **Impact if no action:** A later helper or layout can let caller code
+  redirect a root directory creation, ownership change, or removal outside
+  the configured tree. Each new caller of the helpers, such as the InstaBox
+  adapter, adds work to the fix.
+- **Root question:** How do the trusted helpers create, open, and remove
+  directories so that no path string that the workload can change redirects
+  a root operation?
+- **Options:**
+  - **A.** Fix only the removal by full path. `clean_attempt` removes the
+    attempt directories through descriptors of their parents, for example
+    with `remove` of `abandon.py:22-44` or `image_remove_staging_directory`
+    of `image_staging.py:50`. The six walks stay apart. Effort: Small.
+    - Cost: the six walks stay separate copies with different rules, and a
+      new helper can still add a call on a full path.
+  - **B.** Keep the code, and add a check over the helper sources. The check
+    fails on a root call that takes a path without `dir_fd`, such as
+    `os.mkdir`, `os.rmdir`, `os.chown`, or `os.open`. Effort: Medium.
+    - Cost: it needs an allow list for the correct absolute opens, such as
+      `os.open('/', FLAGS)` at the start of each walk and the reads under
+      `/proc`. It finds calls, but it does not unify the six walks. It is a
+      check for the class, so it needs the user.
+  - **C.** Give the helpers one directory API, rooted in descriptors that the
+    adapter controls. Effort: Large.
+    - One helper module opens a directory from a trusted descriptor with a
+      no-follow walk. It creates a leaf through its parent descriptor, hands
+      the leaf over with `fchown`, and removes a child through its parent
+      descriptor. It can start from `remove` of `abandon.py:22-44` and
+      `image_remove_staging_directory` of `image_staging.py:50`.
+    - Move the six walks and `clean_attempt` onto that module.
+      `clean_attempt` then removes the attempt directories through
+      descriptors of the staging root and the root state.
+    - Each walk keeps its present ancestor rule, which its caller gives to
+      the module: the owner rule of bootstrap, the root rule of terminal
+      storage, and no ancestor rule for the loader, abandonment, the file
+      helpers, and the image paths. So C adds no new rejection.
+    - A stricter rule for the four walks that check no ancestor today would
+      add a new rejection. For example, `confined_file` walks to caller files
+      below the workspace, whose directories the workload owns. That part
+      needs the user.
+    - C does not cover the unmount commands. `mountpoint`, `fusermount3`,
+      and `umount -l` take a path string, so they keep their parent checks.
+    - C does not cover the walks of the shared writer and reconciler. Both
+      adapters run them as whole scripts in their own namespace, so they can
+      use the API only if each script carries it. That changes an asset that
+      E2B runs.
+    - Add a real-account case with a parent symlink for each operation:
+      create, open, hand over, and remove.
+    - Cost: every helper and its real-account tests change. A fault in the
+      shared module reaches every helper at once.
+- **Left out:**
+  - A path check followed by a call on the full path. The path can change
+    between the check and the call.
+  - `openat2` with `RESOLVE_BENEATH` or `RESOLVE_NO_SYMLINKS` as a separate
+    option. It is one way to build C, not another approach. The Python `os`
+    module has no wrapper for it.
+  - Restrict layouts to direct children of known trusted directories. It
+    limits the places that adapters can configure, and it does not cover the
+    removal by full path.
+  - Change nothing, or add a README rule. Neither stops a new call on a full
+    path.
+- **Wider fix:** C. One API makes the checked descriptor walk the only way
+  that a helper reaches a directory.
+- **Previous examples:**
+  - Commit `0bb5791` of 2026-09-21, on the branch `calummoore/halifax-v2`,
+    made E2B terminal storage creation and cleanup reject symlink traversal.
+  - Commit `1928e2c` of 2026-11-28, on the branch
+    `calummoore/boat-parity-terminals-b25n`, made Boat restored cleanup
+    remove the drive directory without following a symlink.
+  - Review round 1 of this branch found that bootstrap called `mkdir` and
+    `chown` on full paths. Commit `e463cdb` fixed it.
+- **Related:**
+  - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same code.
+    Its option D adds a trusted deletion path for expired attempts to
+    bootstrap, beside `clean_attempt`. If that item lands first, C must also
+    move that deletion onto the new API. Neither item waits for the other.
+  - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same
+    helpers. Its option B moves the unmount check and the drive removal into
+    one shared stop module. If C lands first, that module removes the drive
+    directory through the new API. The unmount commands stay outside C.
+    Neither item waits for the other.
+  - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
+    the same walk, `terminal_path_parent`. Its option C adds one combined
+    helper that opens the transcript under the storage lock. If C here lands
+    first, that helper opens terminal storage through the new API, with the
+    root rule of terminal storage. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: the same
+    walk, `image_directory`. Its option B moves the temporary-entry rule and
+    the credential-file check into one shared asset that E2B runs as a whole
+    script. That asset can use the new API only if it carries it. Neither
+    item waits for the other.
+  - `plans/follow-ups/boat-old-python-image-fails-after-caller-command.md`:
+    the same file, `bootstrap.py`. Its option A adds a Python version check
+    to bootstrap. C changes how bootstrap creates its directories. The
+    changes do not conflict, and neither item waits for the other.
+- **Recommendation:** C. It makes one checked walk the only way that a helper
+  creates, opens, or removes a directory, before the InstaBox adapter adds
+  callers.
+- **Action:** fix after merge, apply C, because it changes the directory
+  handling of every helper beyond the reviewed diff, and commit `e463cdb`
+  already protects bootstrap.

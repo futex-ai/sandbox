@@ -68,7 +68,7 @@
       outer `timeout` of `namespace_python`.
   - **B.** Keep a real drive-helper fixture alive after KILL with ptrace, as
     the image case `scrub_survivor` does
-    (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py:248-269`).
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py:244-265`).
     No fake tool is needed. Effort: Medium.
     - Cost: ptrace in the namespace fixture. The test must release the
       traced process on every path, or it leaves a stopped process behind.

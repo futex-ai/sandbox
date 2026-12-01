@@ -11,7 +11,7 @@
 - **Location:** `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_recorder_faults.py:50-90`,
   `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_capture_tests.rs:38-57`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_pty.py:116-165`,
-  `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_identity_tests.rs:229-262`.
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_identity_tests.rs:233-266`.
 - **Reason:** The owner's third fix round has ended, and both problems are in
   tests, so no product behaviour waits for them.
 
@@ -82,7 +82,7 @@
     and `blocked_at` (`terminal_pty.py:148-158`).
   - The real-UID close test
     `terminal_close_ends_the_session_and_retains_the_record_and_transcript`
-    (`terminal_identity_tests.rs:229-262`) closes a live shell that ignores
+    (`terminal_identity_tests.rs:233-266`) closes a live shell that ignores
     TERM. Its shell never exits on its own, and it never holds the transcript
     pipe full.
   - On a close, the supervisor fallback ends a recorder that does not stop.
@@ -92,15 +92,15 @@
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:10`,
     `:175-184`). On a timeout it exits with code 49. The adapter then returns
     "Boat terminal close could not confirm the selector"
-    (`crates/sandbox-boat/src/backend/terminal_operations.rs:93-95`).
+    (`crates/sandbox-boat/src/backend/terminal_operations.rs:91-93`).
   - So `Failed` with a pending entry cannot tell the window path from the
     supervisor fallback. The exit code of `terminal-close` can: with the
     fallback, the 2.75-second close wait expires before the fallback ends.
   - In a test, the close helper keeps the real clock. Only the supervise run
     gets the fault loader
-    (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:158-181`).
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:157-180`).
     `Attempt::run("terminal-close")` uses the plain loader
-    (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:129-146`).
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:148-165`).
   - `terminal_input_clock.py` freezes `time.monotonic` and advances it at a
     selector event (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_input_clock.py:50-57`).
     The loader runs after the fixture, so the fixture can replace the clock
@@ -182,7 +182,7 @@
   - A product change that keeps the close deadline apart from the pipe-wait
     count. It changes product code, and the rule still needs its test, so it
     replaces neither A nor C.
-  - The existing close test as the host (`terminal_identity_tests.rs:229`).
+  - The existing close test as the host (`terminal_identity_tests.rs:233`).
     Its shell never exits on its own, so it cannot reach the stalled state
     after a natural exit.
   - One shared clock module for every real-UID fixture. The clock of A
@@ -213,6 +213,12 @@
     of cause, real time that decides a test result. That item covers the
     fake-server terminal harness, and this item covers the real-UID fixture,
     so the fixes stay separate. Neither item waits for the other.
+  - `plans/follow-ups/ci-python-newer-than-test-minimum.md`: the same
+    fixture file. The stall hook sets the pipe size with
+    `fcntl.F_SETPIPE_SZ` (`terminal_recorder_faults.py:68`), a Python 3.10
+    constant, and the README sets Python 3.10 as the test minimum. The new
+    hook of option A must keep to that minimum. That item decides whether CI
+    checks it. Neither item waits for the other.
 - **Recommendation:** A. It follows the fake-clock rule, and it builds the
   controls once for both cases. Take the close case of C only if the clock of
   A cannot be built.

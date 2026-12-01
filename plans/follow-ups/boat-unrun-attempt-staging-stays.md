@@ -10,7 +10,7 @@
 - **Location:** `crates/sandbox-boat/src/runtime/configured/terminals.rs:108`,
   `crates/sandbox-boat/src/runtime/configured/terminals.rs:140`,
   `crates/sandbox-boat/src/trusted_runtime/attempt.rs:170`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:59`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:123`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/abandon.py:47`,
   `crates/sandbox-boat/src/process/launch.rs:64`,
   `crates/sandbox-boat/src/process/cleanup.rs:12`,
@@ -23,10 +23,10 @@
     hex ID. Its controller staging is `/home/user/.sandbox-boat/<ID>/`, and
     its root state is `/var/lib/sandbox-boat/<ID>/`. Boat's validated
     `RuntimeLayout` gives both roots
-    (`crates/sandbox-boat/src/trusted_runtime/layout.rs:12-13`), and
+    (`crates/sandbox-boat/src/trusted_runtime/layout.rs:9-10`), and
     `attempt.rs:105-107` builds the path of a staged file under the staging
     root. Bootstrap creates both as private `0700` directories
-    (`bootstrap.py:79`, `:147`), and the loader checks their owners and modes
+    (`bootstrap.py:143`, `:191`), and the loader checks their owners and modes
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:76-79`).
   - **Bundle:** the staged `bundle.json` of an attempt, with the helper
     sources and the manifest. A process manifest holds the caller's argv,
@@ -66,26 +66,41 @@
     and it ignores the result of its `clean` call (`files/read.rs:44-58`). If
     a caller drops the read, or `clean` fails, the staged chunks stay. The
     transcript read sets the guard
-    (`crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:34`).
+    (`crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:32`).
   - Bootstrap already takes an attempt lock in `attempt_allocation`
-    (`bootstrap.py:59-70`), and the abandon helper takes the same lock
+    (`bootstrap.py:123-134`), and the abandon helper takes the same lock
     (`abandon.py:69`). The process path revokes a waiting supervisor with a
     `cancel` marker (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:9`).
   - The image scrub removes only staging with a trusted `finished` marker,
     and it skips fenced attempts
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`).
-    Since 1 December 2026, the `read` action writes that marker whenever it
-    ends, also on an error
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:100-104`).
-    So the image scrub now removes the chunks of a file read whose `read`
-    action ran, also when the caller dropped the read or its `clean`
-    failed. The test
-    `image_staging_cleanup_removes_completed_file_reads_without_clean`
-    (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:123-153`)
-    covers it. Outside image preparation, those chunks still stay until the
-    sandbox is deleted. A read that stops before its `read` action runs
-    leaves its bundle without a marker. None of the other cases above writes
-    that marker.
+    Read, write, and reconcile attempts write that marker in one completion
+    step at the end of `dispatch()`
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:94-122`).
+    A read is marked whenever its action ends, also on an error (`:99-101`,
+    `:119-122`). A write or a reconciliation is marked after the shared
+    writer or reconciler returns its exit status (`:104-110`).
+    - So the image scrub now removes the chunks of a file read whose `read`
+      action ran, also when the caller dropped the read or its `clean`
+      failed. The test
+      `image_staging_cleanup_removes_completed_file_reads_without_clean`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:123-153`)
+      covers it. Outside image preparation, those chunks still stay until
+      the sandbox is deleted.
+    - A read that stops before its `read` action runs leaves its bundle
+      without a marker. None of the other cases above writes that marker.
+    - The completion step is best effort. A failure to save the marker
+      (`OSError` or `ValueError`) does not change the exit status of the
+      action. The test
+      `completion_record_failures_preserve_committed_and_missing_file_results`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/file_tests.rs:33-63`)
+      covers it.
+    - So when the save of the marker fails and the bounded `clean` also
+      fails, the staging of a completed read, write, or reconciliation stays
+      without a marker. `Attempt::cleanup` gives `clean` 2 seconds
+      (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:148-157`). The
+      image staging step keeps that staging, because it removes only staging
+      with a valid marker.
   - `docs/boat-runtime.md:169-174` states the result for input today: "The
     input helper removes the input bytes after delivery and after a failure
     that it detects. When the helper never runs, for example because the
@@ -98,18 +113,20 @@
     confirmed cleanup remove transient attempt staging." No protocol doc
     requires the removal of the staging of a terminal launch that never ran.
   - The finding check of 2026-11-29 graded the finding Low. The launch
-    leftover is about 97 KB: the 72,348 bytes of helper sources as base64,
+    leftover is about 97 KB: the 72,407 bytes of helper sources as base64,
     and the manifest. The workload cannot read it. The same check then found
     the input bytes and the process bundles. They hold caller data, so this
     item grades Medium.
   - The review of 2026-11-29 recommended B. The finding check changed the
     recommendation to D.
 - **Problem:** Staging that no live attempt owns stays on the sandbox disk
-  until the sandbox is deleted. This covers four cases:
+  until the sandbox is deleted. This covers five cases:
   - the bundle of a terminal launch that never ran
   - the caller's terminal input bytes
   - a process bundle with argv, cwd, and environment
   - the chunks of a dropped file read
+  - the staging of a completed read, write, or reconciliation whose marker
+    save and bounded `clean` both failed
 - **Impact if no action:** The workload cannot read the leftovers, and the
   caller still gets `BackendUnavailable` and a correct recovery. But caller
   data, such as terminal input, can stay on disk and reach a saved snapshot
@@ -164,6 +181,10 @@
       starts, and file reads. It still covers file reads outside image
       preparation. It can also let the image staging step accept an expired
       lease.
+    - It also covers the staging of a completed read, write, or
+      reconciliation that has no marker, because the save of the marker and
+      the bounded `clean` both failed. The lease expires, and bootstrap
+      removes that staging when no write fence holds it.
     - Cost: a new trusted deletion path in shared code. It reaches process
       and file attempts. Each lease must outlast every live use, including a
       detached supervisor that keeps its bundle until it publishes its record.
@@ -171,7 +192,7 @@
     `runtime/configured/terminals.rs:108` and in the docs. The leftover stays,
     and a later image can capture it. Effort: Small.
   - With C or D, add the missing `abandon_on_drop` guard to `files/read.rs`
-    too, as `transcript.rs:34` does.
+    too, as `transcript.rs:32` does.
   - When the fix lands, update `docs/boat-runtime.md:169-174` and
     `crates/sandbox-boat/README.md:213`.
 - **Left out:**
@@ -192,8 +213,8 @@
 - **Previous examples:** The image scrub's completed-staging removal
   (`image_staging.py:72-94`) is the only reclaim path today. It needs a
   `finished` marker. Process supervisors publish it, and since 1 December
-  2026 the `read` action and the write wrapper publish it too
-  (`files.py:84-91`, `:100-104`).
+  2026 the completion step of `dispatch()` publishes it for read, write, and
+  reconcile attempts (`files.py:94-122`).
 - **Related:**
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     attempt lifecycle in `attempt.rs` and `process/cleanup.rs`. Its option B
@@ -209,6 +230,25 @@
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py`. Its
     option B adds a module to the source lists at `loader.py:87-94`. The
     changes do not conflict.
+  - `plans/follow-ups/trusted-helpers-lack-one-directory-api.md`: the same
+    code. That item gives the trusted helpers one descriptor-based directory
+    API for creation, opening, and removal, including bootstrap and
+    `clean_attempt`
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:172-181`).
+    Option D here adds a trusted deletion path for expired attempts to
+    bootstrap. Build that deletion on the API of that item if it lands
+    first. Neither item waits for the other.
+  - `plans/follow-ups/boat-reconcile-limit-shorter-than-e2b.md`: the same
+    function, `Attempt::cleanup`
+    (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:148-157`). That
+    item gives reconciliation a longer limit, and it keeps the 2 seconds of
+    `clean`. The record-failure leftover here occurs when that bounded
+    `clean` fails. Neither item waits for the other.
+  - `plans/follow-ups/boat-old-python-image-fails-after-caller-command.md`:
+    a weaker link, the same file, `bootstrap.py`. Its option A adds a Python
+    version check at the start of bootstrap, and option D here adds the
+    removal of expired attempts to bootstrap. The changes do not conflict,
+    and neither item waits for the other.
 - **Recommendation:** D. It covers every attempt kind that a stop can
   strand, not only detached starts.
 - **Action:** fix after merge, apply D, because the case is rare and the

@@ -9,7 +9,7 @@
   2026-11-28 joined them into one follow-up with a fuller fixture.
 - **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:8-12`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:71-83`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:92-110`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:92-109`,
   `crates/sandbox-e2b/src/backend/image_realization.rs:63-69`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:11-26`.
 - **Reason:** The review fixed the Boat copy directly, and this wider fix
@@ -59,9 +59,9 @@
       IDs belongs in the shared asset of option B.
   - `image_credential_environment` at `image_scrub.py:92-95` fails on a
     nonempty listed variable. `image_scrub` applies it to each live workload
-    process at `image_scrub.py:105-110`. It runs as root and reads
+    process at `image_scrub.py:104-109`. It runs as root and reads
     `/proc/<pid>/environ`, because each Boat scrub step runs as root, at
-    `crates/sandbox-boat/src/backend/image_scrub.rs:55-58`.
+    `crates/sandbox-boat/src/backend/image_scrub.rs:60-63`.
   - So both copies use the same names and the same nonempty test, but they
     read different environments. Boat workload processes start with a
     fresh environment, at `docs/boat-adapter.md:126-128`.
@@ -75,9 +75,9 @@
   - The real-UID fixtures of the Python rules run in the `trusted_runtime`
     test target of `sandbox-runtime-assets`, in
     `crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py`.
-    The temporary cases are in `scrub_helpers` at lines 207-245. The
+    The temporary cases are in `scrub_helpers` at lines 203-241. The
     credential cases are in `scrub_credentials`, `empty_credential`, and
-    `credential_links`, from line 291.
+    `credential_links`, from line 287.
   - `sandbox-runtime-assets` shares the file writer and the reconciler, at
     `crates/sandbox-runtime-assets/src/lib.rs:7-10`. Since 1 December 2026,
     it also holds the module `trusted_runtime` (`lib.rs:5`): the Python
@@ -135,7 +135,7 @@
     - The two adapters load Python helper source in different ways. Boat
       joins the image helper files into one source,
       `BoatSandboxBackend::image_helper_source`
-      (`crates/sandbox-boat/src/backend/image_scrub.rs:24-27`), and calls a
+      (`crates/sandbox-boat/src/backend/image_scrub.rs:27-30`), and calls a
       named entry. That function adds Boat's `image_token.py` to the shared
       image helper files that `image::helper_source` joins
       (`crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:11-26`).
@@ -201,6 +201,11 @@
     `image_scrub.py`. Its option B moves the drive-helper stop into a shared
     module, and option B here moves the file rules into a shared asset. The
     changes do not conflict.
+  - `plans/follow-ups/trusted-helpers-lack-one-directory-api.md`: the same
+    walk, `image_directory`. That item gives the trusted helpers one
+    directory API. The shared asset of option B here runs as a whole script
+    for E2B, so it can use that API only if it carries it. Neither item
+    waits for the other.
 - **Recommendation:** B. It removes the second copy and gives both providers
   one tested rule.
 - **Action:** fix after merge, apply B, because it changes the E2B scrub and

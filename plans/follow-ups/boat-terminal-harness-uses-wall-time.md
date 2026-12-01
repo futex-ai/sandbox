@@ -31,9 +31,9 @@
 - **Background:**
   - Boat terminal operations decide by these budgets:
     - the 30-second command budget
-      (`crates/sandbox-boat/src/backend/terminals.rs:30`)
+      (`crates/sandbox-boat/src/backend/terminals.rs:27`)
     - the 10-second identity-read limit
-      (`crates/sandbox-boat/src/backend/terminal_record.rs:16`)
+      (`crates/sandbox-boat/src/backend/terminal_record.rs:13`)
     - the 5-second read allowance and the 100-millisecond return reserve
       (`crates/sandbox-boat/src/backend/terminal_output.rs:21-22`)
     - the 3-second termination reserve
