@@ -48,7 +48,10 @@ async fn scrub_runs_in_order_with_configured_names_and_returns_measured_size() {
     );
     assert_eq!(calls[1].arguments, ["user", WORKLOAD]);
     assert_eq!(calls[2].arguments, ["user"]);
-    assert_eq!(calls[3].arguments, ["user"]);
+    assert_eq!(
+        calls[3].arguments,
+        ["user", "/home/user/.sandbox-boat", "/var/lib/sandbox-boat"]
+    );
     assert!(calls[4].arguments.is_empty());
 }
 

@@ -4,11 +4,12 @@ use sandbox_interface::{
     BackendStreamProcessRequest, Error, ProcessEventStream, ProcessStreamEvent,
     ProcessStreamOutcome, Result,
 };
+use sandbox_runtime_assets::trusted_runtime::manifest::Manifest;
 use tokio::time::Instant;
 
 use crate::{
     runtime::configured::BoatTrustedRuntime,
-    trusted_runtime::{attempt::Attempt, budget::StepError, manifest::Manifest},
+    trusted_runtime::{attempt::Attempt, budget::StepError},
 };
 
 use super::{

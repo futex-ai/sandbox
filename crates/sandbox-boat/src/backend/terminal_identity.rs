@@ -1,13 +1,9 @@
 //! Canonical durable Boat terminal provider references.
 
-use std::{fmt::Display, num::NonZeroU32, str::FromStr};
-
 use sandbox_interface::{BackendTerminal, Error, ProviderRef, Result, TerminalId, TerminalState};
-use uuid::Uuid;
+use sandbox_runtime_assets::trusted_runtime::manifest::TerminalSelector;
 
-use crate::{
-    runtime::configured::terminals::TERMINAL_STORAGE, trusted_runtime::manifest::TerminalSelector,
-};
+use crate::trusted_runtime::layout::TERMINAL_STORAGE;
 
 const PROVIDER_PREFIX: &str = "boat-pty-v1:";
 
@@ -34,26 +30,19 @@ impl TerminalIdentity {
             fields.next(),
         ) {
             (Some(id), Some(pid), Some(start), Some(boot), None) => {
-                let pid = canonical(pid).ok_or_else(invalid)?;
-                Self::from_record(id, pid, start, boot).ok_or_else(invalid)
+                let terminal_id = id
+                    .parse::<TerminalId>()
+                    .ok()
+                    .filter(|value| value.to_string() == id)
+                    .ok_or_else(invalid)?;
+                let selector = TerminalSelector::parse(pid, start, boot).ok_or_else(invalid)?;
+                Ok(Self {
+                    terminal_id,
+                    selector,
+                })
             }
             _ => Err(invalid()),
         }
-    }
-
-    pub(super) fn from_record(id: &str, pid: u32, start: &str, boot: &str) -> Option<Self> {
-        if pid > i32::MAX as u32 {
-            return None;
-        }
-        canonical::<u64>(start)?;
-        Some(Self {
-            terminal_id: canonical(id)?,
-            selector: TerminalSelector {
-                boot_id: canonical::<Uuid>(boot)?,
-                pid: NonZeroU32::new(pid)?,
-                start: start.to_owned(),
-            },
-        })
     }
 
     pub(super) fn terminal(&self, state: TerminalState) -> BackendTerminal {
@@ -75,15 +64,4 @@ impl TerminalIdentity {
     pub(super) fn log_name(&self) -> String {
         format!("{}.log", self.terminal_id)
     }
-}
-
-pub(super) fn canonical<T: FromStr + Display>(value: &str) -> Option<T> {
-    value
-        .parse::<T>()
-        .ok()
-        .filter(|parsed| parsed.to_string() == value)
-}
-
-pub(super) fn terminal_tag(prefix: &str, id: TerminalId) -> String {
-    format!("{prefix}{id}")
 }

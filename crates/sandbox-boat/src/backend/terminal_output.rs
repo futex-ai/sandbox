@@ -8,7 +8,7 @@ use sandbox_interface::{
 };
 use tokio::time::{Instant, sleep_until};
 
-use crate::{files::validation, runtime::configured::terminals::TERMINAL_STORAGE};
+use crate::{files::validation, trusted_runtime::layout::TERMINAL_STORAGE};
 
 use super::{
     access_gate::ReservePolicy,

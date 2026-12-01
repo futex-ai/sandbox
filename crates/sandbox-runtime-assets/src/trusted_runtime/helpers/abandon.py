@@ -4,8 +4,6 @@ import stat
 import sys
 
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-STAGE = '/home/user/.sandbox-boat'
-STATE = '/var/lib/sandbox-boat'
 
 
 def directory(path):
@@ -46,14 +44,14 @@ def remove(root, attempt):
         os.close(parent)
 
 
-def abandon(attempt):
+def abandon(staging_root, state_root, attempt):
     """Lock only the attempt directory, without waiting for shared initialization."""
     if len(attempt) != 32 or any(c not in '0123456789abcdef' for c in attempt):
         raise ValueError()
     attempt_fd = None
     try:
         try:
-            state_fd = directory(STATE)
+            state_fd = directory(state_root)
         except FileNotFoundError:
             state_fd = None
         if state_fd is not None:
@@ -69,14 +67,14 @@ def abandon(attempt):
             if info.st_uid != 0 or stat.S_IMODE(info.st_mode) & 0o077:
                 raise ValueError()
             fcntl.flock(attempt_fd, fcntl.LOCK_EX)
-        remove(STAGE, attempt)
-        remove(STATE, attempt)
+        remove(staging_root, attempt)
+        remove(state_root, attempt)
     finally:
         if attempt_fd is not None:
             os.close(attempt_fd)
 
 
 try:
-    abandon(sys.argv[1])
+    abandon(*sys.argv[1:])
 except BaseException:
     raise SystemExit(49)

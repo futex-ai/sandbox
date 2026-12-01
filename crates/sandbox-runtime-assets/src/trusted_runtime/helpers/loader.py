@@ -43,23 +43,11 @@ def terminal_arguments(action, argument):
     return {'input_cutoff': time.monotonic() + budget_ms / 1000}
 
 
-def load(home, state, controller, attempt, digest, action, argument=None):
-    if os.geteuid() != 0 or len(attempt) != 32 or any(c not in '0123456789abcdef' for c in attempt):
-        raise ValueError()
-    if len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
-        raise ValueError()
-    arguments = terminal_arguments(action, argument)
-    account = pwd.getpwnam(controller)
-    stage = open_path(home + '/.sandbox-boat/' + attempt)
-    state_fd = open_path(state + '/' + attempt)
-    for fd, uid in [(stage, account.pw_uid), (state_fd, 0)]:
-        info = os.fstat(fd)
-        if info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o700:
-            raise ValueError()
+def read_bundle(stage, controller_uid, attempt, digest):
     source = os.open('bundle.json', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
                      dir_fd=stage)
     info = os.fstat(source)
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != account.pw_uid or info.st_size > 2 * 1024 * 1024:
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != controller_uid or info.st_size > 2 * 1024 * 1024:
         raise ValueError()
     content = bytearray()
     while len(content) <= 2 * 1024 * 1024:
@@ -73,20 +61,37 @@ def load(home, state, controller, attempt, digest, action, argument=None):
     bundle = json.loads(content)
     if bundle['version'] != 1 or bundle['attempt'] != attempt:
         raise ValueError()
+    return bundle
+
+
+def load(staging_root, state, controller, attempt, digest, action, argument=None):
+    if os.geteuid() != 0 or len(attempt) != 32 or any(c not in '0123456789abcdef' for c in attempt):
+        raise ValueError()
+    if len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
+        raise ValueError()
+    arguments = terminal_arguments(action, argument)
+    account = pwd.getpwnam(controller)
+    stage = open_path(staging_root + '/' + attempt)
+    state_fd = open_path(state + '/' + attempt)
+    for fd, uid in [(stage, account.pw_uid), (state_fd, 0)]:
+        info = os.fstat(fd)
+        if info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o700:
+            raise ValueError()
+    bundle = read_bundle(stage, account.pw_uid, attempt, digest)
     os.chdir('/')
-    namespace = {'__name__': 'boat_trusted_runtime', 'bundle': bundle, 'stage': stage,
-                 'state_fd': state_fd, 'state_root': state, 'home_root': home,
+    namespace = {'__name__': 'trusted_runtime', 'bundle': bundle, 'stage': stage,
+                 'state_fd': state_fd, 'state_root': state, 'staging_root': staging_root,
                  'controller_uid': account.pw_uid, 'controller_gid': account.pw_gid,
                  'action': action, 'attempt': attempt, **arguments}
     sources = bundle['sources']
     for name in ['common', 'process', 'files']:
         exec(compile(base64.b64decode(sources[name], validate=True),
-                     '<boat-trusted-' + name + '>', 'exec'), namespace)
+                     '<trusted-' + name + '>', 'exec'), namespace)
     if action.startswith('terminal-'):
         for name in ['terminal_storage', 'terminal_identity', 'terminal_pty', 'terminal',
                      'terminal_control', 'terminal_cleanup']:
             exec(compile(base64.b64decode(sources[name], validate=True),
-                         '<boat-trusted-' + name + '>', 'exec'), namespace)
+                         '<trusted-' + name + '>', 'exec'), namespace)
         namespace['terminal_dispatch']()
     else:
         namespace['dispatch']()

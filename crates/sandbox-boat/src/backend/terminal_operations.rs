@@ -6,12 +6,12 @@ use sandbox_interface::{
     BackendInputRequest, Error, ProviderRef, ResourceKind, Result, TERMINAL_INPUT_MAX_BYTES,
     TerminalState,
 };
+use sandbox_runtime_assets::trusted_runtime::{
+    exit_codes, manifest::Manifest, staged::StagedPayload,
+};
 use tokio::time::Instant;
 
-use crate::{
-    runtime::configured::{BoatTrustedRuntime, terminals::TERMINAL_STORAGE},
-    trusted_runtime::{manifest::Manifest, staged::StagedPayload},
-};
+use crate::{runtime::configured::BoatTrustedRuntime, trusted_runtime::layout::TERMINAL_STORAGE};
 
 use super::{
     access_gate::ReservePolicy,
@@ -49,7 +49,7 @@ pub(super) async fn write(
     access
         .input(
             Manifest::TerminalInput {
-                storage: TERMINAL_STORAGE,
+                storage: TERMINAL_STORAGE.to_owned(),
                 terminal_id: identity.terminal_id,
                 expected: identity.selector,
                 tag_prefix: prefix.to_owned(),
@@ -73,7 +73,7 @@ pub(super) async fn close(
         .helper(
             "terminal-close",
             Manifest::TerminalClose {
-                storage: TERMINAL_STORAGE,
+                storage: TERMINAL_STORAGE.to_owned(),
                 terminal_id: identity.terminal_id,
                 expected: identity.selector,
                 tag_prefix: tag_prefix(backend).to_owned(),
@@ -84,7 +84,8 @@ pub(super) async fn close(
     if BoatTrustedRuntime::helper_succeeded(&output) {
         return Ok(());
     }
-    if output.normal && output.stdout.is_empty() && output.exit_code == Some(44) {
+    if output.normal && output.stdout.is_empty() && output.exit_code == Some(exit_codes::NOT_FOUND)
+    {
         return Err(Error::NotFound {
             resource: ResourceKind::Terminal,
         });
@@ -104,9 +105,9 @@ pub(super) async fn clean_restored(
         .helper(
             "terminal-restore-cleanup",
             Manifest::TerminalRestoreCleanup {
-                storage: TERMINAL_STORAGE,
-                drive_directory: "/tmp/sandbox-drive",
-                drive_mount: "/drives/me",
+                storage: TERMINAL_STORAGE.to_owned(),
+                drive_directory: "/tmp/sandbox-drive".to_owned(),
+                drive_mount: "/drives/me".to_owned(),
                 tag_prefix: tag_prefix(backend).to_owned(),
             },
             completion,

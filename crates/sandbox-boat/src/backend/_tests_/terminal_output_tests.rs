@@ -8,6 +8,7 @@ use std::{
 use async_trait::async_trait;
 use futures_util::poll;
 use sandbox_interface::{BackendOutputRequest, Error, ProviderRef, Result, SandboxTerminals};
+use sandbox_runtime_assets::trusted_runtime::staged::digest;
 use serde_json::json;
 use tokio::time::{self, Instant};
 use unimock::{MockFn, Unimock, matching};
@@ -20,11 +21,11 @@ use crate::{
         api::{BoatRuntimeApiMock, HelperOutput},
         configured::{
             BoatTrustedRuntime,
-            terminals::{BoatTerminalRuntime, TERMINAL_STORAGE, TerminalAccess},
+            terminals::{BoatTerminalRuntime, TerminalAccess},
         },
         control_support::mock_origin,
     },
-    trusted_runtime::staged::digest,
+    trusted_runtime::layout::TERMINAL_STORAGE,
 };
 
 const SANDBOX: &str = "bx_abcdefgh";

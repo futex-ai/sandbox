@@ -1,8 +1,8 @@
-//! Isolated trusted helpers and private per-operation staging.
+//! Boat transport for trusted helpers and private per-operation staging.
 
 pub(crate) mod attempt;
 pub(crate) mod budget;
-pub(crate) mod manifest;
+pub(crate) mod layout;
 pub(crate) mod staged;
 
 #[cfg(test)]

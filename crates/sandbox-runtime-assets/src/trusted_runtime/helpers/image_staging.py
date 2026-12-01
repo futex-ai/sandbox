@@ -94,7 +94,6 @@ def image_remove_completed_staging(stage_path, state_path, controller_uid):
     return '__SANDBOX_IMAGE_STAGING_CLEANED__'
 
 
-def image_staging_entry(controller_name):
+def image_staging_entry(controller_name, stage_path, state_path):
     controller = image_controller(controller_name)
-    stage = os.path.join(controller.pw_dir, '.sandbox-boat')
-    return image_remove_completed_staging(stage, '/var/lib/sandbox-boat', controller.pw_uid)
+    return image_remove_completed_staging(stage_path, state_path, controller.pw_uid)

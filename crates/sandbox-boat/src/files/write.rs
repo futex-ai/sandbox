@@ -3,16 +3,14 @@
 use std::time::Duration;
 
 use sandbox_interface::{BackendWriteFileRequest, Error, FILE_TRANSFER_MAX_BYTES, Result};
+use sandbox_runtime_assets::trusted_runtime::{
+    exit_codes,
+    manifest::Manifest,
+    staged::{CHUNK_BYTES, StagedPayload},
+};
 use tokio::time::Instant;
 
-use crate::{
-    runtime::configured::BoatTrustedRuntime,
-    trusted_runtime::{
-        attempt::Attempt,
-        manifest::Manifest,
-        staged::{CHUNK_BYTES, StagedPayload},
-    },
-};
+use crate::{runtime::configured::BoatTrustedRuntime, trusted_runtime::attempt::Attempt};
 
 use super::validation;
 
@@ -89,7 +87,15 @@ pub(crate) async fn write(
         .ok()
         .filter(|output| output.normal)
         .and_then(|output| output.exit_code)
-        .filter(|code| matches!(code, 45..=48 | 50 | 51));
+        .filter(|code| {
+            matches!(
+                *code,
+                exit_codes::INVALID_ROOT
+                    ..=exit_codes::INVALID_PATH
+                        | exit_codes::WRITE_REVOKED
+                        | exit_codes::STAGED_PAYLOAD_INVALID
+            )
+        });
     let action = if precommit.is_some() {
         "reconcile-resolved"
     } else {
@@ -97,7 +103,7 @@ pub(crate) async fn write(
     };
     let cleanup = attempt.cleanup(action).await;
     if let Ok(output) = cleanup {
-        if output.normal && output.exit_code == Some(51) {
+        if output.normal && output.exit_code == Some(exit_codes::WRITE_COMMITTED) {
             let _ = attempt.cleanup("clean").await;
             return Ok(());
         }
@@ -114,12 +120,12 @@ pub(crate) async fn write(
 
 fn rejected(runtime: &BoatTrustedRuntime, code: Option<i32>) -> Error {
     match code {
-        Some(45) => Error::InvalidFilePath { field: "root" },
-        Some(46) => Error::FileNotRegular,
-        Some(47) => Error::FileTooLarge {
+        Some(exit_codes::INVALID_ROOT) => Error::InvalidFilePath { field: "root" },
+        Some(exit_codes::NOT_REGULAR) => Error::FileNotRegular,
+        Some(exit_codes::TOO_LARGE) => Error::FileTooLarge {
             limit: FILE_TRANSFER_MAX_BYTES,
         },
-        Some(48) => Error::InvalidFilePath { field: "path" },
+        Some(exit_codes::INVALID_PATH) => Error::InvalidFilePath { field: "path" },
         _ => runtime.unavailable(),
     }
 }

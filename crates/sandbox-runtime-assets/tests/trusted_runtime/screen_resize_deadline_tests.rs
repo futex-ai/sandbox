@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 
 use super::fixture::Fixture;
 
-const SUPERVISOR: &str = include_str!("../../src/runtime/screen_resize_supervisor.py");
+const SUPERVISOR: &str =
+    include_str!("../../src/trusted_runtime/helpers/screen_resize_supervisor.py");
 const FIXTURE: &str = include_str!("screen_resize_deadline.py");
 
 #[test]

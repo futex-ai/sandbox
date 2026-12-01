@@ -35,13 +35,13 @@ def concurrent(source, scenario):
             account = json.load(account_file)
         attempts = []
         for attempt in IDS:
-            stage = HOME + '/.sandbox-boat/' + attempt
+            stage = STAGE + '/' + attempt
             state = STATE + '/' + attempt
             if os.path.isdir(stage) and os.path.isdir(state):
                 attempts.append(owner(stage) + owner(state))
         return {'statuses': [first_exit, second_exit, third_exit],
                 'creations': account['creations'], 'account': [account['uid'], account['uid']],
-                'workspace': owner(WORKSPACE)[:2], 'stage': owner(HOME + '/.sandbox-boat'),
+                'workspace': owner(WORKSPACE)[:2], 'stage': owner(STAGE),
                 'attempts': attempts}
     finally:
         for actor in actors:
@@ -51,8 +51,8 @@ def concurrent(source, scenario):
 def cancelled(source, abandoned_source, scenario):
     os.mkdir(STATE, 0o700)
     if scenario != 'cancel-no-stage':
-        os.mkdir(HOME + '/.sandbox-boat', 0o700)
-        os.chown(HOME + '/.sandbox-boat', CONTROLLER_ID, CONTROLLER_ID)
+        os.mkdir(STAGE, 0o700)
+        os.chown(STAGE, CONTROLLER_ID, CONTROLLER_ID)
     actors = []
     lock = None
     try:
@@ -77,7 +77,7 @@ def cancelled(source, abandoned_source, scenario):
         actors.append(followup)
         followup_status = followup.finish()
         remaining = sum(os.path.exists(path + '/' + IDS[0])
-                        for path in [HOME + '/.sandbox-boat', STATE])
+                        for path in [STAGE, STATE])
         return {'status': status, 'abandoned': abandoned, 'remaining': remaining,
                 'followup': followup_status, 'lock': owner(lock_path),
                 'lock_preserved': os.stat(lock_path).st_ino == event['inode']}

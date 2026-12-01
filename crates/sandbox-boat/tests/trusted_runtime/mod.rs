@@ -1,22 +1,18 @@
-//! Real production helper execution with distinct controller and workload UIDs.
+//! Real controller-account tests for Boat's image token helper.
 
+#![expect(
+    dead_code,
+    reason = "Boat uses the image portion of the shared harness"
+)]
+
+#[path = "../../../sandbox-runtime-assets/tests/trusted_runtime/account.rs"]
 mod account;
-mod bootstrap_tests;
-mod file_tests;
+#[path = "../../../sandbox-runtime-assets/tests/trusted_runtime/fixture.rs"]
 mod fixture;
+#[path = "../../../sandbox-runtime-assets/tests/trusted_runtime/helper_sources.rs"]
 mod helper_sources;
+#[path = "../../../sandbox-runtime-assets/tests/trusted_runtime/image_fixture.rs"]
 mod image_fixture;
-mod image_phase_tests;
-mod image_process_tests;
 mod image_storage_tests;
-mod marker_publication_tests;
-mod process_tests;
-mod race_tests;
-mod reconciliation_tests;
-mod screen_resize_deadline_tests;
-mod terminal_capture_tests;
+#[path = "../../../sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs"]
 mod terminal_fixture;
-mod terminal_identity_tests;
-mod terminal_input_tests;
-mod terminal_restore_tests;
-mod terminal_supervisor_tests;

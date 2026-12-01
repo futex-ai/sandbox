@@ -4,11 +4,11 @@ import re
 import select
 from enum import Enum
 
-TERMINAL_SCHEMA = 'sandbox-boat-terminal-identity-v1'
+TERMINAL_SCHEMA = bundle['terminal_schema']
 TERMINAL_RECORD_MAX = 1024
 TERMINAL_RECORD_SUFFIX = '.identity.json'
 TERMINAL_CAPTURE_SUFFIX = '.capture.json'
-TERMINAL_PROCESS_NAME = b'boat-terminal'
+TERMINAL_PROCESS_NAME = bundle['terminal_process_name'].encode('ascii')
 TERMINAL_SELECTION_KEYS = {'pid', 'start', 'boot_id'}
 TERMINAL_RECORD_KEYS = TERMINAL_SELECTION_KEYS | {'schema', 'terminal_id', 'operation_id', 'tag'}
 TERMINAL_CAPTURE_KEYS = TERMINAL_SELECTION_KEYS | {'operation_id', 'tag'}

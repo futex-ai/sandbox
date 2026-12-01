@@ -18,6 +18,7 @@ use super::helper_sources::{LOADER, sources};
 pub struct Fixture {
     pub temporary: TempDir,
     pub home: PathBuf,
+    pub staging_root: PathBuf,
     pub state: PathBuf,
     pub workspace: PathBuf,
     pub controller: String,
@@ -35,6 +36,7 @@ impl Fixture {
         let temporary = tempfile::tempdir().unwrap();
         fs::set_permissions(temporary.path(), fs::Permissions::from_mode(0o755)).unwrap();
         let home = temporary.path().join("controller");
+        let staging_root = home.join(".sandbox-boat");
         let state = temporary.path().join("state");
         let workspace = temporary.path().join("workspace");
         fs::create_dir(&home).unwrap();
@@ -51,10 +53,11 @@ impl Fixture {
                 .unwrap()
                 .success()
         );
-        let account = account::select(&home, &state, &workspace, &controller);
+        let account = account::select(&home, &staging_root, &state, &workspace, &controller);
         Self {
             temporary,
             home,
+            staging_root,
             state,
             workspace,
             controller,
@@ -66,6 +69,7 @@ impl Fixture {
         let output = root_python(BOOTSTRAP)
             .args([
                 self.home.to_str().unwrap(),
+                self.staging_root.to_str().unwrap(),
                 self.state.to_str().unwrap(),
                 self.workspace.to_str().unwrap(),
                 &self.controller,
@@ -82,18 +86,14 @@ impl Fixture {
         );
         let bundle = serde_json::to_vec(
             &json!({"version":1,"attempt":id,"workload_user":self.account.name,
-            "workspace":self.workspace,"manifest":manifest,"sources":sources()}),
+            "workspace":self.workspace,"manifest":manifest,"sources":sources(),
+            "write_temp_prefix":".sandbox-boat-write-",
+            "terminal_schema":"sandbox-boat-terminal-identity-v1",
+            "terminal_process_name":"boat-terminal"}),
         )
         .unwrap();
         let digest = digest(&bundle);
-        fs::write(
-            self.home
-                .join(".sandbox-boat")
-                .join(&id)
-                .join("bundle.json"),
-            bundle,
-        )
-        .unwrap();
+        fs::write(self.staging_root.join(&id).join("bundle.json"), bundle).unwrap();
         Attempt {
             fixture: self,
             id,
@@ -124,15 +124,7 @@ impl Fixture {
 
 impl Attempt<'_> {
     pub fn stage(&self, name: &str, bytes: &[u8]) {
-        fs::write(
-            self.fixture
-                .home
-                .join(".sandbox-boat")
-                .join(&self.id)
-                .join(name),
-            bytes,
-        )
-        .unwrap();
+        fs::write(self.fixture.staging_root.join(&self.id).join(name), bytes).unwrap();
     }
     pub fn command(&self, action: &str) -> Command {
         let mut command = root_python(LOADER);
@@ -141,7 +133,7 @@ impl Attempt<'_> {
     }
     pub(super) fn loader_args<'a>(&'a self, action: &'a str) -> [&'a str; 6] {
         [
-            self.fixture.home.to_str().unwrap(),
+            self.fixture.staging_root.to_str().unwrap(),
             self.fixture.state.to_str().unwrap(),
             &self.fixture.controller,
             &self.id,

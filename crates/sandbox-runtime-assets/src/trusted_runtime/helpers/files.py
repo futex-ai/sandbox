@@ -75,7 +75,7 @@ def writer(cleanup):
     saved = sys.argv
     try:
         sys.argv = ['trusted-writer', manifest['root'], manifest['path'],
-                    state_root + '/' + attempt + '/payload', '.sandbox-boat-write-' + attempt,
+                    state_root + '/' + attempt + '/payload', bundle['write_temp_prefix'] + attempt,
                     state_root, 'fences/' + attempt, str(manifest['expected_size']),
                     manifest['expected_digest'], workload.pw_name,
                     str(manifest['retain_fence']).lower() if cleanup else str(TRANSFER_LIMIT)]

@@ -7,21 +7,22 @@ use sandbox_interface::{
     BackendInputRequest, BackendOutputRequest, BackendTerminal, BackendTerminalCreateRequest,
     BackendTerminalOutput, Error, FILE_TRANSFER_MAX_BYTES, ProviderRef, Result, SandboxTerminals,
 };
+use sandbox_runtime_assets::trusted_runtime::{manifest::Manifest, terminal_record::terminal_tag};
 use tokio::time::{Instant, sleep_until};
 
 use crate::{
     runtime::configured::{
         BoatTrustedRuntime,
-        terminals::{TERMINAL_STORAGE, TERMINATION_RESERVE, TerminalAccess},
+        terminals::{TERMINATION_RESERVE, TerminalAccess},
     },
-    trusted_runtime::manifest::Manifest,
+    trusted_runtime::layout::TERMINAL_STORAGE,
 };
 
 use super::{
     access_gate::ReservePolicy,
     configured::BoatSandboxBackend,
     mapping,
-    terminal_identity::{TerminalIdentity, terminal_tag},
+    terminal_identity::TerminalIdentity,
     terminal_operations, terminal_output,
     terminal_record::{self, IDENTITY_READ_LIMIT},
 };
@@ -106,7 +107,7 @@ async fn create(
     access
         .launch(
             Manifest::TerminalSupervise {
-                storage: TERMINAL_STORAGE,
+                storage: TERMINAL_STORAGE.to_owned(),
                 terminal_id: id,
                 operation_id: request.operation_id,
                 log_limit: request.provider_log_limit,
@@ -165,7 +166,7 @@ async fn initialize(access: &TerminalAccess, completion: Instant) -> Result<()> 
         .helper(
             "terminal-init",
             Manifest::TerminalInit {
-                storage: TERMINAL_STORAGE,
+                storage: TERMINAL_STORAGE.to_owned(),
             },
             completion,
         )

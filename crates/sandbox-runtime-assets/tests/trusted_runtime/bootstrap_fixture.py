@@ -16,6 +16,7 @@ import sys
 import traceback
 
 HOME = '/home/user'
+STAGE = HOME + '/.sandbox-boat'
 STATE = '/var/lib/sandbox-boat'
 WORKSPACE = '/workspace'
 CONTROLLER = 'fixture-controller'
@@ -105,7 +106,7 @@ class Accounts:
         return subprocess.CompletedProcess(args, 1, denied, b'')
 
     def make_directory(self, path, mode=0o777, *, dir_fd=None):
-        if self.scenario == 'staging' and path == HOME + '/.sandbox-boat':
+        if self.scenario == 'staging' and path == STAGE:
             if self.actor == 'second':
                 self.signal('stage')
             result = self.mkdir(path, mode, dir_fd=dir_fd)
@@ -142,11 +143,12 @@ def launch(source, scenario, actor, attempt):
         os.close(events)
         os.close(resume)
         if scenario == 'abandon':
-            sys.argv = ['abandon', attempt]
+            sys.argv = ['abandon', STAGE, STATE, attempt]
         else:
             accounts = Accounts(scenario, actor, output, incoming)
             accounts.install()
-            sys.argv = ['bootstrap', HOME, STATE, WORKSPACE, CONTROLLER, accounts.workload, attempt]
+            sys.argv = ['bootstrap', HOME, STAGE, STATE, WORKSPACE, CONTROLLER,
+                        accounts.workload, attempt]
         code = 0
         try:
             exec(compile(source, '<production-bootstrap>', 'exec'), {'__name__': '__main__'})

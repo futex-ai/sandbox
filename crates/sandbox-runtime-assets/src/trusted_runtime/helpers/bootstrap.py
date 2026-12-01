@@ -70,7 +70,7 @@ def attempt_allocation(attempt_fd):
         fcntl.flock(attempt_fd, fcntl.LOCK_UN)
 
 
-def prepare(home, state, workspace, controller_name, workload_name, attempt):
+def prepare(home, staging_root, state, workspace, controller_name, workload_name, attempt):
     if os.geteuid() != 0 or len(attempt) != 32 or any(c not in '0123456789abcdef' for c in attempt):
         raise ValueError()
     state_fd = directory(state, 0, True, True)
@@ -82,14 +82,15 @@ def prepare(home, state, workspace, controller_name, workload_name, attempt):
         with initialization_lock(state_fd):
             with attempt_allocation(attempt_fd):
                 pass
-            initialize(home, workspace, controller_name, workload_name, attempt, attempt_fd)
+            initialize(home, staging_root, workspace, controller_name, workload_name,
+                       attempt, attempt_fd)
     finally:
         if attempt_fd is not None:
             os.close(attempt_fd)
         os.close(state_fd)
 
 
-def initialize(home, workspace, controller_name, workload_name, attempt, attempt_fd):
+def initialize(home, staging_root, workspace, controller_name, workload_name, attempt, attempt_fd):
     controller = pwd.getpwnam(controller_name)
     if workload_name == controller_name or workload_name == 'root':
         raise ValueError()
@@ -123,13 +124,12 @@ def initialize(home, workspace, controller_name, workload_name, attempt, attempt
     home_fd = directory(home, controller.pw_uid, False)
     os.fchmod(home_fd, 0o700)
     os.close(home_fd)
-    stage = home + '/.sandbox-boat'
     try:
-        os.mkdir(stage, 0o700)
-        os.chown(stage, controller.pw_uid, controller.pw_gid)
+        os.mkdir(staging_root, 0o700)
+        os.chown(staging_root, controller.pw_uid, controller.pw_gid)
     except FileExistsError:
         pass
-    stage_fd = directory(stage, controller.pw_uid, True)
+    stage_fd = directory(staging_root, controller.pw_uid, True)
     try:
         try:
             os.mkdir(workspace, 0o755)

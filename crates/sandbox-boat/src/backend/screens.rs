@@ -12,6 +12,7 @@ use sandbox_interface::{
     SCREEN_VIEWPORT_MIN_WIDTH, SandboxProcessOutput, SandboxScreens, ScreenStackCapabilities,
     ScreenStackOutcome, ScreenViewportSize,
 };
+use sandbox_runtime_assets::trusted_runtime::SCREEN_RESIZE_SUPERVISOR;
 use serde::Deserialize;
 use tokio::time::Instant;
 
@@ -22,7 +23,6 @@ const STDERR_LIMIT: usize = 64 * 1024;
 const ENSURE_TIMEOUT: Duration = Duration::from_secs(300);
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(15);
 const TERMINATION_ALLOWANCE: Duration = Duration::from_secs(3);
-const RESIZE_SUPERVISOR: &str = include_str!("../runtime/screen_resize_supervisor.py");
 
 /// The helper ended with an error or a signal before its cutoff.
 const HELPER_FAILED: i32 = 3;
@@ -177,7 +177,7 @@ async fn resize(
                 "-I".to_owned(),
                 "-S".to_owned(),
                 "-c".to_owned(),
-                RESIZE_SUPERVISOR.to_owned(),
+                SCREEN_RESIZE_SUPERVISOR.to_owned(),
                 execution.as_millis().to_string(),
                 helper_path(backend).to_owned(),
                 "resize".to_owned(),

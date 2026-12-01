@@ -14,10 +14,16 @@ pub struct Account {
     pub uid: u32,
 }
 
-pub fn select(home: &Path, state: &Path, workspace: &Path, controller: &str) -> Account {
+pub fn select(
+    home: &Path,
+    stage: &Path,
+    state: &Path,
+    workspace: &Path,
+    controller: &str,
+) -> Account {
     let output = root_python(include_str!("account.py"))
         .arg(BOOTSTRAP)
-        .args([home.as_os_str(), state.as_os_str(), workspace.as_os_str()])
+        .args([home, stage, state, workspace])
         .arg(controller)
         .output()
         .unwrap();

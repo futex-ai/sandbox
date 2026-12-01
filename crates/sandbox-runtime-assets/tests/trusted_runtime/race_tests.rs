@@ -23,14 +23,7 @@ fn a_replaced_visible_parent_cannot_redirect_a_bound_atomic_write() {
         loader = include_str!("../../src/trusted_runtime/helpers/loader.py")
     );
     let output = root_python(&wrapper)
-        .args([
-            fixture.home.to_str().unwrap(),
-            fixture.state.to_str().unwrap(),
-            &fixture.controller,
-            &attempt.id,
-            &attempt.digest,
-            "write",
-        ])
+        .args(attempt.loader_args("write"))
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0), "{:?}", output.stderr);
@@ -61,14 +54,7 @@ fn a_leaf_replaced_during_pread_keeps_the_open_file_and_original_size() {
         loader = include_str!("../../src/trusted_runtime/helpers/loader.py")
     );
     let output = root_python(&wrapper)
-        .args([
-            fixture.home.to_str().unwrap(),
-            fixture.state.to_str().unwrap(),
-            &fixture.controller,
-            &attempt.id,
-            &attempt.digest,
-            "read",
-        ])
+        .args(attempt.loader_args("read"))
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0), "{:?}", output.stderr);

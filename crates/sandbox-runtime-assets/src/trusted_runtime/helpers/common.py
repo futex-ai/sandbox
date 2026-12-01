@@ -177,7 +177,7 @@ def clean_attempt():
                 raise ValueError()
             os.unlink(name, dir_fd=fd)
         os.fsync(fd)
-    os.rmdir(home_root + '/.sandbox-boat/' + attempt)
+    os.rmdir(staging_root + '/' + attempt)
     os.rmdir(state_root + '/' + attempt)
 
 
