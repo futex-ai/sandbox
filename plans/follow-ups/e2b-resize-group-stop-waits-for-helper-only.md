@@ -41,10 +41,14 @@
     (`screen_resize.rs:146-147`), and the caller can release its fence.
   - The review raised the same claim for the Boat copy of this supervisor: a
     group member can still be alive when the adapter treats 124 as proof.
-    The finding check removed it for Boat on 2026-11-30. Every Boat group
+    The finding check removed it for Boat on 2026-11-30. The Boat supervisor
+    is now
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py`.
+    Boat runs it through `stream_process`
+    (`crates/sandbox-boat/src/backend/screens.rs:171-194`). Every Boat group
     member runs as the same workload account with no new privileges
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/process.py:21`,
-    `crates/sandbox-boat/src/trusted_runtime/helpers/common.py:184-191`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:21`,
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:184-191`).
     So the `SIGKILL` reaches every member, and `signal(7)` says that no
     process can catch, block, or ignore it. A member that is still alive
     when 124 is reported cannot run more code.

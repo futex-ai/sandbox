@@ -9,32 +9,35 @@
   `calummoore/boat-adapter-capability-parity-v3l7`.
 - **Location:** `crates/sandbox-boat/src/runtime/configured/terminals.rs:108`,
   `crates/sandbox-boat/src/runtime/configured/terminals.rs:140`,
-  `crates/sandbox-boat/src/trusted_runtime/attempt.rs:200`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/bootstrap.py:59`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/abandon.py:49`,
+  `crates/sandbox-boat/src/trusted_runtime/attempt.rs:170`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:59`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/abandon.py:47`,
   `crates/sandbox-boat/src/process/launch.rs:64`,
   `crates/sandbox-boat/src/process/cleanup.rs:12`,
-  `crates/sandbox-boat/src/files/read.rs:47`, `docs/boat-runtime.md:169-174`.
+  `crates/sandbox-boat/src/files/read.rs:44`, `docs/boat-runtime.md:169-174`.
 - **Reason:** The case is rare, and the fix adds a trusted deletion path to
   the shared bootstrap, outside the terminal work.
 
 - **Terms:**
   - **Attempt:** one trusted runtime operation with a random 32-character
     hex ID. Its controller staging is `/home/user/.sandbox-boat/<ID>/`, and
-    its root state is `/var/lib/sandbox-boat/<ID>/` (`attempt.rs:23-24`,
-    `:104-106`). Bootstrap creates both as private `0700` directories
+    its root state is `/var/lib/sandbox-boat/<ID>/`. Boat's validated
+    `RuntimeLayout` gives both roots
+    (`crates/sandbox-boat/src/trusted_runtime/layout.rs:12-13`), and
+    `attempt.rs:105-107` builds the path of a staged file under the staging
+    root. Bootstrap creates both as private `0700` directories
     (`bootstrap.py:79`, `:147`), and the loader checks their owners and modes
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/loader.py:55-58`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:76-79`).
   - **Bundle:** the staged `bundle.json` of an attempt, with the helper
     sources and the manifest. A process manifest holds the caller's argv,
     cwd, and environment.
   - **Abandon helper:** `abandon.py`. It removes the two directories of one
     attempt under the attempt lock. `AbandonAttempt` runs it when a cleanup
-    guard drops (`attempt.rs:200-220`).
+    guard drops (`attempt.rs:170-190`).
   - **Write fence:** the root record `/var/lib/sandbox-boat/fences/<ID>`
     that an uncertain file write keeps, so that its attempt is not removed
     while the write could still commit
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/files.py:79`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:77`).
 - **Background:**
   - A Boat stop refuses every command on the stopped sandbox. The live check
     of 2026-11-28 saw `POST /commands` answer HTTP 409 with
@@ -60,18 +63,29 @@
     After a refused start, or a stop during a stream, these helpers fail in
     the same way.
   - A file read sets no `abandon_on_drop` guard after `Attempt::prepare`,
-    and it ignores the result of its `clean` call (`files/read.rs:47-61`). If
+    and it ignores the result of its `clean` call (`files/read.rs:44-58`). If
     a caller drops the read, or `clean` fails, the staged chunks stay. The
     transcript read sets the guard
-    (`crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:38`).
+    (`crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:34`).
   - Bootstrap already takes an attempt lock in `attempt_allocation`
     (`bootstrap.py:59-70`), and the abandon helper takes the same lock
-    (`abandon.py:71`). The process path revokes a waiting supervisor with a
-    `cancel` marker (`crates/sandbox-boat/src/trusted_runtime/helpers/process.py:9`).
+    (`abandon.py:69`). The process path revokes a waiting supervisor with a
+    `cancel` marker (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:9`).
   - The image scrub removes only staging with a trusted `finished` marker,
     and it skips fenced attempts
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/image_staging.py:72-94`).
-    None of the cases above writes that marker.
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`).
+    Since 1 December 2026, the `read` action writes that marker whenever it
+    ends, also on an error
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:100-104`).
+    So the image scrub now removes the chunks of a file read whose `read`
+    action ran, also when the caller dropped the read or its `clean`
+    failed. The test
+    `image_staging_cleanup_removes_completed_file_reads_without_clean`
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:123-153`)
+    covers it. Outside image preparation, those chunks still stay until the
+    sandbox is deleted. A read that stops before its `read` action runs
+    leaves its bundle without a marker. None of the other cases above writes
+    that marker.
   - `docs/boat-runtime.md:169-174` states the result for input today: "The
     input helper removes the input bytes after delivery and after a failure
     that it detects. When the helper never runs, for example because the
@@ -84,9 +98,10 @@
     confirmed cleanup remove transient attempt staging." No protocol doc
     requires the removal of the staging of a terminal launch that never ran.
   - The finding check of 2026-11-29 graded the finding Low. The launch
-    leftover is about 90 KB of helper sources and the manifest, which the
-    workload cannot read. The same check then found the input bytes and the
-    process bundles. They hold caller data, so this item grades Medium.
+    leftover is about 97 KB: the 72,348 bytes of helper sources as base64,
+    and the manifest. The workload cannot read it. The same check then found
+    the input bytes and the process bundles. They hold caller data, so this
+    item grades Medium.
   - The review of 2026-11-29 recommended B. The finding check changed the
     recommendation to D.
 - **Problem:** Staging that no live attempt owns stays on the sandbox disk
@@ -141,12 +156,14 @@
         `DETACHED_COMMAND_TIMEOUT`, 600 seconds
         (`crates/sandbox-boat/src/runtime/configured/terminals.rs:31`).
       - A trusted helper call has at most 300 seconds
-        (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:149`).
+        (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:133`).
     - Bootstrap runs for every later attempt. Under the attempt lock, it
       removes expired attempts that hold no write fence. The terminal loader
       holds that lock, as in C.
     - It covers terminal launches, collected helpers, terminal input, process
-      starts, and file reads.
+      starts, and file reads. It still covers file reads outside image
+      preparation. It can also let the image staging step accept an expired
+      lease.
     - Cost: a new trusted deletion path in shared code. It reaches process
       and file attempts. Each lease must outlast every live use, including a
       detached supervisor that keeps its bundle until it publishes its record.
@@ -154,7 +171,7 @@
     `runtime/configured/terminals.rs:108` and in the docs. The leftover stays,
     and a later image can capture it. Effort: Small.
   - With C or D, add the missing `abandon_on_drop` guard to `files/read.rs`
-    too, as `transcript.rs:38` does.
+    too, as `transcript.rs:34` does.
   - When the fix lands, update `docs/boat-runtime.md:169-174` and
     `crates/sandbox-boat/README.md:213`.
 - **Left out:**
@@ -174,14 +191,10 @@
   unowned attempt, whatever operation left it.
 - **Previous examples:** The image scrub's completed-staging removal
   (`image_staging.py:72-94`) is the only reclaim path today. It needs a
-  `finished` marker, which only process supervisors publish.
+  `finished` marker. Process supervisors publish it, and since 1 December
+  2026 the `read` action and the write wrapper publish it too
+  (`files.py:84-91`, `:100-104`).
 - **Related:**
-  - `plans/follow-ups/boat-file-staging-lacks-completion-record.md`: the
-    same code and an overlap. Both cover the chunks of a file read whose
-    `clean` fails (`files/read.rs:47-61`, `image_staging.py:72-94`). That
-    item adds one completion record, so that the image scrub removes
-    completed staging at once. Do both in one branch, or let the staging
-    step also accept an expired lease.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     attempt lifecycle in `attempt.rs` and `process/cleanup.rs`. Its option B
     changes the `release` command. Neither item waits for the other.
@@ -189,13 +202,13 @@
     the same code. Its option C replaces the transcript export whose drop
     guard this item copies to `files/read.rs`.
   - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: its option
-    D replaces `python` (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:187-196`),
+    D replaces `python` (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:97-106`),
     which starts the bootstrap and abandon helpers that options C and D here
     change. If both land, test the new helper work through the new builder.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same loader,
-    `crates/sandbox-boat/src/trusted_runtime/helpers/loader.py`. Its option B
-    adds a module to the source lists at `loader.py:82-89`. The changes do
-    not conflict.
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py`. Its
+    option B adds a module to the source lists at `loader.py:87-94`. The
+    changes do not conflict.
 - **Recommendation:** D. It covers every attempt kind that a stop can
   strand, not only detached starts.
 - **Action:** fix after merge, apply D, because the case is rare and the

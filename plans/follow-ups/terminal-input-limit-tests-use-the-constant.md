@@ -46,7 +46,7 @@
     (`crates/sandbox-e2b/src/backend/terminal_operations.rs:52-56`). Both
     return `InputTooLarge { limit: TERMINAL_INPUT_MAX_BYTES }`.
   - Boat also has a compile-time check that the limit fits one protected
-    chunk (`crates/sandbox-boat/src/runtime/configured/terminals.rs:25`). Its
+    chunk (`crates/sandbox-boat/src/runtime/configured/terminals.rs:26`). Its
     runtime client refuses an upload above 4 MiB
     (`crates/sandbox-boat/src/runtime/client.rs:128`).
   - The Boat test `terminal_input_size_bound_is_checked_before_provider_access`
@@ -57,7 +57,7 @@
     (`terminal_exit_operations_tests.rs:25-59`) does the same through a mock
     that records sandbox access.
   - Only `terminal_input_delivers_and_acknowledges_the_full_limit`
-    (`crates/sandbox-boat/tests/trusted_runtime/terminal_input_tests.rs:31-39`)
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_input_tests.rs:31-39`)
     delivers exactly 4 MiB. It calls the trusted helper directly with its own
     literal `INPUT_LIMIT` (`:9`), so it bypasses the adapter check.
   - `valid_sandbox_profile_name` (`constants.rs:12-23`) is a shared validator

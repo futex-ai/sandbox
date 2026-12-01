@@ -9,10 +9,10 @@
   `calummoore/boat-adapter-capability-parity-v3l7`.
 - **Location:** `crates/sandbox-boat/src/backend/terminal_output.rs:57`,
   `crates/sandbox-boat/src/backend/terminal_output.rs:96`,
-  `crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:19`,
-  `crates/sandbox-boat/src/backend/terminal_record.rs:74`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_storage.py:42`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:79`.
+  `crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:15`,
+  `crates/sandbox-boat/src/backend/terminal_record.rs:89`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:42`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:79`.
 - **Reason:** The false result needs a rare interleaving with restored
   cleanup, and the private helper protocol keeps the fix as cheap later.
 
@@ -23,7 +23,7 @@
     and restored cleanup take it exclusive. A helper waits at most 2 seconds
     for it.
   - **Identity helper:** the trusted action `terminal-identity`
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:165-172`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:165-172`).
     It resolves the identity record to `ready`, `exited`, or `failed`.
   - **Restored cleanup:** the trusted action `terminal-restore-cleanup`
     (`terminal_cleanup.py:77-105`). It removes all terminal state after a
@@ -35,7 +35,7 @@
     (`terminal_output.rs:56-110`). First, the identity helper resolves the
     record under the shared storage lock. The lock ends when that helper
     exits. Then a separate `read` attempt exports the transcript through the
-    generic file export, without the storage lock (`transcript.rs:19-45`).
+    generic file export, without the storage lock (`transcript.rs:15-41`).
   - When the export finds no transcript and the record is `Ready`, the read
     polls again. Any other state returns `NotFound(Terminal)`. At the end of
     the wait, it returns empty bytes with the state `Ready` and `total_size`
@@ -43,7 +43,7 @@
   - This copies the E2B rule that a missing transcript means "no output
     yet". On Boat, that rule has no valid case. The supervisor creates the
     transcript before it publishes the record
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:155-177`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal.py:155-177`).
     Only restored cleanup removes it. Boat has no terminals without a record
     (`docs/boat-runtime.md:163-164`).
   - The interface defines `total_size` as "Provider-log size observed by the
@@ -63,13 +63,13 @@
     `TimeoutError` is one of them (`terminal_control.py:205-208`).
   - The loader also maps every other exception, such as the `ValueError` of
     an invalid record, to exit 49
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/loader.py:95-100`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:100-105`).
   - The Rust identity read maps exits 46 and 49 to the internal error "Boat
     terminal identity record is invalid or conflicts"
-    (`terminal_record.rs:74`, `:111-113`). Input maps them to "Boat terminal
-    input was refused" (`crates/sandbox-boat/src/runtime/configured/terminals.rs:165-167`).
+    (`terminal_record.rs:89`, `:94-96`). Input maps them to "Boat terminal
+    input was refused" (`crates/sandbox-boat/src/runtime/configured/terminals.rs:164-166`).
     Close maps every exit except 0 and 44 to "Boat terminal close could not
-    confirm the selector" (`crates/sandbox-boat/src/backend/terminal_operations.rs:86-96`).
+    confirm the selector" (`crates/sandbox-boat/src/backend/terminal_operations.rs:84-95`).
 - **Problem:**
   - Restored cleanup can remove the storage between the two helper calls of
     one poll. A zero-wait read then returns `Ok` with the state `Ready` and
@@ -96,13 +96,35 @@
   - **C.** Resolve the identity and open the transcript descriptor under one
     storage lock, in one combined helper. Export from that descriptor within
     the read deadline. Effort: Medium.
-    - Keep the `ReadResult` format and the chunk staging. Export through a
-      shared exporter in `files.py`, so that the shared verified chunk reader
-      `read_verified_chunks` (`crates/sandbox-boat/src/trusted_runtime/staged.rs`)
-      still checks the result.
+    - Keep the `ReadResult` format
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/staged.rs:28-113`)
+      and the chunk staging. Export through a shared exporter in `files.py`,
+      so that the shared verified chunk reader `read_verified_chunks`
+      (`crates/sandbox-boat/src/trusted_runtime/staged.rs:19-40`) still checks
+      the result.
+    - Write the root-owned `finished` marker in the combined helper whenever
+      it ends, also on an error. Otherwise the image staging step keeps its
+      chunks.
+      - Since 1 December 2026, read and write attempts write that marker, as
+        process attempts do. The `read` action writes it whenever it ends,
+        also on an error
+        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:100-104`).
+        The write wrapper `writer` writes it after the shared writer or
+        reconciler exits (`files.py:84-91`). The transcript export runs the
+        same `read` action (`transcript.rs:49`), so it writes the marker too.
+      - The image staging step keeps its one rule: a valid marker and no
+        write fence
+        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`).
+        The tests
+        `image_staging_cleanup_removes_completed_file_reads_without_clean`
+        and `image_staging_cleanup_removes_completed_file_write_without_clean`
+        (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:123-153`,
+        `:155-177`) cover it.
     - Reuse the identity functions of `terminal_identity.py` and
-      `terminal_record::decode`, so that reads and inspection keep one
-      identity resolution, as the contract requires
+      `terminal_record::decode`
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/terminal_record.rs:46-78`),
+      so that reads and inspection keep one identity resolution, as the
+      contract requires
       (`docs/sandbox-terminal-screen-contract.md:62-63`). Reads then keep the
       capture outcome.
     - C halves the helper calls of each poll.
@@ -117,7 +139,7 @@
     fault.
     - Catch only the lock timeout. The supervisor wait of close also raises
       a plain `TimeoutError` (`terminal_storage.py:51`,
-      `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:184`).
+      `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:184`).
   - Each option needs its regression test. In the fake server, keep the
     record and remove only the transcript from `runtime.files`. A zero-wait
     read must then not return `Ready`. Today it returns `Ok`, `Ready`, and
@@ -156,7 +178,7 @@
     changes those drive steps. Neither item waits for the other.
   - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same code.
     That item copies the drop guard of the transcript export
-    (`transcript.rs:38`), and option C here replaces that export. Keep the
+    (`transcript.rs:34`), and option C here replaces that export. Keep the
     guard in the combined helper.
   - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`: the
     lock timeout becomes one more cause of `BackendUnavailable`. That item
@@ -164,9 +186,6 @@
   - `plans/follow-ups/e2b-terminal-read-reports-removed-transcript.md`: the
     same problem in the E2B read. The fixes are separate, because E2B has no
     storage lock. Neither item waits for the other.
-  - `plans/follow-ups/boat-file-staging-lacks-completion-record.md`: the same
-    `read` export. Its options A and B add a `finished` marker to that
-    export. The combined helper of option C here must keep that marker.
   - `plans/follow-ups/boat-terminal-harness-uses-wall-time.md`: the
     fake-server regression test of this item runs in that harness. Under its
     option C, the test runs on virtual time.

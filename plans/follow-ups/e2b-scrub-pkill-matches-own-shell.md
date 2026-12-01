@@ -26,7 +26,7 @@
     system reuses its PID.
   - **Launch chain:** a stop helper and each of its ancestor processes, each
     held by a pidfd. The Boat scan builds it at
-    `crates/sandbox-boat/src/trusted_runtime/helpers/image_processes.py:36-49`.
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_processes.py:62-75`.
 - **Background:**
   - `run_phase` runs the scrub script with `/bin/sh -c`, at
     `image_command_diagnostic.rs:20-40`. `scrub_command` passes the two
@@ -53,7 +53,7 @@
   - Boat had the same class of defect. Commit `ab7a58c` of 2026-11-29 made
     the shared Boat process scan exempt the scrub's own launch chain while a
     held pidfd identifies each process, at
-    `crates/sandbox-boat/src/trusted_runtime/helpers/image_processes.py:36-63`.
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_processes.py:62-90`.
 - **Problem:** When a configured image process name is `sh`, the first
   `pkill` of that name sends TERM to the scrub shell itself. The shell ends
   with exit 143, and the scrub phase fails.
@@ -110,8 +110,11 @@
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same cause
     in Boat. Boat restored cleanup stops drive helpers with `pkill` and
     `pgrep`, with no launch-chain exemption. Its option B makes one pidfd
-    stop module for Boat, and option C here makes a third copy for E2B. One
-    stop for both adapters would have to live in `sandbox-runtime-assets`.
+    stop module for Boat. Option C here makes no third copy if it reuses the
+    Boat pidfd stop. Since 1 December 2026, that stop, `image_processes.py`,
+    is in `sandbox-runtime-assets`, and E2B already depends on that crate
+    (`crates/sandbox-e2b/Cargo.toml:12`). E2B does not run that stop today.
+    One stop for both adapters would live in that crate.
 - **Recommendation:** C. It removes the self-match by process identity, with
   no new rejection, and it matches the tested Boat stop.
 - **Action:** fix after merge, apply C, because the case needs an image

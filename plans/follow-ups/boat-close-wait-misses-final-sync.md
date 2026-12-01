@@ -8,20 +8,20 @@
   scope that the finding check of final review round 4 finding 503 found.
   The Boat terminal code is new on that branch, so the problem is only
   outside the scope of that review round.
-- **Location:** `crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:198-202`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:168`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_storage.py:133-139`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:10`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:175-194`,
-  `crates/sandbox-boat/src/trusted_runtime/attempt.rs:147-158`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/loader.py:30-43`.
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal.py:198-202`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal.py:168`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:133-139`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:10`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:175-194`,
+  `crates/sandbox-boat/src/trusted_runtime/attempt.rs:131-141`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:30-43`.
 - **Reason:** The review round that found it did not change this wait, and
   the false error needs a slow disk during a close.
 
 - **Terms:**
   - **Supervisor:** the root Python process that owns the PTY, the
     transcript, and the control socket of one Boat terminal
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal.py`).
   - **Recorder:** the child that the supervisor forks. It starts the workload
     shell and copies PTY output into a private pipe.
   - **Transcript:** the root-owned file `<terminal ID>.log` under
@@ -29,12 +29,12 @@
   - **Close helper:** the trusted action `terminal-close`
     (`terminal_control.py:187-194`), which the adapter runs for a close.
   - **Storage lock:** the `flock` on the parent directory of the terminal
-    storage (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal_storage.py:42-80`).
+    storage (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:42-80`).
     A helper waits at most 2 seconds for it.
 - **Background:**
-  - The adapter close (`crates/sandbox-boat/src/backend/terminal_operations.rs:64-95`)
+  - The adapter close (`crates/sandbox-boat/src/backend/terminal_operations.rs:64-96`)
     runs the close helper with a 30-second command budget
-    (`crates/sandbox-boat/src/backend/terminals.rs:29`,
+    (`crates/sandbox-boat/src/backend/terminals.rs:30`,
     `terminal_operations.rs:70`).
   - The close helper selects the terminal under the shared storage lock
     (`terminal_control.py:187-194`). For a live supervisor, it calls
@@ -45,7 +45,7 @@
   - On a timeout, it raises a plain `TimeoutError` (`terminal_control.py:184`),
     and `terminal_dispatch` turns that into exit 49 (`:207-208`). The adapter
     then returns the internal error "Boat terminal close could not confirm
-    the selector" (`terminal_operations.rs:92-94`).
+    the selector" (`terminal_operations.rs:93-95`).
   - After TERM, the supervisor asks the recorder to stop
     (`terminal.py:130-133`). The recorder ends within its 1.25-second
     wall-time window (`docs/boat-runtime.md:180-181`).
@@ -76,8 +76,10 @@
     While the supervisor still syncs, a retry waits again for 2.75 seconds.
   - Restored cleanup calls the same `terminal_stop_supervisors`, under the
     exclusive storage lock
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:79`,
-    `:99`). So it also waits 2.75 seconds for each live supervisor.
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:79`,
+    `:99`). So it also waits for live supervisors, at most 2.75 seconds in
+    total, because `terminal_stop_supervisors` sets one deadline for all
+    pidfds (`terminal_control.py:176`, `:182-184`).
   - The conformance cleanup counts every close error except `NotFound` as a
     failure (`crates/sandbox-interface/src/conformance_resources/ledger.rs:187-198`).
   - No test relies on the close wait to time out. The real-UID close tests
@@ -98,12 +100,14 @@
   - **A.** Give the close helper a local cutoff from the call's own budget,
     in place of the fixed 2.75 seconds. Effort: Medium.
     - Copy the pattern that terminal input has used since commit `49f4251`.
-      At dispatch, `Attempt::run` appends the remaining milliseconds of the
-      attempt, less a 1-second return reserve, to the helper command
-      (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:147-158`, `:27`).
+      At dispatch, `Attempt::run` computes the remaining milliseconds of the
+      attempt, less a 1-second return reserve. It gives them to
+      `command::loader`, which appends them to the helper command
+      (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:131-141`, `:26`,
+      `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:57-59`).
     - The loader turns that number into a local `time.monotonic()` cutoff,
       and it refuses a number above 27,000 milliseconds
-      (`crates/sandbox-boat/src/trusted_runtime/helpers/loader.py:11`,
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:11`,
       `:37-43`).
     - Today both places serve only `terminal-input`. The loader refuses an
       extra argument for every other action except `terminal-supervise`
@@ -124,11 +128,15 @@
       `terminal_operations.rs:71`). The idle timeout can be as short as 1
       second (`crates/sandbox-boat/src/runtime_conventions.rs:74-81`), and
       its default is 900 seconds (`crates/sandbox-boat/README.md:68`).
-    - With A, a close can wait up to its 30-second budget. So an
+    - With A, a close can wait up to about 26 seconds of its 30-second
+      budget. `TerminalAccess::helper` ends the attempt 3 seconds before
+      completion (`TERMINATION_RESERVE`,
+      `crates/sandbox-boat/src/runtime/configured/terminals.rs:29`,
+      `:184-189`), and A keeps a 1-second return reserve. So an
       `IdleAutoPause` sandbox with a shorter idle timeout can stop during
       that wait.
     - A reservation of the whole budget, as restored cleanup has with
-      `HelperDeadline` (`terminal_operations.rs:102`), changes the documented
+      `HelperDeadline` (`terminal_operations.rs:103`), changes the documented
       reservation rule (`docs/boat-runtime.md:121-131`). That rule is the open
       question of `plans/follow-ups/boat-screen-ensure-reserves-idle-only.md`,
       so A keeps `ReservePolicy::Idle`.

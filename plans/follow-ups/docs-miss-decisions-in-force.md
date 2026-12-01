@@ -99,6 +99,23 @@
       ingestion path beside the cursor-based read API."
     - Record: `plans/harden-sandbox-and-terminal-create-recovery.md`, lines
       303-314. Commit `b832b25` recorded and applied it on 2026-09-22.
+    - The trusted terminal helpers that Boat runs follow this decision. Close
+      asks the supervisor to stop, and the recorder drains the PTY within its
+      drain window. At the window end, the recorder makes one nonblocking PTY
+      read, `terminal_pty_chunk`, the same read that capture uses
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_pty.py:83-92`,
+      `:127-131`). A read that finds data leaves capture unconfirmed, so the
+      terminal reports `Failed`. Since 1 December 2026, `FIONREAD` and
+      `terminal_pty_empty` are gone from the helpers.
+    - The test
+      `terminal_capture_reports_failed_when_output_remains_at_the_drain_cutoff`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_capture_tests.rs:76-96`)
+      and its hook `expire_drain_on_pty_read`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_recorder_faults.py:102-132`)
+      freeze the recorder clock and advance it at a PTY read after a natural
+      shell exit. The hook also makes `FIONREAD` report 0 in the recorder
+      (`terminal_recorder_faults.py:125-128`), so a return to a `FIONREAD`
+      check fails that test.
     - <https://github.com/futex-ai/sandbox/blob/6f4b0e540703ca5657a3bd28dd917a4263cdd0c0/plans/harden-sandbox-and-terminal-create-recovery.md?plain=1#L303-L314>
   - A returned routing domain is ignored, not compared.
     - Home: `docs/sandbox-contract.md`, section "Bounds And Failure Safety".
@@ -330,12 +347,12 @@
     `private_tempdir` paragraph, which is now at lines 340-344, directly
     before the live commands that that item changes. Make both changes in
     one branch, or rebase the second one.
-  - `plans/follow-ups/boat-close-wait-misses-final-sync.md` and
-    `plans/follow-ups/boat-recorder-end-check-misses-staged-output.md`: both
-    copy the close decision of 22 September 2026. Its only record is the
-    entry "Close keeps the identity record instead of draining the
-    transcript" here. When this item adds the decision to the docs, those
-    items can cite it there. Neither item waits for this one.
+  - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: it copies the
+    close decision of 22 September 2026. Its only record is the entry "Close
+    keeps the identity record instead of draining the transcript" here. When
+    this item adds the decision to the docs, that item can cite it there.
+    No other follow-up item copies that decision. That item does not wait for
+    this one.
 - **Recommendation:** A, because only the deleted plans hold these reasons
   now, and the `documentation` skill puts each decision in force next to its
   requirement. C best protects the docs.

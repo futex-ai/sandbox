@@ -326,6 +326,7 @@ outside the workload.
 cargo build -p sandbox-boat
 cargo test -p sandbox-boat
 cargo test -p sandbox-boat --test trusted_runtime
+cargo test -p sandbox-runtime-assets --test trusted_runtime
 cargo clippy -p sandbox-boat --all-targets -- -D warnings
 cargo xtask smoke-test
 ```
@@ -333,7 +334,11 @@ cargo xtask smoke-test
 The API integration tests use production HTTPS clients and a local TLS server.
 On that fake server, they run the complete conformance harness and the shared
 lifecycle, one-shot, snapshot, process, file, resumable, terminal,
-port-ingress, and screen probes. Trusted helper integrations use disposable
+port-ingress, and screen probes. The two `trusted_runtime` targets run
+real-account tests. The Boat target tests the Boat image token helper on real
+controller startup files. It includes the fixture modules of
+`sandbox-runtime-assets` through `#[path]`. The `sandbox-runtime-assets` target
+tests the shared trusted helpers that Boat runs. Both targets use disposable
 local directories, passwordless sudo, and distinct real controller and workload
 UIDs. They change no system account. Missing local isolation support fails the
 test. Default and all-feature test runs need no provider key and contact no
@@ -372,8 +377,10 @@ every live test cleans up what it creates.
 - `src/runtime/configured.rs` implements process, file, and trusted-helper orchestration.
 - `src/runtime/client.rs` decodes documented command and private-staging envelopes.
 - `src/process/reader.rs` enforces framing, arrival timing, bounded queues, and cleanup.
-- `src/trusted_runtime/helpers/` owns isolated bootstrap, the process and terminal supervisors, image helpers, and file staging.
-- `sandbox-runtime-assets` owns the shared atomic writer and reconciler.
+- `src/trusted_runtime/attempt.rs` bootstraps each helper attempt, uploads its bundle, and runs the shared trusted commands over Boat.
+- `src/trusted_runtime/layout.rs` holds the fixed Boat `RuntimeLayout` for the shared helpers.
+- `src/trusted_runtime/helpers/image_token.py` removes `ASCII_TOKEN` from the startup files of the controller.
+- `sandbox-runtime-assets` owns the shared trusted helpers, their wire codecs, and the atomic writer and reconciler.
 - `src/control/api.rs` defines the typed, injectable control boundary.
 - `src/transport/http.rs` enforces HTTPS, credentials, and response budgets.
 - `src/transport/request.rs` validates routes and derives sandbox deletion confirmation.

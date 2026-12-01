@@ -10,9 +10,9 @@
   user. Options A, B, and C are the error options that the user received on
   2026-11-30.
 - **Location:** `crates/sandbox-boat/src/backend/image_phase.rs:52-88`,
-  `crates/sandbox-boat/src/backend/image_phase.rs:92-122`,
+  `crates/sandbox-boat/src/backend/image_phase.rs:92-125`,
   `crates/sandbox-boat/src/backend/images.rs:43-48`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/process.py:17`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:17`,
   `crates/sandbox-interface/src/error.rs:13-15`,
   `docs/boat-runtime.md:216-217`.
 - **Reason:** No variant of the shared `Error` enum fits the early refusal,
@@ -27,16 +27,16 @@
   - **Image command:** the setup script or one verification command of a
     `BackendPrepareImageRequest`. Boat runs each one with `/bin/sh -c` in
     the capture helper
-    `crates/sandbox-boat/src/trusted_runtime/helpers/image_capture.py`.
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_capture.py`.
   - **Trusted runner:** the root Python runtime under
-    `crates/sandbox-boat/src/trusted_runtime/helpers/`. It starts each
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/`. It starts each
     workload process with `subprocess.Popen` (`process.py:17`).
   - **Provider access:** the first Boat request of a call. For image
     preparation it is the source read in `image_source::require_ready`
     (`images.rs:48`).
 - **Background:**
   - `docs/boat-runtime.md:216-217` says: "Every image command is validated
-    before provider access." `crates/sandbox-boat/README.md:243-244` says
+    before provider access." `crates/sandbox-boat/README.md:244-245` says
     that `prepare_image` validates every staged file and command before
     provider access.
   - `ImagePhaseRequest::new` (`image_phase.rs:52-88`) validates each image
@@ -63,7 +63,15 @@
     trusted runner then cannot start the phase, because `subprocess.Popen`
     raises `ValueError: embedded null byte`. A local Python run confirms that
     error. The phase stream ends without a start, and `run` returns
-    `BackendUnavailable` (`image_phase.rs:92-122`).
+    `BackendUnavailable` (`image_phase.rs:92-125`).
+    - Since 1 December 2026, read and write attempts write the root-owned
+      `finished` marker, as process attempts do. The `read` action writes it
+      whenever it ends, also on an error
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:100-104`).
+      The write wrapper `writer` writes it after the shared writer or
+      reconciler exits (`files.py:84-91`). That change is in `files.py`, and
+      `process.py` did not change. So the evidence of this item at
+      `process.py:17` still holds.
   - On 2026-11-30 the final review call chose where the check lives. It
     rejects a NUL byte in the setup script and in each verification command
     inside `ImagePhaseRequest::new`. Its regression test sees zero provider
@@ -101,9 +109,10 @@
     fits the refusal. `CommandTooLarge`, `EmptyText`, `InvalidLength`, and
     `TextTooLarge` name a size or an empty field. `InvalidProcessRunContext`
     names the working directory or the environment. `ImageSetupFailed` and
-    `ImageVerificationFailed` report a run that did not happen, and
+    `ImageVerificationFailed` report a command that exited unsuccessfully
+    (`crates/sandbox-interface/src/error.rs:238-255`), and
     `with_retained_source` attaches the retained source to them
-    (`images.rs:67-84`).
+    (`images.rs:67-84`). A refused command never runs.
   - The `Error` enum has no `#[non_exhaustive]` attribute
     (`error.rs:13-15`). A consumer outside the crate that matches it
     exhaustively must handle each new variant.
@@ -164,10 +173,9 @@
   - `docs/sandbox-terminal-screen-contract.md`, "Terminal Bounds And Storage":
     both adapters check one shared terminal input limit before provider access.
     The shared argument rule in **Background** would follow the same pattern.
-  - `plans/follow-ups/boat-file-staging-lacks-completion-record.md` and
-    `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: they change
-    `crates/sandbox-boat/src/trusted_runtime/helpers/process.py`, which this
-    item cites only as evidence. The fixes do not conflict.
+  - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: it changes
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py`,
+    which this item cites only as evidence. The fixes do not conflict.
   - `plans/follow-ups/argv-limit-tests-use-the-constant.md`: the same code,
     `validate_common` in `crates/sandbox-boat/src/process/settings.rs`. Its
     option B moves the argv size check into one interface-owned function

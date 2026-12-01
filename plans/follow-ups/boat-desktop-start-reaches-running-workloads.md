@@ -7,9 +7,9 @@
   `calummoore/instabox-sandbox-provider-egfl`. The options check of the
   InstaBox adapter plan's open decision on a later desktop start found it.
 - **Location:** `docs/boat-runtime.md:239-240`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/common.py:184-191`
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:184-191`
   (`handoff`),
-  `crates/sandbox-boat/src/trusted_runtime/helpers/image_accounts.py:24-30`
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_accounts.py:24-30`
   (`image_handoff`).
 - **Reason:** The check needs Boat credentials and a paid Boat test sandbox,
   and the InstaBox branch changes no Boat behaviour for it.
@@ -20,9 +20,9 @@
   - **Workload:** the restricted non-root account that runs caller
     processes, terminal shells, and image setup. On Boat it is
     `sandbox-workload` by default.
-  - **Drop helper:** the Boat helper code that switches a new process from
-    root to the workload: `handoff` for processes and terminals, and
-    `image_handoff` for image work.
+  - **Drop helper:** the shared trusted helper code that Boat runs to switch
+    a new process from root to the workload: `handoff` for processes and
+    terminals, and `image_handoff` for image work.
   - **Built-in desktop:** the provider's own graphical desktop, which a user
     starts from the provider dashboard or API. It is not the adapter's screen
     stack.
@@ -37,6 +37,21 @@
     Neither gives the workload its own `/tmp`, network, or abstract socket
     space. So a workload can reach the controller's `/tmp` sockets, abstract
     sockets, and loopback ports.
+  - Since 1 December 2026, the workload stop of the image scrub also selects
+    each process in a user namespace that the workload owns, signals it
+    through its pidfd, and confirms its exit (`image_namespace_owned_by`,
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_processes.py:38-55`,
+    `:100-103`). It walks the owner chain with the `NS_GET_OWNER_UID` and
+    `NS_GET_PARENT` requests. The test
+    `image_quiesce_confirms_exit_in_a_workload_owned_user_namespace`
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_tests.rs:61-71`)
+    covers it. Files that a subordinate ID owns still stay, because
+    `image_clean_workload` removes only the temporary entries that the
+    workload UID owns
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:71-79`).
+    - That change touches only how the image scrub selects processes. It
+      does not put the workload launches in a dedicated cgroup or a PID
+      namespace. So it does not overlap with option B.
   - `docs/boat-runtime.md:57` lists Boat's own ports 22, 6080, 8090, 8911,
     and 47984 to 48010. A Boat desktop or VNC server may use some of them.
   - On 1 December 2026 a live check of InstaBox found this class there. Its
@@ -86,8 +101,6 @@
   - `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md` cites
     the same `handoff` lines as proof of the Boat workload boundary. B would
     change that boundary.
-  - `plans/follow-ups/boat-scrub-misses-subordinate-id-processes.md` option C
-    contains every workload launch. It overlaps with B.
 - **Recommendation:** A. A short check shows whether Boat has the problem
   before any fix changes Boat behaviour.
 - **Action:** ask the user, because option A needs Boat credentials and a

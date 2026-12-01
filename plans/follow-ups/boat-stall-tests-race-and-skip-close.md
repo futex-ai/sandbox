@@ -8,28 +8,28 @@
   findings 502 and 503 and their finding check of 2026-12-01. Both were fix
   after merge, apply A. One item holds both, because the fixture change that
   removes the race of 502 is also the base of the close test of 503.
-- **Location:** `crates/sandbox-boat/tests/trusted_runtime/terminal_recorder_faults.py:49-89`,
-  `crates/sandbox-boat/tests/trusted_runtime/terminal_capture_tests.rs:38-57`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_pty.py:119-166`,
-  `crates/sandbox-boat/tests/trusted_runtime/terminal_identity_tests.rs:229-262`.
+- **Location:** `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_recorder_faults.py:50-90`,
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_capture_tests.rs:38-57`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_pty.py:116-165`,
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_identity_tests.rs:229-262`.
 - **Reason:** The owner's third fix round has ended, and both problems are in
   tests, so no product behaviour waits for them.
 
 - **Terms:**
   - **Recorder:** the child that the Boat terminal supervisor forks. It
     starts the workload shell and copies PTY output into a private pipe
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal_pty.py`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_pty.py`).
   - **Drain window:** the 1.25 seconds after a shell exit or a close start in
-    which the recorder still copies PTY output (`terminal_pty.py:6-7`,
-    `:119-134`).
+    which the recorder still copies PTY output (`terminal_pty.py:5-6`,
+    `:116-131`).
   - **Pipe wait:** time that the recorder spends blocked on a full
-    transcript pipe. `blocked_at` marks its start (`terminal_pty.py:158-162`),
-    and `pipe_wait` adds up the finished waits (`:147-148`).
+    transcript pipe. `blocked_at` marks its start (`terminal_pty.py:157-161`),
+    and `pipe_wait` adds up the finished waits (`:146-147`).
   - **Stall test:**
     `terminal_capture_drains_after_a_transcript_write_stalls_on_shell_exit`
-    (`crates/sandbox-boat/tests/trusted_runtime/terminal_capture_tests.rs:38-57`)
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_capture_tests.rs:38-57`)
     with its fixture hook `stall_transcript_write`
-    (`crates/sandbox-boat/tests/trusted_runtime/terminal_recorder_faults.py:49-89`).
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_recorder_faults.py:50-90`).
   - **Supervisor fallback:** the supervisor's own stop path. It allows the
     recorder 1.5 seconds after a stop request (`terminal.py:130-135`). Then
     it sends TERM, waits 1.5 seconds, sends KILL, and waits 0.5 seconds
@@ -39,25 +39,47 @@
     natural shell exit, time blocked on the transcript pipe does not count
     toward the window. A close uses wall time for the full window.
   - `terminal_capture` subtracts the pipe wait only when no close is
-    requested (`terminal_pty.py:125-129`).
+    requested (`terminal_pty.py:122-126`).
+  - Since 1 December 2026, the recorder uses one nonblocking PTY read,
+    `terminal_pty_chunk`, for capture and for the end of the drain window
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_pty.py:83-92`,
+    `:127-131`). `FIONREAD` and `terminal_pty_empty` are gone from the
+    helpers. A read that finds data at the window end leaves capture
+    unconfirmed, so the terminal reports `Failed`.
+    - The end check reads the PTY only when no chunk is pending. A held chunk
+      still ends the window with `TimeoutError` (`terminal_pty.py:127-131`).
+      So the close case of option A still expects `Failed` with a pending
+      entry.
+    - The test
+      `terminal_capture_reports_failed_when_output_remains_at_the_drain_cutoff`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_capture_tests.rs:76-96`)
+      and its hook `expire_drain_on_pty_read`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_recorder_faults.py:102-132`)
+      freeze the recorder clock and advance it at a PTY read after a natural
+      shell exit. The hook also makes `FIONREAD` report 0 in the recorder
+      (`terminal_recorder_faults.py:125-128`), so a return to a `FIONREAD`
+      check fails that test.
+    - That test uses no close and no pipe stall. The change that added it
+      did not change the stall test. So no other work waits for the clock or
+      the close case of option A.
   - The stall test runs a shell that writes 4,096 bytes and exits with code
     49. It expects the full transcript, the state `exited`, and a complete
     capture entry.
   - Its hook waits for the real shell exit before the first PTY read
-    (`terminal_recorder_faults.py:12-26`). It limits each PTY read to 1 KiB
-    (`:52`), and it makes the transcript pipe hold one packet (`:62-68`).
+    (`terminal_recorder_faults.py:13-27`). It limits each PTY read to 1 KiB
+    (`:53`), and it makes the transcript pipe hold one packet (`:63-69`).
   - On the first transcript write of the supervisor, the hook sets
     `stalling`, waits for `pipe_full`, and then sleeps 1.5 seconds
-    (`:72-77`). The recorder side sets `pipe_full` when the pipe is not
-    writable before its write (`:78-85`).
+    (`:73-78`). The recorder side sets `pipe_full` when the pipe is not
+    writable before its write (`:79-86`).
   - So the sleep starts before the recorder tries the write. If the recorder
     pauses there until the sleep ends, its write succeeds at once. The
     recorder then counts the pause as drain time, and it can time out with
     output still queued.
   - Other pauses of about 1.25 seconds outside a confirmed pipe wait have the
     same effect. Examples are the `stalling.wait` before the second packet
-    (`terminal_recorder_faults.py:80`) and the gap between the failed write
-    and `blocked_at` (`terminal_pty.py:149-159`).
+    (`terminal_recorder_faults.py:81`) and the gap between the failed write
+    and `blocked_at` (`terminal_pty.py:148-158`).
   - The real-UID close test
     `terminal_close_ends_the_session_and_retains_the_record_and_transcript`
     (`terminal_identity_tests.rs:229-262`) closes a live shell that ignores
@@ -67,20 +89,20 @@
     It needs at least 3 seconds for that. The supervisor then exits with code
     49, and the capture entry stays pending, so the terminal reports `Failed`.
   - The close helper waits 2.75 seconds for the supervisor to exit
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:10`,
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:10`,
     `:175-184`). On a timeout it exits with code 49. The adapter then returns
     "Boat terminal close could not confirm the selector"
-    (`crates/sandbox-boat/src/backend/terminal_operations.rs:92-94`).
+    (`crates/sandbox-boat/src/backend/terminal_operations.rs:93-95`).
   - So `Failed` with a pending entry cannot tell the window path from the
     supervisor fallback. The exit code of `terminal-close` can: with the
     fallback, the 2.75-second close wait expires before the fallback ends.
   - In a test, the close helper keeps the real clock. Only the supervise run
     gets the fault loader
-    (`crates/sandbox-boat/tests/trusted_runtime/terminal_fixture.rs:158-181`).
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:158-181`).
     `Attempt::run("terminal-close")` uses the plain loader
-    (`crates/sandbox-boat/tests/trusted_runtime/fixture.rs:137-154`).
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:129-146`).
   - `terminal_input_clock.py` freezes `time.monotonic` and advances it at a
-    selector event (`crates/sandbox-boat/tests/trusted_runtime/terminal_input_clock.py:50-57`).
+    selector event (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_input_clock.py:50-57`).
     The loader runs after the fixture, so the fixture can replace the clock
     of the product code.
   - The `testing` skill requires a fake clock for a timeout duration. It
@@ -102,12 +124,12 @@
       `terminal_input_clock.py:57` does. A real clock plus an offset still
       counts a real pause.
     - Advance the clock only inside a confirmed pipe wait: after `blocked_at`
-      is set and the writer is registered (`terminal_pty.py:158-162`), and
-      before the `pipe_wait` update (`:147-148`). An advance at today's
+      is set and the writer is registered (`terminal_pty.py:157-161`), and
+      before the `pipe_wait` update (`:146-147`). An advance at today's
       `pipe_full` point comes before `blocked_at`, so the recorder counts it
       as drain time.
     - The recorder registers the writer for `EVENT_WRITE` only after it sets
-      `blocked_at` (`terminal_pty.py:159-162`). So a wrapped
+      `blocked_at` (`terminal_pty.py:158-161`). So a wrapped
       `selectors.DefaultSelector` can advance the clock while the writer is
       registered. `terminal_input_clock.py:50-59` shows how to wrap the
       selector.
@@ -118,7 +140,7 @@
       Rust test waits for the marker, and then it runs a real
       `terminal-close`.
     - The hook also wraps `signal.signal`. Then the stop handler of
-      `terminal_watch_stop` (`terminal_pty.py:13-22`) advances the recorder
+      `terminal_watch_stop` (`terminal_pty.py:12-21`) advances the recorder
       clock to the wall-time cutoff when the close request arrives. Require
       the recorder to exit before the writer is released.
     - The close case checks `Failed`, a pending entry, and that
@@ -164,11 +186,12 @@
     Its shell never exits on its own, so it cannot reach the stalled state
     after a natural exit.
   - One shared clock module for every real-UID fixture. The clock of A
-    serves both cases and the regression test of
-    `plans/follow-ups/boat-recorder-end-check-misses-staged-output.md`. The
-    input clock (`terminal_input_clock.py`) and the resize clock
-    (`crates/sandbox-boat/tests/trusted_runtime/screen_resize_deadline.py:17-28`)
-    advance at other events.
+    serves both cases. The input clock (`terminal_input_clock.py`), the
+    resize clock
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/screen_resize_deadline.py:17-28`),
+    and the drain-cutoff clock of the hook `expire_drain_on_pty_read`
+    (`terminal_recorder_faults.py:102-132`) advance at other events. The
+    drain-cutoff clock advances at a PTY read that returns data.
 - **Wider fix:** None. The fake-clock rule of the `testing` skill is already
   in force. A lint for `sleep(` in fixtures would be a new lint, which is the
   user's choice.
@@ -176,11 +199,6 @@
   advances a fake clock at a PTY readiness event
   (`terminal_input_clock.py:50-57`).
 - **Related:**
-  - `plans/follow-ups/boat-recorder-end-check-misses-staged-output.md`: the
-    same code and the same fixture. Its regression test needs the
-    recorder-only clock and the close case of option A here, so build this
-    item first or in the same branch. Its options keep the `Failed` result
-    that the close case expects, so this item does not wait for its answer.
   - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same close
     path. Its option A makes the close wait longer than the supervisor
     fallback. Then option C here no longer catches the regression, and
@@ -188,8 +206,8 @@
     second must keep the close case able to fail.
   - `plans/follow-ups/boat-capture-completion-can-report-failed.md`: the same
     test file, `terminal_capture_tests.rs`. Option D there changes the word
-    `pending` in six test places. The close case here checks for `pending`
-    and becomes a seventh place. If option D lands after the close case, it
+    `pending` in seven test places. The close case here checks for `pending`
+    and becomes an eighth place. If option D lands after the close case, it
     must change that place too. Neither item waits for the other.
   - `plans/follow-ups/boat-terminal-harness-uses-wall-time.md`: the same kind
     of cause, real time that decides a test result. That item covers the
