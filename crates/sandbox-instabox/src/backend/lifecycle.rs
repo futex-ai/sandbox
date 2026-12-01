@@ -7,15 +7,16 @@ use sandbox_interface::{
 };
 
 use crate::{
-    control::{
-        creation::{CreateMachineRequest, MachineSource},
-        machine::{Machine, MachineMetadata},
-    },
+    control::machine::{Machine, MachineMetadata},
     error::Error as AdapterError,
     transport::identifiers::{valid_machine_id, valid_snapshot_id},
 };
 
-use super::{configured::InstaboxSandboxBackend, identity, mapping, validation};
+use super::{
+    configured::InstaboxSandboxBackend,
+    identity::{self, CreateIdentity, CreateSize},
+    mapping, validation,
+};
 
 #[async_trait]
 impl SandboxLifecycle for InstaboxSandboxBackend {
@@ -46,7 +47,7 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
         &self,
         request: BackendCreateSandboxRequest,
     ) -> Result<Option<BackendSandbox>> {
-        let expected = validation::create(&self.config, &request)?;
+        let expected = validation::recover(&self.config, &request)?;
         let mut candidates = self
             .list_by_label(identity::OPERATION, request.operation_id.to_string())
             .await?;
@@ -132,7 +133,7 @@ fn create_not_sent(source: Error) -> Error {
 
 fn reconcile(
     mut candidates: Vec<Machine>,
-    expected: &CreateMachineRequest,
+    expected: &CreateIdentity<'_>,
     backend_id: &str,
 ) -> Result<Option<BackendSandbox>> {
     let Some(candidate) = candidates.last() else {
@@ -143,9 +144,11 @@ fn reconcile(
             "multiple InstaBox machines matched one create",
         ));
     }
+    let size_label = candidate.metadata.get(identity::SIZE);
     let mut consistent = true;
     for machine in &candidates {
         consistent &= matches_create_request(machine, expected, backend_id)?;
+        consistent &= machine.metadata.get(identity::SIZE) == size_label;
     }
     if !consistent {
         return Err(Error::internal_message(
@@ -157,16 +160,13 @@ fn reconcile(
 
 fn matches_create_request(
     machine: &Machine,
-    expected: &CreateMachineRequest,
+    expected: &CreateIdentity<'_>,
     backend_id: &str,
 ) -> Result<bool> {
-    let CreateMachineRequest {
-        operation_id: _,
+    let CreateIdentity {
         name,
-        source,
+        snapshot_id,
         size,
-        auto_suspend_after_seconds: _,
-        delete_after_seconds: _,
         metadata,
     } = expected;
     if machine.network_policy.is_some() {
@@ -179,9 +179,19 @@ fn matches_create_request(
     if reported_snapshot.is_some_and(|id| !valid_snapshot_id(id)) {
         return Err(mapping::backend_unavailable(backend_id));
     }
-    let expected_snapshot = match source {
-        MachineSource::Template(_) => None,
-        MachineSource::Snapshot(id) => Some(id.as_str()),
+    let size = match size {
+        CreateSize::Profile => {
+            let Some(size) = machine
+                .metadata
+                .get(identity::SIZE)
+                .and_then(|label| label.parse().ok())
+            else {
+                return Ok(false);
+            };
+            Some(size)
+        }
+        CreateSize::Explicit(size) => Some(*size),
+        CreateSize::Snapshot => None,
     };
     Ok(&machine.name == name
         && !machine.vault
@@ -189,7 +199,7 @@ fn matches_create_request(
         && metadata
             .iter()
             .all(|(key, value)| machine.metadata.get(key) == Some(value))
-        && reported_snapshot == expected_snapshot
+        && reported_snapshot == *snapshot_id
         && size.is_none_or(|size| {
             machine.spec.vcpus == size.vcpus() && machine.spec.mem_mib == size.mem_mib()
         }))

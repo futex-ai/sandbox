@@ -76,7 +76,7 @@ impl SandboxSnapshots for InstaboxSandboxBackend {
             Err(error) => mapping::control_result(
                 Err(error),
                 self.config.backend_id(),
-                Some(ResourceKind::Snapshot),
+                Some(ResourceKind::Sandbox),
             ),
         }
     }

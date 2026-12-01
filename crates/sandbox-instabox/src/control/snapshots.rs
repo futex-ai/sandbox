@@ -14,7 +14,11 @@ use crate::{
     },
 };
 
-use super::{acknowledgment, client::ReqwestInstaboxControlApi, payload};
+use super::{
+    acknowledgment,
+    client::ReqwestInstaboxControlApi,
+    payload::{self, InstaboxProviderError},
+};
 
 /// Provider snapshot identity and status.
 #[derive(Clone, Deserialize, Eq, PartialEq)]
@@ -83,13 +87,27 @@ pub(super) async fn create(
         })
         .await;
     let reply = match result {
-        Ok(reply) if matches!(reply.status, 201 | 202) => reply,
+        Ok(reply) => reply,
         Err(Error::InvalidRequest) => return Err(Error::InvalidRequest),
-        _ => return Err(Error::DeliveryAmbiguous),
+        Err(_) => return Err(Error::DeliveryAmbiguous),
     };
+    if !matches!(reply.status, 201 | 202) {
+        return Err(capture_rejection(reply.status, &reply.body));
+    }
     match payload::decode(&reply.body) {
         Ok(snapshot) => Ok(snapshot),
         Err(_) => Err(Error::DeliveryAmbiguous),
+    }
+}
+
+fn capture_rejection(status: u16, body: &[u8]) -> Error {
+    let Some(error) = InstaboxProviderError::from_envelope(body) else {
+        return Error::DeliveryAmbiguous;
+    };
+    match (status, error.code.as_str()) {
+        (400..=404, _) | (409, "machine_not_running") => acknowledgment::mutation_status(status),
+        (429, "quota_exceeded") => Error::AccountQuotaExceeded,
+        _ => Error::DeliveryAmbiguous,
     }
 }
 

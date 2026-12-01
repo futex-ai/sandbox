@@ -122,20 +122,9 @@ configuration hides the API key, the backend ID, and the profile names.
 
 ### API Key
 
-The adapter takes one API key and keeps it outside the sandbox. The key holds
-the scopes of the capabilities that the composition root exposes:
-
-| Scope | Calls that need it |
-| --- | --- |
-| `machines:read` | Machine and operation reads. |
-| `machines:write` | Creates, suspends, resumes, commands, file reads and writes, and port publishes. |
-| `machines:delete` | Machine deletes. |
-| `images:read` | Snapshot reads. |
-| `images:write` | Snapshot saves. |
-| `images:delete` | Snapshot deletes. |
-
-The adapter has no key kinds and no mapping from key scope to capability.
-Account capacity works with any scope. A key reaches only its own workspace.
+The adapter takes one API key and keeps it outside the sandbox.
+[Authentication And Transport](../../docs/instabox-adapter.md#authentication-and-transport)
+gives the scopes that the key must hold for each capability.
 
 ### Deployment Conventions
 
@@ -190,9 +179,10 @@ let capacity: Arc<dyn SandboxAccountCapacity> = backend;
 ```
 
 Replace `base-template` with a template that the account can use. The key
-must hold the scopes that the [API Key](#api-key) table names for the
-capabilities that the composition root uses. Keep the key outside the
-workload.
+must hold the scopes that
+[Authentication And Transport](../../docs/instabox-adapter.md#authentication-and-transport)
+names for the capabilities that the composition root uses. Keep the key
+outside the workload.
 
 ## Development
 

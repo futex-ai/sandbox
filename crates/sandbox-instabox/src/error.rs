@@ -22,6 +22,9 @@ pub enum Error {
     /// The provider refused authorization.
     #[error("[sandbox_instabox/error] provider authorization failed")]
     Unauthorized,
+    /// The provider refused the request because an account quota is exhausted.
+    #[error("[sandbox_instabox/error] provider account quota exceeded")]
+    AccountQuotaExceeded,
     /// A provider read or deletion is unavailable.
     #[error("[sandbox_instabox/error] provider is unavailable")]
     Unavailable,

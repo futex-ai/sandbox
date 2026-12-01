@@ -2,10 +2,7 @@
 
 use sandbox_interface::{BackendCreateSandboxRequest, SandboxLifetime};
 
-use crate::{
-    control::{creation::MachineSource, machine::MachineMetadata},
-    size::InstaboxSize,
-};
+use crate::{control::machine::MachineMetadata, size::InstaboxSize};
 
 use super::validation::one_shot_seconds;
 
@@ -15,15 +12,47 @@ pub(super) const SANDBOX: &str = "sandbox.id";
 pub(super) const CONSUMER: &str = "sandbox.consumer";
 const LIFETIME: &str = "sandbox.lifetime";
 pub(super) const TTL: &str = "sandbox.ttl";
+/// Label for the size sent with the create or inherited from a snapshot.
+pub(super) const SIZE: &str = "sandbox.size";
 
+/// Create identity derived from the original request and backend ID.
+pub(super) struct CreateIdentity<'a> {
+    /// Provider name derived from the operation ID.
+    pub(super) name: String,
+    /// Saved snapshot selected by the request, if any.
+    pub(super) snapshot_id: Option<&'a str>,
+    /// How the create selects CPU and memory.
+    pub(super) size: CreateSize,
+    /// Labels whose values follow from the request.
+    pub(super) metadata: MachineMetadata,
+}
+
+/// Size selection independent of the configured profile size.
+#[derive(Clone, Copy)]
+pub(super) enum CreateSize {
+    /// Use the configured size on create and the recorded size on recovery.
+    Profile,
+    /// Use the requested provider size.
+    Explicit(InstaboxSize),
+    /// Inherit the saved snapshot's size.
+    Snapshot,
+}
+
+/// Builds labels that follow from the request and the backend ID.
 pub(super) fn labels(
     request: &BackendCreateSandboxRequest,
     backend_id: &str,
-    source: &MachineSource,
-    selected_size: Option<InstaboxSize>,
-    sent_size: Option<InstaboxSize>,
+    size: CreateSize,
     ttl: Option<u32>,
 ) -> MachineMetadata {
+    let (requested_size, recorded_size) = match size {
+        CreateSize::Profile => ("profile".to_owned(), None),
+        CreateSize::Explicit(size) => {
+            let label = size.provider_name();
+            (format!("provider:{label}"), Some(label))
+        }
+        CreateSize::Snapshot => ("profile".to_owned(), Some("snapshot".to_owned())),
+    };
     let mut labels = MachineMetadata::from([
         ("sandbox.version".to_owned(), "1".to_owned()),
         ("sandbox.backend".to_owned(), backend_id.to_owned()),
@@ -43,17 +72,7 @@ pub(super) fn labels(
         ),
         (CONSUMER.to_owned(), request.consumer.as_str().to_owned()),
         ("sandbox.profile".to_owned(), request.profile.clone()),
-        (
-            "sandbox.requested-size".to_owned(),
-            selected_size.map_or_else(
-                || "profile".to_owned(),
-                |size| format!("provider:{}", size.provider_name()),
-            ),
-        ),
-        (
-            "sandbox.size".to_owned(),
-            sent_size.map_or_else(|| "snapshot".to_owned(), InstaboxSize::provider_name),
-        ),
+        ("sandbox.requested-size".to_owned(), requested_size),
         ("sandbox.network".to_owned(), "open".to_owned()),
         (
             LIFETIME.to_owned(),
@@ -61,12 +80,15 @@ pub(super) fn labels(
         ),
         (
             "sandbox.from".to_owned(),
-            match source {
-                MachineSource::Template(_) => "none".to_owned(),
-                MachineSource::Snapshot(id) => format!("snapshot:{id}"),
-            },
+            request.snapshot_provider_ref.as_ref().map_or_else(
+                || "none".to_owned(),
+                |reference| format!("snapshot:{}", reference.as_str()),
+            ),
         ),
     ]);
+    if let Some(label) = recorded_size {
+        labels.insert(SIZE.to_owned(), label);
+    }
     if let Some(seconds) = ttl {
         labels.insert(TTL.to_owned(), seconds.to_string());
     }
