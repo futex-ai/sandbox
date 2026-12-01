@@ -2,6 +2,7 @@
 
 import contextlib
 import ctypes
+import grp
 import select
 import signal
 
@@ -21,6 +22,20 @@ assert libc.prctl(15, name.encode('ascii'), 0, 0, 0) == 0
 if mode == 'trace':
     assert libc.ptrace(0, 0, None, None) == 0
     os.kill(os.getpid(), signal.SIGSTOP)
+if mode == 'userns-owner':
+    try:
+        os.unshare(os.CLONE_NEWUSER)
+    except OSError as error:
+        raise RuntimeError('cannot create the workload user namespace') from error
+elif mode == 'subordinate-userns':
+    with open(tag, 'rb') as namespace:
+        os.setns(namespace.fileno(), os.CLONE_NEWUSER)
+    os.setresgid(0, 0, 0)
+    os.setresuid(0, 0, 0)
+    try:
+        os.unshare(os.CLONE_NEWUSER)
+    except OSError as error:
+        raise RuntimeError('cannot create a nested workload user namespace') from error
 
 def write_on_term(*_):
     if mode == 'credential-on-term':
@@ -55,7 +70,7 @@ elif mode in ('credential-on-term', 'cache-on-term'):
     signal.signal(signal.SIGTERM, write_on_term)
 elif mode == 'restore-uid-on-term':
     signal.signal(signal.SIGTERM, restore_uid)
-elif mode != 'term':
+elif mode not in ('term', 'userns-owner', 'subordinate-userns'):
     signal.signal(signal.SIGTERM, lambda *_: os.write(1, b'T'))
 if mode in ('effective-uid', 'restore-uid-on-term'):
     os.seteuid(int(tag))
@@ -115,6 +130,11 @@ def image_fixture_fork_race(controller_name, workload_name, home, tmp, var_tmp, 
     result = image_fixture_quiesce(controller_name, workload_name, home, tmp, var_tmp)
     assert spawned
     return result
+"""
+
+WITHOUT_WORKLOAD_BROADCAST = """
+def image_broadcast_signal(_signum):
+    pass
 """
 
 
@@ -178,10 +198,10 @@ def scrub(paths, **options):
     return subprocess.run(scrub_command(paths, **options), capture_output=True, timeout=10)
 
 
-def clean_workload(paths):
+def clean_workload(paths, *, extra=''):
     workload_home, _, _, tmp, var_tmp = paths
     return image_helper('image_fixture_quiesce', controller_name, workload_name,
-                        workload_home, tmp, var_tmp, extra=SCRUB)
+                        workload_home, tmp, var_tmp, extra=SCRUB + extra)
 
 
 def scrub_helpers():
@@ -347,6 +367,27 @@ def quiesce_uid_change():
         assert child.poll() == -signal.SIGKILL, 'the original TERM target survived quiescence'
 
 
+def quiesce_subordinate_namespace():
+    paths = scrub_paths()
+    assigned_ids = {account.pw_uid for account in pwd.getpwall()}
+    assigned_ids.update(group.gr_gid for group in grp.getgrall())
+    subordinate = next(uid for uid in range(1_000_000_000, 1_000_000_100)
+                       if uid not in assigned_ids)
+    with probe(workload, 'namespace-owner', 'userns-owner') as owner:
+        proc = Path(f'/proc/{owner.pid}')
+        for mapping in ('uid_map', 'gid_map'):
+            (proc / mapping).write_text(f'0 {subordinate} 1\n', encoding='ascii')
+        with probe(None, 'subordinate', 'subordinate-userns', str(proc / 'ns/user')) as child:
+            status = Path(f'/proc/{child.pid}/status').read_text(encoding='ascii')
+            uids = next(line.split()[1:] for line in status.splitlines() if line.startswith('Uid:'))
+            assert uids == [str(subordinate)] * 4, uids
+            owner.terminate()
+            assert owner.wait(timeout=10) == -signal.SIGTERM
+            expect_output(clean_workload(paths, extra=WITHOUT_WORKLOAD_BROADCAST),
+                          0, b'__SANDBOX_IMAGE_QUIESCED__')
+            assert child.poll() == -signal.SIGTERM, 'subordinate process survived quiescence'
+
+
 def prepare_workload(paths):
     expect_output(scrub(paths), 0, b'__SANDBOX_IMAGE_SCRUBBED__')
     return clean_workload(paths)
@@ -394,6 +435,7 @@ def quiesce_fork_chain():
 {'scrub': scrub_helpers, 'survivor': scrub_survivor,
  'scrub-own-name': scrub_own_name, 'scrub-parent-name': scrub_parent_name,
  'credentials': scrub_credentials, 'quiesce': quiesce, 'quiesce-uid-change': quiesce_uid_change,
+ 'quiesce-subordinate-namespace': quiesce_subordinate_namespace,
  'empty-credential': empty_credential, 'credential-links': credential_links,
  'credential-on-term': credential_on_term, 'cache-on-term': cache_on_term,
  'fork-chain': quiesce_fork_chain}[case]()

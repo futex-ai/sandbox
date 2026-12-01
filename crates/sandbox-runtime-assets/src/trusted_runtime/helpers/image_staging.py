@@ -1,4 +1,4 @@
-"""Discard only staging with a trusted process-completion record."""
+"""Discard only staging with a trusted completion record."""
 
 import contextlib
 import os

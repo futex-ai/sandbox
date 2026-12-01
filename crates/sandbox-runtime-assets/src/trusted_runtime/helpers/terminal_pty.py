@@ -1,6 +1,5 @@
 """Private PTY capture and workload shell lifetime."""
 
-import struct
 import termios
 
 TERMINAL_TERM_GRACE = 0.5
@@ -82,17 +81,15 @@ def terminal_session(leader, signum=None):
 
 
 def terminal_pty_chunk(master):
+    """Read data, return None when temporarily empty, or return b'' on closure."""
     try:
         return os.read(master, TERMINAL_READ_SIZE)
+    except BlockingIOError:
+        return None
     except OSError as error:
         if error.errno == errno.EIO:
             return b''
         raise
-
-
-def terminal_pty_empty(master):
-    unread = fcntl.ioctl(master, termios.FIONREAD, bytes(4))
-    return struct.unpack('i', unread)[0] == 0
 
 
 def terminal_capture(master, writer, shell, stopping):
@@ -129,7 +126,7 @@ def terminal_capture(master, writer, shell, stopping):
                         drain_elapsed -= now - max(stopped_at, blocked_at)
                 if drain_elapsed >= TERMINAL_TERM_GRACE + TERMINAL_KILL_GRACE:
                     if (not pending and not terminal_session(shell)
-                            and (not pty_open or terminal_pty_empty(master))):
+                            and (not pty_open or not terminal_pty_chunk(master))):
                         break
                     raise TimeoutError()
             for key, _ in events.select(TERMINAL_POLL):
@@ -139,6 +136,8 @@ def terminal_capture(master, writer, shell, stopping):
                     continue
                 if key.fd == master:
                     chunk = terminal_pty_chunk(master)
+                    if chunk is None:
+                        continue
                     if not chunk:
                         events.unregister(master)
                         pty_open = False

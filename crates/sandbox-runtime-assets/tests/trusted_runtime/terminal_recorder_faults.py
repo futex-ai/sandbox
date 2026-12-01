@@ -6,6 +6,7 @@ import multiprocessing
 import os
 import select
 import signal
+import termios
 import time
 
 
@@ -96,6 +97,39 @@ def fail_recorder_read():
         raise OSError(errno.ENXIO, 'test recorder read error')
 
     intercept_pty_reads(fail)
+
+
+def expire_drain_on_pty_read():
+    """End the drain at a read while FIONREAD reports no bytes."""
+    wait_for_shell_exit()
+    supervisor = os.getpid()
+    monotonic = time.monotonic
+    ioctl = fcntl.ioctl
+    now = None
+
+    def recorder_clock():
+        nonlocal now
+        if os.getpid() == supervisor:
+            return monotonic()
+        if now is None:
+            now = 0.0
+        return now
+
+    def read_chunk(read, fd, size):
+        nonlocal now
+        chunk = read(fd, min(size, 1024))
+        if now is not None and chunk:
+            now = 2.0
+        return chunk
+
+    def report_no_readable_bytes(fd, request, *args):
+        if request == termios.FIONREAD and os.getpid() != supervisor:
+            return bytes(4)
+        return ioctl(fd, request, *args)
+
+    time.monotonic = recorder_clock
+    fcntl.ioctl = report_no_readable_bytes
+    intercept_pty_reads(read_chunk)
 
 
 def close_before_shell_start():

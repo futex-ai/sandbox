@@ -72,16 +72,23 @@ def assemble():
 
 
 def writer(cleanup):
+    arguments = ['trusted-writer', manifest['root'], manifest['path'],
+                 state_root + '/' + attempt + '/payload', bundle['write_temp_prefix'] + attempt,
+                 state_root, 'fences/' + attempt, str(manifest['expected_size']),
+                 manifest['expected_digest'], workload.pw_name,
+                 str(manifest['retain_fence']).lower() if cleanup else str(TRANSFER_LIMIT)]
+    name = 'cleanup' if cleanup else 'writer'
+    script = compile(base64.b64decode(bundle['sources'][name], validate=True),
+                     '<trusted-file-' + name + '>', 'exec')
     saved = sys.argv
     try:
-        sys.argv = ['trusted-writer', manifest['root'], manifest['path'],
-                    state_root + '/' + attempt + '/payload', bundle['write_temp_prefix'] + attempt,
-                    state_root, 'fences/' + attempt, str(manifest['expected_size']),
-                    manifest['expected_digest'], workload.pw_name,
-                    str(manifest['retain_fence']).lower() if cleanup else str(TRANSFER_LIMIT)]
-        name = 'cleanup' if cleanup else 'writer'
-        exec(compile(base64.b64decode(bundle['sources'][name], validate=True),
-                     '<trusted-file-' + name + '>', 'exec'), {'__name__': '__main__'})
+        sys.argv = arguments
+        exec(script, {'__name__': '__main__'})
+    except SystemExit:
+        publish('finished')
+        raise
+    else:
+        publish('finished')
     finally:
         sys.argv = saved
 
@@ -91,7 +98,10 @@ def dispatch():
         if action == 'supervise':
             supervise()
         elif action == 'read':
-            export_file()
+            try:
+                export_file()
+            finally:
+                publish('finished')
         elif action == 'assemble':
             assemble()
         elif action == 'write':

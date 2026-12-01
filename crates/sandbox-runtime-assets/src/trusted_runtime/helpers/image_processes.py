@@ -1,13 +1,19 @@
 """Select live workload processes and confirm exit on the original PID descriptors."""
 
 import contextlib
+import errno
+import fcntl
 import os
 import select
 import selectors
 import signal
+import struct
 import time
 
 IMAGE_SIGNAL_WAIT = 2
+# Namespace requests from linux/nsfs.h.
+NS_GET_PARENT = 0xb702
+NS_GET_OWNER_UID = 0xb704
 
 
 def image_pid_exited(pidfd):
@@ -27,6 +33,26 @@ def image_status_field(process, field):
 def image_process_uids(process):
     real, effective, saved, filesystem = map(int, image_status_field(process, b'Uid:').split())
     return real, effective, saved, filesystem
+
+
+def image_namespace_owned_by(process, uid):
+    """Check the owner of each user namespace visible to this helper."""
+    namespace = os.open(process + '/ns/user', os.O_RDONLY | os.O_CLOEXEC)
+    try:
+        while True:
+            owner, = struct.unpack('=I', fcntl.ioctl(namespace, NS_GET_OWNER_UID, bytes(4)))
+            if owner == uid:
+                return True
+            try:
+                parent = fcntl.ioctl(namespace, NS_GET_PARENT)
+            except OSError as error:
+                if error.errno == errno.EPERM:
+                    return False
+                raise
+            previous, namespace = namespace, parent
+            os.close(previous)
+    finally:
+        os.close(namespace)
 
 
 def image_parent_pid(pid):
@@ -49,7 +75,8 @@ def image_launch_chain(held):
     return chain
 
 
-def image_processes(matches, held, selected, launch_chain, *, account_uid):
+def image_processes(matches, held, selected, launch_chain, *,
+                    account_uid, include_owned_namespaces=False):
     for pid, (pidfd, _) in list(selected.items()):
         if image_pid_exited(pidfd):
             del selected[pid]
@@ -71,7 +98,8 @@ def image_processes(matches, held, selected, launch_chain, *, account_uid):
             if image_pid_exited(pidfd):
                 continue
             uids = None if account_uid is None else image_process_uids(process)
-            if uids is not None and account_uid not in uids:
+            if (uids is not None and account_uid not in uids
+                    and not (include_owned_namespaces and image_namespace_owned_by(process, account_uid))):
                 continue
             matched = matches(process)
             if not image_pid_exited(pidfd) and matched:
@@ -114,7 +142,8 @@ def image_stop_processes(matches, *, workload=None):
         launch_chain = image_launch_chain(held)
         selected = {}
         for signum in (signal.SIGTERM, signal.SIGKILL):
-            image_processes(matches, held, selected, launch_chain, account_uid=uid)
+            image_processes(matches, held, selected, launch_chain, account_uid=uid,
+                            include_owned_namespaces=True)
             if workload is None and not selected:
                 return
             if workload is not None and signum == signal.SIGTERM:
@@ -126,13 +155,15 @@ def image_stop_processes(matches, *, workload=None):
             if workload is not None and signum == signal.SIGKILL:
                 # Catch descendants created after the per-process selection.
                 image_as_workload(workload, image_broadcast_signal, signum)
-                for fd in image_processes(matches, held, selected, launch_chain, account_uid=uid):
+                for fd in image_processes(matches, held, selected, launch_chain, account_uid=uid,
+                                          include_owned_namespaces=True):
                     image_signal_process(fd, signum)
             image_wait_for_exit(fd for fd, _ in selected.values())
         if any(not image_pid_exited(fd) for fd, _ in selected.values()):
             raise TimeoutError()
         selected.clear()
-        image_processes(matches, held, selected, launch_chain, account_uid=uid)
+        image_processes(matches, held, selected, launch_chain, account_uid=uid,
+                        include_owned_namespaces=True)
         if selected:
             raise TimeoutError()
 

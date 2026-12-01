@@ -59,6 +59,18 @@ fn image_quiesce_kills_a_term_target_after_it_restores_its_uid() {
 }
 
 #[test]
+fn image_quiesce_confirms_exit_in_a_workload_owned_user_namespace() {
+    let result = image_fixture::run(&Fixture::new(), SCRIPT, "quiesce-subordinate-namespace");
+    assert_eq!(
+        result.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_result(&result, 0, b"");
+}
+
+#[test]
 fn image_quiesce_checks_credentials_after_workload_term() {
     let result = image_fixture::run(&Fixture::new(), SCRIPT, "credential-on-term");
     assert_result(&result, 0, b"");

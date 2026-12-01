@@ -1,6 +1,7 @@
 //! Image cache, staging, and measurement with real files and users.
 
 use std::{
+    fs,
     io::{BufRead, BufReader, Lines},
     path::Path,
 };
@@ -56,7 +57,6 @@ fn image_staging_cleanup_removes_completed_attempts_and_preserves_active_state_a
     ));
     assert_result(&fenced.run("reconcile"), 0, b"");
     let fence = fixture.state.join("fences").join(&fenced.id);
-    publish_marker(&fenced, "finished", &fenced.id);
     let staging = fixture.home.join(".sandbox-boat");
     assert!(staging.join(&completed.id).join("bundle.json").is_file());
 
@@ -118,6 +118,79 @@ fn image_staging_keeps_its_completion_decision_with_atomic_write_leftovers() {
         b"partial"
     );
     assert!(staging.join(&active.id).join("bundle.json").is_file());
+}
+
+#[test]
+fn image_staging_cleanup_removes_completed_file_reads_without_clean() {
+    let fixture = Fixture::new();
+    let prepared = fixture.workload(&format!(
+        "open({:?}, 'wb').write(b'file contents')",
+        fixture.destination("exported")
+    ));
+    assert_result(&prepared, 0, b"");
+    let read_manifest = |path: &str| json!({"operation":"read","root":fixture.workspace,"path":path,"offset":0,"max_bytes":100});
+    let exported = fixture.attempt(read_manifest("exported"));
+    let output = exported.run("read");
+    assert_eq!(output.status.code(), Some(0), "{:?}", output.stderr);
+    assert_eq!(
+        fs::read(fixture.staging_root.join(&exported.id).join("chunk-0")).unwrap(),
+        b"file contents"
+    );
+    let missing = fixture.attempt(read_manifest("missing"));
+    assert_result(&missing.run("read"), 44, b"");
+    assert!(
+        fixture
+            .staging_root
+            .join(&missing.id)
+            .join("bundle.json")
+            .is_file()
+    );
+
+    let cleaned = image_fixture::clean_staging(&fixture);
+    assert_result(&cleaned, 0, b"__SANDBOX_IMAGE_STAGING_CLEANED__");
+    assert_attempt_removed(&exported);
+    assert_attempt_removed(&missing);
+}
+
+#[test]
+fn image_staging_cleanup_removes_completed_file_write_without_clean() {
+    let fixture = Fixture::new();
+    let bytes = b"confirmed write";
+    let attempt = fixture.attempt(Attempt::write_manifest(&fixture, "file", bytes));
+    attempt.stage("chunk-0", bytes);
+    assert_result(&attempt.run("assemble"), 0, b"");
+    let cleaned = image_fixture::clean_staging(&fixture);
+    assert_result(&cleaned, 0, b"__SANDBOX_IMAGE_STAGING_CLEANED__");
+    assert_result(&attempt.run("write"), 0, b"");
+    assert!(
+        fixture
+            .staging_root
+            .join(&attempt.id)
+            .join("bundle.json")
+            .is_file()
+    );
+
+    let cleaned = image_fixture::clean_staging(&fixture);
+    assert_result(&cleaned, 0, b"__SANDBOX_IMAGE_STAGING_CLEANED__");
+    assert_attempt_removed(&attempt);
+    assert_eq!(read_root_file(&fixture.destination("file")), bytes);
+}
+
+fn assert_attempt_removed(attempt: &Attempt<'_>) {
+    assert!(
+        !attempt
+            .fixture
+            .staging_root
+            .join(&attempt.id)
+            .try_exists()
+            .unwrap(),
+        "completed attempt remains in controller staging"
+    );
+    let result = root_python("import os,sys; assert not os.path.lexists(sys.argv[1])")
+        .arg(attempt.fixture.state.join(&attempt.id))
+        .output()
+        .unwrap();
+    assert_result(&result, 0, b"");
 }
 
 fn process_manifest() -> Value {

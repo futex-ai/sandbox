@@ -74,6 +74,28 @@ fn terminal_capture_reports_failed_when_the_recorder_read_fails() {
 }
 
 #[test]
+fn terminal_capture_reports_failed_when_output_remains_at_the_drain_cutoff() {
+    let terminal = TerminalFixture::new();
+    let attempt = terminal.start_attempt(8192);
+    terminal
+        .start_with_loader(
+            &attempt,
+            r#"exec /usr/bin/python3 -I -S -c 'import sys;sys.stdout.buffer.write(b"01234567" * 512);sys.exit(49)'"#,
+            &fault_loader("expire_drain_on_pty_read"),
+        )
+        .wait(49);
+
+    let captured = read_root_file(&terminal.file("log"));
+    let expected = b"01234567".repeat(512);
+    assert!(!captured.is_empty());
+    assert!(captured.len() < expected.len());
+    assert!(expected.starts_with(&captured));
+    let record = terminal.record();
+    terminal.assert_identity_state(&record, "failed");
+    terminal.assert_capture_outcome(&record, "pending");
+}
+
+#[test]
 fn terminal_capture_completes_when_an_outside_process_holds_the_pty() {
     let terminal = TerminalFixture::new();
     let attempt = terminal.start_attempt(8192);
