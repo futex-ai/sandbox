@@ -119,6 +119,12 @@ every option and its evidence.
 12. **Merge, 30 November 2026.** The owner asked the orchestrator to merge
     this pull request when it is ready, which replaces "do not merge" of the
     task for this pull request.
+13. **Third fix round, 1 December 2026: B.** The owner chose a third fix
+    round for the critical finding that a stalled transcript write after a
+    natural shell exit drops the last output, together with review finding
+    401 (a recorder error marks a partial capture complete). Rejected: A,
+    merge and fix after; C, a doc sentence only. Reason: the loss is silent
+    today and the owner wants it closed before the merge.
 
 ## Design
 
@@ -542,9 +548,23 @@ Depends on: 8
       `plans/follow-ups/boat-terminal-close-hides-capture-failure.md` and its
       Related lines in other items.
 
+## Milestone 18: Recorder drain and completion result
+
+Depends on: 17
+
+- [ ] After a natural shell exit with no close request, the recorder does
+      not count time blocked on the transcript pipe against its stop window
+      (option A of `plans/follow-ups/boat-shell-exit-drain-drops-output.md`).
+- [ ] The recorder sends a private completion result, and the supervisor
+      marks the capture complete only with that result and a successful
+      transcript sync, with the end condition of option C of
+      `plans/follow-ups/boat-recorder-error-marks-capture-complete.md`.
+- [ ] Real-UID tests for each case, docs in `docs/boat-runtime.md`, and
+      delete both follow-up items and their Related lines.
+
 ## Milestone 15: Verification, commit, review, and pull request
 
-Depends on: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17
+Depends on: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18
 
 - [x] Run the targeted tests and `cargo xtask check`.
 - [x] Commit with Conventional Commits and push the branch.
