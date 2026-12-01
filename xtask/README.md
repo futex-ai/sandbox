@@ -9,6 +9,7 @@ It is not a runtime dependency of the published library crates.
 - Enforce the 300-line cap for Rust files under `crates/` and `xtask/`.
 - Construct E2B and each independent capability object without provider requests.
 - Construct Boat lifecycle, snapshot, process, file, and capacity objects without provider requests.
+- Construct the InstaBox configuration and backend without provider requests.
 - Delegate a manual, post-push branch review to the authenticated Codex CLI.
 
 ## What This Crate Does
