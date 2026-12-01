@@ -14,7 +14,7 @@
   `crates/sandbox-boat/src/trusted_runtime/helpers/abandon.py:49`,
   `crates/sandbox-boat/src/process/launch.rs:64`,
   `crates/sandbox-boat/src/process/cleanup.rs:12`,
-  `crates/sandbox-boat/src/files/read.rs:47`, `docs/boat-runtime.md:170`.
+  `crates/sandbox-boat/src/files/read.rs:47`, `docs/boat-runtime.md:169-174`.
 - **Reason:** The case is rare, and the fix adds a trusted deletion path to
   the shared bootstrap, outside the terminal work.
 
@@ -72,7 +72,7 @@
     and it skips fenced attempts
     (`crates/sandbox-boat/src/trusted_runtime/helpers/image_staging.py:72-94`).
     None of the cases above writes that marker.
-  - `docs/boat-runtime.md:170-174` states the result for input today: "The
+  - `docs/boat-runtime.md:169-174` states the result for input today: "The
     input helper removes the input bytes after delivery and after a failure
     that it detects. When the helper never runs, for example because the
     sandbox stops after the upload, the bytes stay in private controller
@@ -155,7 +155,7 @@
     and a later image can capture it. Effort: Small.
   - With C or D, add the missing `abandon_on_drop` guard to `files/read.rs`
     too, as `transcript.rs:38` does.
-  - When the fix lands, update `docs/boat-runtime.md:170-174` and
+  - When the fix lands, update `docs/boat-runtime.md:169-174` and
     `crates/sandbox-boat/README.md:213`.
 - **Left out:**
   - A typed refusal with an immediate cleanup: it fails the goal. Boat

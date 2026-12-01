@@ -330,6 +330,12 @@
     `private_tempdir` paragraph, which is now at lines 340-344, directly
     before the live commands that that item changes. Make both changes in
     one branch, or rebase the second one.
+  - `plans/follow-ups/boat-close-wait-misses-final-sync.md` and
+    `plans/follow-ups/boat-recorder-end-check-misses-staged-output.md`: both
+    copy the close decision of 22 September 2026. Its only record is the
+    entry "Close keeps the identity record instead of draining the
+    transcript" here. When this item adds the decision to the docs, those
+    items can cite it there. Neither item waits for this one.
 - **Recommendation:** A, because only the deleted plans hold these reasons
   now, and the `documentation` skill puts each decision in force next to its
   requirement. C best protects the docs.

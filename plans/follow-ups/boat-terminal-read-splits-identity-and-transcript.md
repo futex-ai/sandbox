@@ -43,7 +43,7 @@
   - This copies the E2B rule that a missing transcript means "no output
     yet". On Boat, that rule has no valid case. The supervisor creates the
     transcript before it publishes the record
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:150-172`).
+    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:155-177`).
     Only restored cleanup removes it. Boat has no terminals without a record
     (`docs/boat-runtime.md:163-164`).
   - The interface defines `total_size` as "Provider-log size observed by the
@@ -102,7 +102,9 @@
       still checks the result.
     - Reuse the identity functions of `terminal_identity.py` and
       `terminal_record::decode`, so that reads and inspection keep one
-      identity resolution.
+      identity resolution, as the contract requires
+      (`docs/sandbox-terminal-screen-contract.md:62-63`). Reads then keep the
+      capture outcome.
     - C halves the helper calls of each poll.
     - Update the expected call counts of the paused-clock tests in
       `crates/sandbox-boat/src/backend/_tests_/terminal_output_tests.rs`.
@@ -113,6 +115,9 @@
     Keep exits 46 and 49 for real record faults. This part has one clear
     fix, so it is not a separate choice: a lock timeout proves no record
     fault.
+    - Catch only the lock timeout. The supervisor wait of close also raises
+      a plain `TimeoutError` (`terminal_storage.py:51`,
+      `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:184`).
   - Each option needs its regression test. In the fake server, keep the
     record and remove only the transcript from `runtime.files`. A zero-wait
     read must then not return `Ready`. Today it returns `Ok`, `Ready`, and
@@ -145,8 +150,6 @@
   (`:163-172`). `plans/follow-ups/e2b-terminal-read-reports-removed-transcript.md`
   holds the E2B case. This item covers only Boat.
 - **Related:**
-  - `docs/boat-runtime.md`, "Terminals": the combined helper must reuse
-    shared identity resolution so that reads keep the capture outcome.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same code.
     Restored cleanup runs its drive steps while it holds the exclusive
     storage lock, so a concurrent read can wait past 2 seconds. That item
@@ -173,6 +176,15 @@
     helper of option C here must reuse that function as that item changes
     it, so that reads keep the capture outcome. Neither item waits for the
     other.
+  - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same close
+    path and the same exception. Here a storage-lock timeout gets its own
+    exit code and maps to `BackendUnavailable` in close. There a
+    supervisor-wait timeout goes through exit 49 to an internal error.
+    - Both waits raise a plain `TimeoutError`, so the new code here must
+      catch only the lock timeout. Otherwise the supervisor-wait timeout
+      becomes `BackendUnavailable` too.
+    - Option A there also releases the storage lock before the close waits.
+      Neither item waits for the other.
 - **Recommendation:** C. One shared lock covers the record, the selector,
   and the transcript open, so no interleaving can mix two storage states. It
   also halves the helper calls of each poll.

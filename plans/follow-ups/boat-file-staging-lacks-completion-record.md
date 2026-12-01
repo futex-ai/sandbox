@@ -43,7 +43,7 @@
     starts from it.
   - The staging step removes an attempt only when its root state holds a
     valid `finished` marker and no write fence exists for it, at
-    `image_staging.py:72-94`. `docs/boat-runtime.md:203` says: "It removes
+    `image_staging.py:72-94`. `docs/boat-runtime.md:225` says: "It removes
     only completed adapter staging."
   - A file read runs the trusted `read` action. `export_file` writes the
     requested bytes as `chunk-N` files into controller staging, at

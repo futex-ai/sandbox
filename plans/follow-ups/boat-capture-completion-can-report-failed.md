@@ -9,10 +9,10 @@
   to choose between A and B. The check confirmed the finding, found the
   full-disk case, added options C and D, and recommended D. D keeps lookups
   read-only, so the trade-off of the review does not apply.
-- **Location:** `crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:93-114`,
+- **Location:** `crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:98-119`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_identity.py:54-66`,
-  `docs/boat-runtime.md:177-184`,
-  `crates/sandbox-boat/tests/trusted_runtime/terminal_capture_tests.rs:33`.
+  `docs/boat-runtime.md:177-196`,
+  `crates/sandbox-boat/tests/trusted_runtime/terminal_capture_tests.rs:119`.
 - **Reason:** The source branch used both review fix rounds, and a false
   `Failed` needs a rare interruption or a full disk during completion.
 
@@ -44,17 +44,21 @@
     `Exited`. Close stays idempotent.
   - The chosen option creates the entry at startup, because a full disk can
     block it later.
+  - The third fix round of 1 December 2026 added a condition. The supervisor
+    also needs the completion result of the recorder before it marks the
+    entry complete (`docs/boat-runtime.md:185-191`).
   - The transcript worker `terminal_record_transcript` syncs the transcript
-    (`terminal.py:90`). `terminal_supervise` starts that worker (`:185`),
-    waits for it (`:194`), and then calls `terminal_finish_capture` (`:195`).
-    That function does these steps:
+    (`terminal.py:93`), and then it requires the completion result
+    (`:94-95`). `terminal_supervise` starts that worker (`:190-191`), waits
+    for it (`:200`), and then calls `terminal_finish_capture` (`:201`). That
+    function does these steps:
     1. It creates the temporary file `.<entry name>.complete`, writes the
-       complete payload, and syncs it (`:95-103`).
-    2. It hard-links the pending entry to the pending link (`:104`).
+       complete payload, and syncs it (`:100-108`).
+    2. It hard-links the pending entry to the pending link (`:109`).
     3. It replaces the entry with the temporary file and syncs the directory
-       (`:106-107`). After an error, it puts the pending entry back from the
-       link (`:108-110`).
-    4. It removes the pending link (`:111`).
+       (`:111-112`). After an error, it puts the pending entry back from the
+       link (`:113-115`).
+    4. It removes the pending link (`:116`).
   - `terminal_capture_complete` (`terminal_identity.py:54-66`) returns false
     when the pending link exists (`:57-58`). Otherwise it requires a regular,
     root-owned, mode 0600 entry with the exact complete payload.
@@ -65,16 +69,16 @@
     (`terminal_publish_record`, `terminal_storage.py:97-112`). The identity
     record needs them, because it must survive a reboot. After a reboot, the
     identity helper ignores the capture entry and reports `Exited`.
-  - `docs/boat-runtime.md:180-181` says that the supervisor "syncs a complete
+  - `docs/boat-runtime.md:191-192` says that the supervisor "syncs a complete
     entry, atomically replaces the pending entry, and syncs the directory".
-    Lines 181-182 say that a `SIGKILL` that stops the supervisor before
+    Lines 192-193 say that a `SIGKILL` that stops the supervisor before
     capture completes leaves the entry pending.
-  - Lines 182-183 say that on the same boot a terminal reports `Failed` if
+  - Lines 194-195 say that on the same boot a terminal reports `Failed` if
     its supervisor exits with a pending, missing, or mismatched entry. So by
     that text, a matching complete entry already gives `Exited`.
   - The tests cover a directory sync error
-    (`terminal_capture_tests.rs:33-48`) and a kill before completion
-    (`:51-69`). The real-UID script
+    (`terminal_capture_tests.rs:118-134`) and a kill before completion
+    (`:136-155`). The real-UID script
     `crates/sandbox-boat/tests/trusted_runtime/terminal_transcript_failure.py`
     mounts a 64 KiB tmpfs to force `ENOSPC` on the transcript.
   - Each helper call sends the helper sources of the adapter build in its
@@ -86,13 +90,13 @@
     removes the pending link. The matching complete entry is durable, but
     the identity helper still reports `failed`, because the link exists.
   - Completion creates and writes a new file after the final transcript
-    fsync (`terminal.py:97-101`). If the disk fills after the last transcript
+    fsync (`terminal.py:102-106`). If the disk fills after the last transcript
     write, completion fails with `ENOSPC`. The terminal then reports
     `Failed` for a fully stored transcript.
   - No test covers either case.
 - **Impact if no action:** A caller can receive `Failed` for a fully stored
   transcript. Later reads continue to report `Failed`. Output reads still
-  return every stored byte (`docs/boat-runtime.md:184`), so the harm is a
+  return every stored byte (`docs/boat-runtime.md:195-196`), so the harm is a
   visible defect, not lost output. That is why the severity is Medium.
 - **Root question:** How does the supervisor record a stored capture, so that
   no interruption or full disk after the transcript fsync turns it into
@@ -122,7 +126,7 @@
     - Keep the restore of the pending entry after a directory sync error.
     - Add a real-UID regression test. It writes a matching complete entry
       and a pending link, and it expects `exited`.
-    - In `docs/boat-runtime.md:181-182`, say that a `SIGKILL` before the
+    - In `docs/boat-runtime.md:192-193`, say that a `SIGKILL` before the
       replace leaves the entry pending.
     - Risk: two cases now report `Exited`. One is a kill between the replace
       and the directory sync. The other is a sync error whose restore also
@@ -139,12 +143,14 @@
     - Keep the complete payload byte for byte. If the state words must have
       equal length, change the pending word. An entry that an older
       supervisor completed then still reads as complete.
-    - Five test places check or write the word `pending`, all under
+    - Six test places check or write the word `pending`, all under
       `crates/sandbox-boat/tests/trusted_runtime/`:
-      `terminal_capture_tests.rs:45` and `:68`,
+      `terminal_capture_tests.rs:73`, `:131`, and `:154`,
       `terminal_supervisor_tests.rs:65`, `terminal_identity_tests.rs:185`,
       and `terminal_transcript_failure.py:56`. A new pending word changes
-      them.
+      them. The close case of
+      `plans/follow-ups/boat-stall-tests-race-and-skip-close.md` adds a
+      seventh place if it lands first.
     - Sync the entry. If that sync fails, rewrite the entry to pending.
     - Remove the temporary file, the hard link, the rename, the directory
       sync, and the pending-link check of the reader.
@@ -161,7 +167,7 @@
       tmpfs with a filler file until `ENOSPC`. With D, the test expects
       `exited`. Today's code fails when it writes the temporary file, and
       the state is `failed`.
-    - Move the mechanism sentence at `docs/boat-runtime.md:180-181` into the
+    - Move the mechanism sentence at `docs/boat-runtime.md:191-192` into the
       code. Keep the requirement sentences.
     - Risk: the overwrite is not atomic on disk. This matters only after a
       reboot, and after a reboot the helper ignores the entry. A
@@ -192,6 +198,20 @@
     that reuses the identity functions of `terminal_identity.py`. That helper
     must use `terminal_capture_complete` as this item changes it. Neither
     item waits for the other.
+  - `plans/follow-ups/boat-recorder-end-check-misses-staged-output.md`: the
+    same completion path. That item decides when the recorder may send the
+    completion result. This item decides how the supervisor publishes the
+    complete mark after the result and the transcript sync. The options do
+    not conflict, and neither item waits for the other.
+  - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same code.
+    After a close, the two syncs of `terminal_finish_capture` delay the
+    supervisor exit that close waits for. Option D here replaces them with
+    one sync of the entry. The directory sync of the listener exit stays.
+    Neither item waits for the other.
+  - `plans/follow-ups/boat-stall-tests-race-and-skip-close.md`: the same test
+    file, `terminal_capture_tests.rs`. Its close case checks for the word
+    `pending`, so option D here must change that place too if the close case
+    lands first. Neither item waits for the other.
 - **Recommendation:** D. It removes the second publication step that makes
   the window. It also removes the new file that a full disk can block after
   the transcript is stored. C is the direct fix if a later branch splits the

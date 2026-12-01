@@ -41,7 +41,7 @@
     contract requires the early check for staged files only
     (`docs/sandbox-image-contract.md:46`).
   - The Boat adapter promises more: "Every image command is validated before
-    provider access" (`docs/boat-runtime.md:194-195`). Boat checks the size
+    provider access" (`docs/boat-runtime.md:216-217`). Boat checks the size
     of each command before provider access
     (`crates/sandbox-boat/src/backend/image_phase.rs:52-88`), but not a NUL
     byte. `plans/follow-ups/boat-image-command-nul-reaches-provider.md`

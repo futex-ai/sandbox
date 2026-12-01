@@ -144,6 +144,11 @@
     timeout. Its option A changes the E2B rule at
     `docs/e2b-adapter.md:264-265`, from which option C here departs. Answer
     the two items together, so that the two adapters keep one rule.
+  - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same
+    reservation gap. Terminal close reserves only the idle timeout
+    (`crates/sandbox-boat/src/backend/terminal_operations.rs:71`), and option
+    A there lets a close wait up to its 30-second budget. Options C and D
+    here also cover close. Neither item waits for the other.
 - **Recommendation:** C. It gives every ordinary call its own deadline, as
   trusted maintenance already has. B is the smallest change that covers
   ensure alone.

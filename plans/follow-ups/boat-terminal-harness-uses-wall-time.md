@@ -130,6 +130,10 @@
     in `crates/sandbox-boat/tests/boat_control/terminal_input_tests.rs`. That
     case runs in this harness, so it adds one case to the check of option C
     here. Neither item waits for the other.
+  - `plans/follow-ups/boat-stall-tests-race-and-skip-close.md`: the same kind
+    of cause, real time that decides a test result. That item covers the
+    real-UID recorder fixture, not this harness, so the fixes stay separate.
+    Neither item waits for the other.
 - **Recommendation:** C. It removes wall time from the whole terminal
   harness, so the class cannot recur. The constructor and the clock keeper
   that it needs already exist.

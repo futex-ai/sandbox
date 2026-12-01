@@ -39,7 +39,7 @@
     restored-terminal cleanup also stop inherited `sandbox-drive-*`
     credential helpers with bounded TERM/KILL polling and fail unless their
     exit is confirmed." Boat applies it "as on E2B"
-    (`docs/boat-runtime.md:188-190`).
+    (`docs/boat-runtime.md:200-202`).
   - The image scrub runs these steps in order (`image_scrub.py:98-104`):
     1. It stops the configured image process names with
        `image_stop_processes` (`image_scrub.py:101`).
@@ -110,7 +110,10 @@
       narrow restored cleanup. The outcome rules block that form of B,
       because it removes behaviour that restored cleanup has today.
     - Keep the order of restored cleanup: supervisors, terminal storage, the
-      unmount, the drive helpers, and then the drive directory.
+      unmount, the drive helpers, and then the drive directory
+      (`terminal_cleanup.py:99-105`). So the terminal storage, with its
+      capture entries, goes before drive cleanup starts
+      (`docs/boat-runtime.md:199-202`).
     - The two unmounts check the parent folder in different ways.
       `image_unmount` needs a parent that root or the controller owns, with
       no group or world write
@@ -188,8 +191,11 @@
     (`crates/sandbox-boat/src/backend/image_scrub.rs:21-30`). Option D of that
     item rebuilds `root_command` (`image_scrub.rs:91-103`), which sends that
     source. If both land, the new launcher must send the new module.
-  - `docs/boat-runtime.md`, "Terminals": restored cleanup stops terminal
-    supervisors and removes their capture entries before it starts drive cleanup.
+  - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same storage
+    lock. Restored cleanup runs its drive steps under the exclusive lock. A
+    terminal close needs the shared lock, and it waits at most 2 seconds for
+    it. Option A there releases the lock before the close waits. Neither item
+    waits for the other.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md` and
     `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same loader,
     `crates/sandbox-boat/src/trusted_runtime/helpers/loader.py`. Option B

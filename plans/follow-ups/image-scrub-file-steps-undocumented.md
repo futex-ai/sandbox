@@ -10,7 +10,7 @@
   credential-file, and credential-environment steps. The finding check of
   review finding 28 found that no doc names the account of the scrub file
   steps.
-- **Location:** `docs/e2b-adapter.md:428-442`, `docs/boat-runtime.md:199-206`,
+- **Location:** `docs/e2b-adapter.md:428-442`, `docs/boat-runtime.md:221-228`,
   `docs/sandbox-image-contract.md:44-59`.
 - **Reason:** The branch that found these gaps changed no protocol doc, and
   the base docs already left them out.
@@ -56,7 +56,7 @@
     credential-file check, or the credential-environment check.
   - `docs/e2b-adapter.md:437-442` names the identity of setup,
     verification, and measurement, but not of the scrub.
-  - `docs/boat-runtime.md:199` says: "The scrub runs every E2B scrub step."
+  - `docs/boat-runtime.md:221` says: "The scrub runs every E2B scrub step."
     So the Boat requirement points to rules that only the E2B code defines.
   - "Preparation Safety" in `docs/sandbox-image-contract.md:44-59` names
     the identity of setup, verification, and measurement. It names no
@@ -64,7 +64,7 @@
   - The `documentation` skill of `futex-ai/skills` sets a target of about
     250 lines for each doc. A change that touches a longer doc splits it
     into linked pages in the same change. `docs/e2b-adapter.md` has 493
-    lines, `docs/boat-runtime.md` has 218, and
+    lines, `docs/boat-runtime.md` has 240, and
     `docs/sandbox-image-contract.md` has 64.
 - **Problem:** No protocol doc states the temporary-entry rule, the
   credential-file rule, or the credential-environment rule of the scrub. No
@@ -94,7 +94,7 @@
     - For the environment rule, state the shared minimum: the scrub fails
       when the workload environment holds a nonempty listed variable. Each
       adapter doc can say which environment it reads.
-    - `docs/boat-runtime.md:205` already links the image contract.
+    - `docs/boat-runtime.md:227` already links the image contract.
       `docs/e2b-adapter.md` needs no change, so it needs no split.
     - The rules become a requirement for every adapter.
 - **Left out:**

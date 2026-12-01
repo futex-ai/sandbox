@@ -33,7 +33,7 @@
     for each selected process until that process exits, at
     `image_processes.py:111-137`.
 - **Background:**
-  - `docs/boat-runtime.md:201-203` says that the scrub "stops workload
+  - `docs/boat-runtime.md:223-225` says that the scrub "stops workload
     processes before the measurement, because Boat captures a running source
     and a later write can land in the save."
   - The workload stop calls `image_stop_processes` with the workload, at
@@ -84,7 +84,7 @@
     - Select the process when the workload owns one of those namespaces.
       Hold its pidfd, signal it, and confirm its exit with the exit tracker.
     - A process that does not exit fails the scrub, as a workload process
-      does today under `docs/boat-runtime.md:201-203`. So B adds no new kind
+      does today under `docs/boat-runtime.md:223-225`. So B adds no new kind
       of failure.
     - Files that a subordinate ID owns still stay. Their removal needs the
       subordinate ranges and more rights than the workload has.

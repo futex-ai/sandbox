@@ -64,7 +64,7 @@
     command/output history, process inventory, and resource samples."
     `docs/sandbox-contract.md:61` says: "An accepted resource request must
     not silently receive less capacity."
-  - `docs/boat-runtime.md:192-194` already states one rule for image
+  - `docs/boat-runtime.md:212-216` already states one rule for image
     sources. A missing or null `holdsCreatorLogins` refuses the source,
     "because missing safety evidence never passes a check".
   - After an uncertain create, the contract allows only recover-only
@@ -96,7 +96,7 @@
     means. Effort: Medium.
     - Record the rule in `docs/boat-adapter.md`, and split that doc,
       because it is at the length target. The rule extends the rule that
-      `docs/boat-runtime.md:192-194` states for image sources.
+      `docs/boat-runtime.md:212-216` states for image sources.
     - Apply it in the create reply, the follow-up read, and recovery. A
       one-shot create then needs the read-back of A, because the reply
       omits `monitoring` and `snapshots`.
@@ -123,7 +123,7 @@
   optional Boat field, so a later check needs no new decision.
 - **Previous examples:** The design call of 2026-11-28 for image sources
   refuses a missing or null `holdsCreatorLogins`, at
-  `docs/boat-runtime.md:192-194`. Commit `58a6a3a` of 2026-11-28 added the
+  `docs/boat-runtime.md:212-216`. Commit `58a6a3a` of 2026-11-28 added the
   shared matcher and kept the presence rules of the create reply.
 - **Related:**
   - `plans/follow-ups/boat-create-identity-uses-current-config.md`: the same

@@ -14,7 +14,7 @@
   `crates/sandbox-boat/src/backend/images.rs:43-48`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/process.py:17`,
   `crates/sandbox-interface/src/error.rs:13-15`,
-  `docs/boat-runtime.md:194-195`.
+  `docs/boat-runtime.md:216-217`.
 - **Reason:** No variant of the shared `Error` enum fits the early refusal,
   and a new interface error is a choice for the user.
 
@@ -35,7 +35,7 @@
     preparation it is the source read in `image_source::require_ready`
     (`images.rs:48`).
 - **Background:**
-  - `docs/boat-runtime.md:194-195` says: "Every image command is validated
+  - `docs/boat-runtime.md:216-217` says: "Every image command is validated
     before provider access." `crates/sandbox-boat/README.md:243-244` says
     that `prepare_image` validates every staged file and command before
     provider access.
@@ -110,7 +110,7 @@
 - **Problem:** An image command with a NUL byte passes the early validation.
   Image preparation then writes the staged files and runs the earlier phases
   before the trusted runner fails, and the caller gets `BackendUnavailable`.
-  This breaks the promise in `docs/boat-runtime.md:194-195`.
+  This breaks the promise in `docs/boat-runtime.md:216-217`.
 - **Impact if no action:** A request that can never succeed still changes the
   source sandbox, and the caller sees a provider outage instead of an error
   in its own input. The case stays rare, because it needs a malformed
