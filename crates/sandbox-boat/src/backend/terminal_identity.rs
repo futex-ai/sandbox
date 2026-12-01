@@ -3,7 +3,7 @@
 use sandbox_interface::{BackendTerminal, Error, ProviderRef, Result, TerminalId, TerminalState};
 use sandbox_runtime_assets::trusted_runtime::manifest::TerminalSelector;
 
-use crate::trusted_runtime::layout::TERMINAL_STORAGE;
+use crate::trusted_runtime::layout::LAYOUT;
 
 const PROVIDER_PREFIX: &str = "boat-pty-v1:";
 
@@ -58,7 +58,7 @@ impl TerminalIdentity {
     }
 
     pub(super) fn log_path(&self) -> String {
-        format!("{TERMINAL_STORAGE}/{}", self.log_name())
+        format!("{}/{}", LAYOUT.terminal_storage_path(), self.log_name())
     }
 
     pub(super) fn log_name(&self) -> String {

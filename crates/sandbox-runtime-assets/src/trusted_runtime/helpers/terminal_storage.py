@@ -53,11 +53,11 @@ def terminal_storage_lock(fd, exclusive):
 
 
 @contextlib.contextmanager
-def terminal_storage(path, *, create=False, exclusive=False, absent=False):
+def terminal_storage(*, create=False, exclusive=False, absent=False):
     """Lock the parent so removal cannot race initialization or a terminal mutation."""
     with contextlib.ExitStack() as held:
         try:
-            parent, name = terminal_path_parent(path)
+            parent, name = terminal_path_parent(state_root + '/terminals')
             held.callback(os.close, parent)
             terminal_storage_lock(parent, exclusive)
             held.callback(fcntl.flock, parent, fcntl.LOCK_UN)

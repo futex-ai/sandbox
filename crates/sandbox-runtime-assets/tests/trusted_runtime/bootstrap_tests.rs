@@ -1,8 +1,13 @@
 //! Concurrent first use exercises complete production helpers with private accounts.
 
+use std::fs;
+
 use serde::Deserialize;
 
-use super::{account::BOOTSTRAP, fixture::root_python};
+use super::{
+    account::BOOTSTRAP,
+    fixture::{Fixture, root_python},
+};
 
 const ABANDON: &str = include_str!("../../src/trusted_runtime/helpers/abandon.py");
 const FIXTURE: &str = include_str!("bootstrap_fixture.py");
@@ -66,6 +71,38 @@ fn concurrent_configured_bootstraps_never_observe_unowned_staging() {
     assert_eq!(observed.workspace, [10001, 10001]);
     assert_eq!(observed.stage, [10000, 10000, 0o700]);
     assert_eq!(observed.attempts, [[10000, 10000, 0o700, 0, 0, 0o700]; 3]);
+}
+
+#[test]
+fn bootstrap_rejects_a_workspace_parent_symlink_without_creating_the_workspace() {
+    let fixture = Fixture::new();
+    let target = fixture.temporary.path().join("other-directory");
+    let linked_parent = fixture.temporary.path().join("workspace-parent");
+    let setup = root_python("import os,sys;os.mkdir(sys.argv[1]);os.symlink(*sys.argv[1:])")
+        .args([&target, &linked_parent])
+        .output()
+        .unwrap();
+    assert_eq!(setup.status.code(), Some(0), "{:?}", setup.stderr);
+
+    let output = root_python(BOOTSTRAP)
+        .args([
+            &fixture.home,
+            &fixture.staging_root,
+            &fixture.state,
+            &linked_parent.join("workspace"),
+        ])
+        .args([
+            &fixture.controller,
+            &fixture.account.name,
+            "11111111111111111111111111111111",
+        ])
+        .output()
+        .unwrap();
+
+    assert_eq!(
+        (output.status.code(), fs::read_dir(target).unwrap().count()),
+        (Some(49), 0)
+    );
 }
 
 #[test]

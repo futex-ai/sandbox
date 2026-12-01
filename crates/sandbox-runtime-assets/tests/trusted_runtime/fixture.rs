@@ -8,12 +8,16 @@ use std::{
     process::{Child, Command, Output, Stdio},
 };
 
+use sandbox_runtime_assets::trusted_runtime::{
+    layout::{LayoutParameters, RuntimeLayout},
+    manifest::{Bundle, Manifest},
+};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
 use super::account::{self, Account, BOOTSTRAP};
-use super::helper_sources::{LOADER, sources};
+use super::helper_sources::LOADER;
 
 pub struct Fixture {
     pub temporary: TempDir,
@@ -64,6 +68,20 @@ impl Fixture {
             account,
         }
     }
+    pub(super) fn layout(&self) -> RuntimeLayout<'_> {
+        RuntimeLayout::new(LayoutParameters {
+            controller: &self.controller,
+            controller_home: self.home.to_str().unwrap(),
+            staging_root: self.staging_root.to_str().unwrap(),
+            state_root: self.state.to_str().unwrap(),
+            workspace: self.workspace.to_str().unwrap(),
+            terminal_schema: "test-terminal-identity-v1",
+            terminal_process_name: "test-terminal",
+            write_temp_prefix: ".test-write-",
+        })
+        .unwrap()
+    }
+
     pub fn attempt(&self, manifest: Value) -> Attempt<'_> {
         let id = uuid::Uuid::new_v4().simple().to_string();
         let output = root_python(BOOTSTRAP)
@@ -84,14 +102,15 @@ impl Fixture {
             "bootstrap: {:?}",
             output.stderr
         );
-        let bundle = serde_json::to_vec(
-            &json!({"version":1,"attempt":id,"workload_user":self.account.name,
-            "workspace":self.workspace,"manifest":manifest,"sources":sources(),
-            "write_temp_prefix":".sandbox-boat-write-",
-            "terminal_schema":"sandbox-boat-terminal-identity-v1",
-            "terminal_process_name":"boat-terminal"}),
-        )
+        let mut bundle = serde_json::to_value(Bundle::new(
+            &self.layout(),
+            id.clone(),
+            self.account.name.clone(),
+            Manifest::TerminalInit,
+        ))
         .unwrap();
+        bundle["manifest"] = manifest;
+        let bundle = serde_json::to_vec(&bundle).unwrap();
         let digest = digest(&bundle);
         fs::write(self.staging_root.join(&id).join("bundle.json"), bundle).unwrap();
         Attempt {

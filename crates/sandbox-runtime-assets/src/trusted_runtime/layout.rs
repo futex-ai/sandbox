@@ -1,11 +1,29 @@
 //! Validated paths and names for one trusted runtime installation.
 
+use serde::Serialize;
 use thiserror::Error;
 
 use super::terminal_record::MAX_SCHEMA_BYTES;
 
 /// Default and only workload account the bootstrap can create.
 pub const DEFAULT_WORKLOAD_USER: &str = "sandbox-workload";
+
+/// Drive paths used during trusted cleanup.
+#[derive(Clone, Copy, Serialize)]
+pub struct DrivePaths {
+    /// Mount to unmount before removing drive state.
+    #[serde(rename = "drive_mount")]
+    pub mount: &'static str,
+    /// Temporary directory that holds drive state.
+    #[serde(rename = "drive_directory")]
+    pub directory: &'static str,
+}
+
+/// Shared drive paths for image scrub and restored terminal cleanup.
+pub const DRIVE_PATHS: DrivePaths = DrivePaths {
+    mount: "/drives/me",
+    directory: "/tmp/sandbox-drive",
+};
 
 /// Adapter-supplied values for the trusted helpers.
 #[derive(Clone, Copy)]
@@ -20,8 +38,6 @@ pub struct LayoutParameters<'a> {
     pub state_root: &'a str,
     /// Default working directory for workload processes and terminals.
     pub workspace: &'a str,
-    /// Root-owned directory for terminal identities and transcripts.
-    pub terminal_storage: &'a str,
     /// Schema ID written into durable terminal identities.
     pub terminal_schema: &'a str,
     /// Linux process name used to find terminal supervisors.
@@ -68,7 +84,6 @@ impl<'a> RuntimeLayout<'a> {
             ("staging root", parameters.staging_root),
             ("root state", parameters.state_root),
             ("workspace", parameters.workspace),
-            ("terminal storage", parameters.terminal_storage),
         ];
         let mut index = 0;
         while index < directories.len() {
@@ -101,6 +116,11 @@ impl<'a> RuntimeLayout<'a> {
     /// Returns the checked values for command, bundle, and path construction.
     pub const fn parameters(&self) -> LayoutParameters<'a> {
         self.0
+    }
+
+    /// Returns the terminal directory below the checked root state.
+    pub fn terminal_storage_path(&self) -> String {
+        format!("{}/terminals", self.0.state_root)
     }
 }
 

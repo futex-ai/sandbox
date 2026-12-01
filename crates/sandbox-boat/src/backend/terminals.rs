@@ -10,12 +10,9 @@ use sandbox_interface::{
 use sandbox_runtime_assets::trusted_runtime::{manifest::Manifest, terminal_record::terminal_tag};
 use tokio::time::{Instant, sleep_until};
 
-use crate::{
-    runtime::configured::{
-        BoatTrustedRuntime,
-        terminals::{TERMINATION_RESERVE, TerminalAccess},
-    },
-    trusted_runtime::layout::TERMINAL_STORAGE,
+use crate::runtime::configured::{
+    BoatTrustedRuntime,
+    terminals::{TERMINATION_RESERVE, TerminalAccess},
 };
 
 use super::{
@@ -107,7 +104,6 @@ async fn create(
     access
         .launch(
             Manifest::TerminalSupervise {
-                storage: TERMINAL_STORAGE.to_owned(),
                 terminal_id: id,
                 operation_id: request.operation_id,
                 log_limit: request.provider_log_limit,
@@ -163,13 +159,7 @@ async fn recover(
 
 async fn initialize(access: &TerminalAccess, completion: Instant) -> Result<()> {
     let output = access
-        .helper(
-            "terminal-init",
-            Manifest::TerminalInit {
-                storage: TERMINAL_STORAGE.to_owned(),
-            },
-            completion,
-        )
+        .helper("terminal-init", Manifest::TerminalInit, completion)
         .await?;
     if !BoatTrustedRuntime::helper_succeeded(&output) {
         return Err(Error::internal_message(

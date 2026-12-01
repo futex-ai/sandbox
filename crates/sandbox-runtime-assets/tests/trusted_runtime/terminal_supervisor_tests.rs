@@ -58,7 +58,7 @@ exit 0"#,
     let start = stat.rsplit_once(") ").unwrap().1.split_whitespace().nth(19);
     let expected = json!({
         "boot_id":boot_id.trim(),"operation_id":terminal.manifest()["operation_id"],
-        "pid":pid,"schema":"sandbox-boat-terminal-identity-v1","start":start.unwrap(),
+        "pid":pid,"schema":terminal.fixture.layout().parameters().terminal_schema,"start":start.unwrap(),
         "tag":format!("{PREFIX}{}", terminal.terminal_id),"terminal_id":terminal.terminal_id,
     });
     assert_eq!(record, expected);
@@ -180,20 +180,55 @@ fn terminal_rejects_a_limit_above_the_shared_ceiling_before_creating_storage() {
 fn terminal_storage_rejects_symlinks_before_create_or_cleanup() {
     let terminal = TerminalFixture::new();
     let target = terminal.fixture.temporary.path().join("target");
-    let link = terminal.fixture.temporary.path().join("link");
+    let attempt = terminal.fixture.attempt(terminal.restore_manifest());
     let output = root_python(
         "import os,sys;os.mkdir(sys.argv[1],0o700);open(sys.argv[1]+'/keep','wb').write(b'keep');os.symlink(*sys.argv[1:])",
     )
-    .args([&target, &link])
+    .args([&target, &terminal.storage])
     .output()
     .unwrap();
     assert_result(&output, 0, b"");
-    for storage in [link.clone(), link.join("terminals")] {
-        let mut manifest = terminal.restore_manifest();
-        manifest["storage"] = json!(storage);
-        let attempt = terminal.fixture.attempt(manifest);
-        assert_result(&attempt.run("terminal-init"), 46, b"");
-        assert_result(&attempt.run("terminal-restore-cleanup"), 46, b"");
+    let actions = ["terminal-init", "terminal-restore-cleanup"];
+    for action in actions {
+        assert_result(&attempt.run(action), 46, b"");
+    }
+    let output = root_python("import os,sys;os.unlink(sys.argv[1])")
+        .arg(&terminal.storage)
+        .output()
+        .unwrap();
+    assert_result(&output, 0, b"");
+
+    let source = r#"
+import os
+import sys
+
+loader, state, target, *args = sys.argv[1:]
+sys.argv = [sys.argv[0], *args]
+saved = state + '-saved'
+chdir = os.chdir
+
+def replace_state_after_bundle_read(path):
+    chdir(path)
+    os.rename(state, saved)
+    os.symlink(target, state)
+
+os.chdir = replace_state_after_bundle_read
+try:
+    exec(loader)
+finally:
+    if os.path.islink(state):
+        os.unlink(state)
+    if os.path.isdir(saved):
+        os.rename(saved, state)
+"#;
+    for action in actions {
+        let output = root_python(source)
+            .arg(LOADER)
+            .args([&terminal.fixture.state, &target])
+            .args(attempt.loader_args(action))
+            .output()
+            .unwrap();
+        assert_result(&output, 46, b"");
     }
     terminal.init();
     let output = root_python("import os,sys;os.symlink(*sys.argv[1:])")

@@ -44,7 +44,14 @@ async fn scrub_runs_in_order_with_configured_names_and_returns_measured_size() {
     );
     assert_eq!(
         calls[0].arguments,
-        ["user", WORKLOAD, "image-helper_v2", "image.agent-v2"]
+        [
+            "user",
+            WORKLOAD,
+            "image-helper_v2",
+            "image.agent-v2",
+            "/drives/me",
+            "/tmp/sandbox-drive",
+        ]
     );
     assert_eq!(calls[1].arguments, ["user", WORKLOAD]);
     assert_eq!(calls[2].arguments, ["user"]);

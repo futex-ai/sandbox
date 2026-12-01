@@ -137,7 +137,10 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     assert_result(&terminal.identity(terminal.manifest()), 49, b"");
 
     let mut record_version = record.clone();
-    record_version["schema"] = json!("sandbox-boat-terminal-identity-v2");
+    record_version["schema"] = json!(format!(
+        "{}-unrecognized",
+        record["schema"].as_str().unwrap()
+    ));
     let mut extra_field = record.clone();
     extra_field["extra"] = json!(null);
     let mut wrong_operation = record.clone();
@@ -160,8 +163,9 @@ fn terminal_identity_rejects_invalid_records_and_fences_stale_selectors() {
     }
     write_record(&terminal, &serde_json::to_vec(&record).unwrap());
     let mut additional = root_python(
-        "import ctypes,os,signal;signal.alarm(10);assert ctypes.CDLL(None).prctl(15,b'boat-terminal',0,0,0)==0;os.write(1,b'ready');os.read(0,1)",
+        "import ctypes,os,signal,sys;signal.alarm(10);assert ctypes.CDLL(None).prctl(15,sys.argv[1].encode('ascii'),0,0,0)==0;os.write(1,b'ready');os.read(0,1)",
     )
+    .arg(terminal.fixture.layout().parameters().terminal_process_name)
     .arg("terminal-supervise")
     .arg(format!("{PREFIX}{}", terminal.terminal_id))
     .stdin(Stdio::piped())

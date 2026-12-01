@@ -106,7 +106,8 @@ class Accounts:
         return subprocess.CompletedProcess(args, 1, denied, b'')
 
     def make_directory(self, path, mode=0o777, *, dir_fd=None):
-        if self.scenario == 'staging' and path == STAGE:
+        if (self.scenario == 'staging' and path == os.path.basename(STAGE)
+                and dir_fd is not None and os.path.samestat(os.fstat(dir_fd), os.stat(HOME))):
             if self.actor == 'second':
                 self.signal('stage')
             result = self.mkdir(path, mode, dir_fd=dir_fd)

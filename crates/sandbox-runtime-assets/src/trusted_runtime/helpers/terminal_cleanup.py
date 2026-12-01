@@ -76,7 +76,7 @@ def terminal_remove_drive(path):
 
 def terminal_restore_cleanup():
     prefix = terminal_tag_prefix().encode('ascii')
-    with terminal_storage(manifest['storage'], exclusive=True, absent=True) as storage, \
+    with terminal_storage(exclusive=True, absent=True) as storage, \
             contextlib.ExitStack() as selected:
         parent, name, directory = storage
         pidfds = []

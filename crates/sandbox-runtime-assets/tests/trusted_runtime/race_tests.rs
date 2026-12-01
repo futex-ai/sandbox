@@ -19,7 +19,7 @@ fn a_replaced_visible_parent_cannot_redirect_a_bound_atomic_write() {
     attempt.stage("chunk-0", b"exact");
     assert_eq!(attempt.run("assemble").status.code(), Some(0));
     let wrapper = format!(
-        "import os\noriginal=os.replace\ndef replace(*args,**kwargs):\n os.rename({parent:?},{moved:?})\n os.symlink({outside:?},{parent:?})\n return original(*args,**kwargs)\nos.replace=replace\nexec({loader:?})",
+        "import os\noriginal=os.replace\ndef replace(*args,**kwargs):\n fd=kwargs['src_dir_fd']\n print(os.path.basename(os.readlink(f'/proc/self/fd/{{fd}}')),end='')\n os.rename({parent:?},{moved:?})\n os.symlink({outside:?},{parent:?})\n return original(*args,**kwargs)\nos.replace=replace\nexec({loader:?})",
         loader = include_str!("../../src/trusted_runtime/helpers/loader.py")
     );
     let output = root_python(&wrapper)
@@ -27,6 +27,14 @@ fn a_replaced_visible_parent_cannot_redirect_a_bound_atomic_write() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0), "{:?}", output.stderr);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!(
+            "{}{}",
+            fixture.layout().parameters().write_temp_prefix,
+            attempt.id
+        )
+    );
     assert_eq!(read_root_file(&moved.join("file")), b"exact");
     assert_eq!(read_root_file(&outside.join("file")), b"outside");
 }

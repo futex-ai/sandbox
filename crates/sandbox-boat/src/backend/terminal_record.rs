@@ -6,10 +6,7 @@ use sandbox_interface::{Error, OperationId, ResourceKind, Result, TerminalId, Te
 use sandbox_runtime_assets::trusted_runtime::{exit_codes, manifest::Manifest, terminal_record};
 use tokio::time::Instant;
 
-use crate::{
-    runtime::configured::terminals::TerminalAccess,
-    trusted_runtime::layout::{LAYOUT, TERMINAL_STORAGE},
-};
+use crate::{runtime::configured::terminals::TerminalAccess, trusted_runtime::layout::LAYOUT};
 
 use super::terminal_identity::TerminalIdentity;
 
@@ -53,7 +50,6 @@ pub(super) async fn read(
         .helper(
             "terminal-identity",
             Manifest::TerminalIdentity {
-                storage: TERMINAL_STORAGE.to_owned(),
                 terminal_id,
                 operation_id,
                 expected: expected.map(|identity| identity.selector.clone()),

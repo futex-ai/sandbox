@@ -4,9 +4,7 @@ use sandbox_interface::{BackendFileContent, Error, FILE_TRANSFER_MAX_BYTES, Reso
 use sandbox_runtime_assets::trusted_runtime::{exit_codes, manifest::Manifest};
 use tokio::time::{Instant, timeout_at};
 
-use crate::trusted_runtime::{
-    attempt::Attempt, layout::TERMINAL_STORAGE, staged::read_verified_chunks,
-};
+use crate::trusted_runtime::{attempt::Attempt, layout::LAYOUT, staged::read_verified_chunks};
 
 use super::TerminalAccess;
 
@@ -23,7 +21,7 @@ impl TerminalAccess {
         let attempt = self
             .prepare(
                 Manifest::Read {
-                    root: TERMINAL_STORAGE.to_owned(),
+                    root: LAYOUT.terminal_storage_path(),
                     path: name,
                     offset,
                     max_bytes: maximum,

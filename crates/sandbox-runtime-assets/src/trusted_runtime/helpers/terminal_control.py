@@ -141,7 +141,7 @@ def terminal_input():
     try:
         with terminal_input_payload() as data:
             terminal_remaining(input_cutoff)
-            with terminal_storage(manifest['storage']) as (_, _, directory):
+            with terminal_storage() as (_, _, directory):
                 record = terminal_request_record(directory, mutation=True)
                 with terminal_selector(record) as (selection, pidfd):
                     if selection is not TerminalSelection.READY:
@@ -158,12 +158,12 @@ def terminal_input():
 
 
 def terminal_init():
-    with terminal_storage(manifest['storage'], create=True):
+    with terminal_storage(create=True):
         pass
 
 
 def terminal_identity():
-    with terminal_storage(manifest['storage'], create=True) as (_, _, directory):
+    with terminal_storage(create=True) as (_, _, directory):
         record = terminal_request_record(directory)
         with terminal_selector(record) as (selection, _):
             if selection is TerminalSelection.CONFLICT:
@@ -185,7 +185,7 @@ def terminal_stop_supervisors(pidfds):
 
 
 def terminal_close():
-    with terminal_storage(manifest['storage']) as (_, _, directory):
+    with terminal_storage() as (_, _, directory):
         record = terminal_request_record(directory, mutation=True)
         with terminal_selector(record) as (selection, pidfd):
             if selection is TerminalSelection.CONFLICT:

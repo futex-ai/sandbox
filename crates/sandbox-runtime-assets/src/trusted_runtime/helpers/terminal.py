@@ -156,7 +156,7 @@ def terminal_supervise():
             capture_name = terminal_id + TERMINAL_CAPTURE_SUFFIX
             log_name = terminal_id + '.log'
             socket_name = terminal_id + '.sock'
-            with terminal_storage(manifest['storage'], create=True, exclusive=True) as (_, _, fd):
+            with terminal_storage(create=True, exclusive=True) as (_, _, fd):
                 directory = os.dup(fd)
                 lifetime.callback(os.close, directory)
                 for name in (identity_name, capture_name, log_name, socket_name):

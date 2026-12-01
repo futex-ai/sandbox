@@ -3,7 +3,10 @@
 use std::{sync::LazyLock, time::Duration};
 
 use sandbox_interface::{Error, ProviderRef, Result};
-use sandbox_runtime_assets::trusted_runtime::image::{self, Step};
+use sandbox_runtime_assets::trusted_runtime::{
+    image::{self, Step},
+    layout::DRIVE_PATHS,
+};
 use tokio::time::{Instant, timeout_at};
 
 use crate::{runtime::configured::TrustedHelperCommand, trusted_runtime::layout::LAYOUT};
@@ -42,6 +45,8 @@ pub(super) async fn scrub_and_measure(
         workload,
         conventions.image_helper_process_name(),
         conventions.image_agent_process_name(),
+        DRIVE_PATHS.mount,
+        DRIVE_PATHS.directory,
     ];
     let workload_arguments = [controller, workload];
     let controller_arguments = [controller];

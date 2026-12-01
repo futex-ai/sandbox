@@ -10,34 +10,98 @@ import sys
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
 
-def directory(path, owner, private, create=False):
+def directory_parts(path):
     parts = path.split('/')[1:]
     if not path.startswith('/') or any(p in ('', '.', '..') for p in parts):
         raise ValueError()
-    fd = os.open('/', FLAGS)
+    return parts
+
+
+def check_ancestor(fd, owner):
+    info = os.fstat(fd)
+    if info.st_uid == 0 and info.st_mode & stat.S_ISVTX:
+        return
+    if info.st_uid not in (0, owner) or info.st_mode & 0o022:
+        raise ValueError()
+
+
+@contextlib.contextmanager
+def directory_parent(parts, owner, *, start_fd=None):
+    fd = os.open('/', FLAGS) if start_fd is None else os.dup(start_fd)
     try:
-        for index, part in enumerate(parts):
-            last = index == len(parts) - 1
-            if create and last:
-                try:
-                    os.mkdir(part, 0o700, dir_fd=fd)
-                    os.fsync(fd)
-                except FileExistsError:
-                    pass
+        check_ancestor(fd, owner)
+        for part in parts:
             child = os.open(part, FLAGS, dir_fd=fd)
             os.close(fd)
             fd = child
-            info = os.fstat(fd)
-            if last:
-                if info.st_uid != owner or stat.S_IMODE(info.st_mode) & (0o077 if private else 0o022):
-                    raise ValueError()
-            elif info.st_uid not in (0, owner) or stat.S_IMODE(info.st_mode) & 0o022:
-                if not (info.st_uid == 0 and stat.S_IMODE(info.st_mode) & stat.S_ISVTX):
-                    raise ValueError()
+            check_ancestor(fd, owner)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def directory(path, owner, private, create=False):
+    parts = directory_parts(path)
+    with directory_parent(parts[:-1], owner) as parent:
+        if create:
+            try:
+                os.mkdir(parts[-1], 0o700, dir_fd=parent)
+                os.fsync(parent)
+            except FileExistsError:
+                pass
+        fd = os.open(parts[-1], FLAGS, dir_fd=parent)
+    try:
+        info = os.fstat(fd)
+        if info.st_uid != owner or info.st_mode & (0o077 if private else 0o022):
+            raise ValueError()
         return fd
     except BaseException:
         os.close(fd)
         raise
+
+
+@contextlib.contextmanager
+def owned_directory(parent, name, mode, account):
+    try:
+        os.mkdir(name, mode, dir_fd=parent)
+        created = True
+    except FileExistsError:
+        created = False
+    fd = os.open(name, FLAGS, dir_fd=parent)
+    try:
+        if created:
+            os.fchown(fd, account.pw_uid, account.pw_gid)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+@contextlib.contextmanager
+def staging_directory(home, staging_root, controller):
+    home_parts = directory_parts(home)
+    parts = directory_parts(staging_root)
+    home_depth = len(home_parts)
+    if len(parts) <= home_depth or parts[:home_depth] != home_parts:
+        raise ValueError()
+    home_fd = directory(home, controller.pw_uid, False)
+    try:
+        os.fchmod(home_fd, 0o700)
+        with directory_parent(parts[home_depth:-1], controller.pw_uid, start_fd=home_fd) as parent, \
+                owned_directory(parent, parts[-1], 0o700, controller) as fd:
+            info = os.fstat(fd)
+            if info.st_uid != controller.pw_uid or info.st_mode & 0o077:
+                raise ValueError()
+            yield fd
+    finally:
+        os.close(home_fd)
+
+
+def prepare_workspace(workspace, workload):
+    parts = directory_parts(workspace)
+    with directory_parent(parts[:-1], 0) as parent, \
+            owned_directory(parent, parts[-1], 0o755, workload) as fd:
+        if os.fstat(fd).st_uid not in (0, workload.pw_uid):
+            raise ValueError()
 
 
 @contextlib.contextmanager
@@ -121,35 +185,13 @@ def initialize(home, staging_root, workspace, controller_name, workload_name, at
     denied = ('User ' + workload_name + ' is not allowed to run sudo on ').encode('ascii')
     if sudo.returncode not in (0, 1) or not sudo.stdout.startswith(denied) or sudo.stderr:
         raise ValueError()
-    home_fd = directory(home, controller.pw_uid, False)
-    os.fchmod(home_fd, 0o700)
-    os.close(home_fd)
-    try:
-        os.mkdir(staging_root, 0o700)
-        os.chown(staging_root, controller.pw_uid, controller.pw_gid)
-    except FileExistsError:
-        pass
-    stage_fd = directory(staging_root, controller.pw_uid, True)
-    try:
-        try:
-            os.mkdir(workspace, 0o755)
-            os.chown(workspace, workload.pw_uid, workload.pw_gid)
-        except FileExistsError:
-            pass
-        workspace_fd = os.open(workspace, FLAGS)
-        try:
-            info = os.fstat(workspace_fd)
-            if info.st_uid not in (0, workload.pw_uid):
-                raise ValueError()
-        finally:
-            os.close(workspace_fd)
+    with staging_directory(home, staging_root, controller) as stage_fd:
+        prepare_workspace(workspace, workload)
         with attempt_allocation(attempt_fd):
             os.mkdir(attempt, 0o700, dir_fd=stage_fd)
             os.chown(attempt, controller.pw_uid, controller.pw_gid, dir_fd=stage_fd,
                      follow_symlinks=False)
             os.fsync(stage_fd)
-    finally:
-        os.close(stage_fd)
 
 
 if __name__ == '__main__':

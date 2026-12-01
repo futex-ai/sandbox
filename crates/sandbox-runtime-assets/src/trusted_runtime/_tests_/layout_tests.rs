@@ -8,7 +8,6 @@ const BOAT_LAYOUT: LayoutParameters<'static> = LayoutParameters {
     staging_root: "/home/user/.sandbox-boat",
     state_root: "/var/lib/sandbox-boat",
     workspace: "/workspace",
-    terminal_storage: "/var/lib/sandbox-boat/terminals",
     terminal_schema: "sandbox-boat-terminal-identity-v1",
     terminal_process_name: "boat-terminal",
     write_temp_prefix: ".sandbox-boat-write-",
@@ -20,17 +19,20 @@ fn accepts_boat_and_data_layouts() {
         controller_home: "/data/home",
         staging_root: "/data/home/.sandbox-example",
         state_root: "/data/sandbox-example",
-        terminal_storage: "/data/sandbox-example/terminals",
         terminal_process_name: "example-term-v1",
         ..BOAT_LAYOUT
     };
-    for parameters in [BOAT_LAYOUT, data_layout] {
-        RuntimeLayout::new(parameters).unwrap_or_else(|error| {
+    for (parameters, expected_storage) in [
+        (BOAT_LAYOUT, "/var/lib/sandbox-boat/terminals"),
+        (data_layout, "/data/sandbox-example/terminals"),
+    ] {
+        let layout = RuntimeLayout::new(parameters).unwrap_or_else(|error| {
             panic!(
                 "layout for {:?} failed: {error}",
                 parameters.controller_home
             )
         });
+        assert_eq!(layout.terminal_storage_path(), expected_storage);
     }
 }
 
@@ -64,10 +66,10 @@ fn rejects_malformed_absolute_paths_with_the_field_name() {
         (
             "dot component",
             LayoutParameters {
-                terminal_storage: "/var/lib/sandbox-boat/./terminals",
+                workspace: "/workspace/./tests",
                 ..BOAT_LAYOUT
             },
-            "terminal storage",
+            "workspace",
         ),
         (
             "parent component",

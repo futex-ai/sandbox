@@ -27,11 +27,18 @@ depends on `sandbox-interface` and on no adapter crate.
 
 `LayoutParameters` holds the values of one adapter: the controller account, its
 home, the staging root below that home, the root state directory, the
-workspace, the terminal storage, the terminal record schema ID, the terminal
+workspace, the terminal record schema ID, the terminal
 supervisor process name, and the prefix of the atomic-write temporary
 directory. `RuntimeLayout::new` checks these values. It is a `const fn`, so an
 adapter can check a fixed layout at compile time. The command builders, the
 bundle, and the terminal record decoder accept only a checked `RuntimeLayout`.
+Terminal storage is the `terminals` directory below the checked root state.
+`RuntimeLayout::terminal_storage_path` gives adapters the same path for
+transcript reads.
+
+`layout::DRIVE_PATHS` holds the provider-neutral contract paths `/drives/me`
+and `/tmp/sandbox-drive`. Every adapter runs drive cleanup. The shared image
+scrub and restored terminal cleanup use those paths.
 
 One helper request is an attempt with a 32-character hexadecimal ID. The
 `command::bootstrap` command makes the controller home private and creates the
@@ -109,7 +116,6 @@ const LAYOUT: RuntimeLayout<'static> = match RuntimeLayout::new(LayoutParameters
     staging_root: "/home/user/.sandbox-example",
     state_root: "/var/lib/sandbox-example",
     workspace: "/workspace",
-    terminal_storage: "/var/lib/sandbox-example/terminals",
     terminal_schema: "sandbox-example-terminal-identity-v1",
     terminal_process_name: "example-term",
     write_temp_prefix: ".sandbox-example-write-",
@@ -132,9 +138,9 @@ fn main() {
 production helpers on the local host, as root or as the workload. The current
 user is the controller. The tests select an existing restricted account as the
 workload and use disposable directories. They change no system account. They
-need Linux, passwordless `sudo`, `/usr/bin/python3`, and `/usr/bin/unshare`. A
-host without them fails the tests. The tests contact no provider and need no
-credential.
+need Linux, passwordless `sudo`, Python 3.10 or later at `/usr/bin/python3`, and
+`/usr/bin/unshare`. A host without them fails the tests. The tests contact no
+provider and need no credential.
 
 `cargo test -p sandbox-runtime-assets --lib` runs the unit tests of the layout
 checks. `cargo test -p sandbox-boat` tests the other Rust codecs through the

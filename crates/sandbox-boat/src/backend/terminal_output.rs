@@ -8,7 +8,7 @@ use sandbox_interface::{
 };
 use tokio::time::{Instant, sleep_until};
 
-use crate::{files::validation, trusted_runtime::layout::TERMINAL_STORAGE};
+use crate::{files::validation, trusted_runtime::layout::LAYOUT};
 
 use super::{
     access_gate::ReservePolicy,
@@ -41,7 +41,11 @@ pub(super) async fn read(
             field: "provider_log_path",
         });
     }
-    validation::validate(TERMINAL_STORAGE, &log_name, request.max_bytes)?;
+    validation::validate(
+        &LAYOUT.terminal_storage_path(),
+        &log_name,
+        request.max_bytes,
+    )?;
     let poll_until = Instant::now() + request.wait;
     let deadline = poll_until + READ_ALLOWANCE;
     let completion = deadline - HELPER_RETURN_RESERVE;

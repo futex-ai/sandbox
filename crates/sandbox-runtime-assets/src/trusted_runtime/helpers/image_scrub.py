@@ -95,8 +95,7 @@ def image_credential_environment(process):
         return any(name in IMAGE_CREDENTIAL_VARS and value for name, _, value in entries)
 
 
-def image_scrub(controller, workload, names, drive_mount='/drives/me',
-                drive_directory='/tmp/sandbox-drive'):
+def image_scrub(controller, workload, names, drive_mount, drive_directory):
     process_names = {name.encode('ascii') for name in names}
     image_stop_processes(lambda process: image_comm(process) in process_names)
     image_unmount(drive_mount, controller.pw_uid)
@@ -111,10 +110,12 @@ def image_scrub(controller, workload, names, drive_mount='/drives/me',
     return '__SANDBOX_IMAGE_SCRUBBED__'
 
 
-def image_scrub_entry(controller_name, workload_name, helper_name, agent_name):
+def image_scrub_entry(controller_name, workload_name, helper_name, agent_name,
+                      drive_mount, drive_directory):
     controller = image_controller(controller_name)
     workload = image_workload(controller, workload_name)
-    return image_scrub(controller, workload, (helper_name, agent_name))
+    return image_scrub(controller, workload, (helper_name, agent_name), drive_mount,
+                       drive_directory)
 
 
 def image_quiesce_entry(controller_name, workload_name):

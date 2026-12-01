@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-scenario, loader, storage, terminal_id, capture_path, workload_name, drive, mount, *attempts = sys.argv[1:]
+scenario, loader, storage, terminal_id, capture_path, workload_name, process_name, drive, mount, *attempts = sys.argv[1:]
 python = ['/usr/bin/python3', '-I', '-S', '-c']
 launch = [*python, loader, *attempts[:7]]
 restore = [*python, loader, *attempts[7:]]
@@ -116,7 +116,7 @@ try:
     tag = identity['tag']
     prefix = tag.removesuffix(terminal_id)
     for stale_id, changes in (
-        ('00000000-0000-0000-0000-000000000001', {'schema': 'sandbox-boat-terminal-identity-v2'}),
+        ('00000000-0000-0000-0000-000000000001', {'schema': identity['schema'] + '-unrecognized'}),
         ('00000000-0000-0000-0000-000000000002', {'extra': True}),
     ):
         stale = {**identity, **changes, 'terminal_id': stale_id, 'tag': prefix + stale_id}
@@ -129,11 +129,11 @@ try:
         os.fchmod(target.fileno(), 0o600)
 
     workload = pwd.getpwnam(workload_name)
-    probe_command = [*python, """import ctypes,os,signal
-assert ctypes.CDLL(None).prctl(15,b'boat-terminal',0,0,0) == 0
+    probe_command = [*python, """import ctypes,os,signal,sys
+assert ctypes.CDLL(None).prctl(15,sys.argv[1].encode('ascii'),0,0,0) == 0
 os.write(1,b'R')
 while True: signal.pause()
-""", 'terminal-supervise']
+""", process_name, 'terminal-supervise']
     probes = []
     for probe_tag, credentials in (
         ('other-' + tag, {}),

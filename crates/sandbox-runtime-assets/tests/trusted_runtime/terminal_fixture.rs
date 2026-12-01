@@ -33,7 +33,7 @@ impl TerminalFixture {
     pub(super) fn new() -> Self {
         let fixture = Fixture::new();
         Self {
-            storage: fixture.state.join("terminals"),
+            storage: PathBuf::from(fixture.layout().terminal_storage_path()),
             terminal_id: Uuid::new_v4().to_string(),
             operation_id: Uuid::new_v4().to_string(),
             fixture,
@@ -42,7 +42,6 @@ impl TerminalFixture {
 
     pub(super) fn manifest(&self) -> Value {
         json!({
-            "storage": self.storage,
             "terminal_id": self.terminal_id,
             "operation_id": self.operation_id,
             "tag_prefix": PREFIX,

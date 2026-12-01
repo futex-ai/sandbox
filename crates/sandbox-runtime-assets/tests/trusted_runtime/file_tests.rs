@@ -4,7 +4,63 @@ use std::{fs, os::unix::fs::MetadataExt, process::Command};
 
 use serde_json::{Value, json};
 
-use super::fixture::{Attempt, Fixture, read_root_file};
+use super::{
+    fixture::{Attempt, Fixture, read_root_file, root_python},
+    helper_sources::LOADER,
+};
+
+const FAIL_FINISHED_RECORD: &str = r#"
+import errno
+import os
+import sys
+
+fault = sys.argv.pop(1)
+link = os.link
+
+def fail_finished_record(source, target, **kwargs):
+    if target == 'finished':
+        if fault == 'io':
+            raise OSError(errno.EIO, 'injected completion record failure')
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600,
+                     dir_fd=kwargs['dst_dir_fd'])
+        with os.fdopen(fd, 'wb') as record:
+            record.write(b'conflicting record')
+    return link(source, target, **kwargs)
+
+os.link = fail_finished_record
+"#;
+
+#[test]
+fn completion_record_failures_preserve_committed_and_missing_file_results() {
+    let loader = format!("{FAIL_FINISHED_RECORD}\n{LOADER}");
+    let mut statuses = Vec::new();
+    for fault in ["io", "conflict"] {
+        let fixture = Fixture::new();
+        let write = fixture.attempt(Attempt::write_manifest(&fixture, "file", b"committed"));
+        write.stage("chunk-0", b"committed");
+        assert_eq!(write.run("assemble").status.code(), Some(0));
+        let read = fixture.attempt(
+            json!({"operation":"read","root":fixture.workspace,"path":"missing","offset":0,"max_bytes":16}),
+        );
+        let run = |attempt: &Attempt<'_>, action| {
+            let output = root_python(&loader)
+                .arg(fault)
+                .args(attempt.loader_args(action))
+                .output()
+                .unwrap();
+            assert!(output.stdout.is_empty(), "{fault} {action} stdout");
+            assert!(output.stderr.is_empty(), "{fault} {action} stderr");
+            output.status.code()
+        };
+        let write_status = run(&write, "write");
+        assert_eq!(read_root_file(&fixture.destination("file")), b"committed");
+        statuses.push((fault, write_status, run(&read, "read")));
+    }
+    assert_eq!(
+        statuses,
+        [("io", Some(0), Some(44)), ("conflict", Some(0), Some(44))]
+    );
+}
 
 #[test]
 fn atomic_replace_hands_owner_and_mode_to_an_isolated_workload() {

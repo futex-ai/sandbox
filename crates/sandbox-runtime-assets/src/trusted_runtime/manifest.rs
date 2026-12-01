@@ -9,7 +9,10 @@ use uuid::Uuid;
 
 use crate::{REGULAR_FILE_CLEANUP, REGULAR_FILE_WRITE};
 
-use super::{layout::RuntimeLayout, staged::StagedPayload};
+use super::{
+    layout::{DrivePaths, RuntimeLayout},
+    staged::StagedPayload,
+};
 
 /// Immutable private command or file operation data.
 #[derive(Clone, Serialize)]
@@ -52,14 +55,9 @@ pub enum Manifest {
         retain_fence: bool,
     },
     /// Initialize trusted terminal storage.
-    TerminalInit {
-        /// Absolute terminal storage directory.
-        storage: String,
-    },
+    TerminalInit,
     /// Start a terminal and publish its durable identity.
     TerminalSupervise {
-        /// Absolute terminal storage directory.
-        storage: String,
         /// Durable terminal identifier.
         terminal_id: TerminalId,
         /// Operation authorized to create this terminal.
@@ -73,8 +71,6 @@ pub enum Manifest {
     },
     /// Read and verify a terminal identity and state.
     TerminalIdentity {
-        /// Absolute terminal storage directory.
-        storage: String,
         /// Durable terminal identifier.
         terminal_id: TerminalId,
         /// Required creation operation when known.
@@ -88,8 +84,6 @@ pub enum Manifest {
     },
     /// Deliver verified staged bytes to an identified terminal.
     TerminalInput {
-        /// Absolute terminal storage directory.
-        storage: String,
         /// Durable terminal identifier.
         terminal_id: TerminalId,
         /// Required identity of the receiving supervisor.
@@ -102,8 +96,6 @@ pub enum Manifest {
     },
     /// Close an identified terminal and retain its record.
     TerminalClose {
-        /// Absolute terminal storage directory.
-        storage: String,
         /// Durable terminal identifier.
         terminal_id: TerminalId,
         /// Required identity of the supervisor to close.
@@ -113,12 +105,9 @@ pub enum Manifest {
     },
     /// Remove inherited terminal and drive state after restoration.
     TerminalRestoreCleanup {
-        /// Absolute terminal storage directory.
-        storage: String,
-        /// Directory that held the inherited drive state.
-        drive_directory: String,
-        /// Absolute path to the inherited drive mount.
-        drive_mount: String,
+        /// Paths of the inherited drive state.
+        #[serde(flatten)]
+        drive: DrivePaths,
         /// Adapter's terminal discovery tag prefix.
         tag_prefix: String,
     },

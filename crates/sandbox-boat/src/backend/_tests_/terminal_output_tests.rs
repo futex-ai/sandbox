@@ -25,7 +25,6 @@ use crate::{
         },
         control_support::mock_origin,
     },
-    trusted_runtime::layout::TERMINAL_STORAGE,
 };
 
 const SANDBOX: &str = "bx_abcdefgh";
@@ -230,7 +229,7 @@ fn request(wait: Duration) -> BackendOutputRequest {
     BackendOutputRequest {
         sandbox_provider_ref: ProviderRef::new(SANDBOX),
         terminal_provider_ref: ProviderRef::new(format!("boat-pty-v1:{ID}:42:12345:{BOOT}")),
-        provider_log_path: format!("{TERMINAL_STORAGE}/{ID}.log"),
+        provider_log_path: format!("/var/lib/sandbox-boat/terminals/{ID}.log"),
         offset: 0,
         max_bytes: 8192,
         provider_log_limit: 8192,

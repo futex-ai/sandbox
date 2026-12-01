@@ -17,25 +17,28 @@ libc = ctypes.CDLL(None, use_errno=True)
 PROBE = """
 import ctypes, os, signal, sys
 libc = ctypes.CDLL(None, use_errno=True)
+CLONE_NEWUSER = 0x10000000
+
+def check_namespace_call(result, operation):
+    if result == -1:
+        code = ctypes.get_errno()
+        raise OSError(code, f'{operation}: {os.strerror(code)}')
+
 name, mode, tag = sys.argv[1:]
 assert libc.prctl(15, name.encode('ascii'), 0, 0, 0) == 0
 if mode == 'trace':
     assert libc.ptrace(0, 0, None, None) == 0
     os.kill(os.getpid(), signal.SIGSTOP)
 if mode == 'userns-owner':
-    try:
-        os.unshare(os.CLONE_NEWUSER)
-    except OSError as error:
-        raise RuntimeError('cannot create the workload user namespace') from error
+    check_namespace_call(libc.unshare(CLONE_NEWUSER), 'cannot create the workload user namespace')
 elif mode == 'subordinate-userns':
     with open(tag, 'rb') as namespace:
-        os.setns(namespace.fileno(), os.CLONE_NEWUSER)
+        check_namespace_call(libc.setns(namespace.fileno(), CLONE_NEWUSER),
+                             'cannot join the workload user namespace')
     os.setresgid(0, 0, 0)
     os.setresuid(0, 0, 0)
-    try:
-        os.unshare(os.CLONE_NEWUSER)
-    except OSError as error:
-        raise RuntimeError('cannot create a nested workload user namespace') from error
+    check_namespace_call(libc.unshare(CLONE_NEWUSER),
+                         'cannot create a nested workload user namespace')
 
 def write_on_term(*_):
     if mode == 'credential-on-term':
@@ -90,21 +93,13 @@ assert ctypes.CDLL(None).prctl(15, name.encode('ascii'), 0, 0, 0) == 0
 sys.exit(subprocess.call(command))
 """
 
-SCRUB = """
+QUIESCE = """
 from types import SimpleNamespace
 
-def image_fixture_workload(controller_name, workload_name, home):
+def image_fixture_quiesce(controller_name, workload_name, home, tmp, var_tmp):
     controller = image_controller(controller_name)
     account = image_workload(controller, workload_name)
     workload = SimpleNamespace(pw_uid=account.pw_uid, pw_gid=account.pw_gid, pw_dir=home)
-    return controller, workload
-
-def image_fixture_scrub(controller_name, workload_name, home, mount, drive, *names):
-    controller, workload = image_fixture_workload(controller_name, workload_name, home)
-    return image_scrub(controller, workload, names, mount, drive)
-
-def image_fixture_quiesce(controller_name, workload_name, home, tmp, var_tmp):
-    _, workload = image_fixture_workload(controller_name, workload_name, home)
     return image_quiesce(workload, (tmp, var_tmp))
 """
 
@@ -190,8 +185,9 @@ def scrub_paths():
 
 
 def scrub_command(paths, names=('image-one', 'image-two'), prefix=()):
-    return image_helper_command('image_fixture_scrub', controller_name, workload_name, *paths[:3],
-                                *names, extra=SCRUB, prefix=prefix)
+    _, mount, drive, _, _ = paths
+    return image_helper_command('image_scrub_entry', controller_name, workload_name, *names,
+                                mount, drive, prefix=prefix)
 
 
 def scrub(paths, **options):
@@ -201,7 +197,7 @@ def scrub(paths, **options):
 def clean_workload(paths, *, extra=''):
     workload_home, _, _, tmp, var_tmp = paths
     return image_helper('image_fixture_quiesce', controller_name, workload_name,
-                        workload_home, tmp, var_tmp, extra=SCRUB + extra)
+                        workload_home, tmp, var_tmp, extra=QUIESCE + extra)
 
 
 def scrub_helpers():
@@ -424,7 +420,7 @@ def quiesce_fork_chain():
         report = child.stdout.fileno()
         command = image_helper_command('image_fixture_fork_race', controller_name, workload_name,
                                        workload_home, tmp, var_tmp, str(child.pid), str(report),
-                                       extra=SCRUB + FORK_RACE)
+                                       extra=QUIESCE + FORK_RACE)
         result = subprocess.run(command, pass_fds=(report,), capture_output=True, timeout=10)
         expect_output(result, 0, b'__SANDBOX_IMAGE_QUIESCED__')
         assert child.wait(timeout=10) == -signal.SIGKILL

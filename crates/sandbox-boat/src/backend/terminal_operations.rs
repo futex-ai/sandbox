@@ -7,11 +7,11 @@ use sandbox_interface::{
     TerminalState,
 };
 use sandbox_runtime_assets::trusted_runtime::{
-    exit_codes, manifest::Manifest, staged::StagedPayload,
+    exit_codes, layout::DRIVE_PATHS, manifest::Manifest, staged::StagedPayload,
 };
 use tokio::time::Instant;
 
-use crate::{runtime::configured::BoatTrustedRuntime, trusted_runtime::layout::TERMINAL_STORAGE};
+use crate::runtime::configured::BoatTrustedRuntime;
 
 use super::{
     access_gate::ReservePolicy,
@@ -49,7 +49,6 @@ pub(super) async fn write(
     access
         .input(
             Manifest::TerminalInput {
-                storage: TERMINAL_STORAGE.to_owned(),
                 terminal_id: identity.terminal_id,
                 expected: identity.selector,
                 tag_prefix: prefix.to_owned(),
@@ -73,7 +72,6 @@ pub(super) async fn close(
         .helper(
             "terminal-close",
             Manifest::TerminalClose {
-                storage: TERMINAL_STORAGE.to_owned(),
                 terminal_id: identity.terminal_id,
                 expected: identity.selector,
                 tag_prefix: tag_prefix(backend).to_owned(),
@@ -105,9 +103,7 @@ pub(super) async fn clean_restored(
         .helper(
             "terminal-restore-cleanup",
             Manifest::TerminalRestoreCleanup {
-                storage: TERMINAL_STORAGE.to_owned(),
-                drive_directory: "/tmp/sandbox-drive".to_owned(),
-                drive_mount: "/drives/me".to_owned(),
+                drive: DRIVE_PATHS,
                 tag_prefix: tag_prefix(backend).to_owned(),
             },
             completion,

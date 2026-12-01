@@ -84,31 +84,30 @@ def writer(cleanup):
     try:
         sys.argv = arguments
         exec(script, {'__name__': '__main__'})
-    except SystemExit:
-        publish('finished')
-        raise
-    else:
-        publish('finished')
+    except SystemExit as result:
+        return result.code
     finally:
         sys.argv = saved
+    return 0
 
 
 def dispatch():
+    finished = False
     try:
         if action == 'supervise':
             supervise()
         elif action == 'read':
-            try:
-                export_file()
-            finally:
-                publish('finished')
+            finished = True
+            export_file()
         elif action == 'assemble':
             assemble()
-        elif action == 'write':
-            writer(False)
-        elif action in ('reconcile', 'reconcile-resolved'):
-            manifest['retain_fence'] = action == 'reconcile'
-            writer(True)
+        elif action in ('write', 'reconcile', 'reconcile-resolved'):
+            cleanup = action != 'write'
+            if cleanup:
+                manifest['retain_fence'] = action == 'reconcile'
+            status = writer(cleanup)
+            finished = True
+            raise SystemExit(status)
         else:
             control()
     except FileNotFoundError:
@@ -117,3 +116,7 @@ def dispatch():
         if error.errno in (errno.ELOOP, errno.ENOTDIR):
             raise SystemExit(46)
         raise SystemExit(49)
+    finally:
+        if finished:
+            with contextlib.suppress(OSError, ValueError):
+                publish('finished')
