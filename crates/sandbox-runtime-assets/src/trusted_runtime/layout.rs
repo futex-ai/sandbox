@@ -175,3 +175,7 @@ const fn valid_write_prefix(prefix: &str) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+#[path = "_tests_/layout_tests.rs"]
+mod layout_tests;
