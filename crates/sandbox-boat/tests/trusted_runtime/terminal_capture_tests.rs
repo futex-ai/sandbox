@@ -29,6 +29,92 @@ def replace_then_fail_sync(source, target, *, src_dir_fd, dst_dir_fd):
 os.replace = replace_then_fail_sync
 "#;
 
+const RECORDER_FAULTS: &str = include_str!("terminal_recorder_faults.py");
+
+fn fault_loader(hook: &str) -> String {
+    format!("{RECORDER_FAULTS}\n{hook}()\n{LOADER}")
+}
+
+#[test]
+fn terminal_capture_drains_after_a_transcript_write_stalls_on_shell_exit() {
+    let terminal = TerminalFixture::new();
+    let attempt = terminal.start_attempt(8192);
+    terminal
+        .start_with_loader(
+            &attempt,
+            r#"exec /usr/bin/python3 -I -S -c 'import sys;sys.stdout.buffer.write(b"01234567" * 512);sys.exit(49)'"#,
+            &fault_loader("stall_transcript_write"),
+        )
+        .wait(49);
+
+    let captured = read_root_file(&terminal.file("log"));
+    let expected = b"01234567".repeat(512);
+    assert_eq!(captured.len(), expected.len(), "final transcript length");
+    assert_eq!(captured, expected);
+    let record = terminal.record();
+    terminal.assert_identity_state(&record, "exited");
+    terminal.assert_capture_outcome(&record, "complete");
+}
+
+#[test]
+fn terminal_capture_reports_failed_when_the_recorder_read_fails() {
+    let terminal = TerminalFixture::new();
+    let attempt = terminal.start_attempt(8192);
+    terminal
+        .start_with_loader(
+            &attempt,
+            "printf 'unread output\\n'; exit 0",
+            &fault_loader("fail_recorder_read"),
+        )
+        .wait(49);
+
+    let record = terminal.record();
+    terminal.assert_identity_state(&record, "failed");
+    terminal.assert_capture_outcome(&record, "pending");
+}
+
+#[test]
+fn terminal_capture_completes_when_an_outside_process_holds_the_pty() {
+    let terminal = TerminalFixture::new();
+    let attempt = terminal.start_attempt(8192);
+    terminal
+        .start(
+            &attempt,
+            r#"exec /usr/bin/python3 -I -S -c '
+import os, subprocess
+recorder = os.pidfd_open(os.getppid())
+subprocess.Popen(["/usr/bin/python3", "-I", "-S", "-c",
+    "import select,sys;select.select([int(sys.argv[1])], [], [])", str(recorder)],
+    start_new_session=True, pass_fds=(recorder,))
+os.write(1, b"shell output\n")
+'"#,
+        )
+        .wait(0);
+
+    let record = terminal.record();
+    terminal.assert_identity_state(&record, "exited");
+    terminal.assert_capture_outcome(&record, "complete");
+    assert_eq!(read_root_file(&terminal.file("log")), b"shell output\r\n");
+}
+
+#[test]
+fn terminal_capture_completes_when_close_precedes_shell_start() {
+    let terminal = TerminalFixture::new();
+    let attempt = terminal.start_attempt(8192);
+    terminal
+        .start_with_loader(
+            &attempt,
+            "printf 'shell ran\\n'; exit 5",
+            &fault_loader("close_before_shell_start"),
+        )
+        .wait(0);
+
+    let record = terminal.record();
+    terminal.assert_identity_state(&record, "exited");
+    terminal.assert_capture_outcome(&record, "complete");
+    assert_eq!(read_root_file(&terminal.file("log")), b"");
+}
+
 #[test]
 fn terminal_supervisor_keeps_capture_pending_when_directory_sync_fails() {
     let terminal = TerminalFixture::new();

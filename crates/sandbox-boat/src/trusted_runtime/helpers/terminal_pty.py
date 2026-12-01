@@ -1,11 +1,13 @@
 """Private PTY capture and workload shell lifetime."""
 
+import struct
 import termios
 
 TERMINAL_TERM_GRACE = 0.5
 TERMINAL_KILL_GRACE = 0.75
 TERMINAL_POLL = 0.05
 TERMINAL_READ_SIZE = 65536
+TERMINAL_RECORDER_COMPLETE = b'1'
 
 
 def terminal_watch_stop():
@@ -88,48 +90,90 @@ def terminal_pty_chunk(master):
         raise
 
 
+def terminal_pty_empty(master):
+    unread = fcntl.ioctl(master, termios.FIONREAD, bytes(4))
+    return struct.unpack('i', unread)[0] == 0
+
+
 def terminal_capture(master, writer, shell, stopping):
     shell_done = False
     pty_open = True
     stopped_at = None
     killed = False
+    pending = b''
+    blocked_at = None
+    pipe_wait = 0.0
+    os.set_blocking(writer, False)
     with selectors.DefaultSelector() as events, contextlib.ExitStack() as held:
         shell_fd = os.pidfd_open(shell)
         held.callback(os.close, shell_fd)
         events.register(shell_fd, selectors.EVENT_READ)
         events.register(master, selectors.EVENT_READ)
         while True:
-            if (stopping() or shell_done) and stopped_at is None:
+            close_requested = stopping()
+            if stopped_at is None and (close_requested or shell_done):
                 terminal_session(shell, signal.SIGTERM)
                 stopped_at = time.monotonic()
             if shell_done and not pty_open and not terminal_session(shell):
-                return os.waitpid(shell, 0)[1]
+                break
             if stopped_at is not None:
-                elapsed = time.monotonic() - stopped_at
-                if elapsed >= TERMINAL_TERM_GRACE + TERMINAL_KILL_GRACE:
-                    raise TimeoutError()
-                if elapsed >= TERMINAL_TERM_GRACE and not killed:
+                now = time.monotonic()
+                wall_elapsed = now - stopped_at
+                if wall_elapsed >= TERMINAL_TERM_GRACE and not killed:
                     terminal_session(shell, signal.SIGKILL)
                     killed = True
+                drain_elapsed = wall_elapsed
+                if not close_requested:
+                    drain_elapsed -= pipe_wait
+                    if blocked_at is not None:
+                        drain_elapsed -= now - max(stopped_at, blocked_at)
+                if drain_elapsed >= TERMINAL_TERM_GRACE + TERMINAL_KILL_GRACE:
+                    if (not pending and not terminal_session(shell)
+                            and (not pty_open or terminal_pty_empty(master))):
+                        break
+                    raise TimeoutError()
             for key, _ in events.select(TERMINAL_POLL):
                 if key.fd == shell_fd:
                     events.unregister(shell_fd)
                     shell_done = True
-                else:
+                    continue
+                if key.fd == master:
                     chunk = terminal_pty_chunk(master)
-                    if chunk:
-                        terminal_write_all(writer, chunk)
-                    else:
+                    if not chunk:
                         events.unregister(master)
                         pty_open = False
+                        continue
+                    pending = memoryview(chunk)
+                elif stopped_at is not None:
+                    pipe_wait += time.monotonic() - max(stopped_at, blocked_at)
+                try:
+                    written = os.write(writer, pending)
+                except BlockingIOError:
+                    pass
+                else:
+                    if not written:
+                        raise OSError()
+                    pending = pending[written:]
+                # Keep one pending chunk while waiting for pipe space and shell exit.
+                if pending:
+                    blocked_at = time.monotonic()
+                    if key.fd == master:
+                        events.unregister(master)
+                        events.register(writer, selectors.EVENT_WRITE)
+                elif key.fd == writer:
+                    blocked_at = None
+                    events.unregister(writer)
+                    events.register(master, selectors.EVENT_READ)
+    return os.waitpid(shell, 0)[1]
 
 
-def terminal_recorder(parent, master, slave, writer, gate):
+def terminal_recorder(parent, master, slave, writer, gate, completion):
     try:
         stopping = terminal_watch_stop()
         terminal_arm_parent_death(parent, signal.SIGTERM)
-        terminal_close_fds({master, slave, writer, gate})
+        terminal_close_fds({master, slave, writer, gate, completion})
         if os.read(gate, 1) != b'1' or stopping():
+            terminal_write_all(completion, TERMINAL_RECORDER_COMPLETE)
             os._exit(0)
         os.close(gate)
         recorder = os.getpid()
@@ -143,6 +187,7 @@ def terminal_recorder(parent, master, slave, writer, gate):
             terminal_session(shell, signal.SIGKILL)
             raise
         code = os.waitstatus_to_exitcode(status)
+        terminal_write_all(completion, TERMINAL_RECORDER_COMPLETE)
         os._exit(128 - code if code < 0 else code)
     except BaseException:
         os._exit(49)

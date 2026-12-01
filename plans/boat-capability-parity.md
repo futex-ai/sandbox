@@ -552,14 +552,14 @@ Depends on: 8
 
 Depends on: 17
 
-- [ ] After a natural shell exit with no close request, the recorder does
+- [x] After a natural shell exit with no close request, the recorder does
       not count time blocked on the transcript pipe against its stop window
       (option A of `plans/follow-ups/boat-shell-exit-drain-drops-output.md`).
-- [ ] The recorder sends a private completion result, and the supervisor
+- [x] The recorder sends a private completion result, and the supervisor
       marks the capture complete only with that result and a successful
       transcript sync, with the end condition of option C of
       `plans/follow-ups/boat-recorder-error-marks-capture-complete.md`.
-- [ ] Real-UID tests for each case, docs in `docs/boat-runtime.md`, and
+- [x] Real-UID tests for each case, docs in `docs/boat-runtime.md`, and
       delete both follow-up items and their Related lines.
 
 ## Milestone 15: Verification, commit, review, and pull request

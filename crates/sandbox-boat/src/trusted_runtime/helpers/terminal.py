@@ -60,18 +60,21 @@ def terminal_start_recorder(lifetime):
         reader, writer = os.pipe2(os.O_CLOEXEC)
         lifetime.callback(os.close, reader)
         startup.callback(os.close, writer)
+        completion_reader, completion_writer = os.pipe2(os.O_CLOEXEC)
+        lifetime.callback(os.close, completion_reader)
+        startup.callback(os.close, completion_writer)
         gate_reader, gate_writer = os.pipe2(os.O_CLOEXEC)
         startup.callback(os.close, gate_reader)
         gate = lifetime.enter_context(os.fdopen(gate_writer, 'wb', buffering=0))
         parent = os.getpid()
         recorder = os.fork()
         if recorder == 0:
-            terminal_recorder(parent, master, slave, writer, gate_reader)
+            terminal_recorder(parent, master, slave, writer, gate_reader, completion_writer)
         lifetime.callback(terminal_dispose_recorder, recorder, gate)
-        return recorder, master, reader, gate
+        return recorder, master, reader, completion_reader, gate
 
 
-def terminal_record_transcript(reader, transcript, limit, write_failed):
+def terminal_record_transcript(reader, completion, transcript, limit, write_failed):
     remaining = limit
     write_error = None
     while chunk := os.read(reader, TERMINAL_READ_SIZE):
@@ -88,6 +91,8 @@ def terminal_record_transcript(reader, transcript, limit, write_failed):
     if write_error is not None:
         raise write_error
     os.fsync(transcript)
+    if os.read(completion, 1) != TERMINAL_RECORDER_COMPLETE:
+        raise OSError('recorder did not complete capture')
 
 
 def terminal_finish_capture(directory, name, record):
@@ -161,7 +166,7 @@ def terminal_supervise():
                 lifetime.callback(os.close, transcript)
                 try:
                     listener = lifetime.enter_context(terminal_listener(directory, socket_name))
-                    recorder, master, reader, gate = terminal_start_recorder(lifetime)
+                    recorder, master, reader, completion, gate = terminal_start_recorder(lifetime)
                     # The recorder must not inherit the supervisor's discovery name.
                     libc = ctypes.CDLL(None, use_errno=True)
                     if libc.prctl(15, TERMINAL_PROCESS_NAME, 0, 0, 0) != 0:
@@ -182,7 +187,8 @@ def terminal_supervise():
                 os.close(state_fd)
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as worker:
             write_failed = threading.Event()
-            captured = worker.submit(terminal_record_transcript, reader, transcript, limit, write_failed)
+            captured = worker.submit(terminal_record_transcript, reader, completion,
+                                     transcript, limit, write_failed)
             try:
                 if not stopping():
                     gate.write(b'1')

@@ -187,26 +187,11 @@
   `crates/sandbox-boat/src/trusted_runtime/helpers/common.py` now fills and
   syncs a private file before it exposes the final name.
 - **Related:**
-  - `plans/follow-ups/boat-recorder-error-marks-capture-complete.md`: the
-    same code. That item decides when `terminal_supervise` may mark capture
-    complete (`terminal.py:183-196`). This item decides how
-    `terminal_finish_capture` publishes the mark and how the identity helper
-    reads it.
-    - The options do not conflict. One change can carry both, so that the
-      completion step changes once.
-    - Both items change the capture paragraph of
-      `docs/boat-runtime.md:177-184`.
   - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
     the same code. Its option C moves output reads into one combined helper
     that reuses the identity functions of `terminal_identity.py`. That helper
     must use `terminal_capture_complete` as this item changes it. Neither
     item waits for the other.
-  - `plans/follow-ups/boat-shell-exit-drain-drops-output.md`: the same file
-    only. This item changes `terminal_finish_capture` (`terminal.py:93-114`).
-    Option C of that item changes the transcript worker
-    `terminal_record_transcript` (`terminal.py:74-90`). Both items add
-    real-UID tests beside `terminal_transcript_failure.py`. The changes do
-    not conflict, and neither item waits for the other.
 - **Recommendation:** D. It removes the second publication step that makes
   the window. It also removes the new file that a full disk can block after
   the transcript is stored. C is the direct fix if a later branch splits the

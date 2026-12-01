@@ -176,12 +176,24 @@ keep the 10-second limit.
 
 The supervisor creates a root-owned, pending capture entry before it publishes
 the identity record. The entry binds to the record's PID, start time, boot ID,
-tag, and operation ID. On shell exit or a TERM close, the supervisor syncs the
-transcript. It syncs a complete entry, atomically replaces the pending entry,
-and syncs the directory. A `SIGKILL` that stops the supervisor before capture
-completes leaves the entry pending. On the same boot, a terminal reports
-`Failed` if its supervisor exits with a pending, missing, or mismatched entry.
-Output reads still return the stored transcript bytes.
+tag, and operation ID. After a natural shell exit, time blocked on the
+transcript pipe does not count toward the 1.25-second drain window. A close
+uses wall time for the full window. The recorder sends TERM when the shell
+exits or a close starts. If the drain is still active, the recorder sends
+KILL after 0.5 seconds of wall time.
+
+The recorder sends a private completion result after it drains the PTY to
+EIO and the shell session ends. At the end of the drain window, it can also
+confirm capture if all session members have exited and the PTY has no unread
+bytes. In both cases, the recorder must have sent every byte it read to the
+transcript pipe. A close before the shell starts also confirms capture.
+The supervisor marks the entry complete only after the recorder confirms
+capture and the final transcript sync succeeds. It syncs a complete entry,
+atomically replaces the pending entry, and syncs the directory. A `SIGKILL`
+that stops the supervisor before capture completes leaves the entry pending.
+On the same boot, a terminal reports `Failed` if its supervisor exits with a
+pending, missing, or mismatched entry. Output reads still return the stored
+transcript bytes.
 
 After a resume, a live terminal on the same boot reports `Ready`. A record
 from another boot reports `Exited` with its retained transcript. Restored
