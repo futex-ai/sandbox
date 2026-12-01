@@ -10,7 +10,7 @@
   `e463cdb` and wrote the 3.10 minimum into the README. The final call of
   1 December 2026 asks the user whether CI runs on that minimum.
 - **Location:** `.github/workflows/ci.yml:15`,
-  `crates/sandbox-runtime-assets/README.md:141-142`.
+  `crates/sandbox-runtime-assets/README.md:144-145`.
 - **Reason:** Options A and B change the CI runner or the documented test
   prerequisite, and a stricter gate is a choice for the user.
 
@@ -33,7 +33,7 @@
   - The README of `sandbox-runtime-assets` says that the real-account tests
     "need Linux, passwordless `sudo`, Python 3.10 or later at
     `/usr/bin/python3`, and `/usr/bin/unshare`"
-    (`crates/sandbox-runtime-assets/README.md:141-142`). Commit `e463cdb` of
+    (`crates/sandbox-runtime-assets/README.md:144-145`). Commit `e463cdb` of
     1 December 2026 added the version, when it fixed the namespace fixture
     below.
   - Two terminal tests need Python 3.10. In

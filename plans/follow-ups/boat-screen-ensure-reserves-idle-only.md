@@ -9,8 +9,8 @@
   keep the letters of that check. Its other options covered restored
   terminal cleanup, which commit `f38453e` fixed.
 - **Location:** `crates/sandbox-boat/src/backend/screens.rs:23`,
-  `crates/sandbox-boat/src/backend/screens.rs:78`,
-  `crates/sandbox-boat/src/backend/screens.rs:124-143`,
+  `crates/sandbox-boat/src/backend/screens.rs:62`,
+  `crates/sandbox-boat/src/backend/screens.rs:108-127`,
   `crates/sandbox-boat/src/process/execution.rs:40-47`,
   `crates/sandbox-boat/src/backend/access_gate.rs:24-43`,
   `docs/boat-runtime.md:121-131`.
@@ -30,18 +30,18 @@
     policy reserves at least the idle timeout.
   - **Screen ensure:** `ensure_screen_stack` of `SandboxScreens`. Boat runs
     the configured template screen helper with the argument `ensure`
-    (`screens.rs:73-84`).
+    (`screens.rs:57-68`).
 - **Background:**
   - Screen ensure runs the helper with a 300-second budget, `ENSURE_TIMEOUT`
-    (`screens.rs:23`, `screens.rs:78`). `run_helper` sends it through the
-    collected-process path (`screens.rs:124-143`,
+    (`screens.rs:23`, `screens.rs:62`). `run_helper` sends it through the
+    collected-process path (`screens.rs:108-127`,
     `crates/sandbox-boat/src/process/collected.rs:43`).
   - The collected path reserves `ReservePolicy::Idle`
     (`execution.rs:44-45`). The streaming path reserves the full stream
     duration (`execution.rs:41-42`). Trusted maintenance reserves the
     helper's remaining time with `HelperDeadline`
     (`crates/sandbox-boat/src/runtime/configured.rs:161`,
-    `crates/sandbox-boat/src/backend/terminal_operations.rs:101`).
+    `crates/sandbox-boat/src/backend/terminal_operations.rs:100`).
   - `docs/boat-runtime.md:121-131` states the rule. Each `PATCH ttlSeconds`
     reserves at least the idle timeout, the remaining time reserved by this
     process, and the remaining time from Boat's `archiveAfter`. Streaming
@@ -146,7 +146,7 @@
     the two items together, so that the two adapters keep one rule.
   - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same
     reservation gap. Terminal close reserves only the idle timeout
-    (`crates/sandbox-boat/src/backend/terminal_operations.rs:70`), and option
+    (`crates/sandbox-boat/src/backend/terminal_operations.rs:69`), and option
     A there lets a close wait up to about 26 seconds of its 30-second
     budget. Options C and D here also cover close. Neither item waits for
     the other.

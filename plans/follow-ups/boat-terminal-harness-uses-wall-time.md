@@ -31,11 +31,11 @@
 - **Background:**
   - Boat terminal operations decide by these budgets:
     - the 30-second command budget
-      (`crates/sandbox-boat/src/backend/terminals.rs:27`)
+      (`crates/sandbox-boat/src/backend/terminals.rs:31`)
     - the 10-second identity-read limit
-      (`crates/sandbox-boat/src/backend/terminal_record.rs:13`)
+      (`crates/sandbox-boat/src/backend/terminal_record.rs:15`)
     - the 5-second read allowance and the 100-millisecond return reserve
-      (`crates/sandbox-boat/src/backend/terminal_output.rs:21-22`)
+      (`crates/sandbox-boat/src/backend/terminal_output.rs:20-21`)
     - the 3-second termination reserve
       (`crates/sandbox-boat/src/runtime/configured/terminals.rs:29`)
   - The review of 2026-11-29 found two HTTPS output tests whose result

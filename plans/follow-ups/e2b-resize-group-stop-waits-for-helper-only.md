@@ -45,7 +45,7 @@
     is now
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py`.
     Boat runs it through `stream_process`
-    (`crates/sandbox-boat/src/backend/screens.rs:171-194`). Every Boat group
+    (`crates/sandbox-boat/src/backend/screens.rs:155-168`). Every Boat group
     member runs as the same workload account with no new privileges
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:21`,
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:184-191`).
@@ -138,6 +138,10 @@
     through `mapping.rs:80-94`, and this item cites the workload account at
     `mapping.rs:107` and `mapping.rs:133` only as evidence. The fixes do not
     conflict.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same E2B
+    script. That item moves E2B onto the shared resize supervisor. If it
+    lands first, the fix here goes into the shared script, which Boat also
+    runs. Neither item waits for the other.
 - **Recommendation:** C. It makes status 124 true for every process that
   stays in the helper's group, whatever user ID it gains, and it changes no
   template rule. D best protects the codebase, because it also confirms

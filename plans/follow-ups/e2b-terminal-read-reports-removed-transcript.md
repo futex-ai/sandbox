@@ -157,7 +157,7 @@
   gets the same result with a lock, at a Large cost.
 - **Previous examples:** The E2B rule dates from commit `c96c308` of
   2026-09-22. The Boat read copied it in commit `ef4f952` of 2026-11-28
-  (`crates/sandbox-boat/src/backend/terminal_output.rs:92-109`), but the
+  (`crates/sandbox-boat/src/backend/terminal_output.rs:91-108`), but the
   Boat read counts only `NotFound(File)` as a missing transcript.
 - **Related:**
   - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:

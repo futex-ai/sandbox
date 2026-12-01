@@ -111,6 +111,11 @@
     same file, `crates/sandbox-e2b/src/backend/screen_resize.rs`. Their
     fixes do not change the status match at `screen_resize.rs:144`, so the
     fixes do not conflict.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same status
+    match (`screen_resize.rs:144-149`). That item moves E2B onto the shared
+    resize codec, whose `classify` takes the normal exit status as
+    `normal_exit`. The method of option B here can give that value. Neither
+    item waits for the other.
 - **Recommendation:** B. It gives the rule one home with a small change, and
   it keeps every result. C best protects the code, but it changes a public
   type on `origin/main`.

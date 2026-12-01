@@ -32,10 +32,10 @@
     storage (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:42-80`).
     A helper waits at most 2 seconds for it.
 - **Background:**
-  - The adapter close (`crates/sandbox-boat/src/backend/terminal_operations.rs:63-94`)
+  - The adapter close (`crates/sandbox-boat/src/backend/terminal_operations.rs:62-93`)
     runs the close helper with a 30-second command budget
-    (`crates/sandbox-boat/src/backend/terminals.rs:27`,
-    `terminal_operations.rs:69`).
+    (`crates/sandbox-boat/src/backend/terminals.rs:31`,
+    `terminal_operations.rs:68`).
   - The close helper selects the terminal under the shared storage lock
     (`terminal_control.py:187-194`). For a live supervisor, it calls
     `terminal_stop_supervisors`, still under the lock.
@@ -45,7 +45,7 @@
   - On a timeout, it raises a plain `TimeoutError` (`terminal_control.py:184`),
     and `terminal_dispatch` turns that into exit 49 (`:207-208`). The adapter
     then returns the internal error "Boat terminal close could not confirm
-    the selector" (`terminal_operations.rs:91-93`).
+    the selector" (`terminal_operations.rs:90-92`).
   - After TERM, the supervisor asks the recorder to stop
     (`terminal.py:130-133`). The recorder ends within its 1.25-second
     wall-time window (`docs/boat-runtime.md:180-181`).
@@ -125,7 +125,7 @@
       waits, so a longer wait would block every other terminal helper. Its
       own fix is a separate choice.
     - Cost: close reserves only the idle timeout (`ReservePolicy::Idle`,
-      `terminal_operations.rs:70`). The idle timeout can be as short as 1
+      `terminal_operations.rs:69`). The idle timeout can be as short as 1
       second (`crates/sandbox-boat/src/runtime_conventions.rs:74-81`), and
       its default is 900 seconds (`crates/sandbox-boat/README.md:68`).
     - With A, a close can wait up to about 26 seconds of its 30-second
@@ -136,7 +136,7 @@
       `IdleAutoPause` sandbox with a shorter idle timeout can stop during
       that wait.
     - A reservation of the whole budget, as restored cleanup has with
-      `HelperDeadline` (`terminal_operations.rs:101`), changes the documented
+      `HelperDeadline` (`terminal_operations.rs:100`), changes the documented
       reservation rule (`docs/boat-runtime.md:121-131`). That rule is the open
       question of `plans/follow-ups/boat-screen-ensure-reserves-idle-only.md`,
       so A keeps `ReservePolicy::Idle`.
@@ -213,6 +213,15 @@
     option C takes the limit from the budget of the attempt, as option A here
     takes the close wait from the budget of the call. The fixes stay
     separate, and neither item waits for the other.
+  - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
+    command path. Its option B and option A here each add a budget argument
+    to an action through `command::loader` (`command.rs:57-59`) and
+    `terminal_arguments` (`loader.py:30-43`). Whichever item lands second
+    must extend the same check. Neither item waits for the other.
+  - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: a weaker
+    link. Option A here adds a budget argument to the `terminal-close`
+    command, and the launcher test of option B there must cover it. Neither
+    item waits for the other.
 - **Recommendation:** A. It keeps the meaning of a successful close: the
   supervisor has exited, and the capture outcome is final. It removes the
   false error for every disk that finishes within the existing budget.

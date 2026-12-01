@@ -206,6 +206,11 @@
     directory API. The shared asset of option B here runs as a whole script
     for E2B, so it can use that API only if it carries it. Neither item
     waits for the other.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: a weaker link,
+    the same kind of cause: a rule is copied for each provider. Its fix also
+    lets E2B run a shared asset, and both fixes make
+    `crates/sandbox-runtime-assets/README.md:9-11` false. Update that text
+    once if both land. Neither item waits for the other.
 - **Recommendation:** B. It removes the second copy and gives both providers
   one tested rule.
 - **Action:** fix after merge, apply B, because it changes the E2B scrub and

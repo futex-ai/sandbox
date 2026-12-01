@@ -11,7 +11,7 @@
   option C of finding 102, option D is option D of the check of finding 102,
   option E is option A of finding 2, and option F is option D of the check of
   finding 2. The options keep these letters, so they are not in effort order.
-- **Location:** `crates/sandbox-boat/src/backend/screens.rs:153-200`,
+- **Location:** `crates/sandbox-boat/src/backend/screens.rs:137-174`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py:18-23`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:1-33`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:141-169`,
@@ -53,17 +53,20 @@
     `docs/e2b-adapter.md:453-472` defines. On 2026-11-24 the user chose that
     rule for E2B. The Boat adapter copies the E2B supervisor, and both
     deadline modes keep 3 seconds for cleanup.
-  - `resize` at `screens.rs:153-200` takes the time left until
+  - `resize` at `screens.rs:137-174` takes the time left until
     `deadline_at`, at most 18 seconds, as the call deadline. Without
     `deadline_at`, the call deadline is 15 seconds. It subtracts the
-    allowance to get the execution budget (`screens.rs:164-168`). It sends
+    allowance to get the execution budget (`screens.rs:148-152`). It sends
     that budget in milliseconds as an argument of the supervisor
-    (`screens.rs:181`).
+    (`screens.rs:160`). The shared function `supervisor_arguments` builds
+    that argument list
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/screen_resize.rs:13-30`).
+    It puts the budget in milliseconds after the supervisor text (`:24`).
   - The call then runs the streaming process path: the access gate, the
     staging of the attempt, the detached start, the attach, and the
     `release` step (`crates/sandbox-boat/src/process/execution.rs:30-82`,
     `reader.rs:46-165`). These steps can wait until the final deadline. The
-    check at `screens.rs:196-198` runs before the adapter polls the lazy
+    check at `screens.rs:170-172` runs before the adapter polls the lazy
     stream, so it does not bound the start, the attach, or the release.
   - The supervisor sets its cutoff to "now plus the budget" when Python
     starts (`screen_resize_supervisor.py:18`). It starts the helper with
@@ -82,7 +85,7 @@
     includes the adapter deadline and a dropped call (`cleanup.rs:32-39`,
     `crates/sandbox-boat/src/process/wait.rs:34-50`).
   - These paths end in `DeadlineExpired` or `TransportFailure`, which map to
-    `ScreenViewportResizeUnconfirmed` (`screens.rs:223`, `screens.rs:227`). A
+    `ScreenViewportResizeUnconfirmed` (`screens.rs:199`, `screens.rs:203`). A
     dropped call returns nothing. So the caller keeps its fence. The finding
     checks found no path that gives a false proof.
   - Status 124 stays valid proof. Every group member runs as the workload
@@ -133,9 +136,23 @@
       real-UID tests. The resize supervisor script goes away, so the two
       tests that commit `f38453e` added must test the group that the runner
       owns.
+    - B also changes the shared resize module. Since commit `62ace00` of
+      1 December 2026, `supervisor_arguments` puts the script into the
+      argument list
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/screen_resize.rs:13-30`),
+      and `classify` holds the 0, 3, and 124 rule (`:47-57`). Two unit tests
+      check them in
+      `crates/sandbox-runtime-assets/src/trusted_runtime/_tests_/screen_resize_tests.rs`:
+      `supervisor_arguments_preserve_the_budget_and_exact_viewport` checks
+      the script in the argument list (`:11-25`, the script at `:20`), and
+      `resize_outcome_requires_a_proven_exit_and_exact_acknowledgment` checks
+      the rule (`:27-41`). B changes that function, `classify`, and both
+      tests.
+    - E2B does not use the shared script today. It keeps its own copy (see
+      `plans/follow-ups/e2b-resize-supervisor-not-shared.md`).
     - Regression tests: a real-UID test in
       `crates/sandbox-runtime-assets/tests/trusted_runtime/`, like the test at
-      `process_tests.rs:94`, starts a helper with a child in its group that
+      `process_tests.rs:89`, starts a helper with a child in its group that
       blocks. `terminate` must end both processes. A late launch must still
       stop the group inside the allowance.
     - Keep the `finished` marker of the process supervisor
@@ -146,11 +163,11 @@
         in one completion step at the end of `dispatch()`
         (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:94-122`).
         A read is marked whenever its action ends, also on an error
-        (`:99-101`, `:119-122`). A write or a reconciliation is marked after
-        the shared writer or reconciler returns its exit status
-        (`:104-110`). The step is best effort: a failure to save the marker
-        (`OSError` or `ValueError`) does not change the exit status of the
-        action. The test
+        (`:99-101`, `:119-122`). A write is marked only when the shared
+        writer exits 0, and a reconciliation only when the reconciler exits
+        0 or 51 (`:104-110`). The step is best effort: a failure to save the
+        marker (`OSError` or `ValueError`) does not change the exit status of
+        the action. The test
         `completion_record_failures_preserve_committed_and_missing_file_results`
         (`crates/sandbox-runtime-assets/tests/trusted_runtime/file_tests.rs:33-63`)
         covers it. That change did not touch `process.py`.
@@ -166,8 +183,8 @@
       test layout with neutral values (`test-terminal-identity-v1`,
       `test-terminal`, `.test-write-`), and then puts the test's JSON
       manifest into the `manifest` field
-      (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:71-83`,
-      `:105-112`). `helper_sources.rs` holds only the loader.
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:72-84`,
+      `:106-113`). `helper_sources.rs` holds only the loader.
   - **C.** Run the helper in its own cgroup, kill the cgroup, and confirm
     that it is empty. This also stops processes that leave the group.
     Effort: Large. It needs cgroup v2 control inside Boat sandboxes. No doc
@@ -273,6 +290,25 @@
     runner fails at `process.py:41` on an image with Python older than 3.9,
     after the caller command started. Its fix is a check in bootstrap, so
     option B here does not change it. Neither item waits for the other.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same shared
+    script. That item moves E2B onto the shared resize supervisor. If it
+    lands first, option B here must keep the script for E2B. Neither item
+    waits for the other.
+  - `plans/follow-ups/image-scrub-removes-unacknowledged-write-staging.md`:
+    the same staging rule. Its option D changes when the rule counts a
+    process attempt as complete. Option B here changes `process.py`, and it
+    keeps the process `finished` marker for the staging step. Whichever item
+    lands second must keep the rule of the other. Neither item waits for the
+    other.
+  - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same
+    command path. Its option A and option B here each add a budget argument
+    to an action through `command::loader`
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:57-59`)
+    and `terminal_arguments` (`loader.py:30-43`). Today `terminal_arguments`
+    accepts an argument only for `terminal-supervise` and `terminal-input`,
+    so it refuses one for `release` and for `terminal-close`. Whichever item
+    lands second must extend the same check. Neither item waits for the
+    other.
 - **Recommendation:** B. It closes both gaps with one change, it needs no
   provider call at the cutoff, and it costs less than C. C best protects the
   codebase, because it also stops processes that leave the group, but it

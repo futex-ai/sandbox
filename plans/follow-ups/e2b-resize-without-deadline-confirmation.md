@@ -57,8 +57,10 @@
     while a child of the helper can still run. The adapter returns
     `BackendUnavailable`, and the caller releases its fence.
   - The transport itself sends `SIGKILL` to the helper's PID only at its own
-    deadline. Then `run_split` fails, so that case returns
-    `ScreenViewportResizeUnconfirmed`.
+    deadline. At that deadline, `run_split` returns `Ok` with no exit code
+    (`crates/sandbox-e2b/src/process/split_run.rs:62`, `:106-110`). Resize
+    then takes the last arm (`screen_resize.rs:148`), not the error arm at
+    `:142`, and it returns `ScreenViewportResizeUnconfirmed`.
   - A resize with a deadline had the same gap until 2026-11-24. The decision
     of that day named only that mode, so the fix did not change this mode.
 - **Problem:** A resize without a deadline reports a signal end of the
@@ -122,6 +124,14 @@
   - `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md`: the
     same class of false proof for a resize with a deadline. With C, its
     option C covers both modes.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same E2B
+    code. That item moves E2B onto the shared resize module, which has no
+    path without a deadline. Its move must keep or decide the path that this
+    item covers. Neither item waits for the other.
+  - `plans/follow-ups/e2b-resize-late-exit-cleanup-test.md`: a weaker
+    link. Under option C here, every resize runs the supervisor, so the test
+    of that item also covers a resize without a deadline. Neither item waits
+    for the other.
 - **Recommendation:** C. It gives every resize one rule, so only the three
   supervisor outcomes prove that the helper ended. B is the smallest safe
   step: one match arm and one test change remove the false proof, without a

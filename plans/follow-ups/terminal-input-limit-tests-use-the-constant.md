@@ -10,7 +10,7 @@
   added options C and D, and recommended B with A in one change.
 - **Location:** `crates/sandbox-boat/tests/boat_control/terminal_input_tests.rs:242-258`,
   `crates/sandbox-e2b/src/backend/_tests_/terminal_exit_operations_tests.rs:25-59`,
-  `crates/sandbox-boat/src/backend/terminal_operations.rs:28-32`,
+  `crates/sandbox-boat/src/backend/terminal_operations.rs:27-31`,
   `crates/sandbox-e2b/src/backend/terminal_operations.rs:52-56`,
   `crates/sandbox-interface/src/constants.rs:31-32`.
 - **Reason:** The source branch used both review fix rounds, so even the
@@ -41,7 +41,7 @@
   - The constant is `TERMINAL_INPUT_MAX_BYTES = 4 * 1024 * 1024`
     (`crates/sandbox-interface/src/constants.rs:31-32`).
   - Boat checks `request.input.len() > TERMINAL_INPUT_MAX_BYTES`
-    (`crates/sandbox-boat/src/backend/terminal_operations.rs:28-32`). E2B has
+    (`crates/sandbox-boat/src/backend/terminal_operations.rs:27-31`). E2B has
     its own copy of the check
     (`crates/sandbox-e2b/src/backend/terminal_operations.rs:52-56`). Both
     return `InputTooLarge { limit: TERMINAL_INPUT_MAX_BYTES }`.

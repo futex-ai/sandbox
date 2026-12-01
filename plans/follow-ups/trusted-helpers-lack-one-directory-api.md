@@ -84,7 +84,7 @@
     (`owned_directory`, `bootstrap.py:63-76`; `staging_directory`,
     `:79-96`; `prepare_workspace`, `:99-104`). The test
     `bootstrap_rejects_a_workspace_parent_symlink_without_creating_the_workspace`
-    (`crates/sandbox-runtime-assets/tests/trusted_runtime/bootstrap_tests.rs:76-106`)
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/bootstrap_tests.rs:97-127`)
     covers it.
   - The final call of 1 December 2026 kept one directory API for after the
     merge, because it changes the directory handling of every helper beyond
@@ -192,6 +192,16 @@
     the same file, `bootstrap.py`. Its option A adds a Python version check
     to bootstrap. C changes how bootstrap creates its directories. The
     changes do not conflict, and neither item waits for the other.
+  - `plans/follow-ups/image-scrub-removes-unacknowledged-write-staging.md`:
+    a weaker link, the same files, `files.py` and `image_staging.py`. Its
+    option D changes when the staging step removes an attempt, and option C
+    here moves `image_remove_staging_directory` onto one directory API. The
+    changes do not conflict, and neither item waits for the other.
+  - `plans/follow-ups/image-scrub-removes-export-chunks-before-download.md`:
+    a weaker link, the same files, `files.py` and `image_staging.py`. Its
+    option F streams the read bytes, so the export then writes no chunks for
+    the API of option C here to remove. The changes do not conflict, and
+    neither item waits for the other.
 - **Recommendation:** C. It makes one checked walk the only way that a helper
   creates, opens, or removes a directory, before the InstaBox adapter adds
   callers.

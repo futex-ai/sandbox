@@ -9,9 +9,9 @@
   2026-11-28. The lane merged into
   `calummoore/boat-adapter-capability-parity-v3l7`.
 - **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:97`,
-  `crates/sandbox-runtime-assets/tests/trusted_runtime/race_tests.rs:98`,
-  `crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:188`,
-  `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:210`,
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/race_tests.rs:88`,
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:196`,
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:202`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:61`.
 - **Reason:** The review that found these problems covered the terminal
   helpers, and both problems are in older launcher and test code.
@@ -38,23 +38,31 @@
     the environment, `-I` ignores `PYTHON*` variables and the script
     directory, and `-S` skips site startup.
   - The real-UID tests do not run the product launcher. They build their own
-    copies: `root_python` (`fixture.rs:188-201`) and `namespace_python`
-    (`terminal_fixture.rs:210-229`).
+    copies: `root_python` (`fixture.rs:196-209`) and `namespace_python`
+    (`terminal_fixture.rs:202-221`).
   - The real-UID tests use the production bundle builder. Since
     1 December 2026, the real-account fixture builds each test bundle with
     `Bundle::new` from a test layout with neutral values
     (`test-terminal-identity-v1`, `test-terminal`, `.test-write-`), and then
     puts the test's JSON manifest into the `manifest` field
-    (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:71-83`,
-    `:105-112`). So the tests load the production source map, and
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:72-84`,
+    `:106-113`). So the tests load the production source map, and
     `crates/sandbox-runtime-assets/tests/trusted_runtime/helper_sources.rs`
     holds only the loader.
   - The tests still copy the argument order of the product launch commands:
     - The fixture runs bootstrap with its own argument list
-      (`fixture.rs:87-96`), and `loader_args` repeats the argument order of
-      the loader (`fixture.rs:153-162`).
+      (`fixture.rs:88-97`), and `loader_args` repeats the argument order of
+      the loader (`fixture.rs:161-170`).
+    - The bootstrap tests repeat the argument list of bootstrap
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/bootstrap_tests.rs:108-119`,
+      `:163-169`) and of abandonment (`bootstrap_tests.rs:145-147`).
+    - Three tests repeat the terminal launch form, the action and the tag:
+      `terminal_fixture.rs:171-172`,
+      `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_supervisor_tests.rs:150-151`,
+      and
+      `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_restore_tests.rs:38-39`.
     - `run_input` adds the input budget argument itself
-      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:201-206`).
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:193-198`).
     - `clean_staging` repeats the argument form of the image launcher: the
       base64 source, the plain entry, and base64 arguments
       (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_fixture.rs:43-50`).
@@ -65,7 +73,7 @@
     (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:21`,
     `:38`, `:64`, `:87`), and `image::root_command`
     (`crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:61`). The
-    tests can call them with the layout of the fixture (`fixture.rs:71-83`).
+    tests can call them with the layout of the fixture (`fixture.rs:72-84`).
     This lowers the cost of options B and C.
   - The fake Boat server reads only the last fields of each command
     (`crates/sandbox-boat/tests/boat_control/support/runtime_routes.rs:31-34`).
@@ -87,8 +95,8 @@
     Both tests also decode the base64 arguments
     (`image_scrub_tests.rs:84-88`, `_tests_/image_scrub_tests.rs:185-190`).
   - The test `changed_bundle_and_hostile_python_startup_cannot_execute_untrusted_source`
-    (`race_tests.rs:85-122`) sets `PYTHONPATH` and `PYTHONSTARTUP` on the
-    outer `sudo` command (`race_tests.rs:98-99`). The test's own `env -i`
+    (`race_tests.rs:75-108`) sets `PYTHONPATH` and `PYTHONSTARTUP` on the
+    outer `sudo` command (`race_tests.rs:88-89`). The test's own `env -i`
     clears them before the loader starts. Its hostile `json.py` in the
     working directory still checks `-I` of the test copy.
 - **Problem:** No default test runs the command string that the product
@@ -130,12 +138,15 @@
       `/home/user` and `/var/lib/sandbox-boat`
       (`crates/sandbox-boat/src/trusted_runtime/layout.rs:6-18`). The
       fixtures use temporary paths. The real-account fixture already builds
-      a `RuntimeLayout` with those paths for its bundles (`fixture.rs:71-83`),
+      a `RuntimeLayout` with those paths for its bundles (`fixture.rs:72-84`),
       so the builders can take that layout.
     - The builders are public, so the fixtures can call them directly. C
-      then replaces the copied argument lists of `fixture.rs:87-96`,
-      `:153-162`, `terminal_fixture.rs:201-206`, and `image_fixture.rs:43-50`,
-      and it needs no new public function.
+      then replaces the copied argument lists of `fixture.rs:88-97`,
+      `:161-170`, `terminal_fixture.rs:193-198`, `image_fixture.rs:43-50`,
+      and `bootstrap_tests.rs:108-119`, `:145-147`, and `:163-169`. It also
+      replaces the copies of the terminal launch form at
+      `terminal_fixture.rs:171-172`, `terminal_supervisor_tests.rs:150-151`,
+      and `terminal_restore_tests.rs:38-39`. C needs no new public function.
     - `namespace_python` adds `unshare` and `timeout` wrappers, which the
       builder must allow.
   - **D.** Use one product launcher builder for `command.rs` and
@@ -153,6 +164,8 @@
     - Cost: the image scrub command changes shape, so its text checks at
       `image_scrub_tests.rs:81` and `_tests_/image_scrub_tests.rs:184` must
       move to the shared builder.
+  - The options keep the letters of their source item, so they are not in
+    effort order.
 - **Left out:**
   - A harness-wide change to the test copies alone: it only tests the
     test's own copy of the launcher.
@@ -165,7 +178,7 @@
   `crates/sandbox-runtime-assets/tests/trusted_runtime/helper_sources.rs` and
   `fixture.rs`. They copied a product launch piece instead of using it. A
   review fix of 1 December 2026 removed those copies: the fixture now builds
-  each test bundle with `Bundle::new` (`fixture.rs:105-112`).
+  each test bundle with `Bundle::new` (`fixture.rs:106-113`).
 - **Related:**
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     launcher. `attempt.rs` builds the `release` command through
@@ -191,6 +204,10 @@
     bootstrap, which starts through the product launcher. A test of option B
     or C here that runs the product bootstrap command also runs that check.
     Neither item waits for the other.
+  - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: a weaker link.
+    Its option A adds a budget argument to the `terminal-close` command. The
+    launcher test of option B here must cover that argument too, as it must
+    cover the `release` budget. Neither item waits for the other.
 - **Recommendation:** D. It removes the duplicate launcher and proves the
   product command once, for every trusted helper.
 - **Action:** fix after merge, apply D, because the problem is in launcher

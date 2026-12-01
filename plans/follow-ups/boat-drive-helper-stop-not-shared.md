@@ -73,7 +73,7 @@
     `DRIVE_PATHS` to it (`crates/sandbox-boat/src/backend/image_scrub.rs:48-49`).
     The restored-cleanup manifest carries the same value
     (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:107-113`,
-    `crates/sandbox-boat/src/backend/terminal_operations.rs:106`).
+    `crates/sandbox-boat/src/backend/terminal_operations.rs:105`).
     - The helper selectors stay apart and fixed in each helper: the prefix
       `sandbox-drive-` of the image scrub (`image_scrub.py:13`, `:21-25`),
       and the pattern `[s]andbox-drive-` of restored cleanup
@@ -133,8 +133,8 @@
       from a test layout with neutral values (`test-terminal-identity-v1`,
       `test-terminal`, `.test-write-`), and then puts the test's JSON
       manifest into the `manifest` field
-      (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:71-83`,
-      `:105-112`). So the tests load the production source map, and
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:72-84`,
+      `:106-113`). So the tests load the production source map, and
       `crates/sandbox-runtime-assets/tests/trusted_runtime/helper_sources.rs`
       holds only the loader.
     - Keep the selection on every account. A narrower account set would

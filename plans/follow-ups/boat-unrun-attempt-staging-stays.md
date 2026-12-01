@@ -78,13 +78,21 @@
     step at the end of `dispatch()`
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:94-122`).
     A read is marked whenever its action ends, also on an error (`:99-101`,
-    `:119-122`). A write or a reconciliation is marked after the shared
-    writer or reconciler returns its exit status (`:104-110`).
+    `:119-122`). A write is marked only when the shared writer exits 0, and a
+    reconciliation only when the reconciler exits 0 or 51 (`:104-110`).
+    - Since commit `62ace00` of 1 December 2026, a write that exits with
+      another code keeps its staging without a marker until a reconciliation
+      resolves it. The test
+      `image_staging_keeps_a_write_with_a_late_sync_failure_until_reconciled`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:163-224`)
+      covers it. A fence sync fails after the commit, so the write exits 49.
+      The scrub keeps the bundle, `reconcile-resolved` exits 51, and the next
+      scrub removes the attempt.
     - So the image scrub now removes the chunks of a file read whose `read`
       action ran, also when the caller dropped the read or its `clean`
       failed. The test
       `image_staging_cleanup_removes_completed_file_reads_without_clean`
-      (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:123-153`)
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:119-143`)
       covers it. Outside image preparation, those chunks still stay until
       the sandbox is deleted.
     - A read that stops before its `read` action runs leaves its bundle
@@ -113,10 +121,10 @@
     confirmed cleanup remove transient attempt staging." No protocol doc
     requires the removal of the staging of a terminal launch that never ran.
   - The finding check of 2026-11-29 graded the finding Low. The launch
-    leftover is about 97 KB: the 72,407 bytes of helper sources as base64,
-    and the manifest. The workload cannot read it. The same check then found
-    the input bytes and the process bundles. They hold caller data, so this
-    item grades Medium.
+    leftover is about 97 KB: the 72,444 bytes of helper sources, which are
+    96,604 bytes as base64, and the manifest. The workload cannot read it.
+    The same check then found the input bytes and the process bundles. They
+    hold caller data, so this item grades Medium.
   - The review of 2026-11-29 recommended B. The finding check changed the
     recommendation to D.
 - **Problem:** Staging that no live attempt owns stays on the sandbox disk
@@ -195,6 +203,8 @@
     too, as `transcript.rs:32` does.
   - When the fix lands, update `docs/boat-runtime.md:169-174` and
     `crates/sandbox-boat/README.md:213`.
+  - The options keep the letters of their source item, so they are not in
+    effort order.
 - **Left out:**
   - A typed refusal with an immediate cleanup: it fails the goal. Boat
     refuses the cleanup helper on a stopped sandbox, as it refuses the start.
@@ -212,9 +222,10 @@
   unowned attempt, whatever operation left it.
 - **Previous examples:** The image scrub's completed-staging removal
   (`image_staging.py:72-94`) is the only reclaim path today. It needs a
-  `finished` marker. Process supervisors publish it, and since 1 December
-  2026 the completion step of `dispatch()` publishes it for read, write, and
-  reconcile attempts (`files.py:94-122`).
+  `finished` marker. Process supervisors publish it. Since 1 December 2026,
+  the completion step of `dispatch()` also publishes it for each read, for a
+  write that exits 0, and for a reconciliation that exits 0 or 51
+  (`files.py:94-122`).
 - **Related:**
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     attempt lifecycle in `attempt.rs` and `process/cleanup.rs`. Its option B
@@ -249,6 +260,14 @@
     version check at the start of bootstrap, and option D here adds the
     removal of expired attempts to bootstrap. The changes do not conflict,
     and neither item waits for the other.
+  - `plans/follow-ups/image-scrub-removes-unacknowledged-write-staging.md`:
+    the same staging code. Its option D keeps each staging until the adapter
+    releases it or a lease expires. Option D here plans that lease, so build
+    both on one lease. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-removes-export-chunks-before-download.md`:
+    the same staging code. Its option C gives each read a lease through its
+    download. Build it on the lease of option D here. Neither item waits for
+    the other.
 - **Recommendation:** D. It covers every attempt kind that a stop can
   strand, not only detached starts.
 - **Action:** fix after merge, apply D, because the case is rare and the

@@ -137,7 +137,7 @@
     - The lookup that loses the `unlink` race gets `FileNotFoundError`.
       `terminal_dispatch` turns it into exit 44 (`terminal_control.py:205-206`).
       The adapter reads exit 44 as no record and reports `NotFound`
-      (`crates/sandbox-boat/src/backend/terminal_record.rs:35-37`, `:65`).
+      (`crates/sandbox-boat/src/backend/terminal_record.rs:32-34`, `:62`).
     - So B needs the exclusive lock, or an `unlink` that tolerates the race.
       This adds to its cost.
     - B cannot recover a completion that fails before the replace, for

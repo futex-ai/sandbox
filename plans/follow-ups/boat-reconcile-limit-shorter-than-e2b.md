@@ -118,6 +118,11 @@
     that still syncs. Its option A takes the wait from the budget of the
     call, as option C here does. The fixes stay separate, and neither item
     waits for the other.
+  - `plans/follow-ups/image-scrub-removes-unacknowledged-write-staging.md`:
+    the same reconcile path (`write.rs:99-118`). Both items report a false
+    `FileWriteUnconfirmed` for a write that committed. Its option C adds a
+    second reconcile call on that path, which the limit of this item also
+    bounds. Neither item waits for the other.
 - **Recommendation:** B. It gives the largest allowed write enough time on
   both adapters, and one value keeps them in step.
 - **Action:** fix after merge, apply B, because the limit is older Boat code

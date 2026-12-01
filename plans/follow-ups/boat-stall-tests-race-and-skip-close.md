@@ -92,15 +92,15 @@
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:10`,
     `:175-184`). On a timeout it exits with code 49. The adapter then returns
     "Boat terminal close could not confirm the selector"
-    (`crates/sandbox-boat/src/backend/terminal_operations.rs:91-93`).
+    (`crates/sandbox-boat/src/backend/terminal_operations.rs:90-92`).
   - So `Failed` with a pending entry cannot tell the window path from the
     supervisor fallback. The exit code of `terminal-close` can: with the
     fallback, the 2.75-second close wait expires before the fallback ends.
   - In a test, the close helper keeps the real clock. Only the supervise run
     gets the fault loader
-    (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:157-180`).
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:149-172`).
     `Attempt::run("terminal-close")` uses the plain loader
-    (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:148-165`).
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:156-173`).
   - `terminal_input_clock.py` freezes `time.monotonic` and advances it at a
     selector event (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_input_clock.py:50-57`).
     The loader runs after the fixture, so the fixture can replace the clock
