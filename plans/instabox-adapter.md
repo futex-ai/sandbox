@@ -412,10 +412,13 @@ Lifecycle:
 - A create that fails before placement deletes its machine. Recovery then
   stays in progress until the consumer's bound ends. `failFast` turns most
   capacity failures into a typed refusal first.
-- `template_unavailable`, `kernel_unavailable`, `template_job_only`, and
-  `template_limit` are definitive refusals that made no machine. They map to
-  a definitive error, as Boat maps its definitive provider rejections, and
-  never enter recovery.
+- `template_unavailable` and `kernel_unavailable` are retryable `503`
+  refusals that made no machine. They map to a temporary start refusal with
+  the `NoReadyMachine` reason, as Boat maps `no_ready_machine`.
+  `template_job_only` and `template_limit` are definitive `403` refusals that
+  made no machine. They map to a definitive error. None of the four enters
+  recovery. Corrected on 1 December 2026, after the control-plane lane found
+  that the first two are retryable.
 - One-shot sends `deleteAfterSeconds` equal to the maximum lifetime,
   `autoSuspendAfterSeconds: 0`, and `maxRunMinutes: -1`. The adapter accepts
   60 to 86,400 seconds and rejects other values before dispatch.
