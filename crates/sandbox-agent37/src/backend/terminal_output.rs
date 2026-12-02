@@ -155,7 +155,7 @@ impl Transcript {
                     .await?,
             ),
         };
-        let output = access.result(attempt.terminal_action("read", None, cutoff).await)?;
+        let output = access.result(attempt.terminal_action("read", &[], cutoff).await)?;
         if !output.no_diagnostics() {
             return Err(access.unavailable());
         }

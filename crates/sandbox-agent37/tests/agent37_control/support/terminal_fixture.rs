@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use sandbox_agent37::Agent37RuntimeConventions;
 use sandbox_interface::{
     BackendInputRequest, BackendOutputRequest, BackendTerminal, BackendTerminalCreateRequest,
@@ -11,6 +12,7 @@ use serde_json::json;
 
 use super::{
     Action, CREATED, FakeServer, Fixture, INSTANCE_ID, Reply, TerminalAction, config,
+    runtime_routes::shell_arguments,
     terminal_routes::{Terminal, key},
 };
 
@@ -112,4 +114,15 @@ pub(crate) fn result(code: i32, stdout: &str, stderr: &str) -> Reply {
             "exit_code": code, "stdout": stdout, "stderr": stderr, "truncated": false
         }),
     )
+}
+
+pub(crate) fn python_commands(command: &str) -> impl Iterator<Item = (String, Vec<String>)> + '_ {
+    command.split(" && ").map(|part| {
+        let (_, body) = part
+            .split_once("'import base64;exec(base64.b64decode(\"")
+            .unwrap();
+        let (source, suffix) = body.split_once("\"))'").unwrap();
+        let source = String::from_utf8(STANDARD.decode(source).unwrap()).unwrap();
+        (source, shell_arguments(suffix))
+    })
 }

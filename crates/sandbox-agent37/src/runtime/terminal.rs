@@ -1,4 +1,4 @@
-//! Root loader actions and detached terminal supervisor startup.
+//! Terminal prerequisites and detached terminal supervisor startup.
 
 use sandbox_interface::{OperationId, TerminalId};
 use tokio::time::Instant;
@@ -7,8 +7,8 @@ use crate::{
     error::{Error, Result},
     transport::exec::{ExecClient, ExecTarget, ExecUser, HelperOutput},
     trusted_runtime::{
-        command::{loader, terminal_launch},
-        layout::DRIVE_PATHS,
+        command::terminal_launch,
+        layout::DrivePaths,
         manifest::TerminalSelector,
         terminal_record::{self, TerminalRecord},
     },
@@ -16,32 +16,52 @@ use crate::{
 
 use super::{Attempt, bootstrap::STATE, command};
 
-const TOOLS: &str = include_str!("helpers/terminal_tools.py");
+const TOOLS: &str = concat!(
+    include_str!("helpers/accounts.py"),
+    include_str!("helpers/terminal_tools.py"),
+);
+const SHELL: &str = "/bin/bash";
+const PKILL: &str = "/usr/bin/pkill";
+const PGREP: &str = "/usr/bin/pgrep";
+
+/// Absent drive paths under the private state root for restored terminal cleanup.
+pub(crate) const TERMINAL_RESTORE_DRIVE_PATHS: DrivePaths = DrivePaths {
+    mount: "/var/lib/sandbox-runtime/no-drive-mount",
+    directory: "/var/lib/sandbox-runtime/no-drive-data",
+};
 
 /// Executables required by a terminal mutation.
+#[derive(Clone, Copy)]
 pub(crate) enum TerminalTools {
     /// The terminal login shell.
     Shell,
-    /// Process and mount tools used by restored cleanup.
+    /// Process tools used by restored cleanup.
     RestoredCleanup,
 }
 
-/// Checks the executable targets as root without running them.
+impl TerminalTools {
+    /// Resolves a prerequisite refusal to a fixed executable path.
+    pub(crate) fn failed_path(self, exit_code: i32) -> Option<&'static str> {
+        match (self, exit_code) {
+            (Self::Shell, 90) => Some(SHELL),
+            (Self::RestoredCleanup, 91) => Some(PKILL),
+            (Self::RestoredCleanup, 92) => Some(PGREP),
+            _ => None,
+        }
+    }
+}
+
+/// Checks executable ownership and probes the shell as the workload user.
 pub(crate) async fn check_terminal_tools(
     exec: &ExecClient,
     target: &ExecTarget,
     tools: TerminalTools,
+    workload: &str,
     cutoff: Instant,
 ) -> Result<HelperOutput> {
     let args: &[&str] = match tools {
-        TerminalTools::Shell => &["", "/bin/bash"],
-        TerminalTools::RestoredCleanup => &[
-            DRIVE_PATHS.mount,
-            "/usr/bin/mountpoint",
-            "/usr/bin/umount",
-            "/usr/bin/pkill",
-            "/usr/bin/pgrep",
-        ],
+        TerminalTools::Shell => &[workload, SHELL],
+        TerminalTools::RestoredCleanup => &["", PKILL, PGREP],
     };
     let command = command::python(TOOLS, args, false);
     exec.run(target, &command, ExecUser::Root, cutoff).await
@@ -53,19 +73,6 @@ pub(crate) fn terminal_storage() -> String {
 }
 
 impl Attempt {
-    /// Runs one pinned action within its adapter-side execution cutoff.
-    pub(crate) async fn terminal_action(
-        &self,
-        action: &str,
-        argument: Option<&str>,
-        cutoff: Instant,
-    ) -> Result<HelperOutput> {
-        let command = loader(&self.layout()?, &self.id, &self.digest, action, argument);
-        self.exec
-            .run(&self.target, &command, ExecUser::Root, cutoff)
-            .await
-    }
-
     /// Lets the pinned supervisor remove staging after it loads the launch bundle.
     pub(crate) async fn launch_terminal(mut self, tag: &str, cutoff: Instant) -> Result<()> {
         let Ok(launch) = terminal_launch(&self.layout()?, &self.id, &self.digest, tag) else {

@@ -88,7 +88,7 @@ impl TerminalAccess<'_> {
     pub(super) async fn helper(&self, manifest: Manifest, action: &str) -> Result<HelperOutput> {
         let cutoff = self.cutoff(self.deadline())?;
         let attempt = self.prepare(manifest, cutoff).await?;
-        let output = attempt.terminal_action(action, None, cutoff).await;
+        let output = attempt.terminal_action(action, &[], cutoff).await;
         self.abandon(attempt).await;
         self.result(output)
     }
@@ -100,16 +100,27 @@ impl TerminalAccess<'_> {
 
     /// Refuses a terminal mutation whose template prerequisite check fails.
     pub(super) async fn check_tools(&self, tools: TerminalTools, cutoff: Instant) -> Result<()> {
+        let workload = self.backend.config.runtime_conventions().workload_account();
         let output = self.result(
-            check_terminal_tools(&self.backend.exec, &self.access.target, tools, cutoff).await,
+            check_terminal_tools(
+                &self.backend.exec,
+                &self.access.target,
+                tools,
+                workload,
+                cutoff,
+            )
+            .await,
         )?;
         if output.empty_success() {
-            Ok(())
-        } else {
-            Err(Error::internal_message(
-                "Agent37 terminal template prerequisite is missing or invalid",
-            ))
+            return Ok(());
         }
+        let message = match tools.failed_path(output.exit_code) {
+            Some(path) => {
+                format!("Agent37 terminal template prerequisite {path} is missing or invalid")
+            }
+            None => "Agent37 terminal template prerequisite is missing or invalid".to_owned(),
+        };
+        Err(Error::internal_message(message))
     }
 
     /// Preserves proven outcomes and reports unconfirmed helper results as unavailable.

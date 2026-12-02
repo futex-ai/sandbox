@@ -90,7 +90,7 @@ impl<'a> Lookup<'a> {
     ) -> Result<Option<TerminalRecord>> {
         let output = access.result(
             attempt
-                .terminal_action("terminal-identity", None, cutoff)
+                .terminal_action("terminal-identity", &[], cutoff)
                 .await,
         )?;
         if !output.no_diagnostics() {

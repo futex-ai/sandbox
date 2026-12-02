@@ -6,11 +6,8 @@ import hashlib
 import sys
 
 PARTIAL = 'terminal-input.partial'
-KEY_FILE = 'terminal-input.key'
-KEY_BYTES = 32
 INPUT_DOMAIN = b'sandbox-terminal-input'
 CHUNK = 64 * 1024
-MAX_INPUT = 4 * 1024 * 1024
 
 
 def create_terminal_input_key(path):
@@ -28,20 +25,6 @@ def create_terminal_input_key(path):
         os.fsync(directory)
     sys.stdout.buffer.write(base64.b64encode(key))
     sys.stdout.buffer.flush()
-
-
-def read_terminal_input_key(directory):
-    fd = os.open(KEY_FILE, os.O_RDONLY | STAGED_FILE_FLAGS, dir_fd=directory)
-    try:
-        info = terminal_file(fd)
-        if info.st_size != KEY_BYTES or stat.S_IMODE(info.st_mode) != 0o600:
-            raise ValueError()
-        key = os.read(fd, KEY_BYTES + 1)
-        if len(key) != KEY_BYTES:
-            raise ValueError()
-        return key
-    finally:
-        os.close(fd)
 
 
 def unmask_terminal_input(key, offset, data):
@@ -67,10 +50,9 @@ def publish_terminal_input(directory, fd, total, key, expected):
         position += len(chunk)
     if terminal_file(fd).st_size != total or digest.hexdigest() != expected:
         raise ValueError()
-    os.link(PARTIAL, 'terminal-input', src_dir_fd=directory, dst_dir_fd=directory,
+    os.link(PARTIAL, INPUT_FILE, src_dir_fd=directory, dst_dir_fd=directory,
             follow_symlinks=False)
     os.unlink(PARTIAL, dir_fd=directory)
-    os.unlink(KEY_FILE, dir_fd=directory)
     os.fsync(directory)
 
 

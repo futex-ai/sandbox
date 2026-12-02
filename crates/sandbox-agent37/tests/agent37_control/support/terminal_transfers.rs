@@ -61,7 +61,6 @@ pub(super) fn stage_input(state: &mut RuntimeState, args: &[String]) -> Reply {
     if staging.input.len() == total {
         let checksum = digest(&[key.as_slice(), staging.input.as_slice()].concat());
         assert_eq!(checksum, args[3]);
-        staging.key = None;
         staging.published = true;
     }
     state.terminals.input_chunks.push((offset, bytes.len()));
@@ -73,16 +72,20 @@ pub(super) fn deliver(
     instance: &str,
     manifest: &Value,
     staged: &mut TerminalStaging,
+    expected: &str,
 ) -> Reply {
-    if !std::mem::take(&mut staged.published) {
+    assert_eq!(manifest["expected_size"], 0);
+    assert_eq!(manifest["expected_digest"], digest(b""));
+    let Some(key) = staged.key.as_ref() else {
         return finished(51, "");
-    }
-    let bytes = std::mem::take(&mut staged.input);
-    if bytes.len() as u64 != manifest["expected_size"]
-        || digest(&bytes) != manifest["expected_digest"]
+    };
+    if !staged.published || digest(&[key.as_slice(), staged.input.as_slice()].concat()) != expected
     {
         return finished(51, "");
     }
+    staged.key = None;
+    staged.published = false;
+    let bytes = std::mem::take(&mut staged.input);
     let Some(terminal) = terminals.records.get_mut(&manifest_key(instance, manifest)) else {
         return finished(44, "");
     };

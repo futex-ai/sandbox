@@ -26,6 +26,7 @@ async fn terminal_input_maps_proven_refusals_and_ambiguous_acknowledgments() {
         (49, "refused"),
         (51, "unavailable"),
         (53, "unavailable"),
+        (85, "unavailable"),
     ] {
         fixture
             .server
@@ -48,6 +49,7 @@ async fn terminal_input_maps_proven_refusals_and_ambiguous_acknowledgments() {
         result(0, "{", ""),
         result(0, "{}\n", "private-ack"),
         result(50, "", ""),
+        result(86, "", ""),
         result(51, "private-ack", ""),
         Reply::json(
             200,
@@ -78,7 +80,7 @@ async fn terminal_input_maps_proven_refusals_and_ambiguous_acknowledgments() {
     }
     fixture
         .server
-        .terminals(|state| assert_eq!(state.inputs, [INPUT; 8]));
+        .terminals(|state| assert_eq!(state.inputs, [INPUT; 9]));
 }
 
 fn input_error(error: &Error) -> &str {

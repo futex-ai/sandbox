@@ -16,7 +16,7 @@ import sys
 import tempfile
 import uuid
 
-CASE, INPUT, ACCOUNTS, BOOTSTRAP, LOADER, LOGIN, TOOLS, SOURCES = sys.argv[1:]
+CASE, INPUT, ACCOUNTS, BOOTSTRAP, LOADER, LOGIN, TOOLS, ACTION, SOURCES = sys.argv[1:]
 PYTHON = ['/usr/bin/python3', '-I', '-S', '-c']
 CONTROLLER = pwd.getpwnam('nobody')
 REFUSED = (1, b'', b'')
@@ -78,7 +78,7 @@ def staged_file(path, data, account=CONTROLLER):
     return path
 
 
-def check_publication(path, expected):
+def check_publication(path, expected, key):
     final = path / 'terminal-input'
     assert final.read_bytes() == expected
     info = final.stat()
@@ -87,7 +87,7 @@ def check_publication(path, expected):
     assert stat.S_IMODE(info.st_mode) == 0o600
     assert info.st_nlink == 1
     assert not (path / 'terminal-input.partial').exists()
-    assert not (path / KEY_FILE).exists()
+    assert (path / KEY_FILE).read_bytes() == key
 
 
 def input_key_creation(root, workload):
@@ -136,7 +136,7 @@ def input_staging(root, workload):
     (path / 'terminal-input.partial').unlink()
     assert append(path, key, 0, len(data), checksum, data[:2]) == EMPTY_SUCCESS
     assert append(path, key, 2, len(data), checksum, data[2:]) == EMPTY_SUCCESS
-    check_publication(path, data)
+    check_publication(path, data, key)
     code, _, _ = run('import sys; open(sys.argv[1], "rb")', path / 'terminal-input',
                      account=workload)
     assert code == 1
@@ -158,12 +158,12 @@ def input_limits(root, _workload):
         stream.truncate(INPUT_LIMIT - 1)
     data = b'\0' * (INPUT_LIMIT - 1) + b'z'
     assert append(path, key, INPUT_LIMIT - 1, len(data), digest(key + data), b'z') == EMPTY_SUCCESS
-    check_publication(path, data)
+    check_publication(path, data, key)
 
     path = stage_directory(root / 'empty')
     key = new_key(path)
     assert append(path, key, 0, 0, digest(key), b'') == EMPTY_SUCCESS
-    check_publication(path, b'')
+    check_publication(path, b'', key)
 
 
 def input_no_replacement(root, _workload):
@@ -218,20 +218,46 @@ def terminal_tools(root, workload):
     no_execute = staged_file(root / 'no-execute', b'tool', pwd.getpwnam('root'))
     for mode in (0o775, 0o757):
         writable.chmod(mode)
-        assert run(TOOLS, '', writable) == REFUSED
+        assert run(TOOLS, '', writable) == (91, b'', b'')
     for refused in (missing, foreign, no_execute, root, 'relative-tool'):
-        assert run(TOOLS, '', refused) == REFUSED
-
-    drive = root / 'drive'
-    assert run(TOOLS, drive, missing, missing, present) == EMPTY_SUCCESS
-    drive.symlink_to(missing)
-    assert run(TOOLS, drive, missing, present, present) == REFUSED
-    assert run(TOOLS, drive, present, missing, present) == REFUSED
-    assert run(TOOLS, drive, present, alias, present) == EMPTY_SUCCESS
+        assert run(TOOLS, '', refused) == (91, b'', b'')
+    assert run(TOOLS, '', present, missing) == (92, b'', b'')
 
 
-def prepare(root, workload, manifest):
-    home, staging, state, workspace = runtime_paths(root)
+def terminal_shell_probe(root, workload):
+    root_account = pwd.getpwnam('root')
+    source = f"""#!/usr/bin/python3 -IS
+import os, sys
+assert sys.argv[1:] == ['--noprofile', '--norc', '-c', ':']
+assert os.getresuid() == ({workload.pw_uid},) * 3
+assert os.getresgid() == ({workload.pw_gid},) * 3
+assert not os.getgroups() and os.getcwd() == '/'
+with open('/proc/self/environ', 'rb') as environment:
+    assert environment.read() == b''
+with open('/proc/self/status') as status:
+    assert 'NoNewPrivs:\\t1\\n' in status.read()
+os.write(1, b'unused stdout')
+os.write(2, b'unused stderr')
+""".encode('ascii')
+    shell = staged_file(root / 'shell', source, root_account)
+    shell.chmod(0o700)
+    assert run(TOOLS, workload.pw_name, shell) == (90, b'', b'')
+    shell.chmod(0o755)
+    assert run(TOOLS, workload.pw_name, shell) == EMPTY_SUCCESS
+
+    _, _, _, workspace = runtime_paths(root)
+    note = workspace / 'shell-probe.pid'
+    stall = (f'#!/usr/bin/python3 -IS\nimport os, time\n'
+             f'with open({str(note)!r}, "w") as out: out.write(str(os.getpid()))\n'
+             'time.sleep(20)\n').encode('ascii')
+    shell.write_bytes(stall)
+    assert run(TOOLS, workload.pw_name, shell) == (90, b'', b'')
+    assert not (Path('/proc') / note.read_text()).exists()
+
+
+def prepare(root, workload, manifest, *, workspace=None):
+    home, staging, state, default_workspace = runtime_paths(root)
+    workspace = default_workspace if workspace is None else workspace
     attempt = uuid.uuid4().hex
     assert run(BOOTSTRAP, home, staging, state, workspace, CONTROLLER.pw_name,
                workload.pw_name, attempt) == EMPTY_SUCCESS
@@ -292,18 +318,18 @@ os.write(1, digest.hexdigest().encode() + b'\\n')
 
         record = json.loads((state / 'terminals' / (TERMINAL_ID + '.identity.json')).read_bytes())
         expected = {key: record[key] for key in ('pid', 'start', 'boot_id')}
-        path, args = prepare(root, workload, {
-            **base, 'operation': 'terminal_input', 'expected': expected,
-            'expected_size': len(data), 'expected_digest': digest(data),
-        })
-        key = new_key(path)
-        checksum = digest(key + data)
-        for offset in range(0, len(data), 64 * 1024):
-            assert append(path, key, offset, len(data), checksum,
-                          data[offset:offset + 64 * 1024]) == EMPTY_SUCCESS
-        check_publication(path, data)
-        assert run(LOADER, *args, 'terminal-input', '10000') == (0, b'{}\n', b'')
+        path, args, checksum = input_for_action(root, workload, expected, data)
+        bundle = path / 'bundle.json'
+        old = bundle.stat()
+        assert collected(args, 'terminal-input', '4000', checksum) == (0, b'{}\n', b'')
         assert not (path / 'terminal-input').exists()
+        assert not (path / KEY_FILE).exists()
+        info = bundle.stat()
+        assert info.st_ino != old.st_ino and info.st_nlink == 1
+        assert (info.st_uid, info.st_gid) == (CONTROLLER.pw_uid, CONTROLLER.pw_gid)
+        assert stat.S_IMODE(info.st_mode) == 0o600
+        manifest = json.loads(bundle.read_bytes())['manifest']
+        assert (manifest['expected_size'], manifest['expected_digest']) == (len(data), digest(data))
         stdout, stderr = supervisor.communicate(timeout=10)
         assert (supervisor.returncode, stdout, stderr) == EMPTY_SUCCESS
         assert (state / 'terminals' / (TERMINAL_ID + '.log')).read_bytes() == digest(data).encode() + b'\n'

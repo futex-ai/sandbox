@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use sandbox_interface::TerminalState;
 use serde_json::{Value, json};
 
@@ -77,16 +78,35 @@ pub(super) fn parse(source: &str, args: &[String]) -> Option<TerminalAction> {
             TerminalAction::StageInput
         });
     }
-    match args.get(5)?.as_str() {
-        "terminal-init" => Some(TerminalAction::Init),
-        "terminal-identity" => Some(TerminalAction::Identity),
-        "terminal-supervise" => Some(TerminalAction::Supervise),
-        "terminal-input" => Some(TerminalAction::Input),
-        "read" => Some(TerminalAction::Read),
-        "terminal-close" => Some(TerminalAction::Close),
-        "terminal-restore-cleanup" => Some(TerminalAction::RestoreCleanup),
-        _ => None,
+    (args.get(5)?.as_str() == "terminal-supervise").then_some(TerminalAction::Supervise)
+}
+
+pub(super) fn wrapped_action(
+    source: &str,
+    args: &[String],
+) -> Option<(TerminalAction, Vec<String>)> {
+    if !source.contains("def terminal_action(") {
+        return None;
     }
+    let budget = args[0].parse::<u64>().unwrap();
+    let loader = include_bytes!("../../../src/trusted_runtime/helpers/loader.py");
+    assert_eq!(STANDARD.decode(&args[2]).unwrap(), loader);
+    let inner = &args[3..];
+    let (action, lock) = match inner[5].as_str() {
+        "terminal-init" => (TerminalAction::Init, "shared"),
+        "terminal-identity" => (TerminalAction::Identity, "shared"),
+        "terminal-input" => (TerminalAction::Input, "shared"),
+        "terminal-close" => (TerminalAction::Close, "shared"),
+        "read" => (TerminalAction::Read, "none"),
+        "terminal-restore-cleanup" => (TerminalAction::RestoreCleanup, "none"),
+        _ => panic!("unknown collected terminal action"),
+    };
+    assert_eq!(args[1], lock);
+    assert!((1..300_000).contains(&budget));
+    if action == TerminalAction::Input {
+        assert!(inner[6].parse::<u64>().unwrap() < budget);
+    }
+    Some((action, inner.to_vec()))
 }
 
 pub(super) fn apply(
@@ -98,15 +118,8 @@ pub(super) fn apply(
     let operation = match action {
         TerminalAction::CheckTools => {
             assert!(
-                args == ["", "/bin/bash"]
-                    || args
-                        == [
-                            "/drives/me",
-                            "/usr/bin/mountpoint",
-                            "/usr/bin/umount",
-                            "/usr/bin/pkill",
-                            "/usr/bin/pgrep",
-                        ]
+                args == ["sandbox-workload", "/bin/bash"]
+                    || args == ["", "/usr/bin/pkill", "/usr/bin/pgrep"]
             );
             return finished(0, "");
         }
@@ -121,8 +134,12 @@ pub(super) fn apply(
         TerminalAction::RestoreCleanup => "terminal_restore_cleanup",
     };
 
-    let argument = matches!(action, TerminalAction::Input | TerminalAction::Supervise);
-    assert_eq!(args.len(), 6 + usize::from(argument));
+    let extra = match action {
+        TerminalAction::Input => 2,
+        TerminalAction::Supervise => 1,
+        _ => 0,
+    };
+    assert_eq!(args.len(), 6 + extra);
     let attempt = &args[3];
     let staged = state.attempts.get_mut(attempt).unwrap();
     assert_eq!(staged.digest.as_deref(), Some(args[4].as_str()));
@@ -143,15 +160,27 @@ pub(super) fn apply(
             assert_eq!(args[6], budget.to_string());
             assert!((1..=27_000).contains(&budget));
             terminals.input_budgets.push(budget);
-            terminal_transfers::deliver(terminals, instance, &manifest, &mut staged.terminal)
+            terminal_transfers::deliver(
+                terminals,
+                instance,
+                &manifest,
+                &mut staged.terminal,
+                &args[7],
+            )
         }
         TerminalAction::Read => {
             terminal_transfers::export(terminals, instance, attempt, &manifest, &mut staged.files)
         }
         TerminalAction::Close => close(terminals, instance, &manifest),
         TerminalAction::RestoreCleanup => {
-            assert_eq!(manifest["drive_directory"], "/tmp/sandbox-drive");
-            assert_eq!(manifest["drive_mount"], "/drives/me");
+            assert_eq!(
+                manifest["drive_directory"],
+                "/var/lib/sandbox-runtime/no-drive-data"
+            );
+            assert_eq!(
+                manifest["drive_mount"],
+                "/var/lib/sandbox-runtime/no-drive-mount"
+            );
             terminals.remove_instance(instance);
             finished(0, "")
         }

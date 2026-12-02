@@ -9,13 +9,15 @@ use sandbox_interface::{
 use tokio::time::Instant;
 
 use crate::{
-    runtime::{Attempt, TERMINAL_STAGE_CHUNK, TerminalTools},
+    runtime::{
+        Attempt, TERMINAL_ACTION_BUSY, TERMINAL_RESTORE_DRIVE_PATHS, TERMINAL_STAGE_CHUNK,
+        TerminalTools,
+    },
     trusted_runtime::{
         exit_codes::{
             FAILED, NOT_FOUND, NOT_REGULAR, STAGED_PAYLOAD_INVALID, TERMINAL_INPUT_ACK,
             TERMINAL_INPUT_EXPIRED,
         },
-        layout::DRIVE_PATHS,
         manifest::Manifest,
         staged::StagedPayload,
     },
@@ -63,7 +65,7 @@ pub(super) async fn write(
                 terminal_id: identity.terminal_id,
                 expected: identity.selector,
                 tag_prefix: access.tag_prefix().to_owned(),
-                payload: StagedPayload::new(&request.input),
+                payload: StagedPayload::new(&[]),
             },
             cutoff,
         )
@@ -79,7 +81,7 @@ async fn deliver(
     input: &[u8],
     cutoff: Instant,
 ) -> Result<()> {
-    access.result(attempt.stage_terminal_input(input, cutoff).await)?;
+    let keyed_digest = access.result(attempt.stage_terminal_input(input, cutoff).await)?;
     let budget_ms = cutoff
         .saturating_duration_since(Instant::now())
         .saturating_sub(INPUT_REPLY_RESERVE)
@@ -89,7 +91,11 @@ async fn deliver(
         return Err(access.unavailable());
     }
     let output = match attempt
-        .terminal_action("terminal-input", Some(&budget_ms.to_string()), cutoff)
+        .terminal_action(
+            "terminal-input",
+            &[&budget_ms.to_string(), &keyed_digest],
+            cutoff,
+        )
         .await
     {
         Ok(output) if output.no_diagnostics() => output,
@@ -103,7 +109,9 @@ async fn deliver(
         (NOT_REGULAR | FAILED, "") => Err(Error::internal_message(
             "Agent37 terminal input was refused",
         )),
-        (STAGED_PAYLOAD_INVALID | TERMINAL_INPUT_EXPIRED, "") => Err(access.unavailable()),
+        (STAGED_PAYLOAD_INVALID | TERMINAL_INPUT_EXPIRED | TERMINAL_ACTION_BUSY, "") => {
+            Err(access.unavailable())
+        }
         _ => Err(Error::DeliveryUnknown),
     }
 }
@@ -141,7 +149,7 @@ pub(super) async fn close(
     ))
 }
 
-/// Removes inherited terminal and drive state through the pinned root action.
+/// Removes inherited terminal state through the pinned root action.
 pub(super) async fn clean_restored(
     backend: &Agent37SandboxBackend,
     sandbox: ProviderRef,
@@ -156,7 +164,7 @@ pub(super) async fn clean_restored(
     let output = access
         .helper(
             Manifest::TerminalRestoreCleanup {
-                drive: DRIVE_PATHS,
+                drive: TERMINAL_RESTORE_DRIVE_PATHS,
                 tag_prefix: access.tag_prefix().to_owned(),
             },
             "terminal-restore-cleanup",

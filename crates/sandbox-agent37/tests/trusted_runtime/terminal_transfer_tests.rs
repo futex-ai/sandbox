@@ -4,7 +4,10 @@ use std::process::Command;
 
 use crate::trusted_runtime::manifest::source_map;
 
-const FIXTURE: &str = include_str!("terminal_transfer_fixture.py");
+const FIXTURE: &str = concat!(
+    include_str!("terminal_transfer_actions.py"),
+    include_str!("terminal_transfer_fixture.py"),
+);
 const ACCOUNTS: &str = include_str!("account.py");
 const INPUT: &str = concat!(
     include_str!("../../src/runtime/helpers/terminal_stage.py"),
@@ -13,7 +16,16 @@ const INPUT: &str = concat!(
 const BOOTSTRAP: &str = include_str!("../../src/trusted_runtime/helpers/bootstrap.py");
 const LOADER: &str = include_str!("../../src/trusted_runtime/helpers/loader.py");
 const LOGIN: &str = include_str!("terminal_login.py");
-const TOOLS: &str = include_str!("../../src/runtime/helpers/terminal_tools.py");
+const TOOLS: &str = concat!(
+    include_str!("../../src/runtime/helpers/accounts.py"),
+    include_str!("../../src/runtime/helpers/terminal_tools.py"),
+);
+const ACTION: &str = concat!(
+    include_str!("../../src/runtime/helpers/terminal_stage.py"),
+    include_str!("../../src/trusted_runtime/helpers/terminal_storage.py"),
+    include_str!("../../src/runtime/helpers/terminal_input_bundle.py"),
+    include_str!("../../src/runtime/helpers/terminal_action.py"),
+);
 
 fn probe(name: &str) {
     let sources = serde_json::to_string(&source_map()).unwrap();
@@ -41,6 +53,7 @@ fn probe(name: &str) {
             LOADER,
             LOGIN,
             TOOLS,
+            ACTION,
             &sources,
         ])
         .output()
@@ -91,6 +104,41 @@ fn terminal_stage_delivers_binary_input_to_a_live_pinned_supervisor() {
 }
 
 #[test]
-fn terminal_tools_require_safe_executables_and_check_mount_tools_only_for_a_drive() {
+fn terminal_tools_require_safe_executables() {
     probe("terminal_tools");
+}
+
+#[test]
+fn terminal_collected_actions_return_busy_while_the_storage_is_locked() {
+    probe("action_busy");
+}
+
+#[test]
+fn terminal_collected_action_expires_the_loader_in_its_interpreter() {
+    probe("action_expires");
+}
+
+#[test]
+fn terminal_wrapped_identity_passes_through_the_pinned_record() {
+    probe("action_identity");
+}
+
+#[test]
+fn terminal_wrapped_input_refuses_tampered_staging_before_delivery() {
+    probe("action_refuses_input");
+}
+
+#[test]
+fn terminal_wrapped_input_keeps_the_pinned_expiry_result() {
+    probe("action_input_expires");
+}
+
+#[test]
+fn terminal_restore_clears_storage_and_preserves_a_drive_like_workspace() {
+    probe("restore_preserves_workspace");
+}
+
+#[test]
+fn terminal_tools_require_a_shell_that_runs_as_workload() {
+    probe("terminal_shell_probe");
 }

@@ -224,6 +224,9 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     let (source, suffix) = body.split_once("\"))'").unwrap();
     let source = String::from_utf8(STANDARD.decode(source).unwrap()).unwrap();
     let args = shell_arguments(suffix);
+    if let Some((action, inner)) = terminal_routes::wrapped_action(&source, &args) {
+        return (Action::Terminal(action), inner);
+    }
     if let Some(action) = runtime_image::action(&source, &args) {
         return (action, args);
     }

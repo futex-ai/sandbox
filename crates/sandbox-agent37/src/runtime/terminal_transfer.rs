@@ -28,8 +28,12 @@ const STAGE_INPUT: &str = concat!(
     include_str!("helpers/terminal_input_stage.py"),
 );
 impl Attempt {
-    /// Stages the exact input under its final name only after digest verification.
-    pub(crate) async fn stage_terminal_input(&self, bytes: &[u8], cutoff: Instant) -> Result<()> {
+    /// Stages verified input and returns its keyed digest for the root wrapper.
+    pub(crate) async fn stage_terminal_input(
+        &self,
+        bytes: &[u8],
+        cutoff: Instant,
+    ) -> Result<String> {
         let path = staged_path(&self.layout()?, &self.id, "");
         let directory = path.trim_end_matches('/');
         let key = self.terminal_input_key(directory, cutoff).await?;
@@ -71,7 +75,7 @@ impl Attempt {
                 return Err(Error::InvalidExecReply);
             }
         }
-        Ok(())
+        Ok(digest)
     }
 
     async fn terminal_input_key(

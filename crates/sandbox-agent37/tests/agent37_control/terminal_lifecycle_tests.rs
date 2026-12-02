@@ -257,7 +257,8 @@ async fn terminal_restore_cleanup_requires_an_empty_success_and_removes_records(
         manifests,
         vec![
             json!({"operation": "terminal_restore_cleanup",
-        "drive_mount": "/drives/me", "drive_directory": "/tmp/sandbox-drive",
+        "drive_mount": "/var/lib/sandbox-runtime/no-drive-mount",
+        "drive_directory": "/var/lib/sandbox-runtime/no-drive-data",
         "tag_prefix": PREFIX});
             4
         ]
