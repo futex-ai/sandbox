@@ -12,7 +12,7 @@ mod runtime_conventions;
 mod transport;
 #[expect(
     dead_code,
-    reason = "pinned file, terminal, and image helpers are wired in later milestones"
+    reason = "the pinned runtime still contains unwired terminal and image helpers"
 )]
 mod trusted_runtime;
 

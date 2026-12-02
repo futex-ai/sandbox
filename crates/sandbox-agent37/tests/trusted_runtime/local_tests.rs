@@ -2,7 +2,12 @@
 
 use std::process::Command;
 
-const FIXTURE: &str = include_str!("runtime_fixture.py");
+use sandbox_runtime_assets::{REGULAR_FILE_CLEANUP, REGULAR_FILE_WRITE};
+
+const FIXTURE: &str = concat!(
+    include_str!("file_transport_fixture.py"),
+    include_str!("runtime_fixture.py")
+);
 const ACCOUNTS: &str = include_str!("../../src/runtime/helpers/accounts.py");
 const CONTROLLER: &str = include_str!("../../src/runtime/helpers/controller.py");
 const PREFLIGHT: &str = include_str!("../../src/runtime/helpers/preflight.py");
@@ -20,6 +25,7 @@ const PINNED_COMMON: &str = include_str!("../../src/trusted_runtime/helpers/comm
 const PINNED_PROCESS: &str = include_str!("../../src/trusted_runtime/helpers/process.py");
 const PINNED_FILES: &str = include_str!("../../src/trusted_runtime/helpers/files.py");
 const WORKLOAD_EXEC: &str = include_str!("../../src/runtime/helpers/workload_exec.py");
+const FILE_ACTION: &str = include_str!("../../src/runtime/helpers/file_action.py");
 
 fn probe(name: &str) {
     let controller = Command::new("/usr/bin/id").arg("-un").output().unwrap();
@@ -61,6 +67,9 @@ fn probe(name: &str) {
             PINNED_COMMON,
             PINNED_PROCESS,
             PINNED_FILES,
+            FILE_ACTION,
+            REGULAR_FILE_WRITE,
+            REGULAR_FILE_CLEANUP,
         ])
         .output()
         .unwrap();
@@ -106,4 +115,19 @@ fn workload_changes_directory_only_with_its_own_access() {
 #[test]
 fn detached_wrapper_runs_the_pinned_supervisor_and_waits_for_normal_eof() {
     probe("pipeline");
+}
+
+#[test]
+fn file_chunks_keep_controller_staging_private_and_enforce_piece_bounds() {
+    probe("file_chunks");
+}
+
+#[test]
+fn file_action_checks_fences_and_preserves_workload_owner_and_mode() {
+    probe("file_settlement");
+}
+
+#[test]
+fn file_action_does_not_acknowledge_a_signaled_loader() {
+    probe("file_signal");
 }

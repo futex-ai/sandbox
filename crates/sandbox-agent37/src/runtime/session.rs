@@ -2,8 +2,6 @@
 
 use std::sync::Arc;
 
-use base64::{Engine, engine::general_purpose::STANDARD};
-use serde::Deserialize;
 use tokio::{sync::OwnedSemaphorePermit, time::Instant};
 
 use crate::{
@@ -16,15 +14,12 @@ use super::{
     attempt::{Attempt, CLEANUP_BUDGET},
     bootstrap::STATE,
     command,
+    reader::{self, PollStatus},
 };
 
 const SUPERVISOR: &str = concat!(
     include_str!("helpers/spool.py"),
     include_str!("helpers/supervisor.py")
-);
-const READER: &str = concat!(
-    include_str!("helpers/spool.py"),
-    include_str!("helpers/reader.py")
 );
 const POLL_MAX: usize = 64 * 1024;
 
@@ -43,22 +38,6 @@ pub(crate) struct Poll {
     pub(crate) data: Vec<u8>,
     pub(crate) status: PollStatus,
     pub(crate) received: Instant,
-}
-
-#[derive(Deserialize, Clone, Copy, Eq, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum PollStatus {
-    Running,
-    Ended,
-    Failed,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PollReply {
-    offset: u64,
-    data: String,
-    status: PollStatus,
 }
 
 impl Session {
@@ -106,28 +85,20 @@ impl Session {
     }
 
     pub(crate) async fn poll(&self, offset: u64, deadline: Instant) -> Result<Poll> {
-        let command = command::python(READER, &[STATE, &self.id, &offset.to_string()], false);
+        let command = command::python(
+            reader::SOURCE,
+            &[STATE, &self.id, &offset.to_string()],
+            false,
+        );
         let output = self
             .exec
             .run(&self.target, &command, ExecUser::Root, deadline)
             .await?;
         let received = Instant::now();
-        if output.exit_code != 0 || !output.no_diagnostics() {
-            return Err(Error::InvalidExecReply);
-        }
-        let Ok(reply) = serde_json::from_str::<PollReply>(&output.stdout) else {
-            return Err(Error::InvalidExecReply);
-        };
-        if reply.offset != offset || reply.data.len() > POLL_MAX.div_ceil(3) * 4 {
-            return Err(Error::InvalidExecReply);
-        }
-        let data = match STANDARD.decode(reply.data) {
-            Ok(data) if data.len() <= POLL_MAX => data,
-            _ => return Err(Error::InvalidExecReply),
-        };
+        let (data, status) = reader::decode(output, offset, POLL_MAX)?;
         Ok(Poll {
             data,
-            status: reply.status,
+            status,
             received,
         })
     }

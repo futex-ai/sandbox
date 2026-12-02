@@ -3,6 +3,8 @@
 mod conformance_tests;
 mod create_tests;
 mod exec_tests;
+mod file_tests;
+mod file_write_tests;
 mod ingress_lifetime_tests;
 mod ingress_response_tests;
 mod ingress_tests;

@@ -4,10 +4,18 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::Value;
 
-use super::{runtime_frames::PollStep, runtime_routes::Action, wire::Reply};
+use super::{
+    runtime_files::{FileFixture, FileStaging},
+    runtime_frames::PollStep,
+    runtime_routes::Action,
+    wire::Reply,
+};
 
 pub(crate) enum Fault {
     Reply(Reply),
+    After(Reply),
+    FileCode(i32),
+    FileWrongAction,
     LostResult,
     GatewayTimeout,
     Waking,
@@ -29,6 +37,7 @@ pub(super) struct Attempt {
     pub(super) manifest: Option<Value>,
     pub(super) digest: Option<String>,
     pub(super) process: Option<Process>,
+    pub(super) files: FileStaging,
 }
 
 #[derive(Default)]
@@ -42,4 +51,5 @@ pub(super) struct RuntimeState {
     pub(super) named: BTreeMap<(String, String), (Vec<u8>, Reply)>,
     pub(super) attempts: BTreeMap<String, Attempt>,
     pub(super) manifests: Vec<Value>,
+    pub(super) files: FileFixture,
 }

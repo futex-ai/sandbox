@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
-    API_KEY, runtime_frames,
+    API_KEY, runtime_files, runtime_frames,
     runtime_state::{Fault, Process, RuntimeState},
     wire::{CapturedRequest, Reply},
 };
@@ -23,6 +23,13 @@ pub(crate) enum Action {
     Ack,
     Terminate,
     Abandon,
+    FileUpload,
+    Download,
+    Read,
+    Assemble,
+    Write,
+    Reconcile,
+    Clean,
 }
 
 pub(super) fn handle(
@@ -40,7 +47,7 @@ pub(super) fn handle(
     assert!(request.raw_body.len() <= 1_000_000);
     let user = request.body.get("user").and_then(Value::as_str);
     match action {
-        Action::Controller | Action::Upload => assert_eq!(user, None),
+        Action::Controller | Action::Upload | Action::FileUpload => assert_eq!(user, None),
         _ => assert_eq!(user, Some("root")),
     }
     assert_eq!(
@@ -61,6 +68,8 @@ pub(super) fn handle(
         .and_then(|index| state.faults.remove(index).map(|(_, fault)| fault));
     match fault {
         Some(Fault::Reply(reply)) => return reply,
+        Some(Fault::FileCode(code)) => return runtime_files::receipt(&args[4], &args[6], code, ""),
+        Some(Fault::FileWrongAction) => return runtime_files::receipt(&args[4], "assemble", 0, ""),
         Some(Fault::Waking) => {
             row["status"] = json!("waking");
             state.waking.insert(instance.to_owned());
@@ -75,18 +84,19 @@ pub(super) fn handle(
     if row["status"] == "sleeping" {
         row["status"] = json!("running");
     }
-    let reply = apply(state, action, &args);
+    let reply = apply(state, instance, action, &args);
     state
         .named
         .insert(key, (request.raw_body.clone(), reply.clone()));
     match fault {
         Some(Fault::LostResult) => Reply::close(),
         Some(Fault::GatewayTimeout) => flat(504, "try_again"),
+        Some(Fault::After(response)) => response,
         _ => reply,
     }
 }
 
-fn apply(state: &mut RuntimeState, action: Action, args: &[String]) -> Reply {
+fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[String]) -> Reply {
     state.actions.push(action);
     match action {
         Action::Controller => finished(0, r#"{"home":"/home/node"}"#),
@@ -158,6 +168,7 @@ fn apply(state: &mut RuntimeState, action: Action, args: &[String]) -> Reply {
             state.attempts.remove(&args[2]);
             finished(0, "")
         }
+        _ => runtime_files::apply(state, instance, action, args),
     }
 }
 
@@ -179,6 +190,17 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     let (source, suffix) = body.split_once("\"))'").unwrap();
     let source = String::from_utf8(STANDARD.decode(source).unwrap()).unwrap();
     let args = shell_arguments(suffix);
+    if source.contains("def file_action(") {
+        let action = match args[6].as_str() {
+            "read" => Action::Read,
+            "assemble" => Action::Assemble,
+            "write" => Action::Write,
+            "reconcile" => Action::Reconcile,
+            "clean" => Action::Clean,
+            _ => panic!("unknown file action"),
+        };
+        return (action, args);
+    }
     let action = [
         ("def controller_identity(", Action::Controller),
         ("def preflight(", Action::Bootstrap),
@@ -197,6 +219,11 @@ fn parse(command: &str) -> (Action, Vec<String>) {
         "terminate" => Action::Terminate,
         _ => panic!("unknown helper action"),
     });
+    let action = match (action, args[0].as_str(), args.len()) {
+        (Action::Poll, "file", _) => Action::Download,
+        (Action::Upload, _, 6) => Action::FileUpload,
+        _ => action,
+    };
     (action, args)
 }
 
