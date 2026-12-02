@@ -1,0 +1,150 @@
+//! HTTP/1 request capture and deterministic response framing.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+use super::API_KEY;
+
+#[derive(Clone, Debug)]
+pub(crate) struct CapturedRequest {
+    pub(crate) method: String,
+    pub(crate) path: String,
+    pub(crate) headers: BTreeMap<String, String>,
+    pub(crate) body: Value,
+}
+
+pub(crate) struct Reply {
+    status: u16,
+    body: Vec<u8>,
+    headers: Vec<(&'static str, String)>,
+    chunked: bool,
+    stall: bool,
+}
+
+impl Reply {
+    pub(crate) fn json(status: u16, value: Value) -> Self {
+        Self::raw(status, serde_json::to_vec(&value).unwrap())
+    }
+
+    pub(crate) fn raw(status: u16, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            status,
+            body: body.into(),
+            headers: Vec::new(),
+            chunked: false,
+            stall: false,
+        }
+    }
+
+    pub(crate) fn error(status: u16, code: &str) -> Self {
+        Self::json(
+            status,
+            json!({
+                "error": {"code": code, "message": API_KEY, "detail": "/private-error-path"}
+            }),
+        )
+    }
+
+    pub(crate) fn header(mut self, name: &'static str, value: impl Into<String>) -> Self {
+        self.headers.push((name, value.into()));
+        self
+    }
+
+    pub(crate) fn chunked(mut self) -> Self {
+        self.chunked = true;
+        self
+    }
+
+    pub(crate) fn stall(status: u16) -> Self {
+        Self {
+            stall: true,
+            ..Self::raw(status, Vec::new())
+        }
+    }
+}
+
+pub(super) async fn read(stream: &mut (impl AsyncRead + Unpin)) -> CapturedRequest {
+    let mut bytes = Vec::new();
+    let header_end = loop {
+        read_chunk(stream, &mut bytes).await;
+        if let Some(end) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
+            break end + 4;
+        }
+    };
+    let head = std::str::from_utf8(&bytes[..header_end]).unwrap();
+    let mut lines = head.split("\r\n");
+    let mut start = lines.next().unwrap().split(' ');
+    let method = start.next().unwrap().to_owned();
+    let path = start.next().unwrap().to_owned();
+    let headers: BTreeMap<String, String> = lines
+        .filter_map(|line| line.split_once(':'))
+        .map(|(key, value)| (key.to_ascii_lowercase(), value.trim().to_owned()))
+        .collect();
+    let length = headers
+        .get("content-length")
+        .map_or(0, |value| value.parse().unwrap());
+    while bytes.len() < header_end + length {
+        read_chunk(stream, &mut bytes).await;
+    }
+    let body = if length == 0 {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes[header_end..header_end + length]).unwrap()
+    };
+    CapturedRequest {
+        method,
+        path,
+        headers,
+        body,
+    }
+}
+
+async fn read_chunk(stream: &mut (impl AsyncRead + Unpin), bytes: &mut Vec<u8>) {
+    let mut chunk = [0; 4096];
+    let count = stream.read(&mut chunk).await.unwrap();
+    assert!(count > 0, "request ended before expected bytes");
+    bytes.extend_from_slice(&chunk[..count]);
+}
+
+pub(super) async fn write(stream: &mut (impl AsyncWrite + Unpin), reply: Reply) {
+    let mut head = format!(
+        "HTTP/1.1 {} Fixture\r\nContent-Type: application/json\r\nConnection: close\r\n",
+        reply.status
+    );
+    if reply.chunked {
+        head.push_str("Transfer-Encoding: chunked\r\n");
+    } else {
+        let len = reply.body.len() + usize::from(reply.stall);
+        head.push_str(&format!("Content-Length: {len}\r\n"));
+    }
+    for (name, value) in reply.headers {
+        head.push_str(&format!("{name}: {value}\r\n"));
+    }
+    head.push_str("\r\n");
+    if stream.write_all(head.as_bytes()).await.is_err() {
+        return;
+    }
+    if reply.chunked {
+        for chunk in reply.body.chunks(64 * 1024) {
+            let length = format!("{:x}\r\n", chunk.len());
+            if stream.write_all(length.as_bytes()).await.is_err()
+                || stream.write_all(chunk).await.is_err()
+                || stream.write_all(b"\r\n").await.is_err()
+            {
+                return;
+            }
+        }
+        let _ = stream.write_all(b"0\r\n\r\n").await;
+    } else if stream.write_all(&reply.body).await.is_err() {
+        return;
+    }
+    if stream.flush().await.is_err() {
+        return;
+    }
+    if reply.stall {
+        std::future::pending::<()>().await;
+    }
+    let _ = stream.shutdown().await;
+}

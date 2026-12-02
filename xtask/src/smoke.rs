@@ -1,7 +1,11 @@
-//! Credential-free interface, E2B, and Boat construction smoke test.
+//! Credential-free interface, E2B, Boat, and Agent37 construction smoke test.
 
 use std::{collections::HashMap, sync::Arc};
 
+use sandbox_agent37::{
+    Agent37AdapterConfig, Agent37InstanceType, Agent37Profile, Agent37Region,
+    Agent37SandboxBackend, Agent37Shape,
+};
 use sandbox_boat::{BoatAdapterConfig, BoatProfile, BoatSandboxBackend};
 use sandbox_e2b::{E2bAdapterConfig, E2bProfile, E2bSandboxBackend};
 use sandbox_interface::{
@@ -14,7 +18,35 @@ use crate::error::{Error, Result};
 
 pub(crate) fn run() -> Result<()> {
     construct("https://api.e2b.app", "placeholder-api-key")?;
-    construct_boat()
+    construct_boat()?;
+    construct_agent37()
+}
+
+fn construct_agent37() -> Result<()> {
+    let profile = match Agent37Profile::new(
+        "placeholder-template",
+        Agent37InstanceType::Default,
+        Agent37Region::Us,
+        Agent37Shape::TwoByFour,
+        4,
+    ) {
+        Ok(profile) => profile,
+        Err(source) => return Err(Error::SmokeAgent37 { source }),
+    };
+    let config = match Agent37AdapterConfig::new(
+        "agent37",
+        "placeholder-api-key",
+        [("general".to_owned(), profile)].into(),
+    ) {
+        Ok(config) => config,
+        Err(source) => return Err(Error::SmokeAgent37 { source }),
+    };
+    let backend = match Agent37SandboxBackend::new(config) {
+        Ok(backend) => backend,
+        Err(source) => return Err(Error::SmokeAgent37 { source }),
+    };
+    let _lifecycle: Arc<dyn SandboxLifecycle> = Arc::new(backend);
+    Ok(())
 }
 
 fn construct_boat() -> Result<()> {

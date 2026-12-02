@@ -1,10 +1,11 @@
 //! Credential-free smoke construction coverage.
 
-use super::construct;
+use super::{construct, run};
 
 #[test]
 fn accepts_placeholder_credentials_without_provider_dispatch() {
-    construct("https://api.e2b.app", "placeholder-api-key").unwrap();
+    let result = run();
+    assert!(result.is_ok(), "{result:?}");
 }
 
 #[test]
