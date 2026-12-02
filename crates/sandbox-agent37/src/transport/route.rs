@@ -5,8 +5,9 @@ use std::time::Duration;
 use reqwest::Method;
 use serde::Deserialize;
 
-use crate::error::Error;
+use crate::{error::Error, snapshot_name::SnapshotName};
 
+/// Validated identifier for an Agent37 instance.
 #[derive(Clone, Deserialize, Eq, Hash, PartialEq)]
 #[serde(try_from = "String")]
 pub(crate) struct InstanceId(String);
@@ -42,14 +43,30 @@ pub(crate) enum Plane {
     Exec,
 }
 
+/// Supported HTTP operations on Agent37 instances and workspace templates.
 #[derive(Clone, Copy)]
 pub(crate) enum Route<'a> {
+    /// Create an instance.
     Create,
+    /// List the instance inventory.
     List,
+    /// Read one instance.
     Inspect(&'a InstanceId),
+    /// Delete one instance.
     Destroy(&'a InstanceId),
     /// Mints an embed link on the control plane.
     SignedUrl(&'a InstanceId),
+    /// Sleep an instance.
+    Sleep(&'a InstanceId),
+    /// Start an instance.
+    Start(&'a InstanceId),
+    /// Capture an instance as a workspace template.
+    CaptureSnapshot(&'a InstanceId),
+    /// Read a workspace template.
+    InspectTemplate(&'a SnapshotName),
+    /// Delete a workspace template.
+    DeleteTemplate(&'a SnapshotName),
+    /// Execute a command on an instance.
     Exec(&'a InstanceId),
 }
 
@@ -73,6 +90,31 @@ impl Route<'_> {
                 Method::POST,
                 format!("/v1/instances/{}/signed-url", id.as_str()),
             ),
+            Self::Sleep(id) => (
+                Plane::Control,
+                Method::POST,
+                format!("/v1/instances/{}/sleep", id.as_str()),
+            ),
+            Self::Start(id) => (
+                Plane::Control,
+                Method::POST,
+                format!("/v1/instances/{}/start", id.as_str()),
+            ),
+            Self::CaptureSnapshot(id) => (
+                Plane::Control,
+                Method::POST,
+                format!("/v1/instances/{}/snapshot", id.as_str()),
+            ),
+            Self::InspectTemplate(name) => (
+                Plane::Control,
+                Method::GET,
+                format!("/v1/templates/{}", name.as_str()),
+            ),
+            Self::DeleteTemplate(name) => (
+                Plane::Control,
+                Method::DELETE,
+                format!("/v1/templates/{}", name.as_str()),
+            ),
             Self::Exec(id) => (
                 Plane::Exec,
                 Method::POST,
@@ -92,6 +134,7 @@ impl Route<'_> {
     pub(crate) fn timeout(self, create_timeout_seconds: u32) -> Duration {
         let seconds = match self {
             Self::Create => u64::from(create_timeout_seconds),
+            Self::Sleep(_) | Self::Start(_) => 120,
             Self::Exec(_) => 900,
             _ => 60,
         };

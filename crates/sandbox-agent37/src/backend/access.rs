@@ -26,7 +26,7 @@ impl Agent37SandboxBackend {
         deadline: Instant,
         read_only: bool,
     ) -> Result<Option<Access>> {
-        let id = self.result(InstanceId::try_from(provider_ref.as_str().to_owned()))?;
+        let id = self.instance_id(provider_ref)?;
         if Instant::now() >= deadline {
             return Ok(None);
         }

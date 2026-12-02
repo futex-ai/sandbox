@@ -99,9 +99,9 @@ pub enum Error {
         /// Exact reason and any provider-supplied retry timing.
         refusal: SandboxStartRefusal,
     },
-    /// This adapter cannot restore a saved snapshot yet.
-    #[error("[sandbox_agent37/lifecycle] snapshot restore is unsupported")]
-    UnsupportedSnapshotRestore,
+    /// The snapshot reference is outside the configured namespace or lacks its pin.
+    #[error("[sandbox_agent37/snapshots] invalid snapshot reference")]
+    InvalidSnapshotRef,
     /// Recovery could not prove one resource with the recorded identity.
     #[error("[sandbox_agent37/lifecycle] sandbox create identity conflicts")]
     RecoveryConflict,

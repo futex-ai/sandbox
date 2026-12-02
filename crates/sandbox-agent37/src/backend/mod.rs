@@ -16,20 +16,28 @@ mod identity;
 mod ingress;
 mod lifecycle;
 mod mapping;
+mod pacing;
 mod processes;
+mod resumable;
 mod screens;
+mod snapshot_identity;
+mod snapshots;
 mod validation;
 
 pub use clock::Agent37Clock;
 use clock::SystemClock;
+pub use pacing::Agent37Pacer;
+use pacing::TokioPacer;
 pub(crate) use validation::MANAGED_TOKEN_OVERRIDE;
 
-/// Agent37 sandbox lifecycle, processes, files, port ingress, and screens.
+/// Agent37 adapter for lifecycle, resumable lifecycle, saved snapshots, processes, files,
+/// port ingress, and screens.
 pub struct Agent37SandboxBackend {
     config: Agent37AdapterConfig,
     control: Arc<dyn ControlApi>,
     exec: Arc<ExecClient>,
     clock: Arc<dyn Agent37Clock>,
+    pacer: Arc<dyn Agent37Pacer>,
 }
 
 impl Agent37SandboxBackend {
@@ -58,6 +66,7 @@ impl Agent37SandboxBackend {
             control,
             exec: Arc::new(exec),
             clock: Arc::new(SystemClock),
+            pacer: Arc::new(TokioPacer),
         })
     }
 
@@ -65,6 +74,13 @@ impl Agent37SandboxBackend {
     #[must_use]
     pub fn with_clock(mut self, clock: Arc<dyn Agent37Clock>) -> Self {
         self.clock = clock;
+        self
+    }
+
+    /// Uses the supplied pacer for waits between lifecycle polls.
+    #[must_use]
+    pub fn with_pacer(mut self, pacer: Arc<dyn Agent37Pacer>) -> Self {
+        self.pacer = pacer;
         self
     }
 
