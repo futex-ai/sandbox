@@ -2,13 +2,15 @@
 
 use sandbox_interface::{
     BackendCreateSandboxRequest, Error, ResourceKind, Result, SandboxConsumer, SandboxLifetime,
-    SandboxNetworkPolicy,
+    SandboxNetworkPolicy, valid_sandbox_profile_name,
 };
 
 use crate::{
     catalogue,
     config::{Agent37AdapterConfig, canonical},
-    control::{CreateInstance, InstanceSettings, LifetimeSettings, ManagedTokenOverrides},
+    control::{
+        CreateInstance, InstanceSettings, LifetimeSettings, ManagedTokenOverrides, Metadata,
+    },
     runtime_conventions::{MAX_IDLE_SECONDS, MIN_IDLE_SECONDS},
     snapshot_name::SnapshotName,
 };
@@ -24,24 +26,7 @@ pub(super) fn create_instance(
     request: &BackendCreateSandboxRequest,
     keys: &MetadataKeys<'_>,
 ) -> Result<CreateInstance> {
-    validate_deployment(&request.deployment_id)?;
-    if request.network != SandboxNetworkPolicy::Open {
-        return Err(Error::UnsupportedNetworkPolicy {
-            policy: request.network.clone(),
-        });
-    }
-    if let Some(reference) = &request.snapshot_provider_ref {
-        if request.consumer == SandboxConsumer::Browser {
-            return Err(Error::RuntimeConsumerRequired {
-                resource: ResourceKind::Snapshot,
-                consumer: request.consumer,
-            });
-        }
-        if let Err(error) = SnapshotName::from_ref(config, reference) {
-            return Err(Error::internal_with(error, "Agent37 create request"));
-        }
-    }
-    let one_shot_seconds = one_shot_seconds(request.lifetime)?;
+    let one_shot_seconds = validate_request(config, request)?;
     let profile = config
         .profile(&request.profile)
         .ok_or(Error::UnknownProfile)?;
@@ -85,6 +70,50 @@ pub(super) fn create_instance(
             legacy: MANAGED_TOKEN_OVERRIDE,
         },
     })
+}
+
+/// Validates recorded create inputs without resolving the profile.
+pub(super) fn recovery_identity(
+    config: &Agent37AdapterConfig,
+    request: &BackendCreateSandboxRequest,
+    keys: &MetadataKeys<'_>,
+) -> Result<Metadata> {
+    let one_shot_seconds = validate_request(config, request)?;
+    if !valid_sandbox_profile_name(&request.profile) {
+        return Err(Error::UnknownProfile);
+    }
+    if let Some(selection) = &request.size
+        && !catalogue::supports_selection(selection)
+    {
+        return Err(Error::UnsupportedSizeSelection {
+            selection: selection.clone(),
+        });
+    }
+    Ok(keys.request_identity(request, config.backend_id(), one_shot_seconds))
+}
+
+fn validate_request(
+    config: &Agent37AdapterConfig,
+    request: &BackendCreateSandboxRequest,
+) -> Result<Option<u32>> {
+    validate_deployment(&request.deployment_id)?;
+    if request.network != SandboxNetworkPolicy::Open {
+        return Err(Error::UnsupportedNetworkPolicy {
+            policy: request.network.clone(),
+        });
+    }
+    if let Some(reference) = &request.snapshot_provider_ref {
+        if request.consumer == SandboxConsumer::Browser {
+            return Err(Error::RuntimeConsumerRequired {
+                resource: ResourceKind::Snapshot,
+                consumer: request.consumer,
+            });
+        }
+        if let Err(error) = SnapshotName::from_ref(config, reference) {
+            return Err(Error::internal_with(error, "Agent37 create request"));
+        }
+    }
+    one_shot_seconds(request.lifetime)
 }
 
 pub(super) fn validate_deployment(deployment: &str) -> Result<()> {

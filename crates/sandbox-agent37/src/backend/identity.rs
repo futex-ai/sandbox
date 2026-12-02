@@ -13,6 +13,8 @@ use crate::{
     runtime_conventions::MAX_IDLE_SECONDS,
 };
 
+const SETTINGS_DIGEST_VERSION: &str = "v1:";
+
 pub(super) struct MetadataKeys<'a>(&'a str);
 
 impl<'a> MetadataKeys<'a> {
@@ -44,6 +46,7 @@ impl<'a> MetadataKeys<'a> {
         Some(lifetime)
     }
 
+    /// Records resolved settings alongside the independent request identity.
     pub(super) fn create(
         &self,
         request: &BackendCreateSandboxRequest,
@@ -51,6 +54,21 @@ impl<'a> MetadataKeys<'a> {
         one_shot_seconds: Option<u32>,
         settings: &InstanceSettings,
     ) -> Result<Metadata> {
+        let mut metadata = self.request_identity(request, backend_id, one_shot_seconds);
+        metadata.0.insert(
+            self.key("settings"),
+            Value::String(settings_fingerprint(settings)?),
+        );
+        Ok(metadata)
+    }
+
+    /// Builds the metadata fields that identify the original caller request.
+    pub(super) fn request_identity(
+        &self,
+        request: &BackendCreateSandboxRequest,
+        backend_id: &str,
+        one_shot_seconds: Option<u32>,
+    ) -> Metadata {
         let operation = request.operation_id.to_string();
         let correlation = format!("{backend_id}:{operation}");
         let mut metadata: BTreeMap<_, _> = [
@@ -66,7 +84,6 @@ impl<'a> MetadataKeys<'a> {
             ("consumer", request.consumer.as_str().to_owned()),
             ("profile", request.profile.clone()),
             ("size", size_selection(request.size.as_ref())),
-            ("settings", settings_fingerprint(settings)?),
             ("network", "open".to_owned()),
             (
                 "snapshot",
@@ -90,7 +107,7 @@ impl<'a> MetadataKeys<'a> {
                 Value::String(seconds.to_string()),
             );
         }
-        Ok(Metadata(metadata))
+        Metadata(metadata)
     }
 
     pub(super) fn is_candidate(&self, metadata: Option<&Metadata>, expected: &Metadata) -> bool {
@@ -100,6 +117,21 @@ impl<'a> MetadataKeys<'a> {
                 self.text(metadata, suffix)
                     .is_some_and(|value| self.text(Some(expected), suffix) == Some(value))
             })
+    }
+
+    /// Requires exact request metadata and a recognized digest of the create settings.
+    pub(super) fn matches_request(&self, metadata: Option<&Metadata>, expected: &Metadata) -> bool {
+        let Some(metadata) = metadata else {
+            return false;
+        };
+        metadata.0.len() == expected.0.len() + 1
+            && self
+                .text(Some(metadata), "settings")
+                .is_some_and(valid_settings_digest)
+            && expected
+                .0
+                .iter()
+                .all(|(key, value)| metadata.get(key) == Some(value))
     }
 
     pub(super) fn settings_conflict(&self, instance: &Instance) -> Result<bool> {
@@ -126,12 +158,23 @@ fn settings_fingerprint(settings: &InstanceSettings) -> Result<String> {
         }
     };
     const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut digest = String::from("v1:");
+    let mut digest = String::from(SETTINGS_DIGEST_VERSION);
     for byte in Sha256::digest(bytes) {
         digest.push(char::from(HEX[usize::from(byte >> 4)]));
         digest.push(char::from(HEX[usize::from(byte & 15)]));
     }
     Ok(digest)
+}
+
+fn valid_settings_digest(value: &str) -> bool {
+    value
+        .strip_prefix(SETTINGS_DIGEST_VERSION)
+        .is_some_and(|digest| {
+            digest.len() == 64
+                && digest
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        })
 }
 
 fn size_selection(selection: Option<&SandboxSizeSelection>) -> String {

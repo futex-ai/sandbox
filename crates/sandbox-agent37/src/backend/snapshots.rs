@@ -4,13 +4,19 @@ use async_trait::async_trait;
 use sandbox_interface::{
     BackendCreateSnapshotRequest, BackendInspectSnapshotRequest, BackendSnapshot,
     BackendSnapshotCreateOutcome, BackendSnapshotInventory, BackendSnapshotRecovery, Error,
-    ProviderRef, ResourceKind, Result, SandboxConsumer, SandboxSnapshots, SandboxState,
-    SnapshotState,
+    ProviderRef, ResourceKind, Result, SandboxConsumer, SandboxSnapshots, SnapshotState,
 };
 
-use crate::{control::InstanceStatus, snapshot_name::SnapshotName, transport::InstanceId};
+use crate::{
+    control::{DeleteTarget, InstanceStatus},
+    snapshot_name::SnapshotName,
+    transport::InstanceId,
+};
 
-use super::{Agent37SandboxBackend, mapping};
+use super::{
+    Agent37SandboxBackend,
+    mapping::{self, FailureReason, InstanceState},
+};
 
 #[async_trait]
 impl SandboxSnapshots for Agent37SandboxBackend {
@@ -107,7 +113,7 @@ impl SandboxSnapshots for Agent37SandboxBackend {
         if !self.proves_snapshot_identity(&name, &template) {
             return Err(reconciliation_required());
         }
-        self.result(self.control.delete_template(&name).await)
+        self.result(self.control.delete(DeleteTarget::Template(&name)).await)
     }
 }
 
@@ -122,19 +128,24 @@ impl Agent37SandboxBackend {
                 consumer: SandboxConsumer::Browser,
             });
         }
-        let state = self.result(mapping::state(
+        let state = self.result(mapping::classify(
             &instance,
             keys.lifetime(metadata),
             self.clock.as_ref(),
             keys.settings_conflict(&instance)?,
         ))?;
-        if state == SandboxState::Destroying
-            || !matches!(
-                instance.status,
-                InstanceStatus::Running | InstanceStatus::Stopped | InstanceStatus::Sleeping
-            )
-        {
-            return Err(Error::SandboxStateConflict { state });
+        if !matches!(
+            state,
+            InstanceState::Ready
+                | InstanceState::Paused
+                | InstanceState::Failed(FailureReason::PausedOneShot)
+        ) || !matches!(
+            instance.status,
+            InstanceStatus::Running | InstanceStatus::Stopped | InstanceStatus::Sleeping
+        ) {
+            return Err(Error::SandboxStateConflict {
+                state: state.sandbox_state(),
+            });
         }
         Ok(())
     }

@@ -101,6 +101,27 @@ async fn capture_checks_browser_consumer_deadline_and_provider_source_status() {
 }
 
 #[tokio::test]
+async fn capture_refuses_source_disk_drift_before_dispatch() {
+    let fixture = Fixture::start().await;
+    let mut source = instance_for(INSTANCE_ID, &idle_body());
+    source["resources"]["disk"] = json!(6);
+    script_source(&fixture, Reply::json(200, source));
+    fixture.server.reply(Reply::json(201, template("saving")));
+
+    let result = fixture.backend.create_snapshot(capture_request()).await;
+    assert!(
+        matches!(
+            result,
+            Err(Error::SandboxStateConflict {
+                state: SandboxState::Failed
+            })
+        ),
+        "{result:?}"
+    );
+    assert_requests(&fixture, &[("GET", TEMPLATE), ("GET", SOURCE)]);
+}
+
+#[tokio::test]
 async fn invalid_snapshot_sources_and_correlations_fail_before_authenticated_access() {
     let fixture = Fixture::start().await;
     for source in ["", "box000000/"] {

@@ -6,7 +6,7 @@ use sandbox_interface::{SandboxLifetime, SandboxState};
 use serde_json::json;
 use unimock::{MockFn, Unimock};
 
-use super::{Instance, state};
+use super::{FailureReason, Instance, InstanceState, classify, state};
 use crate::backend::clock::Agent37ClockMock;
 use crate::error::Error;
 
@@ -73,6 +73,28 @@ fn maps_every_provider_state_and_fails_paused_one_shots() {
             bounded,
             "{status}"
         );
+    }
+}
+
+#[test]
+fn retains_distinct_reasons_for_failed_sandbox_states() {
+    let clock = Unimock::new(
+        Agent37ClockMock::unix_seconds
+            .each_call(unimock::matching!())
+            .returns(59_u64),
+    );
+    let one_shot = Some(SandboxLifetime::OneShot {
+        max_lifetime: Duration::from_secs(60),
+    });
+    for (status, lifetime, conflict, reason) in [
+        ("failed", None, false, FailureReason::Provider),
+        ("running", None, true, FailureReason::SettingsConflict),
+        ("sleeping", one_shot, false, FailureReason::PausedOneShot),
+        ("sleeping", one_shot, true, FailureReason::SettingsConflict),
+    ] {
+        let classified = classify(&row(status, 0), lifetime, &clock, conflict).unwrap();
+        assert_eq!(classified, InstanceState::Failed(reason), "{status}");
+        assert_eq!(classified.sandbox_state(), SandboxState::Failed, "{status}");
     }
 }
 

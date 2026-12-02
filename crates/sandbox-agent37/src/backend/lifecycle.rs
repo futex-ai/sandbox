@@ -7,7 +7,7 @@ use sandbox_interface::{
 };
 
 use crate::{
-    control::{CreateInstance, Instance, InstanceStatus},
+    control::{CreateInstance, DeleteTarget, Instance, InstanceStatus},
     error::{Error as AdapterError, Result as AdapterResult},
     transport::InstanceId,
 };
@@ -34,7 +34,7 @@ impl SandboxLifecycle for Agent37SandboxBackend {
         {
             return Err(self.failure(AdapterError::Unavailable));
         }
-        self.sandbox(instance, &keys)
+        self.sandbox(instance, &keys, false)
     }
 
     async fn recover_sandbox_create(
@@ -42,28 +42,30 @@ impl SandboxLifecycle for Agent37SandboxBackend {
         request: BackendCreateSandboxRequest,
     ) -> Result<Option<BackendSandbox>> {
         let keys = self.metadata_keys();
-        let expected = validation::create_instance(&self.config, &request, &keys)?;
+        let expected = validation::recovery_identity(&self.config, &request, &keys)?;
         let mut candidates = self
             .list()
             .await?
             .into_iter()
-            .filter(|row| keys.is_candidate(row.metadata.as_ref(), &expected.metadata));
+            .filter(|row| keys.is_candidate(row.metadata.as_ref(), &expected));
         let Some(candidate) = candidates.next() else {
             return Ok(None);
         };
-        if candidates.next().is_some() || candidate.metadata.as_ref() != Some(&expected.metadata) {
+        if candidates.next().is_some()
+            || !keys.matches_request(candidate.metadata.as_ref(), &expected)
+        {
             return Err(self.failure(AdapterError::RecoveryConflict));
         }
         if !candidate.has_open_network() {
             return Err(Error::SandboxNetworkPolicyMismatch);
         }
-        if !matches_settings(&expected, &candidate) {
+        if keys.settings_conflict(&candidate)? {
             return Ok(Some(BackendSandbox {
                 provider_ref: ProviderRef::new(candidate.id.into_string()),
                 state: SandboxState::Failed,
             }));
         }
-        self.sandbox(candidate, &keys).map(Some)
+        self.sandbox(candidate, &keys, false).map(Some)
     }
 
     async fn list_managed_sandboxes(
@@ -108,12 +110,14 @@ impl SandboxLifecycle for Agent37SandboxBackend {
     async fn inspect_sandbox(&self, provider_ref: ProviderRef) -> Result<BackendSandbox> {
         let id = self.instance_id(&provider_ref)?;
         let instance = self.result(self.control.inspect(&id).await)?;
-        self.sandbox(instance, &self.metadata_keys())
+        let keys = self.metadata_keys();
+        let settings_conflict = keys.settings_conflict(&instance)?;
+        self.sandbox(instance, &keys, settings_conflict)
     }
 
     async fn destroy_sandbox(&self, provider_ref: ProviderRef) -> Result<()> {
         let id = self.instance_id(&provider_ref)?;
-        self.result(self.control.destroy(&id).await)
+        self.result(self.control.delete(DeleteTarget::Instance(&id)).await)
     }
 }
 
@@ -135,13 +139,18 @@ impl Agent37SandboxBackend {
         MetadataKeys::new(self.config.runtime_conventions().metadata_key_prefix())
     }
 
-    fn sandbox(&self, instance: Instance, keys: &MetadataKeys<'_>) -> Result<BackendSandbox> {
+    fn sandbox(
+        &self,
+        instance: Instance,
+        keys: &MetadataKeys<'_>,
+        settings_conflict: bool,
+    ) -> Result<BackendSandbox> {
         let lifetime = keys.lifetime(instance.metadata.as_ref());
         let state = self.result(mapping::state(
             &instance,
             lifetime,
             self.clock.as_ref(),
-            keys.settings_conflict(&instance)?,
+            settings_conflict,
         ))?;
         Ok(BackendSandbox {
             provider_ref: ProviderRef::new(instance.id.into_string()),
