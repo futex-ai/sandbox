@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 mod power;
 mod process;
+mod runtime_files;
 mod runtime_frames;
 mod runtime_routes;
 mod runtime_state;
@@ -27,6 +28,7 @@ mod wire;
 
 pub(super) mod assertions;
 pub(super) use process::{manual_time, manual_time_from_start, run_request, stream_request};
+pub(super) use runtime_files::download_reply;
 pub(super) use runtime_frames::{Frame, PollStatus, PollStep};
 pub(super) use runtime_routes::Action;
 pub(super) use runtime_state::Fault;

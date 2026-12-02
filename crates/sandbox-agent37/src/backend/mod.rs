@@ -11,6 +11,7 @@ use crate::{
 
 mod access;
 mod clock;
+mod files;
 mod identity;
 mod lifecycle;
 mod mapping;
@@ -27,7 +28,7 @@ pub use pacing::Agent37Pacer;
 use pacing::TokioPacer;
 pub(crate) use validation::MANAGED_TOKEN_OVERRIDE;
 
-/// Agent37 adapter for lifecycle, resumable lifecycle, saved snapshots, and processes.
+/// Agent37 adapter for lifecycle, resumable lifecycle, saved snapshots, processes, and files.
 pub struct Agent37SandboxBackend {
     config: Agent37AdapterConfig,
     control: Arc<dyn ControlApi>,

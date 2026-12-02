@@ -1,6 +1,6 @@
 //! Agent37 Cloud adapter for the provider-neutral sandbox interface.
 //!
-//! Supports lifecycle, resumable lifecycle, saved snapshots, and processes.
+//! Supports lifecycle, resumable lifecycle, saved snapshots, processes, and files.
 
 mod backend;
 mod catalogue;
@@ -15,7 +15,7 @@ mod snapshot_name;
 mod transport;
 #[expect(
     dead_code,
-    reason = "pinned file, terminal, image, and screen helpers are wired in later milestones"
+    reason = "the pinned runtime also contains terminal, image, and screen helpers"
 )]
 mod trusted_runtime;
 
