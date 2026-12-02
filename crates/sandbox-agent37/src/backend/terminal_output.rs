@@ -162,7 +162,7 @@ impl Transcript {
         match (output.exit_code, output.stdout.as_str()) {
             (0, header) => access.result(
                 attempt
-                    .download_terminal_export(header, self.offset, self.maximum, cutoff)
+                    .download_export(header, self.offset, self.maximum, cutoff)
                     .await,
             ),
             (NOT_FOUND, "") => Err(Error::NotFound {

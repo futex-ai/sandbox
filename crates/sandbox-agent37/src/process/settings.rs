@@ -9,7 +9,7 @@ use sandbox_interface::{
 };
 use tokio::time::Instant;
 
-use crate::{transport::release::ReleaseDispatch, trusted_runtime::manifest::Manifest};
+use crate::{transport::dispatch::ExecDispatch, trusted_runtime::manifest::Manifest};
 
 const WORKLOAD_EXEC: &str = include_str!("../runtime/helpers/workload_exec.py");
 
@@ -21,7 +21,7 @@ pub(crate) enum Mode<'a> {
     Resize {
         completion_budget: Duration,
         caller_deadline: bool,
-        dispatch: &'a Arc<ReleaseDispatch>,
+        dispatch: &'a Arc<ExecDispatch>,
     },
 }
 
@@ -36,7 +36,7 @@ pub(crate) struct Settings {
 
 pub(super) struct ResizeLaunch {
     pub(super) cutoff: Instant,
-    pub(super) dispatch: Arc<ReleaseDispatch>,
+    pub(super) dispatch: Arc<ExecDispatch>,
 }
 
 pub(crate) fn validate(request: &BackendStreamProcessRequest, mode: Mode<'_>) -> Result<()> {

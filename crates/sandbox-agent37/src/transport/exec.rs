@@ -17,9 +17,9 @@ use crate::{
 
 use super::{
     HttpsClient, InstanceId, Response, Route,
+    dispatch::ExecDispatch,
     exec_limits::{ExecLimits, InstanceLimits},
     exec_wire::{self, Retry},
-    release::ReleaseDispatch,
 };
 
 pub(crate) use super::exec_wire::{ExecUser, HelperOutput, MAX_COMMAND_BYTES};
@@ -56,6 +56,15 @@ impl ExecTarget {
             return Err(Error::DeadlineExpired);
         }
         Ok(())
+    }
+
+    fn not_running(&self) -> Error {
+        let state = if self.one_shot.is_some() {
+            SandboxState::Failed
+        } else {
+            SandboxState::Paused
+        };
+        Error::RuntimeStateConflict { state }
     }
 
     pub(crate) async fn reserve_supervisor(
@@ -109,13 +118,13 @@ impl ExecClient {
         exec_wire::foreground(&response.body)
     }
 
-    /// Sends a resize release and records whether it could reach the sandbox.
-    pub(crate) async fn run_release(
+    /// Runs a root command and records whether it could reach the sandbox.
+    pub(crate) async fn run_tracked(
         &self,
         target: &ExecTarget,
         command: &str,
         deadline: Instant,
-        dispatch: &ReleaseDispatch,
+        dispatch: &ExecDispatch,
     ) -> Result<HelperOutput> {
         let response = self
             .send(
@@ -149,7 +158,7 @@ impl ExecClient {
         user: ExecUser,
         background: bool,
         deadline: Instant,
-        dispatch: Option<&ReleaseDispatch>,
+        dispatch: Option<&ExecDispatch>,
     ) -> Result<Response> {
         let body = exec_wire::encode(command, user, background)?;
         let mut resend_until = None;
@@ -208,8 +217,16 @@ impl ExecClient {
             }
             ambiguous |= retry == Retry::Ambiguous;
             let retry_by = deadline.min(resend_until.unwrap_or(deadline));
-            if retry == Retry::Waking {
-                self.wait_for_wake(target, retry_by, backoff).await?;
+            match retry {
+                Retry::NotRunning | Retry::Waking if !target.allow_wake => {
+                    return Err(if ambiguous {
+                        Error::ExecAmbiguous
+                    } else {
+                        target.not_running()
+                    });
+                }
+                Retry::Waking => self.wait_for_wake(target, retry_by, backoff).await?,
+                _ => {}
             }
             sleep_until((Instant::now() + backoff).min(retry_by)).await;
             backoff = (backoff * 2).min(Duration::from_secs(2));
@@ -229,19 +246,12 @@ impl ExecClient {
                 return Err(Error::DeadlineExpired);
             };
             match row?.status {
-                InstanceStatus::Waking if target.allow_wake => observed_waking = true,
-                InstanceStatus::Running if observed_waking => return Ok(()),
-                InstanceStatus::Sleeping if observed_waking && target.allow_wake => return Ok(()),
-                InstanceStatus::Sleeping
-                | InstanceStatus::Waking
-                | InstanceStatus::Stopping
-                | InstanceStatus::Stopped => {
-                    let state = if target.one_shot.is_some() {
-                        SandboxState::Failed
-                    } else {
-                        SandboxState::Paused
-                    };
-                    return Err(Error::RuntimeStateConflict { state });
+                InstanceStatus::Waking => observed_waking = true,
+                InstanceStatus::Running | InstanceStatus::Sleeping if observed_waking => {
+                    return Ok(());
+                }
+                InstanceStatus::Sleeping | InstanceStatus::Stopping | InstanceStatus::Stopped => {
+                    return Err(target.not_running());
                 }
                 InstanceStatus::Failed => {
                     return Err(Error::RuntimeStateConflict {

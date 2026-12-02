@@ -7,8 +7,8 @@ use tokio::{sync::OwnedSemaphorePermit, time::Instant};
 use crate::{
     error::{Error, Result},
     transport::{
+        dispatch::ExecDispatch,
         exec::{ExecClient, ExecTarget, ExecUser},
-        release::ReleaseDispatch,
     },
     trusted_runtime::{command as pinned, layout::RuntimeLayout},
 };
@@ -110,14 +110,14 @@ impl Session {
     pub(crate) async fn release(
         &self,
         deadline: Instant,
-        dispatch: Option<&ReleaseDispatch>,
+        dispatch: Option<&ExecDispatch>,
     ) -> Result<()> {
         let Some(dispatch) = dispatch else {
             return self.empty(&self.release, deadline).await;
         };
         match self
             .exec
-            .run_release(&self.target, &self.release, deadline, dispatch)
+            .run_tracked(&self.target, &self.release, deadline, dispatch)
             .await
         {
             Ok(output) if output.empty_success() => Ok(()),

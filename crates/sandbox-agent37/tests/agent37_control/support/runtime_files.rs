@@ -39,6 +39,7 @@ pub(super) fn apply(
     instance: &str,
     action: Action,
     args: &[String],
+    positional: bool,
 ) -> Reply {
     match action {
         Action::FileUpload => return upload(state, args),
@@ -70,10 +71,14 @@ pub(super) fn apply(
                 sizes.push(chunk.len());
                 staged.files.chunks.insert(index, chunk.to_vec());
             }
-            let output = json!({
-                "version": 1, "attempt": attempt, "total_size": bytes.len(),
-                "sizes": sizes, "digest": digest(range),
-            });
+            let output = if positional {
+                json!([1, attempt, bytes.len(), sizes, digest(range)])
+            } else {
+                json!({
+                    "version": 1, "attempt": attempt, "total_size": bytes.len(),
+                    "sizes": sizes, "digest": digest(range),
+                })
+            };
             reply(0, &output.to_string())
         }
         Action::Assemble => {
@@ -113,6 +118,10 @@ pub(super) fn apply(
         }
         _ => unreachable!(),
     }
+}
+
+pub(super) fn positional(state: &mut RuntimeState, instance: &str, args: &[String]) -> Reply {
+    apply(state, instance, Action::Read, args, true)
 }
 
 fn upload(state: &mut RuntimeState, args: &[String]) -> Reply {

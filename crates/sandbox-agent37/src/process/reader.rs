@@ -81,10 +81,17 @@ impl Reader {
             .resize
             .as_ref()
             .map_or(self.released, |resize| resize.dispatch.may_have_sent());
-        if !released {
+        let completed = outcome == ProcessStreamOutcome::Completed;
+        if completed && self.settings.resize.is_some() {
+            let permit = self.permit.take();
+            let _cleanup = tokio::spawn(async move {
+                let _permit = permit;
+                attempt.abandon().await;
+            });
+        } else if !released {
             attempt.abandon().await;
         } else {
-            let settled = if outcome == ProcessStreamOutcome::Completed || self.ack_confirmed {
+            let settled = if completed || self.ack_confirmed {
                 true
             } else if self.framing.ended && !self.ack_opened {
                 session.acknowledge_cleanup().await.is_ok()

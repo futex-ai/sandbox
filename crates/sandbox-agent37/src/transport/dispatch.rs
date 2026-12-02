@@ -1,4 +1,4 @@
-//! Delivery evidence for a resize release at the exec dispatch boundary.
+//! Delivery evidence for a named exec across its dispatch attempts.
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -6,11 +6,11 @@ const UNSENT: u8 = 0;
 const POSSIBLY_SENT: u8 = 1;
 const CLOSED: u8 = 2;
 
-/// Tracks possible delivery and lets the caller fence an unsent release.
+/// Tracks possible delivery and lets the caller fence an unsent exec.
 #[derive(Default)]
-pub(crate) struct ReleaseDispatch(AtomicU8);
+pub(crate) struct ExecDispatch(AtomicU8);
 
-impl ReleaseDispatch {
+impl ExecDispatch {
     pub(super) fn begin(&self) -> bool {
         matches!(
             self.0
@@ -23,12 +23,12 @@ impl ReleaseDispatch {
         self.0.store(UNSENT, Ordering::Relaxed);
     }
 
-    /// Reports whether the sandbox could have received the release.
+    /// Reports whether any send could have reached the sandbox.
     pub(crate) fn may_have_sent(&self) -> bool {
         self.0.load(Ordering::Relaxed) == POSSIBLY_SENT
     }
 
-    /// Prevents dispatch if there is no release that could have arrived.
+    /// Prevents dispatch if no send could have reached the sandbox.
     pub(crate) fn close_if_unsent(&self) -> bool {
         self.0
             .compare_exchange(UNSENT, CLOSED, Ordering::Relaxed, Ordering::Relaxed)

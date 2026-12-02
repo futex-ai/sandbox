@@ -1,16 +1,23 @@
 //! Screen resize results through the framed HTTPS process stream.
 
-use std::time::SystemTime;
+use std::{
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
 
 use sandbox_interface::{
     BackendResizeScreenStackRequest, Error, ProviderRef, ResourceKind, Result, SandboxScreens,
     ScreenViewportSize,
 };
+use serde_json::json;
+use tokio::{sync::Notify, time::advance};
 
 use super::{
     ingress_tests::assert_unavailable,
     screen_stack_tests::screen_fixture,
-    support::{ACK, Action, Fault, Fixture, Frame, PollStatus, PollStep, Reply, screen_output},
+    support::{
+        ACK, Action, Fault, Fixture, Frame, PollStatus, PollStep, Reply, manual_time, screen_output,
+    },
 };
 
 #[tokio::test]
@@ -31,6 +38,53 @@ async fn screens_resize_collects_exact_acknowledgment_from_multiple_frames() {
         resize(&fixture, &reference, None).await.unwrap(),
         viewport()
     );
+}
+
+#[tokio::test]
+async fn screens_resize_returns_proof_while_cleanup_reply_is_held() {
+    manual_time(async {
+        let fixture = screen_fixture().await;
+        let reference = fixture.running().await;
+        let start = Arc::new(Notify::new());
+        let report = Arc::new(Notify::new());
+        let cleanup = Arc::new(Notify::new());
+        let mut eof = PollStep::running(Vec::new()).gated(report.clone());
+        eof.status = PollStatus::Ended;
+        fixture.server.fixed_polls(vec![
+            PollStep::running(vec![Frame::Start(123)]).gated(start.clone()),
+            PollStep::running(vec![
+                Frame::Stdout(ACK.to_vec()),
+                Frame::Exit(0, true),
+                Frame::Success,
+            ]),
+            eof,
+        ]);
+        let abandoned = Reply::json(
+            200,
+            json!({"exit_code": 0, "stdout": "", "stderr": "", "truncated": false}),
+        )
+        .after(Some(cleanup.clone()));
+        fixture
+            .server
+            .runtime_fault(Action::Abandon, Fault::After(abandoned));
+        let clock = async {
+            fixture.server.wait_action(Action::Poll, 2).await;
+            advance(Duration::from_secs(16)).await;
+            start.notify_one();
+            fixture.server.wait_action(Action::Poll, 4).await;
+            advance(Duration::from_secs(18)).await;
+            report.notify_one();
+            fixture.server.wait_action(Action::Abandon, 1).await;
+            advance(Duration::from_millis(1_001)).await;
+        };
+        let (result, ()) = tokio::join!(resize(&fixture, &reference, None), clock);
+        assert!(
+            matches!(result, Ok(size) if size == viewport()),
+            "{result:?}"
+        );
+        cleanup.notify_one();
+    })
+    .await;
 }
 
 #[tokio::test]

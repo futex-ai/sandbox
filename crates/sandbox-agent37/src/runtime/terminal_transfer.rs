@@ -1,24 +1,20 @@
-//! Controller-side terminal input staging and verified root transcript download.
+//! Controller-side terminal input staging.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use sandbox_interface::{BackendFileContent, TERMINAL_INPUT_MAX_BYTES};
+use sandbox_interface::TERMINAL_INPUT_MAX_BYTES;
 use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 
 use crate::{
     error::{Error, Result},
     transport::exec::{ExecUser, MAX_COMMAND_BYTES},
-    trusted_runtime::{
-        command::staged_path,
-        staged::{CHUNK_BYTES, ReadResult},
-    },
+    trusted_runtime::{command::staged_path, staged::CHUNK_BYTES},
 };
 
-use super::{Attempt, command, file::DOWNLOAD_PIECE, reader};
+use super::{Attempt, command};
 
 /// Raw input bytes that fit in one base64 exec command.
 pub(crate) const TERMINAL_STAGE_CHUNK: usize = 64 * 1024;
-const _: () = assert!(DOWNLOAD_PIECE <= CHUNK_BYTES);
 const _: () = assert!(TERMINAL_INPUT_MAX_BYTES <= CHUNK_BYTES);
 const KEY_BYTES: usize = 32;
 const INPUT_DOMAIN: &[u8] = b"sandbox-terminal-input";
@@ -98,63 +94,6 @@ impl Attempt {
         {
             Some(key) => Ok(key),
             None => Err(Error::InvalidExecReply),
-        }
-    }
-
-    /// Returns only the range that matches the pinned export header and digest.
-    pub(crate) async fn download_terminal_export(
-        &self,
-        header: &str,
-        offset: u64,
-        maximum: usize,
-        cutoff: Instant,
-    ) -> Result<BackendFileContent> {
-        if !header.trim_start().starts_with('{') {
-            return Err(Error::InvalidExecReply);
-        }
-        let Ok(export) = ReadResult::decode(header.as_bytes(), &self.id, offset, maximum) else {
-            return Err(Error::InvalidExecReply);
-        };
-        let mut bytes = Vec::new();
-        for length in export.chunk_lengths() {
-            let Ok(length) = length else {
-                return Err(Error::InvalidExecReply);
-            };
-            let chunk = self.download_terminal_chunk(length, cutoff).await?;
-            if ReadResult::append_chunk(&mut bytes, chunk, length).is_err() {
-                return Err(Error::InvalidExecReply);
-            }
-        }
-        match export.finish(bytes) {
-            Ok(content) => Ok(content),
-            Err(_) => Err(Error::InvalidExecReply),
-        }
-    }
-
-    async fn download_terminal_chunk(&self, length: usize, cutoff: Instant) -> Result<Vec<u8>> {
-        let layout = self.layout()?.parameters();
-        let size = length.to_string();
-        let command = command::python(
-            reader::SOURCE,
-            &[
-                "file",
-                layout.staging_root,
-                layout.controller,
-                &self.id,
-                "0",
-                &size,
-                "0",
-                &size,
-            ],
-            false,
-        );
-        let output = self
-            .exec
-            .run(&self.target, &command, ExecUser::Root, cutoff)
-            .await?;
-        match reader::decode(output, 0, length)? {
-            (bytes, reader::PollStatus::Ended) => Ok(bytes),
-            _ => Err(Error::InvalidExecReply),
         }
     }
 }

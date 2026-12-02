@@ -7,7 +7,10 @@ use tokio::time::Instant;
 
 use crate::{
     error::{Error, Result},
-    transport::exec::{ExecUser, HelperOutput},
+    transport::{
+        dispatch::ExecDispatch,
+        exec::{ExecUser, HelperOutput},
+    },
 };
 
 use super::{Attempt, command};
@@ -33,6 +36,44 @@ impl Attempt {
         arguments: &[&str],
         cutoff: Instant,
     ) -> Result<HelperOutput> {
+        let command = self.terminal_action_command(action, arguments, cutoff)?;
+        let output = self
+            .exec
+            .run(&self.target, &command, ExecUser::Root, cutoff)
+            .await?;
+        if matches!(
+            output.exit_code,
+            TERMINAL_ACTION_BUSY | TERMINAL_ACTION_EXPIRED
+        ) {
+            return Err(Error::Unavailable);
+        }
+        Ok(output)
+    }
+
+    /// Delivers the staged input and records whether the input exec could have run.
+    pub(crate) async fn terminal_input(
+        &self,
+        budget_ms: u128,
+        keyed_digest: &str,
+        cutoff: Instant,
+        dispatch: &ExecDispatch,
+    ) -> Result<HelperOutput> {
+        let command = self.terminal_action_command(
+            "terminal-input",
+            &[&budget_ms.to_string(), keyed_digest],
+            cutoff,
+        )?;
+        self.exec
+            .run_tracked(&self.target, &command, cutoff, dispatch)
+            .await
+    }
+
+    fn terminal_action_command(
+        &self,
+        action: &str,
+        arguments: &[&str],
+        cutoff: Instant,
+    ) -> Result<String> {
         let layout = self.layout()?.parameters();
         let budget_ms = cutoff
             .saturating_duration_since(Instant::now())
@@ -59,19 +100,6 @@ impl Attempt {
             action,
         ];
         args.extend_from_slice(arguments);
-        let command = command::python(WRAPPER, &args, false);
-        let output = self
-            .exec
-            .run(&self.target, &command, ExecUser::Root, cutoff)
-            .await?;
-        if action != "terminal-input"
-            && matches!(
-                output.exit_code,
-                TERMINAL_ACTION_BUSY | TERMINAL_ACTION_EXPIRED
-            )
-        {
-            return Err(Error::Unavailable);
-        }
-        Ok(output)
+        Ok(command::python(WRAPPER, &args, false))
     }
 }

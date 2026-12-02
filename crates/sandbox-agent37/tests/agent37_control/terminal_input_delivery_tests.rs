@@ -2,7 +2,9 @@
 
 use std::{sync::Arc, time::Duration};
 
-use sandbox_interface::{Error, ResourceKind, SandboxTerminals};
+use sandbox_interface::{
+    BillingRefusalReason, Error, ResourceKind, SandboxStartRefusal, SandboxTerminals,
+};
 use serde_json::json;
 use tokio::{sync::Notify, time::advance};
 
@@ -92,6 +94,83 @@ fn input_error(error: &Error) -> &str {
         Error::BackendUnavailable { .. } => "unavailable",
         _ => "unexpected",
     }
+}
+
+#[tokio::test]
+async fn terminal_input_preserves_billing_only_before_possible_delivery() {
+    let fixture = terminal::start().await;
+    let (_, terminal) = terminal::create(&fixture).await;
+    let action = Action::Terminal(TerminalAction::Input);
+    let refusal = Reply::json(402, json!({"error": "instance_suspended"}));
+    let request = input_request(&terminal, INPUT);
+    fixture
+        .server
+        .runtime_fault(action, Fault::Reply(refusal.clone()));
+    let first = fixture.backend.write_terminal(request.clone()).await;
+    assert!(
+        matches!(
+            first,
+            Err(Error::SandboxStartRefused {
+                refusal: SandboxStartRefusal::Billing {
+                    reason: BillingRefusalReason::BillingRequired
+                },
+                ..
+            })
+        ),
+        "{first:?}"
+    );
+
+    let gate = Arc::new(Notify::new());
+    let stalled = Reply::disconnect().after(Some(gate.clone()));
+    fixture.server.runtime_fault(action, Fault::Reply(stalled));
+    fixture.server.runtime_fault(action, Fault::Reply(refusal));
+    let disconnect = async {
+        fixture.server.wait_action(action, 2).await;
+        gate.notify_one();
+    };
+    let (ambiguous, ()) = tokio::join!(fixture.backend.write_terminal(request), disconnect);
+    assert!(
+        matches!(ambiguous, Err(Error::DeliveryUnknown)),
+        "{ambiguous:?}"
+    );
+    assert_eq!(
+        fixture
+            .server
+            .runtime_calls()
+            .iter()
+            .filter(|&&call| call == action)
+            .count(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn terminal_input_cutoff_after_never_started_replies_is_unavailable() {
+    let fixture = terminal::start().await;
+    let (_, terminal) = terminal::create(&fixture).await;
+    manual_time(async {
+        let action = Action::Terminal(TerminalAction::Input);
+        let disconnected = Arc::new(Notify::new());
+        let reply = Reply::json(503, json!({"error": "try_again"}))
+            .report_disconnect(Some(disconnected.clone()));
+        fixture.server.runtime_fault(action, Fault::Repeat(reply));
+        let clock = async {
+            disconnected.notified().await;
+            advance(Duration::from_millis(101)).await;
+            disconnected.notified().await;
+            advance(Duration::from_secs(28)).await;
+        };
+        let request = input_request(&terminal, INPUT);
+        let (result, ()) = tokio::join!(fixture.backend.write_terminal(request), clock);
+        assert!(
+            matches!(result, Err(Error::BackendUnavailable { .. })),
+            "{result:?}"
+        );
+        fixture
+            .server
+            .terminals(|state| assert_eq!(state.inputs.len(), 0));
+    })
+    .await;
 }
 
 #[tokio::test]

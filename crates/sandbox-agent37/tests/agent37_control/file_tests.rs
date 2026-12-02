@@ -99,6 +99,25 @@ async fn file_same_size_download_corruption_fails_digest_validation() {
 }
 
 #[tokio::test]
+async fn file_rejects_a_positional_export_header_before_downloading() {
+    let fixture = Fixture::start().await;
+    let reference = fixture.running().await;
+    fixture
+        .backend
+        .write_file(write(&reference, b"data".to_vec()))
+        .await
+        .unwrap();
+    fixture.server.runtime_fault(Action::Read, Fault::FileArray);
+    let result = fixture.backend.read_file(read(&reference, 0, 4)).await;
+    assert!(
+        matches!(result, Err(Error::BackendUnavailable { .. })),
+        "{result:?}"
+    );
+    assert!(!fixture.server.runtime_calls().contains(&Action::Download));
+    assert_eq!(fixture.server.file_state(), (0, 0));
+}
+
+#[tokio::test]
 async fn file_truncated_download_fails_with_an_otherwise_valid_reply() {
     let fixture = Fixture::start().await;
     let reference = fixture.running().await;

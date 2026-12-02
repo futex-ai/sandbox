@@ -96,7 +96,7 @@ async fn stops_ambiguous_resend_at_first_send_cutoff() {
         let reference = fixture.running().await;
         fixture
             .server
-            .runtime_fault(Action::Controller, Fault::RetryUntilCutoff);
+            .runtime_fault(Action::Controller, Fault::Repeat(flat(504, "try_again")));
         let result =
             fixture
                 .backend

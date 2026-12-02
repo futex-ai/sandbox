@@ -102,7 +102,7 @@ impl Reply {
         self
     }
 
-    /// Signals when the client disconnects during the wait.
+    /// Signals when the client closes a gated exchange or finishes a complete reply.
     pub(crate) fn report_disconnect(mut self, signal: Option<Arc<Notify>>) -> Self {
         self.disconnected = signal;
         self
@@ -155,16 +155,8 @@ async fn read_chunk(stream: &mut (impl AsyncRead + Unpin), bytes: &mut Vec<u8>) 
 
 /// Writes the scripted HTTP response or ends the connection as configured.
 pub(super) async fn write(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), reply: Reply) {
-    match reply.close {
-        Some(ConnectionClose::Drop) => return,
-        Some(ConnectionClose::Shutdown) => {
-            let _ = stream.shutdown().await;
-            return;
-        }
-        None => {}
-    }
-    if let Some(wait) = reply.wait {
-        if let Some(signal) = reply.disconnected {
+    if let Some(wait) = &reply.wait {
+        if let Some(signal) = &reply.disconnected {
             let mut byte = [0];
             tokio::select! {
                 biased;
@@ -178,6 +170,14 @@ pub(super) async fn write(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), re
         } else {
             wait.notified().await;
         }
+    }
+    match reply.close {
+        Some(ConnectionClose::Drop) => return,
+        Some(ConnectionClose::Shutdown) => {
+            let _ = stream.shutdown().await;
+            return;
+        }
+        None => {}
     }
     let mut head = format!(
         "HTTP/1.1 {} Fixture\r\nContent-Type: application/json\r\nConnection: close\r\n",
@@ -215,6 +215,13 @@ pub(super) async fn write(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), re
     }
     if reply.stall {
         std::future::pending::<()>().await;
+    }
+    if reply.wait.is_none()
+        && let Some(signal) = reply.disconnected
+    {
+        let result = stream.read(&mut [0]).await;
+        assert!(matches!(result, Ok(0) | Err(_)));
+        signal.notify_one();
     }
     let _ = stream.shutdown().await;
 }

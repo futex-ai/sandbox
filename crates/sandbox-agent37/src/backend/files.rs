@@ -12,12 +12,8 @@ use tokio::time::Instant;
 
 use crate::{
     error::{Error as AdapterError, Result as AdapterResult},
-    runtime::{Attempt, DOWNLOAD_PIECE, FileAttempt, WriteOutcome},
-    trusted_runtime::{
-        exit_codes,
-        manifest::Manifest,
-        staged::{ReadResult, StagedPayload},
-    },
+    runtime::{Attempt, FileAttempt, WriteOutcome},
+    trusted_runtime::{exit_codes, manifest::Manifest, staged::StagedPayload},
 };
 
 use super::{Agent37SandboxBackend, access::Access};
@@ -75,10 +71,11 @@ impl Agent37SandboxBackend {
         let (mut attempt, deadline) = self.file_attempt(access, manifest).await?;
         let result = match attempt.upload(&bytes, deadline).await {
             Ok(()) => match attempt.replace(deadline).await {
-                WriteOutcome::Committed => Ok(()),
-                WriteOutcome::Rejected(code) => Err(self.file_status(code)),
-                WriteOutcome::Revoked => Err(self.file_unavailable()),
-                WriteOutcome::Unconfirmed => Err(Error::FileWriteUnconfirmed),
+                Ok(WriteOutcome::Committed) => Ok(()),
+                Ok(WriteOutcome::Rejected(code)) => Err(self.file_status(code)),
+                Ok(WriteOutcome::Revoked) => Err(self.file_unavailable()),
+                Ok(WriteOutcome::Unconfirmed) => Err(Error::FileWriteUnconfirmed),
+                Err(error) => self.file_result(Err(error)),
             },
             Err(error) => self.file_result(Err(error)),
         };
@@ -130,31 +127,11 @@ impl Agent37SandboxBackend {
         if reply.code != 0 {
             return Err(self.file_status(reply.code));
         }
-        let Ok(export) = ReadResult::decode(reply.output.as_bytes(), attempt.id(), offset, maximum)
-        else {
-            return Err(self.file_unavailable());
-        };
-        let mut bytes = Vec::with_capacity(export.selected_bytes());
-        for (index, length) in export.chunk_lengths().enumerate() {
-            let Ok(length) = length else {
-                return Err(self.file_unavailable());
-            };
-            for offset in (0..length).step_by(DOWNLOAD_PIECE) {
-                let piece = (length - offset).min(DOWNLOAD_PIECE);
-                let chunk = self.file_result(
-                    attempt
-                        .download(index, length, offset, piece, deadline)
-                        .await,
-                )?;
-                if ReadResult::append_chunk(&mut bytes, chunk, piece).is_err() {
-                    return Err(self.file_unavailable());
-                }
-            }
-        }
-        export
-            .finish(bytes)
-            .ok()
-            .ok_or_else(|| self.file_unavailable())
+        self.file_result(
+            attempt
+                .download_export(&reply.output, offset, maximum, deadline)
+                .await,
+        )
     }
 
     fn file_status(&self, code: i32) -> Error {
