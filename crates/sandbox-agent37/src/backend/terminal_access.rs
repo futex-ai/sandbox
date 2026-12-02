@@ -145,6 +145,7 @@ impl TerminalAccess<'_> {
                 | AdapterError::RuntimeAccountPrivileges
                 | AdapterError::RuntimeListener
                 | AdapterError::RuntimeSelfCheck
+                | AdapterError::ForeignPortListener
                 | AdapterError::StartRefused { .. }
                 | AdapterError::InvalidSnapshotRef
                 | AdapterError::RecoveryConflict),

@@ -6,6 +6,7 @@ mod file_tests;
 mod fixture;
 mod helper_sources;
 mod image_fixture;
+mod image_mount_tests;
 mod image_phase_tests;
 mod image_process_tests;
 mod image_storage_tests;

@@ -13,11 +13,16 @@ mod access;
 mod clock;
 mod files;
 mod identity;
+mod image_phase;
+mod image_scrub;
+mod images;
+mod ingress;
 mod lifecycle;
 mod mapping;
 mod pacing;
 mod processes;
 mod resumable;
+mod screens;
 mod snapshot_identity;
 mod snapshots;
 mod terminal_access;
@@ -34,8 +39,8 @@ pub use pacing::Agent37Pacer;
 use pacing::TokioPacer;
 pub(crate) use validation::MANAGED_TOKEN_OVERRIDE;
 
-/// Agent37 adapter for lifecycle, resumable lifecycle, saved snapshots, processes,
-/// files, and terminals.
+/// Agent37 adapter for lifecycle, resumable lifecycle, saved snapshots, image preparation,
+/// processes, files, port ingress, screens, and terminals.
 pub struct Agent37SandboxBackend {
     config: Agent37AdapterConfig,
     control: Arc<dyn ControlApi>,

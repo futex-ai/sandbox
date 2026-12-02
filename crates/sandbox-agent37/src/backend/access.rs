@@ -19,6 +19,13 @@ pub(super) struct Access {
     pub(super) deadline: Instant,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AccessKind {
+    Runtime,
+    ReadOnly,
+    Image,
+}
+
 impl Agent37SandboxBackend {
     pub(super) async fn runtime_access(
         &self,
@@ -26,11 +33,33 @@ impl Agent37SandboxBackend {
         deadline: Instant,
         read_only: bool,
     ) -> Result<Option<Access>> {
+        let kind = if read_only {
+            AccessKind::ReadOnly
+        } else {
+            AccessKind::Runtime
+        };
+        self.access(provider_ref, deadline, kind).await
+    }
+
+    pub(super) async fn image_access(
+        &self,
+        provider_ref: &ProviderRef,
+        deadline: Instant,
+    ) -> Result<Option<Access>> {
+        self.access(provider_ref, deadline, AccessKind::Image).await
+    }
+
+    async fn access(
+        &self,
+        provider_ref: &ProviderRef,
+        deadline: Instant,
+        kind: AccessKind,
+    ) -> Result<Option<Access>> {
         let id = self.instance_id(provider_ref)?;
         if Instant::now() >= deadline {
             return Ok(None);
         }
-        let access = self.read_runtime(id, deadline, read_only);
+        let access = self.read_runtime(id, deadline, kind);
         match timeout_at(deadline, access).await {
             Ok(result) if Instant::now() < deadline => result.map(Some),
             _ => Ok(None),
@@ -41,7 +70,7 @@ impl Agent37SandboxBackend {
         &self,
         id: InstanceId,
         deadline: Instant,
-        read_only: bool,
+        kind: AccessKind,
     ) -> Result<Access> {
         let keys = self.metadata_keys();
         loop {
@@ -72,11 +101,19 @@ impl Agent37SandboxBackend {
                     });
                 }
             };
-            let allow_wake = !read_only && one_shot.is_none();
+            if kind == AccessKind::Image && one_shot.is_some() && state != SandboxState::Destroying
+            {
+                return Err(Error::SandboxStateConflict {
+                    state: SandboxState::Failed,
+                });
+            }
+            let allow_wake = kind == AccessKind::Runtime && one_shot.is_none();
             match (state, row.status) {
                 (SandboxState::Ready, InstanceStatus::Running) => {}
                 (SandboxState::Paused, InstanceStatus::Sleeping) if allow_wake => {}
-                (SandboxState::Paused, InstanceStatus::Waking) if one_shot.is_none() => {
+                (SandboxState::Paused, InstanceStatus::Waking)
+                    if kind != AccessKind::Image && one_shot.is_none() =>
+                {
                     sleep_until((Instant::now() + Duration::from_millis(250)).min(deadline)).await;
                     continue;
                 }

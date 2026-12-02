@@ -62,7 +62,7 @@ impl Attempt {
         let home = bootstrap::controller(&exec, &target, &controller, deadline)
             .await?
             .home;
-        let stage = format!("{home}/.sandbox-runtime");
+        let stage = bootstrap::staging_root(&home);
         let supervisor_layout = Layout {
             controller,
             home,

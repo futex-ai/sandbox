@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
-    API_KEY, runtime_files, runtime_frames,
+    API_KEY, runtime_files, runtime_frames, runtime_image,
     runtime_state::{Fault, Process, RuntimeState},
     terminal_routes::{self, TerminalAction},
     wire::{CapturedRequest, Reply},
@@ -15,6 +15,8 @@ use super::{
 pub(crate) enum Action {
     Controller,
     Bootstrap,
+    /// Checks ownership of a requested ingress port.
+    PortGuard,
     Upload,
     Launch,
     Poll,
@@ -30,6 +32,10 @@ pub(crate) enum Action {
     Write,
     Reconcile,
     Clean,
+    ImageScrub,
+    ImageQuiesce,
+    ImageStaging,
+    ImageMeasure,
 }
 
 pub(super) fn handle(
@@ -41,6 +47,9 @@ pub(super) fn handle(
     let command = request.body["command"].as_str().unwrap();
     let (action, args) = parse(command);
     state.calls.push(action);
+    if action == Action::PortGuard {
+        state.port_guard_arguments.push(args.clone());
+    }
     assert_eq!(request.headers["x-agent37-key"], API_KEY);
     assert_eq!(request.headers.get("authorization"), None);
     assert!(command.len() <= 96 * 1024);
@@ -113,7 +122,7 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
     state.actions.push(action);
     match action {
         Action::Controller => finished(0, r#"{"home":"/home/node"}"#),
-        Action::Bootstrap => finished(0, ""),
+        Action::Bootstrap | Action::PortGuard => finished(0, ""),
         Action::Upload => {
             let attempt = args[0].rsplit('/').next().unwrap();
             let staged = state.attempts.entry(attempt.to_owned()).or_default();
@@ -144,7 +153,10 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
             let polls = state
                 .polls
                 .clone()
-                .unwrap_or_else(|| runtime_frames::default_polls(manifest));
+                .or_else(|| runtime_image::phase_polls(&state.files, instance, manifest))
+                .unwrap_or_else(|| {
+                    runtime_frames::default_polls(manifest, state.capability_polls.as_deref())
+                });
             staged.process = Some(Process {
                 polls: polls.into(),
                 ..Process::default()
@@ -180,6 +192,9 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
             finished(0, "")
         }
         Action::Terminal(action) => terminal_routes::apply(state, instance, action, args),
+        Action::ImageScrub | Action::ImageQuiesce | Action::ImageStaging | Action::ImageMeasure => {
+            finished(0, runtime_image::acknowledgment(action))
+        }
         _ => runtime_files::apply(state, instance, action, args),
     }
 }
@@ -209,6 +224,9 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     let (source, suffix) = body.split_once("\"))'").unwrap();
     let source = String::from_utf8(STANDARD.decode(source).unwrap()).unwrap();
     let args = shell_arguments(suffix);
+    if let Some(action) = runtime_image::action(&source, &args) {
+        return (action, args);
+    }
     if source.contains("def file_action(") {
         let action = match args[6].as_str() {
             "read" => Action::Read,
@@ -223,6 +241,7 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     let action = [
         ("def controller_identity(", Action::Controller),
         ("def preflight(", Action::Bootstrap),
+        ("def port_guard(", Action::PortGuard),
         ("def upload(", Action::Upload),
         ("def launch(", Action::Launch),
         ("def poll(", Action::Poll),
@@ -246,7 +265,7 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     (action, args)
 }
 
-fn shell_arguments(suffix: &str) -> Vec<String> {
+pub(super) fn shell_arguments(suffix: &str) -> Vec<String> {
     let mut input = suffix.trim_start();
     let mut args = Vec::new();
     while !input.is_empty() && !input.starts_with("&&") {

@@ -340,8 +340,10 @@ Depends on: 2
 
 Depends on: 3
 
-- [ ] Implement `SandboxPortIngress` with embed signed URLs.
-- [ ] Run the ingress probe on the fake server.
+- [x] Implement `SandboxPortIngress` with embed signed URLs. Branch:
+      `calummoore/agent37-adapter-ingress-and-screens-nel9`
+- [x] Run the ingress probe on the fake server. Branch:
+      `calummoore/agent37-adapter-ingress-and-screens-nel9`
 
 ## Milestone 8: Terminals
 
@@ -356,15 +358,17 @@ Depends on: 3
 
 Depends on: 4, 6
 
-- [ ] Implement `SandboxImagePreparation` with the copied image helpers.
-- [ ] Run the image probe on the fake server.
+- [x] Implement `SandboxImagePreparation` with the copied image helpers.
+- [x] Run the image probe on the fake server.
 
 ## Milestone 10: Screens
 
 Depends on: 7
 
-- [ ] Implement `SandboxScreens` with the screen-helper path.
-- [ ] Run the screen probe on the fake server.
+- [x] Implement `SandboxScreens` with the screen-helper path. Branch:
+      `calummoore/agent37-adapter-ingress-and-screens-nel9`
+- [x] Run the screen probe on the fake server. Branch:
+      `calummoore/agent37-adapter-ingress-and-screens-nel9`
 
 ## Milestone 11: Live tests and shared files
 

@@ -54,6 +54,8 @@ pub(crate) enum Route<'a> {
     Inspect(&'a InstanceId),
     /// Delete one instance.
     Destroy(&'a InstanceId),
+    /// Mints an embed link on the control plane.
+    SignedUrl(&'a InstanceId),
     /// Sleep an instance.
     Sleep(&'a InstanceId),
     /// Start an instance.
@@ -82,6 +84,11 @@ impl Route<'_> {
                 Plane::Control,
                 Method::DELETE,
                 format!("/v1/instances/{}", id.as_str()),
+            ),
+            Self::SignedUrl(id) => (
+                Plane::Control,
+                Method::POST,
+                format!("/v1/instances/{}/signed-url", id.as_str()),
             ),
             Self::Sleep(id) => (
                 Plane::Control,

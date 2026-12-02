@@ -8,6 +8,7 @@ use serde::de::DeserializeOwned;
 
 use crate::{
     error::{Error, Result},
+    runtime::CheckedPort,
     snapshot_name::SnapshotName,
     transport::{HttpsClient, InstanceId, Plane, Route},
 };
@@ -15,11 +16,12 @@ use crate::{
 use super::{
     power::{self, PowerAction, PowerOutcome},
     refusal,
+    signed_url::{self, SignedUrl},
     templates::{self, Template},
     types::{CreateInstance, Instance, InstanceList},
 };
 
-/// HTTP boundary for Agent37 lifecycle operations.
+/// HTTP boundary for Agent37 instance operations.
 #[async_trait]
 pub(crate) trait ControlApi: Send + Sync {
     /// Dispatches one instance create request.
@@ -30,6 +32,13 @@ pub(crate) trait ControlApi: Send + Sync {
     async fn inspect(&self, id: &InstanceId) -> Result<Instance>;
     /// Deletes the exact requested instance.
     async fn destroy(&self, id: &InstanceId) -> Result<()>;
+    /// Mints one embed link for the requested instance and checked port.
+    async fn signed_url(
+        &self,
+        id: &InstanceId,
+        port: CheckedPort,
+        ttl_seconds: u64,
+    ) -> Result<SignedUrl>;
     /// Sends one sleep or start request to the exact instance.
     async fn change_power(&self, id: &InstanceId, action: PowerAction) -> Result<PowerOutcome>;
     /// Reads a template by bare name. A missing template returns `None`.
@@ -92,6 +101,15 @@ impl ControlApi for ControlClient {
             StatusCode::OK | StatusCode::NOT_FOUND => Ok(()),
             _ => Err(refusal::read_failure(Plane::Control, &response)),
         }
+    }
+
+    async fn signed_url(
+        &self,
+        id: &InstanceId,
+        port: CheckedPort,
+        ttl_seconds: u64,
+    ) -> Result<SignedUrl> {
+        signed_url::mint(&self.0, id, port, ttl_seconds).await
     }
 
     async fn change_power(&self, id: &InstanceId, action: PowerAction) -> Result<PowerOutcome> {

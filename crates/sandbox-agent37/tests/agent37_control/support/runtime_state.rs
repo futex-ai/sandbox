@@ -48,9 +48,11 @@ pub(super) struct Attempt {
 pub(super) struct RuntimeState {
     pub(super) calls: Vec<Action>,
     pub(super) actions: Vec<Action>,
+    pub(super) port_guard_arguments: Vec<Vec<String>>,
     pub(super) faults: VecDeque<(Action, Fault)>,
     pub(super) waking: BTreeSet<String>,
     pub(super) polls: Option<Vec<PollStep>>,
+    pub(super) capability_polls: Option<Vec<PollStep>>,
     pub(super) named: BTreeMap<(String, String), (Vec<u8>, Reply)>,
     pub(super) attempts: BTreeMap<String, Attempt>,
     pub(super) manifests: Vec<Value>,

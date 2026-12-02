@@ -37,6 +37,10 @@ pub(super) struct Controller {
     pub(super) home: String,
 }
 
+pub(super) fn staging_root(home: &str) -> String {
+    format!("{home}/.sandbox-runtime")
+}
+
 pub(super) async fn controller(
     exec: &ExecClient,
     target: &ExecTarget,

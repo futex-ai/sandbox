@@ -17,7 +17,7 @@ use crate::{
     runtime::Attempt,
 };
 
-use super::Agent37SandboxBackend;
+use super::{Agent37SandboxBackend, access::Access};
 
 #[async_trait]
 impl SandboxProcesses for Agent37SandboxBackend {
@@ -142,6 +142,15 @@ impl Agent37SandboxBackend {
         else {
             return Ok(process::expired());
         };
+        self.process_with_access(request, mode, access).await
+    }
+
+    pub(super) async fn process_with_access(
+        &self,
+        request: BackendStreamProcessRequest,
+        mode: Mode,
+        access: Access,
+    ) -> Result<ProcessEventStream> {
         let settings = Settings::new(&request, mode, access.deadline);
         let manifest = process::manifest(request, access.workspace.clone(), access.deadline);
         let attempt = Attempt::prepare(
