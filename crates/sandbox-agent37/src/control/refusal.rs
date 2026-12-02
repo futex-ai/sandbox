@@ -14,14 +14,18 @@ use crate::{
     transport::{Plane, Response},
 };
 
+/// Machine-readable codes used by the control and exec clients.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
-enum Code {
+pub(super) enum Code {
     InvalidApiKey,
     IpNotAllowed,
     InsufficientBalance,
     InstanceLimitReached,
     NoCapacity,
+    CapacityUnavailable,
+    TryAgain,
+    MemoryNotSaved,
     #[serde(other)]
     Unknown,
 }
@@ -51,7 +55,25 @@ fn code(plane: Plane, body: &[u8]) -> Option<Code> {
 }
 
 pub(super) fn create_failure(response: &Response) -> Error {
-    let reason = match (response.status, code(Plane::Control, &response.body)) {
+    start_failure(
+        response,
+        control_code(response),
+        (StatusCode::SERVICE_UNAVAILABLE, Code::NoCapacity),
+    )
+}
+
+/// Reads the control-plane code without retaining provider text.
+pub(super) fn control_code(response: &Response) -> Option<Code> {
+    code(Plane::Control, &response.body)
+}
+
+/// Converts the documented start refusals for the selected route.
+pub(super) fn start_failure(
+    response: &Response,
+    code: Option<Code>,
+    capacity: (StatusCode, Code),
+) -> Error {
+    let reason = match (response.status, code) {
         (StatusCode::PAYMENT_REQUIRED, Some(Code::InsufficientBalance)) => {
             return Error::StartRefused {
                 refusal: SandboxStartRefusal::Billing {
@@ -62,7 +84,7 @@ pub(super) fn create_failure(response: &Response) -> Error {
         (StatusCode::CONFLICT, Some(Code::InstanceLimitReached)) => {
             TemporaryStartRefusalReason::AccountConcurrencyLimit
         }
-        (StatusCode::SERVICE_UNAVAILABLE, Some(Code::NoCapacity)) => {
+        (status, Some(code)) if (status, code) == capacity => {
             TemporaryStartRefusalReason::OutOfCapacity
         }
         _ => return Error::Unavailable,

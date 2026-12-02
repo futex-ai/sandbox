@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tokio::task::{JoinHandle, JoinSet};
 
 use super::{
-    CREATED, INSTANCES, tls,
+    CREATED, INSTANCES, power, templates, tls,
     wire::{self, CapturedRequest, Reply},
 };
 
@@ -25,6 +25,7 @@ struct State {
     requests: Vec<CapturedRequest>,
     replies: VecDeque<Reply>,
     instances: BTreeMap<String, Value>,
+    templates: BTreeMap<String, Value>,
     next_id: usize,
 }
 
@@ -76,6 +77,11 @@ impl FakeServer {
     pub(crate) fn remaining_instances(&self) -> usize {
         self.state.lock().unwrap().instances.len()
     }
+
+    /// Counts templates still present after snapshot cleanup.
+    pub(crate) fn remaining_templates(&self) -> usize {
+        self.state.lock().unwrap().templates.len()
+    }
 }
 
 impl Drop for FakeServer {
@@ -95,6 +101,11 @@ impl State {
     }
 
     fn normal_reply(&mut self, request: &CapturedRequest) -> Reply {
+        if let Some(reply) = power::reply(&mut self.instances, request)
+            .or_else(|| templates::reply(&mut self.templates, &self.instances, request))
+        {
+            return reply;
+        }
         let id = request.path.strip_prefix("/v1/instances/").unwrap_or("");
         match (request.method.as_str(), request.path.as_str()) {
             ("POST", INSTANCES) => {

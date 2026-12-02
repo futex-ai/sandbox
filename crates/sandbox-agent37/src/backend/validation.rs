@@ -9,8 +9,8 @@ use crate::{
     catalogue,
     config::{Agent37AdapterConfig, canonical},
     control::{CreateInstance, InstanceSettings, LifetimeSettings, ManagedTokenOverrides},
-    error::Error as AdapterError,
     runtime_conventions::{MAX_IDLE_SECONDS, MIN_IDLE_SECONDS},
+    snapshot_name::SnapshotName,
 };
 
 use super::identity::MetadataKeys;
@@ -30,17 +30,16 @@ pub(super) fn create_instance(
             policy: request.network.clone(),
         });
     }
-    if request.snapshot_provider_ref.is_some() {
+    if let Some(reference) = &request.snapshot_provider_ref {
         if request.consumer == SandboxConsumer::Browser {
             return Err(Error::RuntimeConsumerRequired {
                 resource: ResourceKind::Snapshot,
                 consumer: request.consumer,
             });
         }
-        return Err(Error::internal_with(
-            AdapterError::UnsupportedSnapshotRestore,
-            "Agent37 create request",
-        ));
+        if let Err(error) = SnapshotName::from_ref(config, reference) {
+            return Err(Error::internal_with(error, "Agent37 create request"));
+        }
     }
     let one_shot_seconds = one_shot_seconds(request.lifetime)?;
     let profile = config
@@ -62,7 +61,10 @@ pub(super) fn create_instance(
     };
 
     let settings = InstanceSettings {
-        template: profile.template.clone(),
+        template: request.snapshot_provider_ref.as_ref().map_or_else(
+            || profile.template.clone(),
+            |reference| reference.as_str().to_owned(),
+        ),
         resources,
         instance_type: profile.instance_type,
         region: profile.region,

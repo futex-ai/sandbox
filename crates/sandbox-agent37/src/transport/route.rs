@@ -5,7 +5,7 @@ use std::time::Duration;
 use reqwest::Method;
 use serde::Deserialize;
 
-use crate::error::Error;
+use crate::{error::Error, snapshot_name::SnapshotName};
 
 #[derive(Deserialize, Eq, Hash, PartialEq)]
 #[serde(try_from = "String")]
@@ -48,6 +48,11 @@ pub(crate) enum Route<'a> {
     List,
     Inspect(&'a InstanceId),
     Destroy(&'a InstanceId),
+    Sleep(&'a InstanceId),
+    Start(&'a InstanceId),
+    CaptureSnapshot(&'a InstanceId),
+    InspectTemplate(&'a SnapshotName),
+    DeleteTemplate(&'a SnapshotName),
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "the exec capability uses this route")
@@ -70,6 +75,31 @@ impl Route<'_> {
                 Method::DELETE,
                 format!("/v1/instances/{}", id.as_str()),
             ),
+            Self::Sleep(id) => (
+                Plane::Control,
+                Method::POST,
+                format!("/v1/instances/{}/sleep", id.as_str()),
+            ),
+            Self::Start(id) => (
+                Plane::Control,
+                Method::POST,
+                format!("/v1/instances/{}/start", id.as_str()),
+            ),
+            Self::CaptureSnapshot(id) => (
+                Plane::Control,
+                Method::POST,
+                format!("/v1/instances/{}/snapshot", id.as_str()),
+            ),
+            Self::InspectTemplate(name) => (
+                Plane::Control,
+                Method::GET,
+                format!("/v1/templates/{}", name.as_str()),
+            ),
+            Self::DeleteTemplate(name) => (
+                Plane::Control,
+                Method::DELETE,
+                format!("/v1/templates/{}", name.as_str()),
+            ),
             Self::Exec(id) => (
                 Plane::Exec,
                 Method::POST,
@@ -89,6 +119,7 @@ impl Route<'_> {
     pub(crate) fn timeout(self, create_timeout_seconds: u32) -> Duration {
         let seconds = match self {
             Self::Create => u64::from(create_timeout_seconds),
+            Self::Sleep(_) | Self::Start(_) => 120,
             Self::Exec(_) => 900,
             _ => 60,
         };

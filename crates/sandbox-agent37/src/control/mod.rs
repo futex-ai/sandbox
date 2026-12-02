@@ -1,10 +1,14 @@
-//! Agent37 instance calls, response envelopes, and start refusals.
+//! Agent37 instance and template calls, response envelopes, and start refusals.
 
 mod client;
+mod power;
 mod refusal;
+mod templates;
 mod types;
 
 pub(crate) use client::{ControlApi, ControlClient};
+pub(crate) use power::{PowerAction, PowerOutcome};
+pub(crate) use templates::{Template, TemplateRevision, TemplateScope, TemplateStatus};
 pub(crate) use types::{
     CreateInstance, Instance, InstanceSettings, InstanceStatus, LifetimeSettings,
     ManagedTokenOverrides, Metadata,

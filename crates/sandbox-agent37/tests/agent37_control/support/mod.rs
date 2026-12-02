@@ -12,10 +12,13 @@ use sandbox_interface::{
 };
 use uuid::Uuid;
 
+mod power;
 mod server;
+mod templates;
 mod tls;
 mod wire;
 
+pub(super) mod assertions;
 pub(super) use server::{FakeServer, instance_for};
 pub(super) use wire::Reply;
 
@@ -28,6 +31,7 @@ pub(super) const INSTANCES: &str = "/v1/instances";
 pub(super) struct Fixture {
     pub(super) server: FakeServer,
     pub(super) backend: Agent37SandboxBackend,
+    pub(super) pacer: Arc<power::RecordingPacer>,
 }
 
 impl Fixture {
@@ -38,10 +42,16 @@ impl Fixture {
     pub(super) async fn with_config(config: Agent37AdapterConfig, now: u64) -> Self {
         let server = FakeServer::start().await;
         let config = config.with_origins(&server.origin, &server.origin).unwrap();
+        let pacer = Arc::new(power::RecordingPacer::default());
         let backend = Agent37SandboxBackend::with_trust_root(config, &server.root_pem)
             .unwrap()
-            .with_clock(Arc::new(FixedClock(now)));
-        Self { server, backend }
+            .with_clock(Arc::new(FixedClock(now)))
+            .with_pacer(pacer.clone());
+        Self {
+            server,
+            backend,
+            pacer,
+        }
     }
 }
 

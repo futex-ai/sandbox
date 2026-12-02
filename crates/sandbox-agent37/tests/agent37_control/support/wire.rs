@@ -21,6 +21,7 @@ pub(crate) struct Reply {
     headers: Vec<(&'static str, String)>,
     chunked: bool,
     stall: bool,
+    disconnect: bool,
 }
 
 impl Reply {
@@ -35,6 +36,7 @@ impl Reply {
             headers: Vec::new(),
             chunked: false,
             stall: false,
+            disconnect: false,
         }
     }
 
@@ -61,6 +63,14 @@ impl Reply {
         Self {
             stall: true,
             ..Self::raw(status, Vec::new())
+        }
+    }
+
+    /// Drops the connection after capture, before writing a response.
+    pub(crate) fn disconnect() -> Self {
+        Self {
+            disconnect: true,
+            ..Self::raw(200, Vec::new())
         }
     }
 }
@@ -109,6 +119,10 @@ async fn read_chunk(stream: &mut (impl AsyncRead + Unpin), bytes: &mut Vec<u8>) 
 }
 
 pub(super) async fn write(stream: &mut (impl AsyncWrite + Unpin), reply: Reply) {
+    if reply.disconnect {
+        let _ = stream.shutdown().await;
+        return;
+    }
     let mut head = format!(
         "HTTP/1.1 {} Fixture\r\nContent-Type: application/json\r\nConnection: close\r\n",
         reply.status

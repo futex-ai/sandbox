@@ -106,13 +106,13 @@ impl SandboxLifecycle for Agent37SandboxBackend {
     }
 
     async fn inspect_sandbox(&self, provider_ref: ProviderRef) -> Result<BackendSandbox> {
-        let id = self.result(InstanceId::try_from(provider_ref.as_str().to_owned()))?;
+        let id = self.instance_id(&provider_ref)?;
         let instance = self.result(self.control.inspect(&id).await)?;
         self.sandbox(instance, &self.metadata_keys())
     }
 
     async fn destroy_sandbox(&self, provider_ref: ProviderRef) -> Result<()> {
-        let id = self.result(InstanceId::try_from(provider_ref.as_str().to_owned()))?;
+        let id = self.instance_id(&provider_ref)?;
         self.result(self.control.destroy(&id).await)
     }
 }
@@ -125,7 +125,13 @@ impl Agent37SandboxBackend {
         }
     }
 
-    fn metadata_keys(&self) -> MetadataKeys<'_> {
+    /// Validates a provider reference before it enters a control route.
+    pub(super) fn instance_id(&self, provider_ref: &ProviderRef) -> Result<InstanceId> {
+        self.result(InstanceId::try_from(provider_ref.as_str().to_owned()))
+    }
+
+    /// Uses the deployment's metadata prefix for reads and writes.
+    pub(super) fn metadata_keys(&self) -> MetadataKeys<'_> {
         MetadataKeys::new(self.config.runtime_conventions().metadata_key_prefix())
     }
 
@@ -143,14 +149,16 @@ impl Agent37SandboxBackend {
         })
     }
 
-    fn result<T>(&self, result: AdapterResult<T>) -> Result<T> {
+    /// Converts an instance control result to the shared lifecycle result.
+    pub(super) fn result<T>(&self, result: AdapterResult<T>) -> Result<T> {
         match result {
             Ok(value) => Ok(value),
             Err(error) => Err(self.failure(error)),
         }
     }
 
-    fn failure(&self, error: AdapterError) -> Error {
+    /// Maps an instance control failure to the shared lifecycle error.
+    pub(super) fn failure(&self, error: AdapterError) -> Error {
         match error {
             AdapterError::Unavailable => Error::BackendUnavailable {
                 backend_id: self.backend_id().to_owned(),

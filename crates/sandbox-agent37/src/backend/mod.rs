@@ -13,18 +13,25 @@ mod clock;
 mod identity;
 mod lifecycle;
 mod mapping;
+mod pacing;
+mod resumable;
+mod snapshot_identity;
+mod snapshots;
 mod validation;
 
 pub use clock::Agent37Clock;
 use clock::SystemClock;
+pub use pacing::Agent37Pacer;
+use pacing::TokioPacer;
 
-/// Agent37 implementation of the sandbox lifecycle capability.
+/// Agent37 lifecycle, resumable lifecycle, and saved snapshots.
 pub struct Agent37SandboxBackend {
     config: Agent37AdapterConfig,
     control: Arc<dyn ControlApi>,
     #[expect(dead_code, reason = "the exec capability uses this client")]
     exec: HttpsClient,
     clock: Arc<dyn Agent37Clock>,
+    pacer: Arc<dyn Agent37Pacer>,
 }
 
 impl Agent37SandboxBackend {
@@ -46,6 +53,7 @@ impl Agent37SandboxBackend {
             control: Arc::new(ControlClient(control)),
             exec,
             clock: Arc::new(SystemClock),
+            pacer: Arc::new(TokioPacer),
         })
     }
 
@@ -53,6 +61,13 @@ impl Agent37SandboxBackend {
     #[must_use]
     pub fn with_clock(mut self, clock: Arc<dyn Agent37Clock>) -> Self {
         self.clock = clock;
+        self
+    }
+
+    /// Uses the supplied pacer for waits between lifecycle polls.
+    #[must_use]
+    pub fn with_pacer(mut self, pacer: Arc<dyn Agent37Pacer>) -> Self {
+        self.pacer = pacer;
         self
     }
 

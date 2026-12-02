@@ -1,4 +1,4 @@
-//! Agent37 Cloud lifecycle for the provider-neutral sandbox interface.
+//! Agent37 Cloud lifecycle and saved snapshots for the sandbox interface.
 
 mod backend;
 mod catalogue;
@@ -7,9 +7,10 @@ mod control;
 mod error;
 mod profile;
 mod runtime_conventions;
+mod snapshot_name;
 mod transport;
 
-pub use backend::{Agent37Clock, Agent37SandboxBackend};
+pub use backend::{Agent37Clock, Agent37Pacer, Agent37SandboxBackend};
 pub use catalogue::Agent37Shape;
 pub use config::Agent37AdapterConfig;
 pub use error::Error as Agent37AdapterError;
