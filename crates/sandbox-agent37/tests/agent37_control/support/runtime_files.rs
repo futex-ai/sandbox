@@ -16,7 +16,7 @@ const STAGED_CHUNK: usize = 4 * 1024 * 1024;
 
 #[derive(Default)]
 pub(super) struct FileStaging {
-    chunks: BTreeMap<usize, Vec<u8>>,
+    pub(super) chunks: BTreeMap<usize, Vec<u8>>,
     verified: Option<Vec<u8>>,
 }
 

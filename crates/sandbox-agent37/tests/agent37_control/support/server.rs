@@ -6,7 +6,7 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, mpsc};
 use tokio::task::{JoinHandle, JoinSet};
 
 use super::{
@@ -17,6 +17,8 @@ use super::{
     templates, tls,
     wire::{self, CapturedRequest, Reply},
 };
+
+mod terminal_access;
 
 pub(crate) struct FakeServer {
     pub(crate) origin: String,
@@ -35,6 +37,7 @@ struct State {
     next_id: usize,
     runtime: RuntimeState,
     change: Arc<Notify>,
+    exec_gates: Option<mpsc::UnboundedSender<Arc<Notify>>>,
 }
 
 impl FakeServer {
@@ -108,6 +111,13 @@ impl FakeServer {
             .runtime
             .faults
             .push_back((action, fault));
+    }
+
+    /// Lets a test release each exec response after advancing its clock.
+    pub(crate) fn gate_exec_replies(&self) -> mpsc::UnboundedReceiver<Arc<Notify>> {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        self.state.lock().unwrap().exec_gates = Some(sender);
+        receiver
     }
 
     /// Provides the poll replies for a launched process.
@@ -209,10 +219,18 @@ impl Drop for FakeServer {
 
 impl State {
     fn handle(&mut self, request: CapturedRequest) -> Reply {
-        let reply = self
+        let mut reply = self
             .replies
             .pop_front()
             .unwrap_or_else(|| self.normal_reply(&request));
+        if let Some(gates) = self.exec_gates.as_ref()
+            && request.method == "POST"
+            && request.path.ends_with("/exec")
+        {
+            let gate = Arc::new(Notify::new());
+            gates.send(gate.clone()).unwrap();
+            reply = reply.after(Some(gate));
+        }
         self.requests.push(request);
         self.change.notify_one();
         reply

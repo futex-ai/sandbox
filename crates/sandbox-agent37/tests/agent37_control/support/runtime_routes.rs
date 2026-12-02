@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use super::{
     API_KEY, runtime_files, runtime_frames, runtime_image,
     runtime_state::{Fault, Process, RuntimeState},
+    terminal_routes::{self, TerminalAction},
     wire::{CapturedRequest, Reply},
 };
 
@@ -23,6 +24,7 @@ pub(crate) enum Action {
     Ack,
     Terminate,
     Abandon,
+    Terminal(TerminalAction),
     FileUpload,
     Download,
     Read,
@@ -54,12 +56,21 @@ pub(super) fn handle(
     assert!(request.raw_body.len() <= 1_000_000);
     let user = request.body.get("user").and_then(Value::as_str);
     match action {
-        Action::Controller | Action::Upload | Action::FileUpload => assert_eq!(user, None),
+        Action::Controller
+        | Action::Upload
+        | Action::FileUpload
+        | Action::Terminal(TerminalAction::InputKey | TerminalAction::StageInput) => {
+            assert_eq!(user, None);
+        }
         _ => assert_eq!(user, Some("root")),
     }
     assert_eq!(
         request.body.get("background").and_then(Value::as_bool),
-        (action == Action::Launch).then_some(true)
+        matches!(
+            action,
+            Action::Launch | Action::Terminal(TerminalAction::Supervise)
+        )
+        .then_some(true)
     );
     let name = request.body["name"].as_str().unwrap();
     assert!((1..=128).contains(&name.len()));
@@ -92,6 +103,10 @@ pub(super) fn handle(
         row["status"] = json!("running");
     }
     let reply = apply(state, instance, action, &args);
+    let reply = match &fault {
+        Some(Fault::DispatchedReply(reply)) => reply.clone(),
+        _ => reply,
+    };
     state
         .named
         .insert(key, (request.raw_body.clone(), reply.clone()));
@@ -121,10 +136,7 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
             staged.bytes.extend(STANDARD.decode(&args[4]).unwrap());
             assert!(staged.bytes.len() <= total);
             if staged.bytes.len() == total {
-                let digest: String = Sha256::digest(&staged.bytes)
-                    .iter()
-                    .map(|byte| format!("{byte:02x}"))
-                    .collect();
+                let digest = digest(&staged.bytes);
                 assert_eq!(digest, args[3]);
                 let bundle: Value = serde_json::from_slice(&staged.bytes).unwrap();
                 assert_eq!(bundle["attempt"], attempt);
@@ -183,6 +195,7 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
             state.attempts.remove(&args[2]);
             finished(0, "")
         }
+        Action::Terminal(action) => terminal_routes::apply(state, instance, action, args),
         Action::ImageScrub | Action::ImageQuiesce | Action::ImageStaging | Action::ImageMeasure => {
             finished(0, runtime_image::acknowledgment(action))
         }
@@ -201,6 +214,13 @@ pub(super) fn finished(exit_code: i32, stdout: &str) -> Reply {
     )
 }
 
+pub(super) fn digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 fn parse(command: &str) -> (Action, Vec<String>) {
     let (_, body) = command
         .split_once("'import base64;exec(base64.b64decode(\"")
@@ -208,6 +228,9 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     let (source, suffix) = body.split_once("\"))'").unwrap();
     let source = String::from_utf8(STANDARD.decode(source).unwrap()).unwrap();
     let args = shell_arguments(suffix);
+    if let Some((action, inner)) = terminal_routes::wrapped_action(&source, &args) {
+        return (Action::Terminal(action), inner);
+    }
     if let Some(action) = runtime_image::action(&source, &args) {
         return (action, args);
     }
@@ -233,6 +256,7 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     ]
     .into_iter()
     .find_map(|(marker, action)| source.contains(marker).then_some(action))
+    .or_else(|| terminal_routes::parse(&source, &args).map(Action::Terminal))
     .unwrap_or_else(|| match args.last().unwrap().as_str() {
         "supervise" => Action::Launch,
         "release" => Action::Release,
