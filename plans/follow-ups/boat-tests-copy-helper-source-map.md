@@ -84,6 +84,9 @@
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     loader, `loader.py`. If its option B adds a helper module, the copied
     source map must get it too, until option A here lands.
+  - `plans/follow-ups/agent37-offline-tests-skip-sent-commands.md`: the
+    same cause in the Agent37 tests, which run helpers with inputs that the
+    tests build themselves. Neither item waits for the other.
 - **Recommendation:** A. It removes the copy with one small change, as the
   image helpers already do.
 - **Action:** fix after merge, apply A, because the problem is in test and

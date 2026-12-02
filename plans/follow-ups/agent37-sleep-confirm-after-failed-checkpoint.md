@@ -11,7 +11,7 @@
 - **Location:** `crates/sandbox-agent37/src/backend/resumable.rs:89-105`,
   `crates/sandbox-agent37/src/backend/resumable.rs:129-131`,
   `crates/sandbox-agent37/src/control/power.rs:40-55`,
-  `docs/agent37-adapter.md:361-363`.
+  `docs/agent37-adapter.md:389-391`.
 - **Reason:** It needs a lost sleep answer and a failed checkpoint in the
   same pause, and the instance sleeps later on its own idle timeout.
 
@@ -30,7 +30,7 @@
   - Pause confirms as soon as a read shows `sleeping` or `stopped`
     (`resumable.rs:129-131`, used at `:89-95`). The adapter doc states this
     rule: pause "succeeds on `sleeping` or `stopped`, also when its own sleep
-    put the instance there" (`docs/agent37-adapter.md:361-363`).
+    put the instance there" (`docs/agent37-adapter.md:389-391`).
   - The resumable lane decided on 2 December 2026 that pause treats `sleeping`
     and `stopped` as paused and sends nothing then.
   - A `200` sleep answer and a `502 memory_not_saved` answer both come after

@@ -18,7 +18,7 @@
   `crates/sandbox-boat/src/files/read.rs:47`, `docs/boat-runtime.md:169-174`,
   `crates/sandbox-agent37/src/runtime/terminal.rs:76-91`,
   `crates/sandbox-agent37/src/runtime/attempt.rs:212-251`,
-  `crates/sandbox-agent37/src/process/reader.rs:99-110`.
+  `crates/sandbox-agent37/src/process/reader.rs:106-117`.
 - **Reason:** The case is rare, and the fix adds a trusted deletion path to
   the shared bootstrap, outside the terminal work.
 
@@ -106,7 +106,8 @@
       exec fails, the staging stays too. For terminal input, that staging
       holds the input bytes.
     - A process run that cannot prove that its supervisor stopped hands
-      cleanup to the supervisor (`crates/sandbox-agent37/src/process/reader.rs:99-110`).
+      cleanup to the supervisor
+      (`crates/sandbox-agent37/src/process/reader.rs:106-117`).
     - `docs/agent37-adapter.md`, section "Image Preparation, Terminals, And
       Screens", states the terminal cases.
     - Option D, built in the shared bootstrap and abandon helpers, also
@@ -222,6 +223,14 @@
     `crates/sandbox-boat/src/trusted_runtime/helpers/loader.py`. Its option B
     adds a module to the source lists at `loader.py:82-89`. The changes do
     not conflict.
+  - `plans/follow-ups/agent37-process-results-wait-for-cleanup.md`: the
+    Agent37 process reader. Its option B moves the delegation path that the
+    Agent37 facts here cite (`reader.rs:106-117`) into a cleanup worker.
+    Neither item waits for the other.
+  - `plans/follow-ups/agent37-exec-delivery-evidence-opt-in.md`: its option
+    B lets the Agent37 terminal launch remove a launch bundle that no send
+    delivered, one of the Agent37 cases here. Neither item waits for the
+    other.
 - **Recommendation:** D. It covers every attempt kind that a stop can
   strand, not only detached starts.
 - **Action:** fix after merge, apply D, because the case is rare and the

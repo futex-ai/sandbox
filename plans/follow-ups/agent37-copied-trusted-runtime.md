@@ -11,9 +11,9 @@
   `crates/sandbox-agent37/src/lib.rs:17-23`,
   `crates/sandbox-agent37/tests/trusted_runtime/entry.rs:3-12`,
   `crates/sandbox-agent37/tests/trusted_runtime/mod.rs:9`,
-  `crates/sandbox-agent37/src/runtime/file.rs:24`,
-  `crates/sandbox-agent37/src/runtime/terminal_action.rs:15-21`,
-  `crates/sandbox-agent37/src/runtime/resize.rs:14-18`,
+  `crates/sandbox-agent37/src/runtime/file.rs:25`,
+  `crates/sandbox-agent37/src/runtime/terminal_action.rs:18-24`,
+  `crates/sandbox-agent37/src/runtime/resize.rs:15-23`,
   `crates/sandbox-agent37/README.md` (section "Trusted Runtime" and the copy
   rule under "Development"), `crates/sandbox-runtime-assets/src/lib.rs:1-8`.
 - **Reason:** The shared helpers are not on `main` yet. Their source commit
@@ -61,16 +61,22 @@
     the copy. It declares `extern crate self as sandbox_runtime_assets;` and
     includes `../../src/trusted_runtime/mod.rs` with a `#[path]` attribute.
   - `src/lib.rs:17-23` declares the copy with `#[expect(dead_code)]` for
-    seven unused copied items: `WRITE_REVOKED`, `TERMINAL_DELIVERY_UNKNOWN`,
+    eight unused copied items: `WRITE_REVOKED`, `TERMINAL_DELIVERY_UNKNOWN`,
     `RECONCILIATION_FAILED`, `image::MEASURE`, `layout::DEFAULT_WORKLOAD_USER`,
-    `RuntimeLayout::terminal_storage_path`, and `TerminalIdentity::log_path`.
+    `layout::DRIVE_PATHS`, `RuntimeLayout::terminal_storage_path`, and
+    `TerminalIdentity::log_path`. `layout::DRIVE_PATHS` became unused on
+    2 December 2026, when the Agent37 image scrub moved to absent drive
+    paths below its state root.
   - About 20 Agent37 modules import `crate::trusted_runtime`. Four places
-    include copied helper sources by path: `src/runtime/file.rs:24` and
-    `src/runtime/terminal_action.rs:21` include `loader.py`,
-    `src/runtime/terminal_action.rs:17` includes `terminal_storage.py`, and
-    `src/runtime/resize.rs:15` includes `process.py`. The Agent37 tests also
-    include copied sources by path, for example
-    `tests/trusted_runtime/local_tests.rs:22-31`.
+    include copied helper sources by path: `src/runtime/file.rs:25` and
+    `src/runtime/terminal_action.rs:24` include `loader.py`,
+    `src/runtime/terminal_action.rs:20` includes `terminal_storage.py`, and
+    `src/runtime/resize.rs:19` includes `process.py`. That last include
+    builds the hidden public constant
+    `Agent37SandboxBackend::RESIZE_PROCESS_SOURCE`, which the Linux resize
+    fixture also stages (`tests/trusted_runtime/local_tests.rs:79`). The
+    Agent37 tests also include copied sources by path, for example
+    `tests/trusted_runtime/local_tests.rs:24-32`.
   - On `main`, `crates/sandbox-runtime-assets/src/lib.rs` exports only
     `REGULAR_FILE_WRITE` and `REGULAR_FILE_CLEANUP`. At `0a409dd` it also
     declares `pub mod trusted_runtime;`, but `loader.py`, `process.py`, and
@@ -169,6 +175,11 @@
   - `plans/follow-ups/resize-deadline-test-flaky.md`: the copied resize
     deadline fixture already has the fix that the Boat copy lacks. The swap
     deletes the Agent37 copy of that test. Neither item waits for the other.
+  - `plans/follow-ups/agent37-offline-tests-skip-sent-commands.md`: its
+    option C builds an offline executor on the harness of
+    `tests/trusted_runtime/`, which option B here partly deletes, and it
+    uses `RESIZE_PROCESS_SOURCE`, whose include option B moves. Neither item
+    waits for the other.
 - **Recommendation:** B. It ends the drift and keeps every Agent37 wrapper.
 - **Action:** fix after merge, apply B, because the shared helpers must reach
   `main` before the swap can import them.

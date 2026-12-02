@@ -9,11 +9,11 @@
   its review and deferred this wider fix for every other upload.
 - **Location:** `crates/sandbox-agent37/src/runtime/attempt.rs:138-201`,
   `crates/sandbox-agent37/src/runtime/command.rs:7-23`,
-  `crates/sandbox-agent37/src/runtime/file.rs:100-106`,
-  `crates/sandbox-agent37/src/runtime/terminal_transfer.rs:32-103`,
-  `crates/sandbox-agent37/src/runtime/terminal_transfer.rs:162-180`,
+  `crates/sandbox-agent37/src/runtime/file.rs:96-102`,
+  `crates/sandbox-agent37/src/runtime/terminal_transfer.rs:28-98`,
+  `crates/sandbox-agent37/src/runtime/terminal_transfer.rs:101-119`,
   `crates/sandbox-agent37/src/runtime/helpers/terminal_input_bundle.py:44-83`,
-  `docs/agent37-adapter.md:455-459`.
+  `docs/agent37-adapter.md:495-499`.
 - **Reason:** The data reaches mostly the account that receives it anyway,
   and the fix changes the upload path of every attempt and the bundle digest
   of the shared loader.
@@ -32,7 +32,7 @@
     text (`command.rs:7-23`).
   - `Attempt::upload` sends the bundle in pieces of at most 64 KiB, each as a
     base64 argument of an upload exec (`attempt.rs:154-201`). A file write
-    sends each file chunk the same way (`file.rs:100-106`). Each upload exec
+    sends each file chunk the same way (`file.rs:96-102`). Each upload exec
     also carries the unkeyed SHA-256 digest of its piece.
   - So the manifest of each process, read-only run, terminal launch, and
     image step, and each chunk of a file write, appear in the command line of
@@ -45,9 +45,9 @@
     lines of other accounts.
   - Terminal input is masked since commit `9e5748d` and the follow-up
     commit `9191c36`. A controller exec creates a 32-byte key in private
-    staging and returns it only in its reply (`terminal_transfer.rs:81-103`).
+    staging and returns it only in its reply (`terminal_transfer.rs:77-98`).
     Each chunk travels masked with a SHA-256 key stream
-    (`terminal_transfer.rs:162-180`), and the staging command carries only a
+    (`terminal_transfer.rs:101-119`), and the staging command carries only a
     digest keyed with that key. The input bundle carries a placeholder, and a
     root wrapper writes the real size and digest into private staging
     (`terminal_input_bundle.py:44-83`).
@@ -62,7 +62,7 @@
     before delivery. A process of another non-root account, which only the
     deployment template can run, can read environment values that it could
     not read from the running process.
-  - `docs/agent37-adapter.md:455-459` states the exposure.
+  - `docs/agent37-adapter.md:495-499` states the exposure.
 - **Problem:** Process manifests and file chunks travel in base64 in exec
   command text, which other processes in the instance can read while the
   upload runs.

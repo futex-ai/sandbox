@@ -22,7 +22,7 @@
   `crates/sandbox-agent37/src/trusted_runtime/helpers/common.py:141-169`,
   `crates/sandbox-agent37/src/trusted_runtime/helpers/screen_resize_supervisor.py:18-23`,
   `crates/sandbox-agent37/src/runtime/helpers/resize_process.py:1-33`,
-  `crates/sandbox-agent37/src/runtime/resize.rs:14-56`.
+  `crates/sandbox-agent37/src/runtime/resize.rs:15-61`.
 - **Reason:** Both findings are Medium and Rare, and the fix moves resize
   supervision into the trusted runner with new frames and real-UID tests,
   which is more than a day of work.
@@ -107,8 +107,8 @@
   - Commit `67153d3` of 2026-12-02 avoids the defect on the Agent37 resize
     path without an edit of the copied files:
     - The resize bundle runs `crates/sandbox-agent37/src/runtime/helpers/resize_process.py`
-      after the copied `process.py` (`crates/sandbox-agent37/src/runtime/resize.rs:14-18`,
-      `:41-56`).
+      after the copied `process.py`
+      (`crates/sandbox-agent37/src/runtime/resize.rs:15-23`, `:46-61`).
     - That source replaces `terminate_group` with a function that does
       nothing. So no runner stop kills the supervisor, and the supervisor's
       own deadline stops a late helper with its group and reports 124.

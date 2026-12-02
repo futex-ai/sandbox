@@ -87,6 +87,11 @@ any request:
 - A shape or a disk that the type does not offer, as [Sizes](#sizes) says.
 - A `mount_path` that is not absolute, or that has an empty, `.`, or `..`
   part. So `/` fails too.
+- A `mount_path` that is `/tmp` or `/var/tmp`, or a direct child of either.
+  The image scrub removes each workload-owned entry at the top of those
+  directories, so it would delete the workspace. Rejected alternative: a
+  scrub that skips the workspace, which needs an Agent37 copy of the shared
+  cleanup loop.
 
 The neutral defaults are type `default`, region `us`, and `mount_path`
 `/workspace`. So caller data lives on the billed disk, not on the shared
@@ -117,9 +122,10 @@ The template belongs to the deployment and meets these requirements:
   other account can write.
 - Its first process runs for the life of the instance, as Agent37 requires
   for an image that serves no port.
-- No process listens on a port, an abstract Unix socket, or a pathname Unix
-  socket that the workload can connect to. The SSH server is the only
-  exception: a root `/usr/sbin/sshd` or `/usr/bin/sshd` on TCP port 22022.
+- No process listens on a TCP or UDP port or holds a listening or datagram
+  Unix socket, also a socket that the workload cannot reach. The SSH server
+  is the only exception: a root `/usr/sbin/sshd` or `/usr/bin/sshd` on TCP
+  port 22022.
 - A screen template also has the screen helper at the configured path.
 
 `agent37-base` and the agent templates serve "a shell in the container" on
@@ -147,30 +153,41 @@ Each trusted bootstrap refuses runtime work in these cases:
   or the trusted state. It also fails when an account other than root and
   the workload owns it. A directory above it that another account owns, or
   in which another account can rename entries, fails too.
-- The root listener guard finds a socket that an account other than the
-  workload owns. The guard checks TCP and UDP listeners, abstract Unix
-  sockets, and pathname Unix sockets that the workload can connect to. A
-  socket whose owner the guard cannot prove counts as foreign. The root SSH
-  server on port 22022 is the only exception.
+- The root listener guard finds a foreign socket: a TCP or UDP listener, or
+  a listening or datagram Unix socket, abstract or pathname, that a process
+  of another account holds. It refuses such a socket also when the workload
+  cannot reach it. It has two exceptions. One is the root SSH server on TCP
+  port 22022. The other is an adapter terminal socket: every holder is root,
+  the bind path names a descriptor of the holder, that descriptor of each
+  holder is the private terminal directory of the trusted state, and that
+  directory holds the socket as a root socket with one link.
 - A self-check fails. The self-checks cover the system calls that the helpers
   need under gVisor, the `/proc` permissions, and the socket owner map. They
   also check the managed-token override in the exec environments of the
-  controller and of root, and in the first process.
+  controller and of root, and in the first process. The socket owner map
+  fails when a socket table is ambiguous or changes between two reads, and
+  when a socket has no holder.
 
 A refusal returns an internal error with a typed cause: the default account,
 the account privileges, a listener, or a self-check. After the one-shot
 deadline, a bootstrap returns
 `SandboxStateConflict { state: Destroying }` instead. The guard runs at each
-bootstrap and before each embed link mint. A service that starts between two
+bootstrap and before each embed link mint. Before the workload account
+exists, it treats every socket as foreign. A service that starts between two
 checks can serve workload processes that already run, with the rights of its
 account. Every later check refuses work. This residual risk stays.
+
+Rejected alternative: accept a foreign pathname socket that the workload
+cannot reach. A path is only one name of a socket, so a renamed socket, a
+bind mount, or a bind through `/proc/self/fd` can hide a reachable socket.
 
 The docs say that the entrypoint is PID 1 and that no init system runs.
 Agent37 said that systemd runs today on a `vm` instance with the entrypoint
 `unshare --pid --fork --mount-proc /lib/systemd/systemd`. Agent37 also said
 that until native boot ships, `systemctl` runs over exec with the prefix
 `nsenter -t $(pgrep -o -x systemd) -p -m systemctl ...`. The adapter needs no
-init system. A template with systemd must still pass the listener guard.
+init system. A template that runs systemd fails the listener guard, because
+systemd holds Unix sockets as root.
 
 ## Secrets And Network
 
@@ -245,10 +262,10 @@ data. Create has no idempotency key.
 
 The create `metadata` holds the deployment, profile, owner, consumer,
 lifetime, size, network policy, snapshot selection, operation, sandbox, and
-correlation values under the configured prefix. It also holds a digest of
-the create settings, so that a later read finds drift without the current
-profile. Agent37 answers `201` once the instance is `running`. The create
-timeout covers a `vm` boot, so that fewer creates become ambiguous.
+correlation values under the configured prefix. It also holds a version 1
+digest of the create settings, so that a later read finds drift without the
+current profile. Agent37 answers `201` once the instance is `running`. The
+create timeout covers a `vm` boot, so that fewer creates become ambiguous.
 
 Only these exact codes in the control-plane error object prove that no
 instance started:
@@ -269,19 +286,30 @@ the requested template, `type`, `region`, `mount_path`, resources, lifetime
 settings, and metadata. Its `network` must read `allow-all`, and it must have
 no public port. A mismatch is delivery-ambiguous, never success.
 
-Recovery never sends a create. The instance list has no filter and no
-documented paging, so recovery reads all of it. It adopts exactly one
-instance whose metadata matches the original request exactly. Zero matches
-stay in progress. Several matches or a conflicting identity fail closed. A
-fork keeps the metadata of its source, so a fork of an adapter instance makes
-recovery fail closed.
+Recovery never sends a create, and it reads no profile. It validates the
+original request as create does, except that it checks only the form of the
+profile name and checks a size against the published shapes. The instance
+list has no filter and no documented paging, so recovery reads all of it.
+Each instance whose operation, correlation, or sandbox value matches the
+request is a candidate. Recovery adopts one candidate only when its metadata
+holds exactly the request values and one version 1 settings digest. A later
+change of the idle timeout or of a profile changes no request value. So
+recovery still finds the original instance, also after the deployment
+removes its profile. Zero candidates stay in progress. Several candidates or
+a conflicting identity fail closed.
 
-When the one match fails another check after create, recovery adopts it as
-`Failed`, so that the caller destroys it. A different network policy returns
-`SandboxNetworkPolicyMismatch` instead. A `502 provisioning_failed` create
-can leave a `failed` instance, which recovery adopts as `Failed`. An invalid
-row, a repeated instance ID, or a list above 16 MiB is retryable
-`BackendUnavailable`, never zero matches.
+A fork copies the metadata of its source. Recovery fails closed while the
+source and a fork both match. When the source is gone, a fork can be the only
+match, and recovery adopts it. So an operator who forks an adapter instance
+must give the fork metadata with no key under the configured metadata prefix.
+A fork that keeps the deployment key also shows in managed inventory.
+
+When the live settings of the one match differ from its settings digest,
+recovery adopts it as `Failed`, so that the caller destroys it. A different
+network policy returns `SandboxNetworkPolicyMismatch` instead. A
+`502 provisioning_failed` create can leave a `failed` instance, which
+recovery adopts as `Failed`. An invalid row, a repeated instance ID, or a
+list above 16 MiB is retryable `BackendUnavailable`, never zero matches.
 
 Managed inventory lists the instances that have the requested deployment in
 their metadata. It returns the recognized sandbox ID, operation ID, consumer,
@@ -295,8 +323,8 @@ follows:
 - For `IdleAutoPause`, `sleeping`, `waking`, `stopping`, and `stopped` are
   `Paused`. [Lifetimes](#lifetimes) gives the one-shot states.
 - `failed` is `Failed`, `deleting` is `Destroying`, and `deleted` is
-  `Destroyed`. An instance whose settings conflict with its metadata is
-  `Failed`.
+  `Destroyed`. An instance whose live settings differ from its settings
+  digest is `Failed`.
 - A `404` returns `NotFound`, because Agent37 gives the same answer for a
   deleted, an unknown, and a foreign instance.
 
@@ -345,8 +373,8 @@ resumable probe. Another is a deadline without the provider net, which bills
 an abandoned sandbox without limit.
 
 Before its deadline, a one-shot sandbox that Agent37 reports as `sleeping`,
-`waking`, `stopping`, or `stopped` is `Failed`. The adapter never sleeps,
-wakes, or starts a one-shot sandbox, as
+`waking`, `stopping`, or `stopped` is `Failed`. The adapter sends no sleep
+or start to a one-shot sandbox, and its calls must not wake it, as
 [Pause, Resume, And Wakes](#pause-resume-and-wakes) says. No access moves
 the deadline, because the adapter derives it from `created`. See
 [auto-sleep](https://www.agent37.com/docs/agents-api/instance-auto-sleep.md)
@@ -406,8 +434,15 @@ instance before its first exec or link request:
 - On a `stopping`, `stopped`, or `failed` instance, the call fails with
   `SandboxStateConflict` before any exec.
 
-A sleep can still start between the read and the exec. The exec then wakes
-the instance.
+A sleep can still start after the read, before any exec of the call. That
+exec then wakes the instance, because Agent37 has no exec that refuses a
+sleeping instance. Some calls must not wake the instance: a read-only exec,
+image preparation, a screen resize with a caller deadline, and every call on
+a one-shot sandbox. Such a call stops on an exec answer that shows that the
+instance is not running: `503 wake_failed`, `503 wake_timeout`, or
+`400 invalid_request`. It does not send that exec again. When an earlier
+send of the exec may have run, the exec stays uncertain, as after a lost
+answer.
 
 ## Processes And Files
 
@@ -442,11 +477,16 @@ The adapter meets the [process contract](sandbox-process-contract.md) and the
   That time is always inside Agent37's window. After it, the adapter settles
   the step through its trusted state, never through a resend. It settles an
   uncertain launch through the trusted output of the run.
-- The adapter retries `503 try_again`, `503 wake_failed`, and
-  `503 wake_timeout` within the call budget, because those commands never
-  started. After a `400 invalid_request`, it reads the instance and resends
-  only after it sees a wake.
-- An exec answer `402 instance_suspended` returns a billing refusal.
+- The adapter retries `503 try_again` within the call budget, because the
+  command never started. A call that may wake the instance also retries
+  `503 wake_failed` and `503 wake_timeout`, for the same reason. After a
+  `400 invalid_request`, such a call reads the instance and resends only
+  after it sees a wake. A call that must not wake the instance stops on
+  these answers, as [Pause, Resume, And Wakes](#pause-resume-and-wakes)
+  says.
+- An exec answer `402 instance_suspended` returns a billing refusal. The
+  write step of a file write and the input action of a terminal input return
+  it only when no earlier send of that step may have run.
 - Completion needs the trusted framing and a normal supervisor exit. An exec
   exit code alone never proves completion.
 - Caller argv, working directory, and environment travel in a staged
@@ -466,13 +506,17 @@ A read returns the requested byte range of one regular file, and a write
 replaces one file. Both accept at most the shared bound of 256 MiB.
 
 The trusted atomic writer and its reconciler replace the file after they
-verify the caller's SHA-256 digest. A read returns the selected bytes only
-when their length and SHA-256 digest match the trusted export. Each trusted
-file step returns a receipt that names its attempt and its step, from a
-helper that exited normally. A step without that receipt is unconfirmed.
+verify the caller's SHA-256 digest. A file read and a terminal output read
+accept only a trusted export header that is a JSON object. They return the
+selected bytes only when their length and SHA-256 digest match that export.
+Each trusted file step returns a receipt that names its attempt and its
+step, from a helper that exited normally. A step without that receipt is
+unconfirmed.
 
-A write that the writer rejects returns its typed file error. An uncertain
-write goes to the trusted reconciler, never to a second write:
+A write that the writer rejects returns its typed file error. When no send
+of the write step may have run, the write returns the error of that step,
+such as the billing refusal. A write that may have run goes to the trusted
+reconciler, never to a second write:
 
 - A proven commit returns success.
 - A proven revocation returns `BackendUnavailable`, and a trusted fence keeps
@@ -480,8 +524,10 @@ write goes to the trusted reconciler, never to a second write:
 - Any other result returns `FileWriteUnconfirmed`, and the adapter keeps the
   trusted state of the attempt.
 
-One file call has a budget of 30 minutes. Each trusted file step gets at most
-120 seconds, and reconciliation and cleanup get 25 seconds each. The adapter
+The transfer of one file call has a deadline of 30 minutes, and each trusted
+file step gets at most 120 seconds. Reconciliation and the staging cleanup
+each get a separate budget of 25 seconds. So a read can end up to 25 seconds,
+and a write up to 50 seconds, after the transfer deadline. The adapter
 does not use the `/v1/files` API, because only agent templates serve it and
 it reaches every path that the key reaches. It does not use SSH, `scp`, or
 SFTP, because they need a workspace SSH key, which is root on every instance.
@@ -509,9 +555,14 @@ idempotency key. So these rules apply:
 - Creation then reads the name. When a template has that name, creation sends
   nothing more and returns delivery-ambiguous, so the caller uses recovery.
 - Creation then reads the source. It refuses a browser source with
-  `RuntimeConsumerRequired`. It refuses a source past its one-shot deadline,
-  or in a state other than `running`, `stopped`, or `sleeping`, with
-  `SandboxStateConflict`. Otherwise, it dispatches once.
+  `RuntimeConsumerRequired`. It accepts a `running`, `stopped`, or
+  `sleeping` source that maps to `Ready` or `Paused`. It also accepts a
+  one-shot source that is `stopped` or `sleeping` before its deadline,
+  because Agent37 saves that disk without a wake. It refuses every other
+  source with `SandboxStateConflict` and the mapped state. So a source past
+  its one-shot deadline gets `Destroying`, and a source whose live settings
+  differ from its settings digest gets `Failed`. For an accepted source, it
+  dispatches once.
 - Only a `201` with the exact name, workspace scope, description, and
   revision 1 is a created snapshot. Any other answer is delivery-ambiguous,
   and the adapter never sends the capture again.
@@ -531,8 +582,10 @@ idempotency key. So these rules apply:
 - Deletion reads the template first. It sends `DELETE /v1/templates/{name}`
   only when the description derives the same name and revision 1 is the only
   revision. Otherwise it keeps the template and returns
-  `SnapshotReconciliationRequired`. A missing template or a `404` answer
-  completes the deletion. Deleting the source keeps the snapshot.
+  `SnapshotReconciliationRequired`. A missing template completes the
+  deletion. The delete answer follows the rules of
+  [destruction](#destruction-and-data-retention), with the template `name`
+  in place of the instance `id`. Deleting the source keeps the snapshot.
 
 Deletion keeps an unproven template, because a kept template costs only
 storage and a deleted revision cannot come back. A revision published between
@@ -541,10 +594,14 @@ delete for one revision.
 
 A restore creates from `<name>@1` with the profile values. Agent37 takes
 `type` and `region` from the snapshot, answers `400` to other values, and
-lets the disk only grow. So a profile restores only snapshots of its own type
-and region. A snapshot keeps no `env`, name, or metadata, so the restore
-sends them again. A create from a snapshot that is still `saving` can answer
-`409 try_again`, which stays delivery-ambiguous.
+lets the disk only grow. The restore still sends the profile `type` and
+`region`. So a profile restores only snapshots of its own type and region. A
+snapshot of another type or region gets `400`, and no instance starts.
+Rejected alternative: omit them, which creates an instance of the snapshot's
+type and region that bills until the caller destroys it. A snapshot keeps no
+`env`, name, or metadata, so the restore sends them again. A create from a
+snapshot that is still `saving` can answer `409 try_again`, which stays
+delivery-ambiguous.
 
 A snapshot bills $0.09 per GB-month on what the source disk held, until its
 template is deleted. Snapshot templates share the template names of the
@@ -561,22 +618,27 @@ Image sources are running `IdleAutoPause` sandboxes, as on Boat. Preparation
 requires a platform owner, and it validates every staged file and command
 before any request. Each step reads the source first. A one-shot source, a
 source past its deadline, and a source that is not `running` fail with
-`SandboxStateConflict` before any exec. Preparation never wakes a sleeping
-source.
+`SandboxStateConflict` before any exec. Preparation must not wake the
+source, as [Pause, Resume, And Wakes](#pause-resume-and-wakes) says.
 
 Setup and each verification command run in order as the workload, each
 through a non-login `/bin/sh` with 300 seconds. The scrub then runs as root.
 It runs every shared scrub step and stops the configured image processes
 with bounded escalation. It also stops workload processes, because capture
-does not pause the source. It removes only completed adapter staging.
+does not pause the source. It removes only completed adapter staging. Its
+drive steps get the two absent paths of restored cleanup, so it unmounts
+nothing and removes no drive directory. It still stops every process whose
+name starts with, or whose command line contains, `sandbox-drive-`, as the
+[image contract](sandbox-image-contract.md#preparation-safety) requires.
 
 The scrub and the size measurement share one budget of 300 seconds. The
 measurement counts the root filesystem and, when it is a separate
-filesystem, the data disk at `mount_path`. It counts no filesystem twice,
-and it fails with `ImageSizeUnavailable` rather than return a partial total.
-A snapshot keeps no `env`, so the token overrides need no scrub step. Agent37
-reports no creator logins, so the adapter has no check like Boat's
-`holdsCreatorLogins`.
+filesystem, the data disk at `mount_path`. Directly before it counts, it
+requires a mount-table entry at exactly `mount_path`. It counts no
+filesystem twice. Without that entry or a complete total, it fails with
+`ImageSizeUnavailable`. A snapshot keeps no `env`, so the token overrides
+need no scrub step. Agent37 reports no creator logins, so the adapter has no
+check like Boat's `holdsCreatorLogins`.
 
 Terminals use the trusted terminal supervisor, which a `background: true`
 root exec starts. The shell runs as the workload with a fresh environment
@@ -601,11 +663,13 @@ a controller exec creates a private key and returns it only in its reply.
 Each chunk travels masked with that key. No exec command text holds the
 input or a digest of it that the key does not protect.
 
-Only the exact acknowledgment of the input helper is success. A transport
-error after the adapter sends the input action returns `DeliveryUnknown`. An
-output read returns at most 256 KiB, also when the caller asks for more. The
-adapter returns the bytes only when their length and SHA-256 digest match
-the trusted export.
+Only the exact acknowledgment of the input helper is success. When no send
+of the input action may have run, a failure keeps its typed result, such as
+the billing refusal. A budget that ends after answers that prove that the
+command never started returns `BackendUnavailable`. Any other failure after
+the adapter sends the input action returns `DeliveryUnknown`. An output read
+returns at most 256 KiB, also when the caller asks for more, and it checks
+the trusted export as a file read does.
 
 The root helpers of each terminal call run within a time budget. The budget
 ends at least 3 seconds before the deadline of the call:
@@ -658,6 +722,9 @@ supervisor starts only after the adapter sends a release:
 - After a release that may have arrived, the resize accepts only the three
   proven outcomes of the
   [E2B contract](e2b-adapter.md#files-processes-terminals-and-screens).
+- A proven outcome returns without a wait for the staging cleanup. That
+  cleanup runs within its own short budget and keeps its place among the
+  8 detached supervisors until it ends.
 - After the release, the adapter never kills the resize supervisor. The
   supervisor starts the helper in its own session, so only the supervisor's
   own deadline stops a late helper with that session.
@@ -684,9 +751,15 @@ header or cookie credential.
   workload, and a foreign one fails with `InvalidPort`. A port with no
   listener passes.
 - An `IdleAutoPause` sandbox gets the configured link lifetime. A one-shot
-  link ends at least 5 seconds before the deadline. When less than
-  65 seconds remain before the deadline, port ingress fails with
-  `BackendUnavailable` and sends no mint.
+  sandbox asks for at most the time left before its deadline, less an
+  allowance of 5 seconds for the mint delay and for any lag of the adapter
+  clock behind Agent37's clock. Agent37 raises a shorter lifetime to
+  60 seconds. So when less than 65 seconds remain before the deadline, port
+  ingress fails with `BackendUnavailable` and sends no exec and no mint. A
+  one-shot link expires by the deadline, as the answer rule below requires.
+- The adapter host needs a synchronized clock. When the mint delay and the
+  clock lag together pass 5 seconds, a shortened one-shot link expires after
+  the deadline, and port ingress fails with `BackendUnavailable`.
 - The adapter builds the upstream host from the configured routing domain,
   the instance ID, the requested port, and the token. The token is the one
   host part that the returned URL supplies, and it must be exactly 40
@@ -720,8 +793,12 @@ See
 
 ## Destruction And Data Retention
 
-Destruction sends `DELETE /v1/instances/{id}`. A `200` or a `404` completes
-it, and every other answer is an error. Agent37 keeps data after that:
+Destruction sends `DELETE /v1/instances/{id}`. A `404` completes it. A `200`
+completes it only when its body names the requested `id` and holds
+`deleted: true`. A `401 invalid_api_key` or `403 ip_not_allowed` answer
+returns an internal error with the authorization cause. Every other answer,
+another `200` body included, is retryable `BackendUnavailable`. Agent37
+keeps data after a deletion:
 
 - It backs up the data disk of each instance every night. A copy of a deleted
   instance's data stays in backup storage for seven days. Agent37 support can
@@ -765,7 +842,7 @@ with a configuration error and never passes silently.
 | Snapshots | One workspace template for each snapshot, billed for storage until deleted. Capture does not pause the source and accepts a one-shot sandbox. A restore keeps the type and region of its source. | E2B pauses the source for capture. Boat captures only sources with snapshots on. |
 | Image sources | No creator-login check. | Boat refuses a source that holds creator logins. |
 | Terminals | Input travels masked in exec chunks, with a private key for each input. A read returns at most 256 KiB. Restored cleanup unmounts and removes no drive path. Every terminal needs its identity record. | Boat moves input and transcripts in native file chunks. E2B keeps legacy terminals without a record. Restored cleanup on both unmounts `/drives/me` and removes `/tmp/sandbox-drive`. |
-| Screens | A screen-capable deployment template on a `vm` profile. After the release, only the resize supervisor stops a late helper. A resize with a caller deadline never wakes the instance. | E2B stops the helper's group from the adapter when the budget ends. Boat starts screens from a saved snapshot. |
+| Screens | A screen-capable deployment template on a `vm` profile. After the release, only the resize supervisor stops a late helper. A resize with a caller deadline must not wake the instance, as [the wake rule](#pause-resume-and-wakes) says. | E2B stops the helper's group from the adapter when the budget ends. Boat starts screens from a saved snapshot. |
 | Account capacity | A gap, because Agent37 publishes monthly rates. | Boat reports exact hourly prices. E2B offers no capacity. |
 | Egress | `Open` only. Agent37's `network` field stays unused. | E2B supports IP and CIDR allowlists. Boat supports `Open` only. |
 | Data retention | Deleted instance data stays in backups for seven days. Named exec results, file chunks included, stay for five minutes. A negative balance force-sleeps every instance. | Boat runs with monitoring off. |
@@ -783,13 +860,16 @@ helper system call, or the data disk mount fails.
 4. On every instance type, root exec can create the workload account, and
    the helpers can use `setgroups`, `setuid`, no-new-privileges, and PID file
    descriptors. The helpers can read the boot ID and the boot clock, and the
-   listener guard can map each socket to its owner.
+   listener guard can map each socket to its holders. `/proc/net/unix` shows
+   each socket in one row, with the bind path of a terminal socket,
+   `/proc/self/fd/<N>/<name>`, as the terminal supervisor gave it.
 5. Exec accepts a `command` of 96 KiB, and 512 KB is at least 512,000 bytes.
 6. A `vm` instance reads `type: "vm"`. The instance object page lists only
    `default` and `performance`.
 7. Every instance type runs its SSH server as root from `/usr/sbin/sshd` or
-   `/usr/bin/sshd`, and a `vm` instance runs no other listener of its own.
-   Otherwise the listener guard refuses all work on that type.
+   `/usr/bin/sshd`. No instance type runs another listener or Unix socket of
+   its own, also one that the workload cannot reach. Otherwise the listener
+   guard refuses all work on that type.
 8. An embed link host has the form `{id}-{port}-{40 hex}`, is bound to its
    port, and needs no other credential. On each active custom domain,
    `domain_urls` holds the same host label.

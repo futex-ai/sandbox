@@ -139,22 +139,34 @@ are kept in brackets.
    profiles that need a screen or a kernel feature that gVisor lacks. The
    bootstrap refuses a workload account in the `docker` group, so caller code
    can use only rootless Docker.
-7. **Platform services [item 3; options check B with F].** Profiles must
-   name a deployment-owned workspace template that runs no platform service,
-   such as the `agent37-base` shell on port 7681. Each trusted bootstrap runs
-   a listener guard as root. It refuses runtime work while a TCP or UDP
-   listener, an abstract Unix socket, or a pathname Unix socket that the
-   workload can connect to belongs to an account other than the workload. The
-   only exception is a root-owned SSH listener on port 22022. The bootstrap
-   also runs self-checks that fail closed: the system calls that the helpers
-   need under gVisor, the `/proc` permissions, the socket owner map, and the
-   managed-token override. Alternatives: stop the platform shell on
-   `agent37-base` (A), which depends on unknown start logic; a network
-   namespace per workload (C) or per sandbox (E), with unknown gVisor
-   support; nested containers on `vm` (D). Reason: a template without the
-   service removes the cause, and the guard fails closed if a service
-   appears. A service that starts between two bootstraps is a residual risk
-   that the doc names.
+7. **Platform services [item 3; options check B with F; review round 1].**
+   Profiles must name a deployment-owned workspace template that runs no
+   platform service, such as the `agent37-base` shell on port 7681. Each
+   trusted bootstrap, and each port ingress call before its mint, runs a
+   listener guard as root. It refuses runtime work while a TCP or UDP
+   listener, or a listening or datagram Unix socket, abstract or pathname,
+   belongs to an account other than the workload, also when the workload
+   cannot reach it. The exceptions are a root-owned SSH listener on port
+   22022 and an adapter terminal socket that each root holder proves through
+   its descriptor of the private terminal directory. The bootstrap also runs
+   self-checks that fail closed: the system calls that the helpers need under
+   gVisor, the `/proc` permissions, the socket owner map with its check of
+   ambiguous socket tables, and the managed-token override. Alternatives:
+   stop the platform shell on `agent37-base` (A), which depends on unknown
+   start logic; a network namespace per workload (C) or per sandbox (E), with
+   unknown gVisor support; nested containers on `vm` (D). Reason: a template
+   without the service removes the cause, and the guard fails closed if a
+   service appears. A service that starts between two bootstraps is a
+   residual risk that the doc names. Review round 1 on 2 December 2026
+   (finding 101) replaced the earlier rule, which accepted a foreign pathname
+   socket that the workload could not connect to through its recorded path.
+   In a probe, a symlinked directory, `..`, a bind through `/proc/self/fd`, a
+   rename, and a bind mount each hid a reachable socket behind that path.
+   Rejected in that review: a second check of the resolved path, which closed
+   two of the five forms; a proof of privacy from the socket file and its
+   directory, which a forged socket-table row defeated in the probe. Cost:
+   an operator's SSH agent socket, a template service with a private socket,
+   or systemd on `vm` now stops runtime work.
 8. **Controller account [item 2; options check I].** Every trusted helper
    command runs with `"user": "root"` on exec. The template's default user is
    a non-root controller account that needs no sudo, and a separate
@@ -197,7 +209,13 @@ are kept in brackets.
     the template by name, never resends, and adopts it only when its
     description matches and revision 1 exists. `saving` is in progress,
     `ready` is complete, and `failed` is a failed capture with its identity.
-    Delete treats `404` as done.
+    Delete treats `404` as done. Review round 1 on 2 December 2026 added two
+    rules. Finding 3: capture refuses a source whose live settings differ
+    from its settings digest with `SandboxStateConflict { state: Failed }`,
+    and it still accepts a one-shot source that sleeps or is stopped before
+    its deadline. Finding 2: a template delete, like an instance destroy,
+    completes on a `200` only when the answer names the requested resource
+    and holds `deleted: true`.
 13. **Image preparation [sub-question 8].** Use the shared phases on an
     `IdleAutoPause` source. Capture does not pause the source.
 14. **Port ingress [item 6; options check A with F].** Mint an `embed: true`
@@ -223,40 +241,72 @@ are kept in brackets.
     exec chunks and delivered by the input helper. Screens follow the E2B
     design with a deployment screen template and the configured helper path.
     The `agent37-ubuntu` desktop is not used.
-16. **Create recovery [sub-question 12; options check D].** Create sends one
-    `POST /v1/instances` with the owner, consumer, lifetime, size, network
-    policy, snapshot selection, operation, sandbox, and correlation values
-    in `metadata`, and a create timeout long enough for a `vm` boot. Only
-    `402 insufficient_balance`, `409 instance_limit_reached`, and
-    `503 no_capacity` prove that nothing started. Every other answer after
-    dispatch is delivery-ambiguous, including `401` and `403`, because the
-    shared interface has no typed result for them, as on Boat. Recovery reads
-    the full instance list with a bounded body and adopts exactly one exact
-    metadata match. Zero matches stay in progress. Several matches or a
-    conflicting identity fail closed. A different network policy returns
-    `SandboxNetworkPolicyMismatch`. A list above the body bound is retryable
-    `BackendUnavailable`, never zero matches.
+16. **Create recovery [sub-question 12; options check D; review round 1].**
+    Create sends one `POST /v1/instances` with the deployment, owner,
+    consumer, profile, lifetime, size, network policy, snapshot selection,
+    operation, sandbox, and correlation values in `metadata`, with a
+    version 1 digest of the create settings, and a create timeout long
+    enough for a `vm` boot. Only `402 insufficient_balance`,
+    `409 instance_limit_reached`, and `503 no_capacity` prove that nothing
+    started. Every other answer after dispatch is delivery-ambiguous,
+    including `401` and `403`, because the shared interface has no typed
+    result for them, as on Boat. Recovery reads the full instance list with
+    a bounded body. It builds the expected metadata from the original request
+    only, reads no profile, and checks a size against the published shapes.
+    It adopts exactly one candidate whose metadata holds exactly the request
+    values and one version 1 settings digest. Live settings that differ from
+    that digest make the adopted instance `Failed`. Zero matches stay in
+    progress. Several matches or a conflicting identity fail closed. A
+    different network policy returns `SandboxNetworkPolicyMismatch`. A list
+    above the body bound is retryable `BackendUnavailable`, never zero
+    matches. A fork that keeps the metadata of its source fails closed only
+    while the source exists, so the doc tells operators to give a fork
+    metadata without the configured prefix. Review round 1 on 2 December 2026
+    (findings 1, 301, and 4) replaced a comparison with a create payload that
+    recovery rebuilt from the current profile and idle timeout. That
+    comparison returned `RecoveryConflict` after a deployment change.
+    Rejected in that review: keep the profile lookup and leave only the
+    digest out of the comparison, which still blocks recovery after a
+    profile removal; pass the resolved settings back through the shared
+    request, which changes `sandbox-interface`. A shared identity builder is
+    the follow-up item `plans/follow-ups/shared-create-identity-builder.md`.
 17. **Workspace location [sub-question 16; options check D].** The profile's
     `mount_path` defaults to `/workspace`, so caller data lives on the billed
     disk. A root bootstrap step makes the workload account own that mount.
+    Review round 1 on 2 December 2026 (finding 102) added: configuration
+    refuses `/tmp`, `/var/tmp`, and a direct child of either, because the
+    image scrub removes workload-owned entries there, and the scrub's drive
+    steps get the absent paths of restored cleanup. Rejected: an Agent37
+    scrub entry that skips the workspace, which must copy the shared
+    temporary-cleanup loop.
 18. **Pause, resume, and wakes [sub-question 17].** Pause sends
     `POST /v1/instances/{id}/sleep`. Resume sends `POST /v1/instances/{id}/start`
     and waits, with a bound, for `running`. Agent37 may wake an
     `IdleAutoPause` instance on its own. A read-only exec on a sleeping
     instance fails with `SandboxStateConflict` after a state read, because an
     exec would wake it. The doc names the small race between the read and the
-    exec.
+    exec. Review round 1 on 2 December 2026 (finding 104) added: the race
+    covers each exec of a call, and a call that must not wake the instance
+    stops on `503 wake_failed`, `503 wake_timeout`, and
+    `400 invalid_request` instead of a resend. An earlier send that may have
+    run keeps the exec uncertain. One state map for the access read and each
+    resend is the follow-up item
+    `plans/follow-ups/agent37-exec-wake-deleted-sandbox.md`.
 19. **Data retention [brainstorm design call 15].** The doc states that
     Agent37 keeps a named exec result, file chunks included, for 5 minutes,
     and keeps instance data in backup storage for 7 days after a delete.
 
 20. **Restore type and region.** A restore from a saved snapshot still
-    sends the profile `type`, `region`, `mount_path`, and disk. Agent37
-    answers `400` when they differ from the snapshot, so a wrong snapshot
-    creates no paid instance. That `400` is delivery-ambiguous, so recovery
-    stays in progress until the caller's bound. Alternative: omit them, which
-    creates an instance of a foreign type or region that bills until the
-    caller destroys it.
+    sends the profile `type`, `region`, `mount_path`, and disk. The restore
+    paragraph of [Saved Snapshots](../docs/agent37-adapter.md#saved-snapshots)
+    states which of these values Agent37 refuses, so a wrong snapshot
+    creates no paid instance. That refusal is delivery-ambiguous, so
+    recovery stays in progress until the caller's bound. Alternative: omit
+    them, which creates an instance of a foreign type or region that bills
+    until the caller destroys it. Review round 1 on 2 December 2026 (finding
+    307) removed an earlier claim here that Agent37 answers `400` to any
+    difference. Agent37 permits a larger disk, and its docs name no
+    `mount_path` refusal.
 
 ## Milestone 1: Documentation
 

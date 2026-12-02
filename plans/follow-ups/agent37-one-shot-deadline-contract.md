@@ -12,7 +12,7 @@
   `docs/sandbox-contract.md:85-112`,
   `crates/sandbox-interface/src/lifetime.rs:7-11`,
   `crates/sandbox-interface/src/lifetime.rs:17`,
-  `docs/agent37-adapter.md:303-353`, `docs/agent37-adapter.md:27`.
+  `docs/agent37-adapter.md:331-381`, `docs/agent37-adapter.md:27`.
 - **Reason:** The Agent37 adapter plan did not allow a change of
   `docs/sandbox-contract.md`, so the adapter shipped its deadline with the
   conflict named in its own doc.
@@ -46,7 +46,7 @@
     lifetime is 86,400 seconds. The deadline is the instance's `created` time
     plus the lifetime from its metadata.
     - Create sends the provider net
-      (`crates/sandbox-agent37/src/backend/validation.rs:19`, `:55-61`). So the
+      (`crates/sandbox-agent37/src/backend/validation.rs:21`, `:40-46`). So the
       instance cannot sleep for idleness before its deadline.
     - The watchdog ends the workload at the deadline.
     - A runtime call reads the instance first. A snapshot capture reads the
@@ -56,7 +56,7 @@
       read returns its own error
       (`crates/sandbox-agent37/src/backend/access.rs:134-140`).
     - Inspection and inventory report `Destroying`
-      (`crates/sandbox-agent37/src/backend/mapping.rs:19-25`).
+      (`crates/sandbox-agent37/src/backend/mapping.rs:71-77`).
     - Every embed link of the sandbox expires by the deadline, and API reads do
       not count as Agent37 activity. So nothing that the adapter sends keeps
       an abandoned instance awake.
@@ -72,7 +72,7 @@
       without limit.
     - A deadline with the watchdog only. It still bills compute without
       limit.
-  - `docs/agent37-adapter.md`, section "Lifetimes", lines 303-353, states the
+  - `docs/agent37-adapter.md`, section "Lifetimes", lines 331-381, states the
     built deadline and says: "This differs from the shared contract, in which
     the provider deadline ends the sandbox." Its "Remaining Gaps" table lists
     the deletion of a one-shot sandbox at its deadline as a gap (line 27).
@@ -124,9 +124,16 @@
   cannot delete at the deadline.
 - **Previous examples:** None found. E2B and Boat both delete at the
   provider deadline.
-- **Related:** `plans/follow-ups/agent37-live-suite-first-run.md`: a live
-  run shows the real sleep and deletion times that the Agent37 doc must
-  state. Neither item waits for the other.
+- **Related:**
+  - `plans/follow-ups/agent37-live-suite-first-run.md`: a live run shows
+    the real sleep and deletion times that the Agent37 doc must state.
+    Neither item waits for the other.
+  - `plans/follow-ups/agent37-exec-wake-deleted-sandbox.md`: the same
+    code (`access.rs:134-140`). Its option A gives
+    `SandboxStateConflict { state: Destroying }` to a deleting sandbox,
+    while option A here makes that state the contract result of an
+    expired deadline. Keep the two meanings apart. Neither item waits
+    for the other.
 - **Recommendation:** A. It states the rule once, matches what the Agent37
   adapter already does, and changes no type.
 - **Action:** ask the user, because A changes a requirement of the shared

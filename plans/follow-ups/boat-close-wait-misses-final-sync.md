@@ -18,7 +18,7 @@
   `crates/sandbox-boat/src/trusted_runtime/helpers/loader.py:30-43`,
   `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_control.py:10`,
   `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_control.py:175-195`,
-  `crates/sandbox-agent37/src/backend/terminal_operations.rs:120-150`.
+  `crates/sandbox-agent37/src/backend/terminal_operations.rs:118-149`.
 - **Reason:** The review round that found it did not change this wait, and
   the false error needs a slow disk during a close.
 
@@ -92,7 +92,7 @@
     `:175-184`). The Agent37 close reports every result except an empty
     success and a clean exit 44 as the internal error "Agent37 terminal close
     could not confirm the selector"
-    (`crates/sandbox-agent37/src/backend/terminal_operations.rs:120-150`).
+    (`crates/sandbox-agent37/src/backend/terminal_operations.rs:118-149`).
   - An Agent37 root wrapper already gives each terminal action a remote
     budget from the call deadline
     (`crates/sandbox-agent37/src/runtime/helpers/terminal_action.py:31-66`).

@@ -59,7 +59,9 @@ requirement that the code meets.
   validates a workspace template with an optional `@<revision>` pin, an
   `Agent37InstanceType`, an `Agent37Region`, a default `Agent37Shape`, and a
   disk size in GB. `with_mount_path` moves the data disk from its default
-  `/workspace`.
+  `/workspace`. It refuses `/tmp`, `/var/tmp`, and a direct child of either,
+  as the [profile rules](../../docs/agent37-adapter.md#profiles-and-templates)
+  say.
 - `Agent37SandboxBackend::new(config)` builds both verified HTTPS clients.
   `Agent37SandboxBackend::with_trust_root(config, pem)` also trusts a PEM
   root for a deployment with a private certificate authority. Construction
@@ -92,6 +94,13 @@ returns `Agent37AdapterError::InvalidConvention` for an invalid value.
 
 `Debug` output of the value redacts the screen-helper path.
 
+Keep the metadata key prefix and the snapshot name prefix the same while
+resources made under them exist. After a change of the metadata key prefix,
+recovery and managed inventory miss each existing instance, and runtime
+calls, pause, and resume refuse it. After a change of the snapshot name
+prefix, each existing snapshot reference fails before any request, and
+snapshot inventory and recovery miss each existing template.
+
 ### Profiles, Sizes, And Lifetimes
 
 - A profile names a workspace template that the deployment owns. A name with
@@ -116,8 +125,9 @@ controller account, and no non-root account can use `sudo`. It has
 `/usr/bin/sudo`, and the GNU coreutils `/usr/bin/env`, `/usr/bin/du`, and
 `/usr/bin/timeout`. Terminals also need `/bin/bash`, which the workload
 account can start, and `/usr/bin/pkill` and `/usr/bin/pgrep`. It runs no
-platform service. Only a root `sshd` on TCP port 22022 may listen. A screen
-template also has the screen helper at the configured path.
+platform service. Only a root `sshd` on TCP port 22022 may listen, and no
+process holds a listening or datagram Unix socket, also a private one. A
+screen template also has the screen helper at the configured path.
 
 Bootstrap also requires the data disk as a separate mount at the profile
 `mount_path`. The
@@ -170,9 +180,11 @@ when a check fails.
   root filesystem and the data disk.
 - Terminals run under the trusted terminal supervisor, and the shell runs as
   the workload. Input of up to 4 MiB travels masked in exec chunks, and one
-  read returns at most 256 KiB. Restored cleanup removes terminal state only.
+  read returns at most 256 KiB. Restored cleanup follows the
+  [restored-cleanup rules](../../docs/agent37-adapter.md#image-preparation-terminals-and-screens)
+  of the adapter contract.
 - Port ingress returns an expiring embed link with no credential field. The
-  link cannot be revoked, and a one-shot link ends before the deadline.
+  link cannot be revoked, and a one-shot link expires by the deadline.
 - Screens run the template helper at the configured screen-helper path, and
   consumers reach them through port ingress.
 
@@ -265,16 +277,22 @@ Nobody has run them yet, because no Agent37 credential exists.
 
 ```bash
 AGENT37_API_KEY=... AGENT37_TEMPLATE=... cargo test -p sandbox-agent37 \
-  --features live-agent37 --test live_agent37 -- --ignored --test-threads=1
+  --features live-agent37 --test live_agent37 -- --ignored --test-threads=1 \
+  --skip live_agent37_screen_template_starts_and_resizes
+
+AGENT37_API_KEY=... AGENT37_TEMPLATE=... AGENT37_SCREEN_TEMPLATE=... \
+  cargo test -p sandbox-agent37 --features live-agent37 --test live_agent37 \
+  live_agent37_screen_template_starts_and_resizes -- --ignored
 ```
 
-Run the live tests one at a time, so that each test stays within the
-workspace memory limit. `AGENT37_TEMPLATE` names a deployment template that meets the template
-requirements. The optional `AGENT37_TYPE` and `AGENT37_REGION` select the
-instance type and the region. `AGENT37_SCREEN_TEMPLATE` names a
-screen-capable template for the screen test, which fails with a
-configuration error without it. Every live client follows no redirect, and
-every live test cleans up what it creates.
+The general command runs every live test except the screen test. Run those
+tests one at a time, so that each test stays within the workspace memory
+limit. `AGENT37_TEMPLATE` names a deployment template that meets the
+template requirements. The optional `AGENT37_TYPE` and `AGENT37_REGION`
+select the instance type and the region. The screen command also needs
+`AGENT37_SCREEN_TEMPLATE`, a screen-capable template, and the screen test
+fails with a configuration error without it. Every live client follows no
+redirect, and every live test cleans up what it creates.
 
 Do not edit a file in `src/trusted_runtime/`. Put each Agent37 change in its
 own module, and wrap a copied helper when Agent37 needs other behaviour.
@@ -302,6 +320,8 @@ copy the helpers again.
   snapshots on workspace templates.
 - `src/backend/files.rs` and `src/runtime/file.rs` implement ranged reads,
   verified writes, and reconciliation.
+- `src/runtime/export.rs` downloads and verifies the staged exports of file
+  and transcript reads: the JSON object header, the slices, and the digest.
 - `src/backend/images.rs`, `image_phase.rs`, and `image_scrub.rs` prepare,
   scrub, and measure image sources.
 - `src/backend/ingress.rs` and `src/control/signed_url.rs` guard the port

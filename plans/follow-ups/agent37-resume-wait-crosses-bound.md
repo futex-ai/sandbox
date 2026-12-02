@@ -9,9 +9,9 @@
   deferred this Low finding and its wider fix.
 - **Location:** `crates/sandbox-agent37/src/backend/resumable.rs:26-28`,
   `crates/sandbox-agent37/src/backend/resumable.rs:42-109`,
-  `crates/sandbox-agent37/src/control/client.rs:26-55`,
+  `crates/sandbox-agent37/src/control/client.rs:39-68`,
   `crates/sandbox-agent37/src/transport/route.rs:134-142`,
-  `docs/agent37-adapter.md:376-378`.
+  `docs/agent37-adapter.md:404-406`.
 - **Reason:** The overrun is one task poll in normal use, and a
   deterministic test needs a new test double of the control API.
 
@@ -20,10 +20,10 @@
     and `POST /v1/instances/{id}/start`, which the adapter confirms with
     instance reads.
   - **`ControlApi`:** the internal trait of the Agent37 control client
-    (`crates/sandbox-agent37/src/control/client.rs:26-55`). Tests replace it
+    (`crates/sandbox-agent37/src/control/client.rs:39-68`). Tests replace it
     to control each reply.
 - **Background:**
-  - `docs/agent37-adapter.md:376-378` says: "Each sleep or start request
+  - `docs/agent37-adapter.md:404-406` says: "Each sleep or start request
     times out after 120 seconds. Pause and resume read every 2 seconds and
     return `BackendUnavailable` after 300 seconds. A sleep or start sent
     before then can still take effect."

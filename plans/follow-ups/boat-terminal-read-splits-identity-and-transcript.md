@@ -87,7 +87,8 @@
       init, identity, input, and close, it takes the shared storage lock
       within the remote budget of the call (`:15-24`, `:41-44`). When that
       wait ends, it exits 85, which the adapter reports as
-      `BackendUnavailable` (`crates/sandbox-agent37/src/runtime/terminal_action.rs:67-74`).
+      `BackendUnavailable`
+      (`crates/sandbox-agent37/src/runtime/terminal_action.rs:44-49`).
     - Restored cleanup has no such wait, so its 2-second lock timeout still
       exits 49, and the adapter reports an internal error.
 - **Problem:**

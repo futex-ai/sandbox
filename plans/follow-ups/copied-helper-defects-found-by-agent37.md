@@ -63,7 +63,7 @@
     shared writer (`regular_file_write.py:32-36`) and reconciler
     (`regular_file_cleanup.py:24-29`) checks only empty parts.
     - Effect: a root such as `/workspace/..` opens `/`.
-    - Agent37 guard: `src/backend/files.rs:192-218` refuses empty, `.`, and
+    - Agent37 guard: `src/backend/files.rs:169-195` refuses empty, `.`, and
       `..` parts in the root and the path before any request. Boat and E2B
       refuse them too (`crates/sandbox-boat/src/files/validation.rs:19`,
       `crates/sandbox-e2b/src/backend/files.rs:116`).
@@ -103,7 +103,7 @@
     marker and then syncs the state directory (`regular_file_write.py:256-257`).
     A failed sync exits 49 (`:260-261`) for a write that committed.
     - Agent37 guard: every exit except 0 and the definitive rejections goes
-      to the reconciler (`src/runtime/file.rs:152-160`, `:255-264`). The
+      to the reconciler (`src/runtime/file.rs:130-150`, `:254-263`). The
       reconciler reports a commit when the target matches the expected size
       and digest.
   - **A renamed temporary directory escapes cleanup.** The writer creates a
@@ -137,7 +137,7 @@
     command that sets `~/.ssh` to mode 0000 hides `~/.ssh/id_rsa`, and the
     image keeps the key.
     - Agent37 guard: none. Image preparation runs the copied quiesce step
-      unchanged (`src/backend/image_scrub.rs:28-43`).
+      unchanged (`src/backend/image_scrub.rs:25-40`).
     - Boat runs the same check
       (`crates/sandbox-boat/src/trusted_runtime/helpers/image_scrub.py:80-82`).
       E2B has the same gap, because `test ! -e` passes for an unreadable
@@ -151,10 +151,11 @@
   - **The read header decoder accepts a JSON array.** `ReadWire`
     (`src/trusted_runtime/staged.rs:28-36`) derives `Deserialize`, and serde
     also accepts its five fields as a positional JSON array.
-    - Agent37 guard: the terminal transcript download requires a header that
-      starts with `{` (`src/runtime/terminal_transfer.rs:112-114`). The file
-      read does not (`src/backend/files.rs:133`), but only the trusted root
-      export writes that header.
+    - Agent37 guard: since commit `8afca9a` of 2 December 2026, file reads
+      and terminal transcript reads share one download, which refuses a
+      header that does not start with `{` before it decodes the header
+      (`src/runtime/export.rs:26-28`). Before that commit, only the
+      transcript read had this check.
   - Four more defects of the copy already have their own items. Each item
     names Boat's copy, which has the same code. The Agent37 facts are here:
     - The storage-lock timeout exits 49 like a record fault:
@@ -162,13 +163,13 @@
       The Agent37 root wrapper waits for the shared lock within its budget
       and exits 85, which the adapter reports as `BackendUnavailable`
       (`src/runtime/helpers/terminal_action.py:15-24`,
-      `src/runtime/terminal_action.rs:67-74`). Restored cleanup has no such
+      `src/runtime/terminal_action.rs:44-49`). Restored cleanup has no such
       wait, so its lock timeout still gives an internal error.
     - Close waits only 2.75 seconds for the supervisor to exit:
       `plans/follow-ups/boat-close-wait-misses-final-sync.md`. In the copy,
       the wait is at `src/trusted_runtime/helpers/terminal_control.py:10` and
       `:175-184`. The Agent37 close reports exit 49 as an internal error
-      (`src/backend/terminal_operations.rs:120-150`). No guard.
+      (`src/backend/terminal_operations.rs:118-149`). No guard.
     - A failed capture publication after a synced transcript reports
       `Failed`: `plans/follow-ups/boat-capture-completion-can-report-failed.md`.
       In the copy, the publication is at
@@ -177,8 +178,10 @@
       `sandbox-drive-`: `plans/follow-ups/boat-drive-helper-stop-not-shared.md`.
       In the copy, the stop is at
       `src/trusted_runtime/helpers/terminal_cleanup.py:3` and `:43-58`.
-      Agent37 has no drive helpers, so the stop can only end unrelated
-      processes. No guard.
+      The Agent37 image scrub runs a stop of the same helpers
+      (`src/trusted_runtime/helpers/image_scrub.py:21-25`, `:102`). Agent37
+      has no drive helpers, so both stops can only end unrelated processes.
+      No guard.
 - **Problem:** The copied helpers and the shared writer and reconciler carry
   the defects above. The Agent37 adapter guards most of them in its own
   wrappers. The credential-file check and the four defects with their own
@@ -219,9 +222,6 @@
     `plans/follow-ups/boat-close-wait-misses-final-sync.md`,
     `plans/follow-ups/boat-capture-completion-can-report-failed.md`, and
     `plans/follow-ups/boat-drive-helper-stop-not-shared.md`.
-  - `plans/follow-ups/agent37-drive-path-reservation.md`: its option that
-    drops the drive steps for Agent37 also removes the name-based stop for
-    Agent37.
   - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: it shares
     the credential rule between E2B and Boat. Make the unreadable-parent fix
     in that shared rule.

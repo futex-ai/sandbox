@@ -142,6 +142,9 @@
     B makes each `control_result` call state what a 404 proves. The policy
     read of option C here is a new such call, and Boat documents a 404 for
     `GET /sandboxes/{id}/network`. The changes do not conflict.
+  - `plans/follow-ups/shared-create-identity-builder.md`: a shared recovery
+    identity for every adapter. It changes the same Boat recovery code
+    (`lifecycle.rs:42-81`). The changes do not conflict.
 - **Recommendation:** B. Boat enforces the rule at create without a new read.
   C best protects a deployment whose key holds `network.write`, because B
   would then replace an environment's restriction with `open`.

@@ -240,19 +240,9 @@ later initialization can fail.
 
 The Agent37 live tests are also feature-gated and ignored by default, and they
 can cost money. Nobody has run them yet, because no Agent37 credential exists.
-Run them only when external calls are intended:
-
-```bash
-AGENT37_API_KEY=... AGENT37_TEMPLATE=... cargo test -p sandbox-agent37 \
-  --features live-agent37 --test live_agent37 -- --ignored --test-threads=1
-```
-
-`AGENT37_TEMPLATE` names a deployment workspace template that meets the
-[template requirements](docs/agent37-adapter.md#profiles-and-templates).
-The optional `AGENT37_TYPE`, `AGENT37_REGION`, and `AGENT37_SCREEN_TEMPLATE`
-select the instance type, the region, and the template of the screen test.
-The [crate README](crates/sandbox-agent37/README.md#development) gives the
-details.
+Run them only when external calls are intended. The
+[crate README](crates/sandbox-agent37/README.md#development) gives the
+commands and their settings.
 
 ## Review Workflow
 

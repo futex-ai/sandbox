@@ -19,7 +19,9 @@
   `crates/sandbox-boat/src/backend/image_scrub.rs:21`,
   `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_cleanup.py:3`,
   `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_cleanup.py:43-58`,
-  `crates/sandbox-agent37/src/runtime/terminal.rs:27-31`.
+  `crates/sandbox-agent37/src/trusted_runtime/helpers/image_scrub.py:98-103`,
+  `crates/sandbox-agent37/src/runtime/terminal.rs:27-31`,
+  `crates/sandbox-agent37/src/backend/image_scrub.rs:25-32`.
 - **Reason:** The image-scrub branch applied the direct fix, and the shared
   stop reaches the separate terminal helper runtime outside that branch.
 
@@ -89,14 +91,24 @@
     (`crates/sandbox-boat/tests/trusted_runtime/image_process_fixture.py:228-249`).
     No test reaches the unconfirmed exit of restored cleanup.
   - The Agent37 adapter runs a copy of the same restored cleanup
-    (`crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_cleanup.py`).
-    Agent37 has no drive, so it passes two drive paths below its private
+    (`crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_cleanup.py`)
+    and of the same image scrub
+    (`crates/sandbox-agent37/src/trusted_runtime/helpers/image_scrub.py`).
+    Agent37 has no drive, so both get two drive paths below its private
     state root that it never creates
-    (`crates/sandbox-agent37/src/runtime/terminal.rs:27-31`). The unmount and
-    removal steps then do nothing.
-  - The name-based stop still runs on Agent37 and ends every process whose
-    command line contains `sandbox-drive-` (`terminal_cleanup.py:3`,
-    `:43-58`). On Agent37, it can only end unrelated processes.
+    (`crates/sandbox-agent37/src/runtime/terminal.rs:27-31`,
+    `crates/sandbox-agent37/src/backend/image_scrub.rs:25-32`). The unmount
+    and removal steps then do nothing. The image scrub got these paths in
+    review round 1 of the Agent37 branch on 2026-12-02, commit `9b85280`.
+    That review also made Agent37 refuse a `mount_path` of `/tmp`,
+    `/var/tmp`, or a direct child of either.
+  - The name-based stops still run on both Agent37 paths. Restored cleanup
+    ends every process whose command line contains `sandbox-drive-`
+    (`terminal_cleanup.py:3`, `:43-58`). The image scrub stops every process
+    whose name starts with, or whose command line contains, that prefix
+    (`image_scrub.py:21-25`, `:102`). On Agent37, these stops can only end
+    unrelated processes. `docs/agent37-adapter.md`, section "Image
+    Preparation, Terminals, And Screens", states both stops.
 - **Problem:** Two privileged stop paths apply one requirement with
   different selection, exit-confirmation, and unmount rules. A fix or a
   regression in one path does not reach the other, and the tests of one
@@ -184,9 +196,6 @@
     `plans/follow-ups/copied-helper-defects-found-by-agent37.md`: the Agent37
     copy runs this restored cleanup, and a shared fix reaches it only
     through that swap. Neither item waits for the other.
-  - `plans/follow-ups/agent37-drive-path-reservation.md`: the same drive
-    steps. Its option C drops them for a provider without a drive, which also
-    removes the name-based stop on Agent37.
   - `plans/follow-ups/boat-restored-cleanup-drive-exit-untested.md`: the same
     code. It adds the missing test of the unconfirmed exit of restored
     cleanup. If B lands first, write that test against the shared stop.

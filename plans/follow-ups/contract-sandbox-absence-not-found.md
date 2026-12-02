@@ -10,9 +10,9 @@
   contract sentence for every step.
 - **Location:** `docs/sandbox-contract.md:200-213` (section "Common Failure
   Safety"), `crates/sandbox-interface/src/error.rs:57-62`,
-  `crates/sandbox-agent37/src/backend/lifecycle.rs:160-176`,
+  `crates/sandbox-agent37/src/backend/lifecycle.rs:169-185`,
   `crates/sandbox-agent37/src/backend/terminal_access.rs:126-165`,
-  `crates/sandbox-agent37/src/process/reader.rs:242-249`,
+  `crates/sandbox-agent37/src/process/reader.rs:249-257`,
   `crates/sandbox-agent37/src/backend/processes.rs:54-58`.
 - **Reason:** A new contract sentence is a requirement change that the user
   must choose, and the Agent37 lanes could not edit the shared contract.
@@ -27,12 +27,14 @@
     its sandbox gone. Each adapter and each capability chooses its own result.
   - In the Agent37 adapter:
     - The shared mapping turns an Agent37 `NotFound` into
-      `NotFound { resource: Sandbox }` (`crates/sandbox-agent37/src/backend/lifecycle.rs:160-176`).
+      `NotFound { resource: Sandbox }`
+      (`crates/sandbox-agent37/src/backend/lifecycle.rs:169-185`).
     - Terminal calls lost that result before commit `9e5748d` of 2026-12-02.
       They now keep it through a mapping with no wildcard arm
       (`crates/sandbox-agent37/src/backend/terminal_access.rs:126-165`).
     - A process run that finds the sandbox gone after its start ends as
-      `TransportFailure` (`crates/sandbox-agent37/src/process/reader.rs:242-249`),
+      `TransportFailure`
+      (`crates/sandbox-agent37/src/process/reader.rs:249-257`),
       and a collected run then returns `BackendUnavailable`
       (`crates/sandbox-agent37/src/backend/processes.rs:54-58`). The stream
       outcome has no variant for a missing sandbox.
@@ -71,6 +73,15 @@
   - `plans/follow-ups/agent37-exec-wake-deleted-sandbox.md`: an Agent37 path
     that loses the typed result of a deleted sandbox. B makes its expected
     result a requirement.
+  - `plans/follow-ups/shared-deletion-proof-rule.md`: the same shared
+    question, what a not-found answer proves. Its option A makes a
+    not-found answer complete a deletion. Give both rules the same wording
+    for not-found. Neither item waits for the other.
+  - `plans/follow-ups/agent37-exec-delivery-evidence-opt-in.md`: the same
+    Agent37 code (`reader.rs:249-257`, `terminal_access.rs:126-165`) and
+    the same limit of the stream outcome type. Its option C would change
+    the exhaustive match of `TerminalAccess::result` that the absence rule
+    relies on. Neither item waits for the other.
 - **Recommendation:** B. It gives the consumer one result to act on, and it
   needs no type change.
 - **Action:** ask the user, because B adds a requirement to the shared

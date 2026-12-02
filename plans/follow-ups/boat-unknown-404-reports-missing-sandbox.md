@@ -175,6 +175,10 @@
     files. Option B here changes the calls at `access_gate.rs:76`,
     `access_gate.rs:180`, and `resumable.rs:70`, which those items also
     change. The changes do not conflict.
+  - `plans/follow-ups/shared-deletion-proof-rule.md`: its option A makes a
+    provider not-found answer complete a deletion. A fix here that decides
+    what a Boat delete 404 proves must keep that rule. Neither item waits
+    for the other.
 - **Recommendation:** B. It removes the default that caused the stop-record
   defect and the capacity defect, with no public API change. C protects the
   codebase best, but it needs the user.

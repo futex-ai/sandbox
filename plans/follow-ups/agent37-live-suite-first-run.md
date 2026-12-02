@@ -8,8 +8,8 @@
   during that work, so nothing ran against the live API before the merge.
 - **Location:** `crates/sandbox-agent37/tests/live_agent37.rs`,
   `crates/sandbox-agent37/tests/live_agent37/`,
-  `docs/agent37-adapter.md:11-16`, `docs/agent37-adapter.md:773-810`,
-  `crates/sandbox-agent37/README.md:262-277`, `README.md:239-255`.
+  `docs/agent37-adapter.md:11-16`, `docs/agent37-adapter.md:850-890`,
+  `crates/sandbox-agent37/README.md:274-295`, `README.md:239-245`.
 - **Reason:** The run needs an Agent37 key and a paid workspace, and the
   repository rules forbid provider calls in the default tests and the gate.
 
@@ -30,7 +30,7 @@
     terminals, and the complete conformance harness. Each live test cleans up
     what it creates, and each can cost money.
   - `docs/agent37-adapter.md`, section "Assumptions That Need A Live Run"
-    (lines 773-810), lists 15 facts that only a live run can settle:
+    (lines 850-890), lists 15 facts that only a live run can settle:
     1. `GET /v1/instances` returns every instance in one answer.
     2. `metadata` keeps and echoes the adapter's string values exactly.
     3. The `env` override replaces the managed token and its two older names
@@ -38,11 +38,19 @@
     4. On every instance type, root exec can create the workload account. The
        helpers can use `setgroups`, `setuid`, no-new-privileges, PID file
        descriptors, the boot ID, and the boot clock. The listener guard can
-       map each socket to its owner.
+       map each socket to its holders. `/proc/net/unix` shows each socket in
+       one row, with the bind path of a terminal socket,
+       `/proc/self/fd/<N>/<name>`, as the terminal supervisor gave it. The
+       guard accepts a root terminal socket only through that path, so a
+       different row stops all runtime work while a terminal is open.
     5. Exec accepts a 96 KiB `command`, and 512 KB is at least 512,000 bytes.
     6. A `vm` instance reads `type: "vm"`.
     7. Every type runs its SSH server as root from `/usr/sbin/sshd` or
-       `/usr/bin/sshd`, and a `vm` instance runs no other listener.
+       `/usr/bin/sshd`. No type runs another listener or Unix socket of its
+       own, also one that the workload cannot reach. Since review round 1
+       on 2 December 2026, the listener guard refuses every foreign Unix
+       socket, private ones included, so a systemd tree on `vm` stops all
+       runtime work.
     8. An embed link host has the form `{id}-{port}-{40 hex}`, binds to its
        port, and needs no other credential. `domain_urls` holds the same
        label on each active custom domain.
@@ -65,21 +73,31 @@
     helper sources again, about 72 KB of base64 inside its bundle, in two
     upload execs. A collected process run makes about nine execs in all.
 - **Task:**
-  - Run the live suite once with this command, from the repository root:
+  - Run the whole live suite once with this command, from the repository
+    root:
 
     ```bash
-    AGENT37_API_KEY=... AGENT37_TEMPLATE=... cargo test -p sandbox-agent37 \
-      --features live-agent37 --test live_agent37 -- --ignored --test-threads=1
+    AGENT37_API_KEY=... AGENT37_TEMPLATE=... AGENT37_SCREEN_TEMPLATE=... \
+      cargo test -p sandbox-agent37 --features live-agent37 \
+      --test live_agent37 -- --ignored --test-threads=1
     ```
 
-  - `AGENT37_TEMPLATE` names a deployment template. Set
-    `AGENT37_SCREEN_TEMPLATE` to a screen-capable template for the screen
-    test, which fails with a configuration error without it. The optional
+  - `AGENT37_TEMPLATE` names a deployment template.
+    `AGENT37_SCREEN_TEMPLATE` names a screen-capable template, and the
+    screen test `live_agent37_screen_template_starts_and_resizes` fails with
+    a configuration error without it. Without a screen template, add
+    `--skip live_agent37_screen_template_starts_and_resizes` after
+    `--test-threads=1`, and run the screen test later. The optional
     `AGENT37_TYPE` is `default`, `vm`, or `performance`, and the optional
     `AGENT37_REGION` is `us`, `eu`, or `ap-south`, with `us` as the default.
     Keep `--test-threads=1`, so that each test stays within the workspace
     memory limit.
-  - Run the suite on each instance type that a deployment profile uses.
+  - Run the suite on each instance type that a deployment profile uses. The
+    screen test runs on `AGENT37_TYPE` when it is set, and on `vm` only when
+    it is not set
+    (`crates/sandbox-agent37/tests/live_agent37/support.rs:101-110`).
+    A screen needs `vm` or `performance`, so add the `--skip` above to each
+    run with `AGENT37_TYPE=default`.
   - Settle each of the 15 facts above. Remove each confirmed fact from the
     doc list. Record each failed fact as a follow-up item with its evidence.
   - Measure the time of a collected process run, a file read, and a terminal
@@ -101,12 +119,15 @@
   - The live suite has run once on each used instance type. Each test passed,
     or its failure has a follow-up item.
   - Each of the 15 facts is confirmed and removed from
-    `docs/agent37-adapter.md`, or it has a follow-up item.
+    `docs/agent37-adapter.md`, or it has a follow-up item. That doc has 890
+    lines, so the `documentation` skill of `futex-ai/skills` requires its
+    split in the change that edits it, unless
+    `plans/follow-ups/agent37-adapter-doc-split.md` lands first.
   - The measured exec times are recorded. The helper-cache question has an
     answer: a follow-up item for the cache, or a sentence in the Agent37 doc
     that the cache is not needed.
   - The sentence at `docs/agent37-adapter.md:11-16` and the sentences
-    "Nobody has run them yet" in `crates/sandbox-agent37/README.md:264` and
+    "Nobody has run them yet" in `crates/sandbox-agent37/README.md:276` and
     `README.md:242` state the date and the result of the run.
 - **Related:**
   - `plans/follow-ups/agent37-exec-slot-limits-reset.md`: fact 15 decides
@@ -118,3 +139,9 @@
   - `plans/follow-ups/agent37-one-shot-deadline-contract.md`: the measured
     sleep and deletion times belong in the Agent37 doc that its option A
     requires.
+  - `plans/follow-ups/agent37-adapter-doc-split.md`: the split moves lines
+    11-16 and the section "Assumptions That Need A Live Run", which Done
+    when edits. Neither item waits for the other.
+  - `plans/follow-ups/agent37-snapshot-description-lacks-ids.md`: fact 9,
+    that a template `description` comes back exactly, decides whether its
+    option A can work.

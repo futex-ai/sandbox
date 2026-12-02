@@ -12,7 +12,7 @@
 - **Location:** `crates/sandbox-agent37/src/backend/snapshot_identity.rs:41-42`,
   `crates/sandbox-agent37/src/backend/snapshot_identity.rs:50-68`,
   `crates/sandbox-interface/src/backend.rs:88-99`,
-  `docs/agent37-adapter.md:496-502`.
+  `docs/agent37-adapter.md:542-548`.
 - **Reason:** The change alters a documented format and decision 12 of the
   Agent37 adapter plan, which the lane could not change.
 
@@ -26,7 +26,7 @@
     name is a fixed prefix plus a digest of the deployment, the source
     instance, and the correlation name. The description holds the source and
     the correlation.
-  - `docs/agent37-adapter.md:496-502` states the format: "The `description`
+  - `docs/agent37-adapter.md:542-548` states the format: "The `description`
     is exactly `source=<instance ID> correlation=<correlation name>`". The
     digest uses the backend ID, because snapshot requests carry no deployment
     ID.
@@ -68,6 +68,13 @@
   recovery receives.
 - **Previous examples:** The Agent37 sandbox create already stores the
   operation, sandbox, and correlation values in its metadata.
+- **Related:**
+  - `plans/follow-ups/shared-create-identity-builder.md`: the same question
+    for sandbox creates, which request values recovery can check. Neither
+    item waits for the other.
+  - `plans/follow-ups/agent37-live-suite-first-run.md`: its fact 9, that a
+    template `description` comes back exactly, decides whether option A
+    here can work.
 - **Recommendation:** A. It makes the template self-describing with one
   small change, while no old templates exist.
 - **Action:** ask the user, because A changes the documented description
