@@ -74,7 +74,7 @@ async fn ingress_uses_configured_routing_and_ttl_with_redacted_upstream() {
         json!({
             "url": "https://box0000001-5173-0123456789abcdef0123456789abcdef01234567.agent37.app/",
             "port": 5173,
-            "expires_at": u64::MAX,
+            "expires_at": CREATED + 987,
             "domain_urls": [
                 "https://box0000001-5173-0123456789abcdef0123456789abcdef01234567.ignored.example.test/",
                 upstream

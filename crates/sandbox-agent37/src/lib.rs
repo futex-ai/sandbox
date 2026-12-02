@@ -1,6 +1,7 @@
 //! Agent37 Cloud adapter for the provider-neutral sandbox interface.
 //!
-//! Supports lifecycle, resumable lifecycle, saved snapshots, processes, and files.
+//! Supports lifecycle, resumable lifecycle, saved snapshots, processes, files,
+//! port ingress, and screens.
 
 mod backend;
 mod catalogue;

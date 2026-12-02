@@ -1,6 +1,6 @@
 //! Embed link minting on the Agent37 control plane.
 
-use std::iter::once;
+use std::{iter::once, ops::RangeInclusive};
 
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -28,20 +28,22 @@ pub(crate) struct SignedUrl {
     url: String,
     #[serde(default)]
     domain_urls: Vec<String>,
-    /// Port echoed by the provider.
-    pub(crate) port: u16,
-    /// Link expiration in Unix seconds.
-    pub(crate) expires_at: i128,
+    port: u16,
+    expires_at: i128,
 }
 
 impl SignedUrl {
-    /// Confirms one upstream on the configured routing domain.
-    pub(crate) fn upstream(
+    /// Confirms the port and expiration before returning the exact upstream.
+    pub(crate) fn confirm(
         &self,
         id: &InstanceId,
         port: u16,
         routing_domain: &str,
+        expiration_window: RangeInclusive<i128>,
     ) -> Option<String> {
+        if self.port != port || !expiration_window.contains(&self.expires_at) {
+            return None;
+        }
         let prefix = format!("https://{}-{port}-", id.as_str());
         let suffix = format!(".{routing_domain}/");
         let mut matched_token = None;

@@ -1,12 +1,17 @@
 //! Exact signed URL response shapes and credential-free errors.
 
+use std::sync::Arc;
+
 use sandbox_agent37::Agent37RuntimeConventions;
 use sandbox_interface::{Error, ResourceKind};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 
 use super::{
     ingress_tests::{PORT, assert_unavailable, resolve},
-    support::{API_KEY, CREATED, Fixture, Reply, SIGNED_TOKEN, config, signed_url_reply},
+    support::{
+        API_KEY, BACKEND_ID, CREATED, Fixture, Reply, SIGNED_TOKEN, config, signed_url_reply,
+    },
 };
 
 const SIGNED_URL: &str =
@@ -100,34 +105,76 @@ async fn ingress_rejects_missing_or_conflicting_routing_mirrors_without_exposing
 }
 
 #[tokio::test]
-async fn ingress_checks_the_echoed_port_and_rejects_malformed_response_fields() {
-    let fixture = Fixture::start().await;
+async fn ingress_confirms_echoed_port_and_expiration_and_rejects_malformed_fields() {
+    let ttl = 600;
+    let conventions = Agent37RuntimeConventions::default()
+        .with_ingress_link_lifetime_seconds(ttl)
+        .unwrap();
+    let fixture =
+        Fixture::with_config(config().with_runtime_conventions(conventions), CREATED).await;
     let reference = fixture.running().await;
-    let valid = json!({"url":SIGNED_URL, "port":4173, "expires_at":CREATED + 3600});
+    let latest = CREATED + u64::from(ttl) + 60;
+    let valid = json!({"url":SIGNED_URL, "port":4173, "expires_at":latest});
+    let mint = Arc::new(Notify::new());
+    fixture.set_time(CREATED - 1);
     fixture
         .server
-        .signed_url_reply(Reply::json(200, valid.clone()));
-    let result = resolve(&fixture, &reference, PORT).await.unwrap();
-    assert_eq!(result.upstream_url(), SIGNED_URL);
+        .signed_url_reply(Reply::json(200, valid.clone()).after(Some(mint.clone())));
+    let result = resolve(&fixture, &reference, PORT);
+    tokio::pin!(result);
+    tokio::select! {
+        early = &mut result => panic!("ingress returned before the mint reply: {early:?}"),
+        () = fixture.server.wait_requests(4) => {}
+    }
+    fixture.set_time(CREATED);
+    mint.notify_one();
+    let result = result.await;
+    assert!(
+        matches!(&result, Ok(ingress) if ingress.upstream_url() == SIGNED_URL),
+        "link at the upper expiration bound: {result:?}"
+    );
 
-    for (field, value) in [
-        ("port", Some(json!(4174))),
-        ("port", Some(json!("4173"))),
-        ("port", None),
-        ("url", Some(json!(5))),
-        ("url", None),
-        ("domain_urls", Some(json!([SIGNED_URL, 5]))),
-        ("expires_at", Some(json!(1800003600.5))),
-        ("expires_at", None),
+    for (case, field, value) in [
+        ("wrong echoed port", "port", Some(json!(4174))),
+        ("string port", "port", Some(json!("4173"))),
+        ("missing port", "port", None),
+        ("numeric URL", "url", Some(json!(5))),
+        ("missing URL", "url", None),
+        (
+            "numeric mirror",
+            "domain_urls",
+            Some(json!([SIGNED_URL, 5])),
+        ),
+        (
+            "fractional expiration",
+            "expires_at",
+            Some(json!(1800003600.5)),
+        ),
+        ("missing expiration", "expires_at", None),
+        ("expires at receipt", "expires_at", Some(json!(CREATED))),
+        (
+            "expires in five seconds",
+            "expires_at",
+            Some(json!(CREATED + 5)),
+        ),
+        (
+            "exceeds TTL and tolerance",
+            "expires_at",
+            Some(json!(latest + 1)),
+        ),
     ] {
         let mut response = valid.clone();
         set_field(&mut response, field, value);
         fixture.server.signed_url_reply(Reply::json(200, response));
-        let error = resolve(&fixture, &reference, PORT).await.expect_err(field);
-        assert_unavailable(&error, field);
+        let result = resolve(&fixture, &reference, PORT).await;
+        assert!(
+            matches!(&result, Err(Error::BackendUnavailable { backend_id }) if backend_id == BACKEND_ID),
+            "{case}: {result:?}"
+        );
+        let error = result.unwrap_err();
         let diagnostic = format!("{error} {error:?}");
-        assert!(!diagnostic.contains(SIGNED_URL));
-        assert!(!diagnostic.contains(SIGNED_TOKEN));
+        assert!(!diagnostic.contains(SIGNED_URL), "{case}: exposed URL");
+        assert!(!diagnostic.contains(SIGNED_TOKEN), "{case}: exposed token");
     }
 }
 

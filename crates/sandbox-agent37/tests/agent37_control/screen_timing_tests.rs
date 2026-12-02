@@ -5,7 +5,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use sandbox_interface::{Error, ProviderRef, SandboxState};
+use sandbox_interface::{Error, ProviderRef, SandboxLifecycle, SandboxState};
 use serde_json::json;
 use tokio::{sync::Notify, time::advance};
 
@@ -13,7 +13,10 @@ use super::{
     ingress_tests::assert_unavailable,
     screen_resize_tests::{resize, viewport},
     screen_stack_tests::screen_fixture,
-    support::{ACK, Action, Fault, Frame, INSTANCE_ID, PollStep, Reply, instance_for, manual_time},
+    support::{
+        ACK, Action, Fault, Frame, INSTANCE_ID, INSTANCES, PollStep, Reply, instance_for,
+        manual_time,
+    },
 };
 
 #[tokio::test]
@@ -51,6 +54,14 @@ async fn screens_resize_with_deadline_leaves_sleeping_instance_paused() {
     ));
     assert_eq!(fixture.server.requests().len(), 2);
     assert!(fixture.server.runtime_calls().is_empty());
+
+    let result = resize(&fixture, &reference, None).await;
+    assert!(
+        matches!(result, Ok(size) if size == viewport()),
+        "resize without a deadline: {result:?}"
+    );
+    let sandbox = fixture.backend.inspect_sandbox(reference).await.unwrap();
+    assert_eq!(sandbox.state, SandboxState::Ready);
 }
 
 #[tokio::test]
@@ -72,14 +83,16 @@ async fn screens_resize_shortens_supervisor_execution_to_fit_caller_deadline() {
         let outer = manifest["timeout_ms"].as_u64().unwrap();
         assert_eq!(execution + 20_000, outer);
         assert!((1..15_000).contains(&execution));
+        let instance_path = format!("{INSTANCES}/{}", reference.as_str());
         assert_eq!(
             fixture
                 .server
                 .requests()
                 .iter()
-                .filter(|call| call.method == "GET")
+                .take_while(|call| !call.path.ends_with("/exec"))
+                .filter(|call| call.method == "GET" && call.path == instance_path)
                 .count(),
-            2
+            1
         );
     })
     .await;

@@ -15,6 +15,7 @@ use super::Agent37SandboxBackend;
 const CALL_BUDGET: Duration = Duration::from_secs(60);
 const MIN_TTL_SECONDS: u64 = 60;
 const LIFETIME_ALLOWANCE_SECONDS: u64 = 5;
+const CLOCK_TOLERANCE_SECONDS: i128 = 60;
 
 #[async_trait]
 impl SandboxPortIngress for Agent37SandboxBackend {
@@ -65,12 +66,12 @@ impl SandboxPortIngress for Agent37SandboxBackend {
             Ok(result) if Instant::now() < deadline => self.result(result)?,
             _ => return Err(unavailable()),
         };
-        if reply.port != port || one_shot.is_some_and(|end| reply.expires_at > i128::from(end)) {
-            return Err(unavailable());
-        }
-
+        let now = i128::from(self.clock.unix_seconds());
+        let earliest = now + i128::from(LIFETIME_ALLOWANCE_SECONDS) + 1;
+        let latest = now + i128::from(ttl) + CLOCK_TOLERANCE_SECONDS;
+        let latest = one_shot.map_or(latest, |end| latest.min(i128::from(end)));
         let upstream = reply
-            .upstream(&id, port, conventions.routing_domain())
+            .confirm(&id, port, conventions.routing_domain(), earliest..=latest)
             .ok_or_else(unavailable)?;
         Ok(PortIngress::new(upstream, None))
     }

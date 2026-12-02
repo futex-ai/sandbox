@@ -92,15 +92,19 @@ async fn screens_resize_keeps_fence_without_a_proven_end() {
 async fn screens_resize_keeps_fence_after_transport_failure() {
     let fixture = screen_fixture().await;
     let reference = fixture.running().await;
+    let mut failed = PollStep::running(Vec::new());
+    failed.status = PollStatus::Failed;
     fixture
         .server
-        .runtime_fault(Action::Poll, Fault::Reply(Reply::error(500, "unavailable")));
+        .fixed_polls(vec![PollStep::running(vec![Frame::Start(123)]), failed]);
     let result = resize(&fixture, &reference, None).await;
     assert!(matches!(
         result,
         Err(Error::ScreenViewportResizeUnconfirmed)
     ));
-    assert!(fixture.server.runtime_calls().contains(&Action::Launch));
+    let calls = fixture.server.runtime_calls();
+    assert!(calls.contains(&Action::Launch));
+    assert!(calls.contains(&Action::Release));
 }
 
 #[tokio::test]
