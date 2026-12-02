@@ -299,14 +299,14 @@ server, sizes, and the lifecycle capability.
 
 Depends on: 2
 
-- [ ] Copy the shared helpers and codecs from InstaBox commit `0a409dd`, with
+- [x] Copy the shared helpers and codecs from InstaBox commit `0a409dd`, with
       the source commit in the README.
-- [ ] Add the exec transport: unique names, chunked upload, framed reads.
-- [ ] Add the bootstrap: the workload account, the listener guard, the
+- [x] Add the exec transport: unique names, chunked upload, framed reads.
+- [x] Add the bootstrap: the workload account, the listener guard, the
       controller and environment checks, and the one-shot watchdog.
-- [ ] Refuse runtime calls on a one-shot sandbox after its deadline.
-- [ ] Implement `SandboxProcesses`: collected, streaming, and read-only runs.
-- [ ] Run the process and streaming probes on the fake server, and the copied
+- [x] Refuse runtime calls on a one-shot sandbox after its deadline.
+- [x] Implement `SandboxProcesses`: collected, streaming, and read-only runs.
+- [x] Run the process and streaming probes on the fake server, and the copied
       helper tests on real accounts.
 
 ## Milestone 4: Files

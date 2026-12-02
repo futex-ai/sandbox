@@ -149,7 +149,7 @@ impl Agent37SandboxBackend {
         })
     }
 
-    /// Converts an instance control result to the shared lifecycle result.
+    /// Converts an adapter result to the shared sandbox result.
     pub(super) fn result<T>(&self, result: AdapterResult<T>) -> Result<T> {
         match result {
             Ok(value) => Ok(value),
@@ -157,7 +157,7 @@ impl Agent37SandboxBackend {
         }
     }
 
-    /// Maps an instance control failure to the shared lifecycle error.
+    /// Maps an adapter failure to a shared sandbox error.
     pub(super) fn failure(&self, error: AdapterError) -> Error {
         match error {
             AdapterError::Unavailable => Error::BackendUnavailable {
@@ -170,7 +170,8 @@ impl Agent37SandboxBackend {
                 backend_id: self.backend_id().to_owned(),
                 refusal,
             },
-            error => Error::internal_with(error, "Agent37 lifecycle"),
+            AdapterError::RuntimeStateConflict { state } => Error::SandboxStateConflict { state },
+            error => Error::internal_with(error, "Agent37 sandbox"),
         }
     }
 }

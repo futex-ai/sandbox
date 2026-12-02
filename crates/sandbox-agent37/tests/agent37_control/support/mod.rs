@@ -1,6 +1,9 @@
-//! Shared Agent37 sandbox fixtures, clock, and request constructors.
+//! Shared Agent37 sandbox fixtures, time controls, and request constructors.
 
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 
 use sandbox_agent37::{
     Agent37AdapterConfig, Agent37Clock, Agent37InstanceType, Agent37Profile, Agent37Region,
@@ -13,12 +16,20 @@ use sandbox_interface::{
 use uuid::Uuid;
 
 mod power;
+mod process;
+mod runtime_frames;
+mod runtime_routes;
+mod runtime_state;
 mod server;
 mod templates;
 mod tls;
 mod wire;
 
 pub(super) mod assertions;
+pub(super) use process::{manual_time, run_request, stream_request};
+pub(super) use runtime_frames::{Frame, PollStatus, PollStep};
+pub(super) use runtime_routes::Action;
+pub(super) use runtime_state::Fault;
 pub(super) use server::{FakeServer, instance_for};
 pub(super) use wire::Reply;
 
@@ -28,30 +39,44 @@ pub(super) const INSTANCE_ID: &str = "box0000001";
 pub(super) const CREATED: u64 = 1_800_000_000;
 pub(super) const INSTANCES: &str = "/v1/instances";
 
+/// Runs the adapter against the local fake provider.
 pub(super) struct Fixture {
+    /// Fake control and exec planes.
     pub(super) server: FakeServer,
+    /// Adapter configured to use the fake provider.
     pub(super) backend: Agent37SandboxBackend,
+    /// Records lifecycle polling delays.
     pub(super) pacer: Arc<power::RecordingPacer>,
+    clock: Arc<FixedClock>,
 }
 
 impl Fixture {
+    /// Starts the fixture with the default configuration and time.
     pub(super) async fn start() -> Self {
         Self::with_config(config(), CREATED).await
     }
 
+    /// Starts the fixture with the supplied configuration and time.
     pub(super) async fn with_config(config: Agent37AdapterConfig, now: u64) -> Self {
         let server = FakeServer::start().await;
         let config = config.with_origins(&server.origin, &server.origin).unwrap();
+        let clock = Arc::new(FixedClock(AtomicU64::new(now)));
         let pacer = Arc::new(power::RecordingPacer::default());
         let backend = Agent37SandboxBackend::with_trust_root(config, &server.root_pem)
             .unwrap()
-            .with_clock(Arc::new(FixedClock(now)))
+            .with_clock(clock.clone())
             .with_pacer(pacer.clone());
         Self {
             server,
             backend,
             pacer,
+            clock,
         }
+    }
+
+    /// Sets the current time used to evaluate one-shot deadlines.
+    pub(super) fn set_time(&self, now: u64) {
+        self.clock.0.store(now, Ordering::Relaxed);
     }
 }
 
@@ -108,10 +133,10 @@ fn uuid(value: &str) -> Uuid {
     value.parse().unwrap()
 }
 
-struct FixedClock(u64);
+struct FixedClock(AtomicU64);
 
 impl Agent37Clock for FixedClock {
     fn unix_seconds(&self) -> u64 {
-        self.0
+        self.0.load(Ordering::Relaxed)
     }
 }

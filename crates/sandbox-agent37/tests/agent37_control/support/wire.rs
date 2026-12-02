@@ -1,9 +1,10 @@
 //! HTTP/1 request capture and deterministic response framing.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::sync::Notify;
 
 use super::API_KEY;
 
@@ -13,15 +14,26 @@ pub(crate) struct CapturedRequest {
     pub(crate) path: String,
     pub(crate) headers: BTreeMap<String, String>,
     pub(crate) body: Value,
+    pub(crate) raw_body: Vec<u8>,
 }
 
+#[derive(Clone)]
 pub(crate) struct Reply {
     status: u16,
     body: Vec<u8>,
     headers: Vec<(&'static str, String)>,
     chunked: bool,
     stall: bool,
-    disconnect: bool,
+    close: Option<ConnectionClose>,
+    wait: Option<Arc<Notify>>,
+    disconnected: Option<Arc<Notify>>,
+}
+
+/// Ways to end the TLS exchange before sending an HTTP response.
+#[derive(Clone, Copy)]
+enum ConnectionClose {
+    Drop,
+    Shutdown,
 }
 
 impl Reply {
@@ -36,7 +48,9 @@ impl Reply {
             headers: Vec::new(),
             chunked: false,
             stall: false,
-            disconnect: false,
+            close: None,
+            wait: None,
+            disconnected: None,
         }
     }
 
@@ -66,12 +80,32 @@ impl Reply {
         }
     }
 
-    /// Drops the connection after capture, before writing a response.
+    /// Shuts down TLS after capture, before writing a response.
     pub(crate) fn disconnect() -> Self {
         Self {
-            disconnect: true,
+            close: Some(ConnectionClose::Shutdown),
             ..Self::raw(200, Vec::new())
         }
+    }
+
+    /// Drops the stream without sending a TLS close notification.
+    pub(crate) fn close() -> Self {
+        Self {
+            close: Some(ConnectionClose::Drop),
+            ..Self::raw(200, Vec::new())
+        }
+    }
+
+    /// Delays the response until the supplied notification.
+    pub(crate) fn after(mut self, wait: Option<Arc<Notify>>) -> Self {
+        self.wait = wait;
+        self
+    }
+
+    /// Signals when the client disconnects during the wait.
+    pub(crate) fn report_disconnect(mut self, signal: Option<Arc<Notify>>) -> Self {
+        self.disconnected = signal;
+        self
     }
 }
 
@@ -108,6 +142,7 @@ pub(super) async fn read(stream: &mut (impl AsyncRead + Unpin)) -> CapturedReque
         path,
         headers,
         body,
+        raw_body: bytes[header_end..header_end + length].to_vec(),
     }
 }
 
@@ -118,10 +153,31 @@ async fn read_chunk(stream: &mut (impl AsyncRead + Unpin), bytes: &mut Vec<u8>) 
     bytes.extend_from_slice(&chunk[..count]);
 }
 
-pub(super) async fn write(stream: &mut (impl AsyncWrite + Unpin), reply: Reply) {
-    if reply.disconnect {
-        let _ = stream.shutdown().await;
-        return;
+/// Writes the scripted HTTP response or ends the connection as configured.
+pub(super) async fn write(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), reply: Reply) {
+    match reply.close {
+        Some(ConnectionClose::Drop) => return,
+        Some(ConnectionClose::Shutdown) => {
+            let _ = stream.shutdown().await;
+            return;
+        }
+        None => {}
+    }
+    if let Some(wait) = reply.wait {
+        if let Some(signal) = reply.disconnected {
+            let mut byte = [0];
+            tokio::select! {
+                biased;
+                result = stream.read(&mut byte) => {
+                    assert!(matches!(result, Ok(0) | Err(_)));
+                    signal.notify_one();
+                    return;
+                }
+                _ = wait.notified() => {}
+            }
+        } else {
+            wait.notified().await;
+        }
     }
     let mut head = format!(
         "HTTP/1.1 {} Fixture\r\nContent-Type: application/json\r\nConnection: close\r\n",

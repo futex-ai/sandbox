@@ -1,6 +1,6 @@
 //! Typed failures with credential-free diagnostics.
 
-use sandbox_interface::SandboxStartRefusal;
+use sandbox_interface::{SandboxStartRefusal, SandboxState};
 use thiserror::Error;
 
 /// Configuration and provider boundary failures.
@@ -60,6 +60,36 @@ pub enum Error {
     /// The provider rejected authorization on a read or delete.
     #[error("[sandbox_agent37/transport] provider authorization failed")]
     Unauthorized,
+    /// The operation used its absolute time budget.
+    #[error("[sandbox_agent37/runtime] operation deadline expired")]
+    DeadlineExpired,
+    /// The command may have started and its result could not be recovered by name.
+    #[error("[sandbox_agent37/exec] uncertain command delivery")]
+    ExecAmbiguous,
+    /// The exec envelope or trusted reply failed validation.
+    #[error("[sandbox_agent37/exec] invalid helper reply")]
+    InvalidExecReply,
+    /// Exec cut one of the helper's output streams.
+    #[error("[sandbox_agent37/exec] incomplete helper output")]
+    TruncatedExecReply,
+    /// A lifecycle fence prevented exec.
+    #[error("[sandbox_agent37/runtime] sandbox state {state:?} prevents exec")]
+    RuntimeStateConflict {
+        /// Current sandbox state.
+        state: SandboxState,
+    },
+    /// The template default user is not the configured controller.
+    #[error("[sandbox_agent37/runtime] default account check failed")]
+    RuntimeDefaultAccount,
+    /// A non-root runtime account has an unsafe identity or sudo access.
+    #[error("[sandbox_agent37/runtime] restricted account check failed")]
+    RuntimeAccountPrivileges,
+    /// A foreign listener is reachable by the workload.
+    #[error("[sandbox_agent37/runtime] reachable foreign listener")]
+    RuntimeListener,
+    /// A runtime safety or prerequisite check failed.
+    #[error("[sandbox_agent37/runtime] runtime self-check failed")]
+    RuntimeSelfCheck,
     /// The provider confirms that no sandbox started.
     #[error("[sandbox_agent37/control] provider refused sandbox start: {refusal}")]
     StartRefused {

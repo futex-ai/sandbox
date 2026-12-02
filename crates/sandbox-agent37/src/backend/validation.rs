@@ -15,7 +15,7 @@ use crate::{
 
 use super::identity::MetadataKeys;
 
-const MANAGED_TOKEN_OVERRIDE: &str = "disabled";
+pub(crate) const MANAGED_TOKEN_OVERRIDE: &str = "disabled";
 const ONE_SHOT_AUTO_DELETE_SECONDS: u32 = 3600;
 const DEPLOYMENT_ID_MAX_BYTES: usize = 256;
 

@@ -194,7 +194,7 @@ impl Agent37RuntimeConventions {
         self.ingress_link_lifetime_seconds
     }
 
-    /// Default template user with permission to start trusted helpers.
+    /// Non-root default template user that owns private upload staging.
     #[must_use]
     pub fn controller_account(&self) -> &str {
         &self.controller_account

@@ -17,15 +17,32 @@ use crate::{
 /// Machine-readable codes used by the control and exec clients.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum Code {
+pub(crate) enum Code {
+    /// The API key failed validation.
     InvalidApiKey,
+    /// The deployment refused the caller's IP address.
     IpNotAllowed,
+    /// The provider could not accept the request.
+    InvalidRequest,
+    /// The instance is suspended.
+    InstanceSuspended,
+    /// The account has insufficient balance to start the instance.
     InsufficientBalance,
+    /// The account reached its instance limit.
     InstanceLimitReached,
+    /// Capacity is unavailable for create.
     NoCapacity,
+    /// Capacity is unavailable for start.
     CapacityUnavailable,
+    /// The provider asks the caller to retry.
     TryAgain,
+    /// The instance could not save its memory during sleep.
     MemoryNotSaved,
+    /// The instance failed to wake during exec.
+    WakeFailed,
+    /// The instance wake timed out during exec.
+    WakeTimeout,
+    /// The provider sent an unrecognized code.
     #[serde(other)]
     Unknown,
 }
@@ -46,7 +63,8 @@ enum Payload {
     Flat(Code),
 }
 
-fn code(plane: Plane, body: &[u8]) -> Option<Code> {
+/// Reads the error code from the envelope accepted on the selected plane.
+pub(crate) fn code(plane: Plane, body: &[u8]) -> Option<Code> {
     let envelope: Envelope = serde_json::from_slice(body).ok()?;
     match (plane, envelope.error) {
         (_, Payload::Object { code, .. }) | (Plane::Exec, Payload::Flat(code)) => Some(code),

@@ -7,7 +7,8 @@ use serde::Deserialize;
 
 use crate::{error::Error, snapshot_name::SnapshotName};
 
-#[derive(Deserialize, Eq, Hash, PartialEq)]
+/// Validated identifier for an Agent37 instance.
+#[derive(Clone, Deserialize, Eq, Hash, PartialEq)]
 #[serde(try_from = "String")]
 pub(crate) struct InstanceId(String);
 
@@ -42,21 +43,28 @@ pub(crate) enum Plane {
     Exec,
 }
 
+/// Supported HTTP operations on Agent37 instances and workspace templates.
 #[derive(Clone, Copy)]
 pub(crate) enum Route<'a> {
+    /// Create an instance.
     Create,
+    /// List the instance inventory.
     List,
+    /// Read one instance.
     Inspect(&'a InstanceId),
+    /// Delete one instance.
     Destroy(&'a InstanceId),
+    /// Sleep an instance.
     Sleep(&'a InstanceId),
+    /// Start an instance.
     Start(&'a InstanceId),
+    /// Capture an instance as a workspace template.
     CaptureSnapshot(&'a InstanceId),
+    /// Read a workspace template.
     InspectTemplate(&'a SnapshotName),
+    /// Delete a workspace template.
     DeleteTemplate(&'a SnapshotName),
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the exec capability uses this route")
-    )]
+    /// Execute a command on an instance.
     Exec(&'a InstanceId),
 }
 

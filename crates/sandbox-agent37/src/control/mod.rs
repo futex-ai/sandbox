@@ -2,7 +2,7 @@
 
 mod client;
 mod power;
-mod refusal;
+pub(crate) mod refusal;
 mod templates;
 mod types;
 
