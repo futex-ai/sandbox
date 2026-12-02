@@ -10,7 +10,7 @@ use tokio::sync::Notify;
 use tokio::task::{JoinHandle, JoinSet};
 
 use super::{
-    CREATED, INSTANCES, power,
+    CREATED, INSTANCES, ingress_routes, power,
     runtime_frames::PollStep,
     runtime_routes::{self, Action},
     runtime_state::{Fault, RuntimeState},
@@ -29,6 +29,7 @@ pub(crate) struct FakeServer {
 struct State {
     requests: Vec<CapturedRequest>,
     replies: VecDeque<Reply>,
+    signed_url_replies: VecDeque<Reply>,
     instances: BTreeMap<String, Value>,
     templates: BTreeMap<String, Value>,
     next_id: usize,
@@ -77,6 +78,15 @@ impl FakeServer {
         self.state.lock().unwrap().replies.push_back(reply);
     }
 
+    /// Replaces the next signed URL reply.
+    pub(crate) fn signed_url_reply(&self, reply: Reply) {
+        self.state
+            .lock()
+            .unwrap()
+            .signed_url_replies
+            .push_back(reply);
+    }
+
     pub(crate) fn requests(&self) -> Vec<CapturedRequest> {
         self.state.lock().unwrap().requests.clone()
     }
@@ -105,6 +115,11 @@ impl FakeServer {
         self.state.lock().unwrap().runtime.polls = Some(polls);
     }
 
+    /// Replaces polls for the screen capability command.
+    pub(crate) fn capability_polls(&self, polls: Vec<PollStep>) {
+        self.state.lock().unwrap().runtime.capability_polls = Some(polls);
+    }
+
     /// Sets the provider status for an existing instance.
     pub(crate) fn status(&self, id: &str, status: &str) {
         self.state.lock().unwrap().instances.get_mut(id).unwrap()["status"] = json!(status);
@@ -118,6 +133,16 @@ impl FakeServer {
     /// Returns runtime actions that the fake provider applied.
     pub(crate) fn runtime_actions(&self) -> Vec<Action> {
         self.state.lock().unwrap().runtime.actions.clone()
+    }
+
+    /// Returns the decoded arguments of each port guard call.
+    pub(crate) fn port_guard_arguments(&self) -> Vec<Vec<String>> {
+        self.state
+            .lock()
+            .unwrap()
+            .runtime
+            .port_guard_arguments
+            .clone()
     }
 
     /// Returns the manifests from completed uploads.
@@ -212,6 +237,16 @@ impl State {
                 200,
                 json!({"data": self.instances.values().rev().collect::<Vec<_>>()}),
             ),
+            ("POST", _) if id.ends_with("/signed-url") => {
+                ingress_routes::handle(&self.instances, id, request, &mut self.signed_url_replies)
+            }
+            ("POST", _) if id.ends_with("/exec") => {
+                let id = id.strip_suffix("/exec").unwrap();
+                match self.instances.get_mut(id) {
+                    Some(row) => runtime_routes::handle(&mut self.runtime, id, row, request),
+                    None => Reply::error(404, "not_found"),
+                }
+            }
             ("GET", _) => self.instances.get_mut(id).map_or_else(
                 || Reply::error(404, "not_found"),
                 |row| {
@@ -222,13 +257,6 @@ impl State {
                     Reply::json(200, response)
                 },
             ),
-            ("POST", _) if id.ends_with("/exec") => {
-                let id = id.strip_suffix("/exec").unwrap();
-                match self.instances.get_mut(id) {
-                    Some(row) => runtime_routes::handle(&mut self.runtime, id, row, request),
-                    None => Reply::error(404, "not_found"),
-                }
-            }
             ("DELETE", _) => match self.instances.remove(id) {
                 Some(_) => Reply::json(200, json!({"id": id, "deleted": true})),
                 None => Reply::error(404, "not_found"),

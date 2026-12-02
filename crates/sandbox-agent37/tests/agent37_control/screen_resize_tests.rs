@@ -1,0 +1,147 @@
+//! Screen resize results through the framed HTTPS process stream.
+
+use std::time::SystemTime;
+
+use sandbox_interface::{
+    BackendResizeScreenStackRequest, Error, ProviderRef, ResourceKind, Result, SandboxScreens,
+    ScreenViewportSize,
+};
+
+use super::{
+    ingress_tests::assert_unavailable,
+    screen_stack_tests::screen_fixture,
+    support::{ACK, Action, Fault, Fixture, Frame, PollStatus, PollStep, Reply, screen_output},
+};
+
+#[tokio::test]
+async fn screens_resize_collects_exact_acknowledgment_from_multiple_frames() {
+    let fixture = screen_fixture().await;
+    let reference = fixture.running().await;
+    let (first, second) = ACK.split_at(12);
+    fixture.server.fixed_polls(vec![
+        PollStep::running(vec![Frame::Start(123), Frame::Stdout(first.to_vec())]),
+        PollStep::running(vec![
+            Frame::Stderr(b"private diagnostic".to_vec()),
+            Frame::Stdout(second.to_vec()),
+            Frame::Exit(0, true),
+            Frame::Success,
+        ]),
+    ]);
+    assert_eq!(
+        resize(&fixture, &reference, None).await.unwrap(),
+        viewport()
+    );
+}
+
+#[tokio::test]
+async fn screens_resize_reports_unavailable_for_proven_failures() {
+    let fixture = screen_fixture().await;
+    let reference = fixture.running().await;
+    for (case, stdout, code) in [
+        (
+            "wrong viewport",
+            br#"{"version":1,"width":1281,"height":800}"#.as_slice(),
+            0,
+        ),
+        (
+            "extra field",
+            br#"{"version":1,"width":1280,"height":800,"extra":"private diagnostic"}"#,
+            0,
+        ),
+        ("array", br#"[1,1280,800]"#, 0),
+        ("helper failure", ACK, 3),
+        ("group stop", ACK, 124),
+    ] {
+        fixture
+            .server
+            .fixed_polls(screen_output(stdout, &[], code, true));
+        let error = resize(&fixture, &reference, None).await.unwrap_err();
+        assert_unavailable(&error, case);
+        assert!(!format!("{error} {error:?}").contains("private diagnostic"));
+    }
+}
+
+#[tokio::test]
+async fn screens_resize_keeps_fence_without_a_proven_end() {
+    let fixture = screen_fixture().await;
+    let reference = fixture.running().await;
+    let mut no_success = PollStep::running(vec![
+        Frame::Start(123),
+        Frame::Stdout(ACK.to_vec()),
+        Frame::Exit(0, true),
+    ]);
+    no_success.status = PollStatus::Ended;
+    let mut overflow = ACK.to_vec();
+    overflow.resize(4097, b' ');
+    for (case, polls) in [
+        ("supervisor error", screen_output(ACK, &[], 1, true)),
+        ("signal exit", screen_output(ACK, &[], 124, false)),
+        ("no completion frame", vec![no_success]),
+        ("stdout overflow", screen_output(&overflow, &[], 0, true)),
+    ] {
+        fixture.server.fixed_polls(polls);
+        let error = resize(&fixture, &reference, None).await.unwrap_err();
+        assert!(
+            matches!(error, Error::ScreenViewportResizeUnconfirmed),
+            "{case}: {error:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn screens_resize_keeps_fence_after_transport_failure() {
+    let fixture = screen_fixture().await;
+    let reference = fixture.running().await;
+    let mut failed = PollStep::running(Vec::new());
+    failed.status = PollStatus::Failed;
+    fixture
+        .server
+        .fixed_polls(vec![PollStep::running(vec![Frame::Start(123)]), failed]);
+    let result = resize(&fixture, &reference, None).await;
+    assert!(matches!(
+        result,
+        Err(Error::ScreenViewportResizeUnconfirmed)
+    ));
+    let calls = fixture.server.runtime_calls();
+    assert!(calls.contains(&Action::Launch));
+    assert!(calls.contains(&Action::Release));
+}
+
+#[tokio::test]
+async fn screens_resize_propagates_setup_error_before_launch() {
+    let fixture = screen_fixture().await;
+    let reference = fixture.running().await;
+    fixture.server.runtime_fault(
+        Action::Controller,
+        Fault::Reply(Reply::error(404, "not_found")),
+    );
+    let result = resize(&fixture, &reference, None).await;
+    assert!(matches!(
+        result,
+        Err(Error::NotFound {
+            resource: ResourceKind::Sandbox
+        })
+    ));
+    assert_eq!(fixture.server.runtime_calls(), [Action::Controller]);
+}
+
+/// Sends a resize request for the probe viewport.
+pub(super) async fn resize(
+    fixture: &Fixture,
+    reference: &ProviderRef,
+    deadline: Option<SystemTime>,
+) -> Result<ScreenViewportSize> {
+    fixture
+        .backend
+        .resize_screen_stack(BackendResizeScreenStackRequest {
+            sandbox_provider_ref: reference.clone(),
+            viewport: viewport(),
+            deadline_at: deadline.map(Into::into),
+        })
+        .await
+}
+
+/// Viewport used by the screen probe and resize cases.
+pub(super) fn viewport() -> ScreenViewportSize {
+    ScreenViewportSize::new(1280, 800).unwrap()
+}

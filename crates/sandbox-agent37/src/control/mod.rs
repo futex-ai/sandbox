@@ -3,6 +3,7 @@
 mod client;
 mod power;
 pub(crate) mod refusal;
+mod signed_url;
 mod templates;
 mod types;
 

@@ -6,7 +6,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
-use super::{runtime_routes::finished, runtime_state::Process, wire::Reply};
+use super::{runtime_routes::finished, runtime_state::Process, screen_frames, wire::Reply};
 
 #[derive(Clone)]
 pub(crate) enum Frame {
@@ -105,8 +105,14 @@ pub(super) fn poll(process: &mut Process, attempt: &str, offset: u64) -> Reply {
     .report_disconnect(step.disconnected)
 }
 
-pub(super) fn default_polls(manifest: &Value) -> Vec<PollStep> {
+pub(super) fn default_polls(
+    manifest: &Value,
+    capability_polls: Option<&[PollStep]>,
+) -> Vec<PollStep> {
     let argv = manifest["args"].as_array().unwrap();
+    if let Some(polls) = screen_frames::polls(argv, capability_polls) {
+        return polls;
+    }
     let bin = argv[5].as_str().unwrap();
     let cwd = argv[4].as_str().unwrap();
     let env = manifest["envs"]["SANDBOX_PROBE"].as_str().unwrap_or("");

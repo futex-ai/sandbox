@@ -14,6 +14,8 @@ use super::{
 pub(crate) enum Action {
     Controller,
     Bootstrap,
+    /// Checks ownership of a requested ingress port.
+    PortGuard,
     Upload,
     Launch,
     Poll,
@@ -43,6 +45,9 @@ pub(super) fn handle(
     let command = request.body["command"].as_str().unwrap();
     let (action, args) = parse(command);
     state.calls.push(action);
+    if action == Action::PortGuard {
+        state.port_guard_arguments.push(args.clone());
+    }
     assert_eq!(request.headers["x-agent37-key"], API_KEY);
     assert_eq!(request.headers.get("authorization"), None);
     assert!(command.len() <= 96 * 1024);
@@ -102,7 +107,7 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
     state.actions.push(action);
     match action {
         Action::Controller => finished(0, r#"{"home":"/home/node"}"#),
-        Action::Bootstrap => finished(0, ""),
+        Action::Bootstrap | Action::PortGuard => finished(0, ""),
         Action::Upload => {
             let attempt = args[0].rsplit('/').next().unwrap();
             let staged = state.attempts.entry(attempt.to_owned()).or_default();
@@ -137,7 +142,9 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
                 .polls
                 .clone()
                 .or_else(|| runtime_image::phase_polls(&state.files, instance, manifest))
-                .unwrap_or_else(|| runtime_frames::default_polls(manifest));
+                .unwrap_or_else(|| {
+                    runtime_frames::default_polls(manifest, state.capability_polls.as_deref())
+                });
             staged.process = Some(Process {
                 polls: polls.into(),
                 ..Process::default()
@@ -214,6 +221,7 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     let action = [
         ("def controller_identity(", Action::Controller),
         ("def preflight(", Action::Bootstrap),
+        ("def port_guard(", Action::PortGuard),
         ("def upload(", Action::Upload),
         ("def launch(", Action::Launch),
         ("def poll(", Action::Poll),
