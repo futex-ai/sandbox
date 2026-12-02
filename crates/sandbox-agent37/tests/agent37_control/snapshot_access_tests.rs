@@ -6,16 +6,16 @@ use sandbox_interface::{
     BackendSnapshotRecovery::{InProgress, ReconciliationRequired, Recovered},
     Error, ProviderRef, ResourceKind, SandboxSnapshots, SnapshotState,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{
     create_tests::assert_adapter_error,
     snapshot_fixture::{
         CORRELATION, DESCRIPTION, NAME, OTHER_PIN, PINNED, TEMPLATE, capture_request,
-        inspect_request, snapshot, template,
+        inspect_request, snapshot, template, with_field,
     },
     support::{
-        API_KEY, Fixture, INSTANCE_ID, Reply,
+        API_KEY, BACKEND_ID, Fixture, INSTANCE_ID, Reply,
         assertions::{assert_requests, assert_unavailable},
     },
 };
@@ -43,10 +43,6 @@ async fn recovery_reads_only_and_requires_one_matching_published_revision() {
             with_field("description", json!("different source or correlation")),
             ReconciliationRequired,
         ),
-        (
-            with_field("name", json!("different-template")),
-            ReconciliationRequired,
-        ),
         (with_field("scope", json!("system")), ReconciliationRequired),
         (with_field("revision", json!(2)), ReconciliationRequired),
         (
@@ -68,7 +64,18 @@ async fn recovery_reads_only_and_requires_one_matching_published_revision() {
             .await;
         assert_eq!(result.unwrap(), expected, "case {case}");
     }
-    assert_requests(&fixture, &vec![("GET", TEMPLATE); count]);
+    fixture
+        .server
+        .reply(with_field("name", json!("different-template")));
+    let result = fixture
+        .backend
+        .recover_snapshot_create(capture_request())
+        .await;
+    assert!(
+        matches!(result, Err(Error::BackendUnavailable { ref backend_id }) if backend_id == BACKEND_ID),
+        "{result:?}"
+    );
+    assert_requests(&fixture, &vec![("GET", TEMPLATE); count + 1]);
 }
 
 #[tokio::test]
@@ -84,7 +91,6 @@ async fn template_inventory_inspection_and_delete_use_exact_identity() {
             with_field("description", json!(format!("{DESCRIPTION} "))),
             vec![],
         ),
-        (with_field("name", json!("different-template")), vec![]),
         (with_field("scope", json!("system")), vec![]),
     ];
     for (reply, snapshots) in inventory {
@@ -98,16 +104,19 @@ async fn template_inventory_inspection_and_delete_use_exact_identity() {
     }
 
     for reply in [
+        with_field("name", json!("different-template")),
         Reply::raw(200, b"not JSON".to_vec()),
         with_field("padding", json!("x".repeat(1024 * 1024))),
     ] {
         fixture.server.reply(reply);
-        let error = fixture
+        let result = fixture
             .backend
             .snapshot_inventory(ProviderRef::new(INSTANCE_ID), CORRELATION.to_owned())
-            .await
-            .unwrap_err();
-        assert_unavailable(&error);
+            .await;
+        assert!(
+            matches!(result, Err(Error::BackendUnavailable { ref backend_id }) if backend_id == BACKEND_ID),
+            "{result:?}"
+        );
     }
 
     for (status, state) in [
@@ -286,10 +295,4 @@ async fn delete_refuses_templates_without_proof_of_a_single_owned_revision() {
         assert!(!diagnostics.contains(API_KEY));
         assert_requests(&fixture, &[("GET", TEMPLATE)]);
     }
-}
-
-fn with_field(field: &str, value: Value) -> Reply {
-    let mut row = template("ready");
-    row[field] = value;
-    Reply::json(200, row)
 }

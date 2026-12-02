@@ -103,7 +103,7 @@ async fn resume_preserves_billing_capacity_concurrency_and_retry_timing() {
 }
 
 #[tokio::test]
-async fn resume_only_reads_one_shot_or_unknown_lifetimes_and_keeps_the_deadline() {
+async fn resume_verifies_one_shot_deadlines_and_refuses_unknown_lifetimes() {
     for (lifetime, status, now, expected) in [
         ("one_shot", "running", CREATED + 59, SandboxState::Ready),
         ("one_shot", "sleeping", CREATED + 59, SandboxState::Failed),
@@ -113,8 +113,8 @@ async fn resume_only_reads_one_shot_or_unknown_lifetimes_and_keeps_the_deadline(
             CREATED + 60,
             SandboxState::Destroying,
         ),
-        ("unknown", "running", CREATED + 60, SandboxState::Ready),
-        ("unknown", "sleeping", CREATED + 60, SandboxState::Paused),
+        ("unknown", "running", CREATED + 60, SandboxState::Failed),
+        ("unknown", "sleeping", CREATED + 60, SandboxState::Failed),
     ] {
         let fixture = Fixture::with_config(config(), now).await;
         let mut instance = row(status);

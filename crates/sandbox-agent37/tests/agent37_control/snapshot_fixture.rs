@@ -6,7 +6,7 @@ use sandbox_interface::{
 };
 use serde_json::{Value, json};
 
-use super::support::INSTANCE_ID;
+use super::support::{INSTANCE_ID, Reply};
 
 /// Correlation used for the independently calculated digest.
 pub(super) const CORRELATION: &str = "private-capture-correlation";
@@ -55,6 +55,13 @@ pub(super) fn template(status: &str) -> Value {
         "status": status,
         "revisions": [{"revision": 1, "image_digest": "sha256:fixture", "created": 1800000000}]
     })
+}
+
+/// Returns a successful template read with one field replaced.
+pub(super) fn with_field(field: &str, value: Value) -> Reply {
+    let mut row = template("ready");
+    row[field] = value;
+    Reply::json(200, row)
 }
 
 /// Builds the expected shared snapshot at a selected state.

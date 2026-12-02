@@ -8,10 +8,7 @@ use sandbox_interface::{
     SnapshotState,
 };
 
-use crate::{
-    control::InstanceStatus, error::Error as AdapterError, snapshot_name::SnapshotName,
-    transport::InstanceId,
-};
+use crate::{control::InstanceStatus, snapshot_name::SnapshotName, transport::InstanceId};
 
 use super::{Agent37SandboxBackend, mapping};
 
@@ -40,10 +37,10 @@ impl SandboxSnapshots for Agent37SandboxBackend {
         if !request.before.snapshots.is_empty() {
             return Err(reconciliation_required());
         }
-        if let Some(template) = self.result(self.control.read_template(&identity.name).await)? {
-            if template.name != identity.name.as_str() {
-                return Err(self.failure(AdapterError::Unavailable));
-            }
+        if self
+            .result(self.control.read_template(&identity.name).await)?
+            .is_some()
+        {
             return Ok(BackendSnapshotCreateOutcome::DeliveryAmbiguous);
         }
         self.check_capture_source(&identity.source).await?;

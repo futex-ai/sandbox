@@ -66,6 +66,11 @@ impl Agent37SandboxBackend {
             if !resumable && action == PowerAction::Sleep {
                 return Err(self.failure(AdapterError::Unavailable));
             }
+            if lifetime.is_none() {
+                return Err(Error::SandboxStateConflict {
+                    state: SandboxState::Failed,
+                });
+            }
             let state = self.result(mapping::state(
                 &instance,
                 lifetime,

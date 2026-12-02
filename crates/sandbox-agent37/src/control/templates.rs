@@ -83,7 +83,13 @@ struct Deletion {
 pub(super) async fn read(client: &HttpsClient, name: &SnapshotName) -> Result<Option<Template>> {
     let response = client.send(Route::InspectTemplate(name), None).await?;
     match response.status {
-        StatusCode::OK => decode(&response.body).map(Some),
+        StatusCode::OK => {
+            let template: Template = decode(&response.body)?;
+            if template.name != name.as_str() {
+                return Err(Error::Unavailable);
+            }
+            Ok(Some(template))
+        }
         StatusCode::NOT_FOUND => Ok(None),
         _ => Err(refusal::read_failure(Plane::Control, &response)),
     }
