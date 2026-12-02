@@ -1,11 +1,12 @@
 //! Exact signed URL response shapes and credential-free errors.
 
+use sandbox_agent37::Agent37RuntimeConventions;
 use sandbox_interface::{Error, ResourceKind};
 use serde_json::{Value, json};
 
 use super::{
     ingress_tests::{PORT, assert_unavailable, resolve},
-    support::{API_KEY, CREATED, Fixture, Reply, SIGNED_TOKEN, signed_url_reply},
+    support::{API_KEY, CREATED, Fixture, Reply, SIGNED_TOKEN, config, signed_url_reply},
 };
 
 const SIGNED_URL: &str =
@@ -56,23 +57,73 @@ async fn ingress_rejects_nonexact_url_strings_without_exposing_secrets() {
 }
 
 #[tokio::test]
-async fn ingress_checks_the_echoed_port_and_requires_integer_response_fields() {
+async fn ingress_rejects_missing_or_conflicting_routing_mirrors_without_exposing_secrets() {
+    const OTHER_TOKEN: &str = "fedcba9876543210fedcba9876543210fedcba98";
+
+    let conventions = Agent37RuntimeConventions::default()
+        .with_routing_domain("preview.example.test")
+        .unwrap();
+    let fixture =
+        Fixture::with_config(config().with_runtime_conventions(conventions), CREATED).await;
+    let reference = fixture.running().await;
+    let mirror = SIGNED_URL.replace("agent37.app", "preview.example.test");
+    let conflicting_mirror = mirror.replace(SIGNED_TOKEN, OTHER_TOKEN);
+    for (case, domain_urls) in [
+        ("missing routing mirror", vec![]),
+        (
+            "conflicting routing mirrors",
+            vec![mirror.as_str(), conflicting_mirror.as_str()],
+        ),
+    ] {
+        fixture.server.signed_url_reply(Reply::json(
+            200,
+            json!({
+                "url": SIGNED_URL,
+                "domain_urls": domain_urls,
+                "port": 4173,
+                "expires_at": CREATED + 3600
+            }),
+        ));
+        let error = resolve(&fixture, &reference, PORT).await.expect_err(case);
+        assert_unavailable(&error, case);
+        let diagnostic = format!("{error} {error:?}");
+        for secret in [
+            SIGNED_URL,
+            &mirror,
+            &conflicting_mirror,
+            SIGNED_TOKEN,
+            OTHER_TOKEN,
+        ] {
+            assert!(!diagnostic.contains(secret), "{case}: exposed credential");
+        }
+    }
+}
+
+#[tokio::test]
+async fn ingress_checks_the_echoed_port_and_rejects_malformed_response_fields() {
     let fixture = Fixture::start().await;
     let reference = fixture.running().await;
     let valid = json!({"url":SIGNED_URL, "port":4173, "expires_at":CREATED + 3600});
+    fixture
+        .server
+        .signed_url_reply(Reply::json(200, valid.clone()));
+    let result = resolve(&fixture, &reference, PORT).await.unwrap();
+    assert_eq!(result.upstream_url(), SIGNED_URL);
+
     for (field, value) in [
         ("port", Some(json!(4174))),
         ("port", Some(json!("4173"))),
         ("port", None),
         ("url", Some(json!(5))),
         ("url", None),
+        ("domain_urls", Some(json!([SIGNED_URL, 5]))),
         ("expires_at", Some(json!(1800003600.5))),
         ("expires_at", None),
     ] {
         let mut response = valid.clone();
         set_field(&mut response, field, value);
         fixture.server.signed_url_reply(Reply::json(200, response));
-        let error = resolve(&fixture, &reference, PORT).await.unwrap_err();
+        let error = resolve(&fixture, &reference, PORT).await.expect_err(field);
         assert_unavailable(&error, field);
         let diagnostic = format!("{error} {error:?}");
         assert!(!diagnostic.contains(SIGNED_URL));

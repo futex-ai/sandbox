@@ -124,6 +124,16 @@ impl FakeServer {
         self.state.lock().unwrap().runtime.actions.clone()
     }
 
+    /// Returns the decoded arguments of each port guard call.
+    pub(crate) fn port_guard_arguments(&self) -> Vec<Vec<String>> {
+        self.state
+            .lock()
+            .unwrap()
+            .runtime
+            .port_guard_arguments
+            .clone()
+    }
+
     pub(crate) fn manifests(&self) -> Vec<Value> {
         self.state.lock().unwrap().runtime.manifests.clone()
     }

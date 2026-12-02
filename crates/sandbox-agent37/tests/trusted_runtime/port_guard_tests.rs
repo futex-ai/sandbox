@@ -25,7 +25,7 @@ fn port_guard_refuses_foreign_listeners_on_other_ports() {
 }
 
 #[test]
-fn port_guard_allows_missing_workload_only_on_an_empty_port() {
+fn port_guard_refuses_foreign_listeners_without_a_workload_account() {
     probe("missing_workload");
 }
 

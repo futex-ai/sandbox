@@ -8,6 +8,7 @@ use serde::de::DeserializeOwned;
 
 use crate::{
     error::{Error, Result},
+    runtime::CheckedPort,
     transport::{HttpsClient, InstanceId, Plane, Route},
 };
 
@@ -28,8 +29,13 @@ pub(crate) trait ControlApi: Send + Sync {
     async fn inspect(&self, id: &InstanceId) -> Result<Instance>;
     /// Deletes the exact requested instance.
     async fn destroy(&self, id: &InstanceId) -> Result<()>;
-    /// Mints one embed link for the requested instance and port.
-    async fn signed_url(&self, id: &InstanceId, port: u16, ttl_seconds: u64) -> Result<SignedUrl>;
+    /// Mints one embed link for the requested instance and checked port.
+    async fn signed_url(
+        &self,
+        id: &InstanceId,
+        port: CheckedPort,
+        ttl_seconds: u64,
+    ) -> Result<SignedUrl>;
 }
 
 pub(crate) struct ControlClient(pub(crate) HttpsClient);
@@ -81,7 +87,12 @@ impl ControlApi for ControlClient {
         }
     }
 
-    async fn signed_url(&self, id: &InstanceId, port: u16, ttl_seconds: u64) -> Result<SignedUrl> {
+    async fn signed_url(
+        &self,
+        id: &InstanceId,
+        port: CheckedPort,
+        ttl_seconds: u64,
+    ) -> Result<SignedUrl> {
         signed_url::mint(&self.0, id, port, ttl_seconds).await
     }
 }

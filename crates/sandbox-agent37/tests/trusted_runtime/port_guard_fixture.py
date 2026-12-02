@@ -8,6 +8,7 @@ import signal
 import socket
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 CASE, GUARD = sys.argv[1:]
 PYTHON = ['/usr/bin/python3', '-I', '-S', '-c']
@@ -89,7 +90,20 @@ def missing_workload():
     assert MISSING_WORKLOAD not in {row.pw_name for row in pwd.getpwall()}
     assert_guard(4173, 0, workload=MISSING_WORKLOAD)
     with root_listener(socket.AF_INET) as port:
+        assert port != 4173
         assert_guard(port, 65, workload=MISSING_WORKLOAD)
+        assert_guard(4173, 62, workload=MISSING_WORKLOAD)
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(b'\0sandbox-fixture-listener')
+        listener.listen()
+        assert_guard(4173, 62, workload=MISSING_WORKLOAD)
+    with TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX) as listener:
+        os.chmod(directory, 0o755)
+        path = os.path.join(directory, 'listener.sock')
+        listener.bind(path)
+        os.chmod(path, 0o777)
+        listener.listen()
+        assert_guard(4173, 0, workload=MISSING_WORKLOAD)
 
 
 def malformed_port():

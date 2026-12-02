@@ -15,7 +15,6 @@ use super::Agent37SandboxBackend;
 const CALL_BUDGET: Duration = Duration::from_secs(60);
 const MIN_TTL_SECONDS: u64 = 60;
 const LIFETIME_ALLOWANCE_SECONDS: u64 = 5;
-const TOKEN_LENGTH: usize = 40;
 
 #[async_trait]
 impl SandboxPortIngress for Agent37SandboxBackend {
@@ -49,19 +48,19 @@ impl SandboxPortIngress for Agent37SandboxBackend {
         if Instant::now() >= deadline {
             return Err(unavailable());
         }
-        match guard {
+        let checked_port = match guard {
             Err(AdapterError::ForeignPortListener) => return Err(Error::InvalidPort),
             Err(AdapterError::DeadlineExpired | AdapterError::ExecAmbiguous) => {
                 return Err(unavailable());
             }
             result => self.result(result)?,
-        }
+        };
 
         let id = self.result(InstanceId::try_from(
             sandbox_provider_ref.as_str().to_owned(),
         ))?;
         let ttl = self.ingress_ttl(one_shot)?;
-        let mint = self.control.signed_url(&id, port, ttl);
+        let mint = self.control.signed_url(&id, checked_port, ttl);
         let reply = match timeout_at(deadline, mint).await {
             Ok(result) if Instant::now() < deadline => self.result(result)?,
             _ => return Err(unavailable()),
@@ -70,7 +69,8 @@ impl SandboxPortIngress for Agent37SandboxBackend {
             return Err(unavailable());
         }
 
-        let upstream = upstream(&id, port, conventions.routing_domain(), &reply.url)
+        let upstream = reply
+            .upstream(&id, port, conventions.routing_domain())
             .ok_or_else(unavailable)?;
         Ok(PortIngress::new(upstream, None))
     }
@@ -98,18 +98,4 @@ impl Agent37SandboxBackend {
         }
         Ok(configured.min(usable))
     }
-}
-
-fn upstream(id: &InstanceId, port: u16, routing_domain: &str, url: &str) -> Option<String> {
-    let prefix = format!("https://{}-{port}-", id.as_str());
-    let suffix = format!(".{routing_domain}/");
-    let token = url.strip_prefix(&prefix)?.strip_suffix(&suffix)?;
-    if token.len() != TOKEN_LENGTH
-        || !token
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    {
-        return None;
-    }
-    Some(format!("{prefix}{token}{suffix}"))
 }

@@ -45,6 +45,10 @@ async fn ingress_probe_checks_the_port_before_mint_and_cleans_up() {
     );
     assert_eq!(fixture.server.runtime_actions(), [Action::PortGuard]);
     assert_eq!(
+        fixture.server.port_guard_arguments(),
+        [["node", "sandbox-workload", "4173"]]
+    );
+    assert_eq!(
         requests[4].body,
         json!({"port":4173, "ttl_seconds":3600, "embed":true})
     );
@@ -57,23 +61,28 @@ async fn ingress_uses_configured_routing_and_ttl_with_redacted_upstream() {
         .with_routing_domain("preview.example.test")
         .unwrap()
         .with_ingress_link_lifetime_seconds(987)
+        .unwrap()
+        .with_accounts("fixture-controller", "fixture-workload")
         .unwrap();
     let fixture =
         Fixture::with_config(config().with_runtime_conventions(conventions), CREATED).await;
     let reference = fixture.running().await;
     let upstream =
-        "https://box0000001-4173-0123456789abcdef0123456789abcdef01234567.preview.example.test/";
+        "https://box0000001-5173-0123456789abcdef0123456789abcdef01234567.preview.example.test/";
     fixture.server.signed_url_reply(Reply::json(
         201,
         json!({
-            "url": upstream,
-            "port": 4173,
+            "url": "https://box0000001-5173-0123456789abcdef0123456789abcdef01234567.agent37.app/",
+            "port": 5173,
             "expires_at": u64::MAX,
-            "domain_urls": ["https://ignored.example.test/"],
+            "domain_urls": [
+                "https://box0000001-5173-0123456789abcdef0123456789abcdef01234567.ignored.example.test/",
+                upstream
+            ],
             "extra": true
         }),
     ));
-    let result = resolve(&fixture, &reference, PORT).await.unwrap();
+    let result = resolve(&fixture, &reference, 5173).await.unwrap();
     assert_eq!(result.upstream_url(), upstream);
     assert_eq!(result.credential(), None);
     let diagnostic = format!("{result:?}");
@@ -81,10 +90,14 @@ async fn ingress_uses_configured_routing_and_ttl_with_redacted_upstream() {
         assert!(!diagnostic.contains(secret));
     }
     assert!(diagnostic.contains("[redacted]"));
+    assert_eq!(
+        fixture.server.port_guard_arguments(),
+        [["fixture-controller", "fixture-workload", "5173"]]
+    );
     let requests = fixture.server.requests();
     assert_eq!(
         requests.last().unwrap().body,
-        json!({"port":4173, "ttl_seconds":987, "embed":true})
+        json!({"port":5173, "ttl_seconds":987, "embed":true})
     );
 }
 

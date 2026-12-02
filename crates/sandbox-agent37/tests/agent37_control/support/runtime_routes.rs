@@ -41,6 +41,9 @@ pub(super) fn handle(
     let command = request.body["command"].as_str().unwrap();
     let (action, args) = parse(command);
     state.calls.push(action);
+    if action == Action::PortGuard {
+        state.port_guard_arguments.push(args.clone());
+    }
     assert_eq!(request.headers["x-agent37-key"], API_KEY);
     assert_eq!(request.headers.get("authorization"), None);
     assert!(command.len() <= 96 * 1024);

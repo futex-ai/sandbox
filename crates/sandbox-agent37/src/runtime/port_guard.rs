@@ -18,6 +18,16 @@ const PORT_GUARD: &str = concat!(
 
 const PORT_REFUSED: i32 = 65;
 
+/// A port that passed the listener guard.
+pub(crate) struct CheckedPort(u16);
+
+impl CheckedPort {
+    /// Returns the checked TCP port.
+    pub(crate) fn get(&self) -> u16 {
+        self.0
+    }
+}
+
 /// Checks TCP ownership for the port and applies the runtime listener guard.
 pub(crate) async fn check_port(
     exec: &ExecClient,
@@ -25,7 +35,7 @@ pub(crate) async fn check_port(
     conventions: &Agent37RuntimeConventions,
     port: u16,
     deadline: Instant,
-) -> Result<()> {
+) -> Result<CheckedPort> {
     let command = command::python(
         PORT_GUARD,
         &[
@@ -47,5 +57,5 @@ pub(crate) async fn check_port(
     if !output.stdout.is_empty() {
         return Err(Error::InvalidExecReply);
     }
-    Ok(())
+    Ok(CheckedPort(port))
 }

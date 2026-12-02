@@ -14,6 +14,18 @@ def tcp_listeners_on(port):
     }
 
 
+def guard_listeners_without_workload():
+    observed = listeners()
+    owners = socket_owners(observed) if observed else {}
+    if observed != listeners() or any(not rows for rows in owners.values()):
+        raise ValueError()
+    for inode, (kind, location, uid) in observed.items():
+        if kind == 'unix' and not location.startswith(b'@'):
+            continue
+        if not is_ssh(owners[inode], kind, location, uid):
+            raise SystemExit(LISTENER_REFUSED)
+
+
 def port_guard(controller_name, workload_name, port_text):
     if os.getresuid() != (0, 0, 0) or not re.fullmatch(r'[1-9][0-9]{0,4}', port_text):
         raise ValueError()
@@ -43,7 +55,9 @@ def port_guard(controller_name, workload_name, port_text):
                for socket_uid, uids, _ in owners[inode]):
             raise SystemExit(PORT_REFUSED)
 
-    if workload is not None:
+    if workload is None:
+        guard_listeners_without_workload()
+    else:
         guard_listeners(workload)
 
 
