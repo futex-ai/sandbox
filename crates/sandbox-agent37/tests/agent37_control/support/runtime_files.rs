@@ -27,6 +27,13 @@ pub(super) struct FileFixture {
     pub(super) download_sizes: Vec<usize>,
 }
 
+impl FileFixture {
+    pub(super) fn contains(&self, instance: &str, root: &str, path: &str) -> bool {
+        self.contents
+            .contains_key(&(instance.to_owned(), root.to_owned(), path.to_owned()))
+    }
+}
+
 pub(super) fn apply(
     state: &mut RuntimeState,
     instance: &str,

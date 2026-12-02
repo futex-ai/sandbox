@@ -4,6 +4,7 @@ mod attempt;
 mod bootstrap;
 mod command;
 mod file;
+pub(crate) mod image;
 mod reader;
 mod session;
 

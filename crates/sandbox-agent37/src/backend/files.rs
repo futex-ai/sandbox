@@ -20,9 +20,9 @@ use crate::{
     },
 };
 
-use super::Agent37SandboxBackend;
+use super::{Agent37SandboxBackend, access::Access};
 
-const TRANSFER_BUDGET: Duration = Duration::from_secs(30 * 60);
+pub(super) const TRANSFER_BUDGET: Duration = Duration::from_secs(30 * 60);
 
 #[async_trait]
 impl SandboxFiles for Agent37SandboxBackend {
@@ -41,7 +41,8 @@ impl SandboxFiles for Agent37SandboxBackend {
             offset,
             max_bytes,
         };
-        let (attempt, deadline) = self.file_attempt(&sandbox_provider_ref, manifest).await?;
+        let access = self.file_access(&sandbox_provider_ref).await?;
+        let (attempt, deadline) = self.file_attempt(access, manifest).await?;
         let result = self
             .read_export(&attempt, offset, max_bytes, deadline)
             .await;
@@ -51,16 +52,28 @@ impl SandboxFiles for Agent37SandboxBackend {
 
     async fn write_file(&self, request: BackendWriteFileRequest) -> Result<()> {
         validate(&request.root, &request.path, request.bytes.len())?;
+        let access = self.file_access(&request.sandbox_provider_ref).await?;
+        self.stage_file(access, request.root, request.path, request.bytes)
+            .await
+    }
+}
+
+impl Agent37SandboxBackend {
+    pub(super) async fn stage_file(
+        &self,
+        access: Access,
+        root: String,
+        path: String,
+        bytes: Vec<u8>,
+    ) -> Result<()> {
         let manifest = Manifest::Write {
-            root: request.root,
-            path: request.path,
-            payload: StagedPayload::new(&request.bytes),
+            root,
+            path,
+            payload: StagedPayload::new(&bytes),
             retain_fence: true,
         };
-        let (mut attempt, deadline) = self
-            .file_attempt(&request.sandbox_provider_ref, manifest)
-            .await?;
-        let result = match attempt.upload(&request.bytes, deadline).await {
+        let (mut attempt, deadline) = self.file_attempt(access, manifest).await?;
+        let result = match attempt.upload(&bytes, deadline).await {
             Ok(()) => match attempt.replace(deadline).await {
                 WriteOutcome::Committed => Ok(()),
                 WriteOutcome::Rejected(code) => Err(self.file_status(code)),
@@ -72,18 +85,18 @@ impl SandboxFiles for Agent37SandboxBackend {
         attempt.clean().await;
         result
     }
-}
 
-impl Agent37SandboxBackend {
+    async fn file_access(&self, reference: &ProviderRef) -> Result<Access> {
+        self.runtime_access(reference, Instant::now() + TRANSFER_BUDGET, false)
+            .await?
+            .ok_or_else(|| self.file_unavailable())
+    }
+
     async fn file_attempt(
         &self,
-        reference: &ProviderRef,
+        access: Access,
         manifest: Manifest,
     ) -> Result<(FileAttempt, Instant)> {
-        let access = self
-            .runtime_access(reference, Instant::now() + TRANSFER_BUDGET, false)
-            .await?
-            .ok_or_else(|| self.file_unavailable())?;
         let permit = access.target.reserve_supervisor(access.deadline).await;
         let permit = self.file_result(permit)?;
         let conventions = self.config.runtime_conventions();
@@ -176,7 +189,7 @@ impl Agent37SandboxBackend {
     }
 }
 
-fn validate(root: &str, path: &str, size: usize) -> Result<()> {
+pub(super) fn validate(root: &str, path: &str, size: usize) -> Result<()> {
     for (field, value) in [("root", root), ("path", path)] {
         if value.len() > FILE_TRANSFER_PATH_MAX_BYTES {
             return Err(Error::TextTooLarge {

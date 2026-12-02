@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
-    API_KEY, runtime_files, runtime_frames,
+    API_KEY, runtime_files, runtime_frames, runtime_image,
     runtime_state::{Fault, Process, RuntimeState},
     wire::{CapturedRequest, Reply},
 };
@@ -28,6 +28,10 @@ pub(crate) enum Action {
     Write,
     Reconcile,
     Clean,
+    ImageScrub,
+    ImageQuiesce,
+    ImageStaging,
+    ImageMeasure,
 }
 
 pub(super) fn handle(
@@ -132,6 +136,7 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
             let polls = state
                 .polls
                 .clone()
+                .or_else(|| runtime_image::phase_polls(&state.files, instance, manifest))
                 .unwrap_or_else(|| runtime_frames::default_polls(manifest));
             staged.process = Some(Process {
                 polls: polls.into(),
@@ -167,6 +172,9 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
             state.attempts.remove(&args[2]);
             finished(0, "")
         }
+        Action::ImageScrub | Action::ImageQuiesce | Action::ImageStaging | Action::ImageMeasure => {
+            finished(0, runtime_image::acknowledgment(action))
+        }
         _ => runtime_files::apply(state, instance, action, args),
     }
 }
@@ -189,6 +197,9 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     let (source, suffix) = body.split_once("\"))'").unwrap();
     let source = String::from_utf8(STANDARD.decode(source).unwrap()).unwrap();
     let args = shell_arguments(suffix);
+    if let Some(action) = runtime_image::action(&source, &args) {
+        return (action, args);
+    }
     if source.contains("def file_action(") {
         let action = match args[6].as_str() {
             "read" => Action::Read,
@@ -225,7 +236,7 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     (action, args)
 }
 
-fn shell_arguments(suffix: &str) -> Vec<String> {
+pub(super) fn shell_arguments(suffix: &str) -> Vec<String> {
     let mut input = suffix.trim_start();
     let mut args = Vec::new();
     while !input.is_empty() && !input.starts_with("&&") {

@@ -354,8 +354,8 @@ Depends on: 3
 
 Depends on: 4, 6
 
-- [ ] Implement `SandboxImagePreparation` with the copied image helpers.
-- [ ] Run the image probe on the fake server.
+- [x] Implement `SandboxImagePreparation` with the copied image helpers.
+- [x] Run the image probe on the fake server.
 
 ## Milestone 10: Screens
 

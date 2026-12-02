@@ -27,6 +27,7 @@ mod tls;
 mod wire;
 
 pub(super) mod assertions;
+pub(super) mod runtime_image;
 pub(super) use process::{manual_time, manual_time_from_start, run_request, stream_request};
 pub(super) use runtime_files::download_reply;
 pub(super) use runtime_frames::{Frame, PollStatus, PollStep};
