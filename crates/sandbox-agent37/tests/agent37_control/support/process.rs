@@ -49,6 +49,13 @@ pub(crate) fn run_request(reference: &ProviderRef) -> BackendRunProcessRequest {
 
 pub(crate) async fn manual_time<T>(test: impl Future<Output = T>) -> T {
     tokio::time::pause();
+    let result = manual_time_from_start(test).await;
+    tokio::time::resume();
+    result
+}
+
+/// Runs a test with explicit clock advances in an already paused runtime.
+pub(crate) async fn manual_time_from_start<T>(test: impl Future<Output = T>) -> T {
     // Loopback TLS still uses real I/O. Only explicit advance calls move timers.
     let scheduler = tokio::spawn(async {
         loop {
@@ -72,6 +79,5 @@ pub(crate) async fn manual_time<T>(test: impl Future<Output = T>) -> T {
     let _ = done.send(());
     guard.join().unwrap();
     scheduler.abort();
-    tokio::time::resume();
     result.expect("expected runtime activity did not occur under the manual clock")
 }
