@@ -1,4 +1,4 @@
-//! Deterministic local control plane with scripted faults and request capture.
+//! Local control and exec planes with scripted faults and request capture.
 
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -10,10 +10,11 @@ use tokio::sync::Notify;
 use tokio::task::{JoinHandle, JoinSet};
 
 use super::{
-    CREATED, INSTANCES,
+    CREATED, INSTANCES, power,
     runtime_frames::PollStep,
     runtime_routes::{self, Action},
     runtime_state::{Fault, RuntimeState},
+    templates,
     terminal_routes::Terminals,
     tls,
     wire::{self, CapturedRequest, Reply},
@@ -31,6 +32,7 @@ struct State {
     requests: Vec<CapturedRequest>,
     replies: VecDeque<Reply>,
     instances: BTreeMap<String, Value>,
+    templates: BTreeMap<String, Value>,
     next_id: usize,
     runtime: RuntimeState,
     change: Arc<Notify>,
@@ -85,6 +87,12 @@ impl FakeServer {
         self.state.lock().unwrap().instances.len()
     }
 
+    /// Counts templates still present after snapshot cleanup.
+    pub(crate) fn remaining_templates(&self) -> usize {
+        self.state.lock().unwrap().templates.len()
+    }
+
+    /// Scripts a fault for the next matching runtime action.
     pub(crate) fn runtime_fault(&self, action: Action, fault: Fault) {
         self.state
             .lock()
@@ -94,22 +102,27 @@ impl FakeServer {
             .push_back((action, fault));
     }
 
+    /// Provides the poll replies for a launched process.
     pub(crate) fn fixed_polls(&self, polls: Vec<PollStep>) {
         self.state.lock().unwrap().runtime.polls = Some(polls);
     }
 
+    /// Sets the provider status for an existing instance.
     pub(crate) fn status(&self, id: &str, status: &str) {
         self.state.lock().unwrap().instances.get_mut(id).unwrap()["status"] = json!(status);
     }
 
+    /// Returns captured runtime calls, including retries.
     pub(crate) fn runtime_calls(&self) -> Vec<Action> {
         self.state.lock().unwrap().runtime.calls.clone()
     }
 
+    /// Returns runtime actions that the fake provider applied.
     pub(crate) fn runtime_actions(&self) -> Vec<Action> {
         self.state.lock().unwrap().runtime.actions.clone()
     }
 
+    /// Returns the manifests from completed uploads.
     pub(crate) fn manifests(&self) -> Vec<Value> {
         self.state.lock().unwrap().runtime.manifests.clone()
     }
@@ -140,6 +153,7 @@ impl FakeServer {
             .clone()
     }
 
+    /// Waits for at least this many calls for the given runtime action.
     pub(crate) async fn wait_action(&self, action: Action, count: usize) {
         self.wait_for(|state| {
             state
@@ -153,6 +167,7 @@ impl FakeServer {
         .await;
     }
 
+    /// Waits for at least this many captured requests.
     pub(crate) async fn wait_requests(&self, count: usize) {
         self.wait_for(|state| state.requests.len() >= count).await;
     }
@@ -189,6 +204,11 @@ impl State {
     }
 
     fn normal_reply(&mut self, request: &CapturedRequest) -> Reply {
+        if let Some(reply) = power::reply(&mut self.instances, request)
+            .or_else(|| templates::reply(&mut self.templates, &self.instances, request))
+        {
+            return reply;
+        }
         let id = request.path.strip_prefix("/v1/instances/").unwrap_or("");
         match (request.method.as_str(), request.path.as_str()) {
             ("POST", INSTANCES) => {

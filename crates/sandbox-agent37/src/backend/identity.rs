@@ -68,7 +68,14 @@ impl<'a> MetadataKeys<'a> {
             ("size", size_selection(request.size.as_ref())),
             ("settings", settings_fingerprint(settings)?),
             ("network", "open".to_owned()),
-            ("snapshot", "none".to_owned()),
+            (
+                "snapshot",
+                request
+                    .snapshot_provider_ref
+                    .as_ref()
+                    .map_or("none", |reference| reference.as_str())
+                    .to_owned(),
+            ),
             ("sandbox", request.sandbox_id.to_string()),
             ("operation", operation),
             ("correlation", correlation),

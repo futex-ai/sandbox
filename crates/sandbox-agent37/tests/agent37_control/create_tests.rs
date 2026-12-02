@@ -123,7 +123,7 @@ async fn rejects_network_snapshot_and_invalid_lifetimes_before_any_request() {
         .await
         .unwrap_err();
     assert_adapter_error(&unsent(error), |error| {
-        matches!(error, Agent37AdapterError::UnsupportedSnapshotRestore)
+        matches!(error, Agent37AdapterError::InvalidSnapshotRef)
     });
     let error = fixture
         .backend
@@ -131,7 +131,7 @@ async fn rejects_network_snapshot_and_invalid_lifetimes_before_any_request() {
         .await
         .unwrap_err();
     assert_adapter_error(&error, |error| {
-        matches!(error, Agent37AdapterError::UnsupportedSnapshotRestore)
+        matches!(error, Agent37AdapterError::InvalidSnapshotRef)
     });
     assert!(!format!("{error:?} {error}").contains("/private-snapshot-ref"));
     assert_eq!(fixture.server.requests().len(), 0);

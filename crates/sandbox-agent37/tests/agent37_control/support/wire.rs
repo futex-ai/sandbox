@@ -24,9 +24,16 @@ pub(crate) struct Reply {
     headers: Vec<(&'static str, String)>,
     chunked: bool,
     stall: bool,
-    close: bool,
+    close: Option<ConnectionClose>,
     wait: Option<Arc<Notify>>,
     disconnected: Option<Arc<Notify>>,
+}
+
+/// Ways to end the TLS exchange before sending an HTTP response.
+#[derive(Clone, Copy)]
+enum ConnectionClose {
+    Drop,
+    Shutdown,
 }
 
 impl Reply {
@@ -41,7 +48,7 @@ impl Reply {
             headers: Vec::new(),
             chunked: false,
             stall: false,
-            close: false,
+            close: None,
             wait: None,
             disconnected: None,
         }
@@ -73,18 +80,29 @@ impl Reply {
         }
     }
 
-    pub(crate) fn close() -> Self {
+    /// Shuts down TLS after capture, before writing a response.
+    pub(crate) fn disconnect() -> Self {
         Self {
-            close: true,
+            close: Some(ConnectionClose::Shutdown),
             ..Self::raw(200, Vec::new())
         }
     }
 
+    /// Drops the stream without sending a TLS close notification.
+    pub(crate) fn close() -> Self {
+        Self {
+            close: Some(ConnectionClose::Drop),
+            ..Self::raw(200, Vec::new())
+        }
+    }
+
+    /// Delays the response until the supplied notification.
     pub(crate) fn after(mut self, wait: Option<Arc<Notify>>) -> Self {
         self.wait = wait;
         self
     }
 
+    /// Signals when the client disconnects during the wait.
     pub(crate) fn report_disconnect(mut self, signal: Option<Arc<Notify>>) -> Self {
         self.disconnected = signal;
         self
@@ -135,9 +153,15 @@ async fn read_chunk(stream: &mut (impl AsyncRead + Unpin), bytes: &mut Vec<u8>) 
     bytes.extend_from_slice(&chunk[..count]);
 }
 
+/// Writes the scripted HTTP response or ends the connection as configured.
 pub(super) async fn write(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), reply: Reply) {
-    if reply.close {
-        return;
+    match reply.close {
+        Some(ConnectionClose::Drop) => return,
+        Some(ConnectionClose::Shutdown) => {
+            let _ = stream.shutdown().await;
+            return;
+        }
+        None => {}
     }
     if let Some(wait) = reply.wait {
         if let Some(signal) = reply.disconnected {

@@ -8,11 +8,14 @@ use serde::de::DeserializeOwned;
 
 use crate::{
     error::{Error, Result},
+    snapshot_name::SnapshotName,
     transport::{HttpsClient, InstanceId, Plane, Route},
 };
 
 use super::{
+    power::{self, PowerAction, PowerOutcome},
     refusal,
+    templates::{self, Template},
     types::{CreateInstance, Instance, InstanceList},
 };
 
@@ -27,6 +30,19 @@ pub(crate) trait ControlApi: Send + Sync {
     async fn inspect(&self, id: &InstanceId) -> Result<Instance>;
     /// Deletes the exact requested instance.
     async fn destroy(&self, id: &InstanceId) -> Result<()>;
+    /// Sends one sleep or start request to the exact instance.
+    async fn change_power(&self, id: &InstanceId, action: PowerAction) -> Result<PowerOutcome>;
+    /// Reads a template by bare name. A missing template returns `None`.
+    async fn read_template(&self, name: &SnapshotName) -> Result<Option<Template>>;
+    /// Sends one snapshot capture request for the exact source instance.
+    async fn capture_snapshot(
+        &self,
+        source: &InstanceId,
+        name: &SnapshotName,
+        description: &str,
+    ) -> Result<Template>;
+    /// Idempotently deletes a template by bare name.
+    async fn delete_template(&self, name: &SnapshotName) -> Result<()>;
 }
 
 pub(crate) struct ControlClient(pub(crate) HttpsClient);
@@ -77,9 +93,31 @@ impl ControlApi for ControlClient {
             _ => Err(refusal::read_failure(Plane::Control, &response)),
         }
     }
+
+    async fn change_power(&self, id: &InstanceId, action: PowerAction) -> Result<PowerOutcome> {
+        power::change(&self.0, id, action).await
+    }
+
+    async fn read_template(&self, name: &SnapshotName) -> Result<Option<Template>> {
+        templates::read(&self.0, name).await
+    }
+
+    async fn capture_snapshot(
+        &self,
+        source: &InstanceId,
+        name: &SnapshotName,
+        description: &str,
+    ) -> Result<Template> {
+        templates::capture(&self.0, source, name, description).await
+    }
+
+    async fn delete_template(&self, name: &SnapshotName) -> Result<()> {
+        templates::delete(&self.0, name).await
+    }
 }
 
-fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
+/// Decodes a bounded response without retaining provider-provided diagnostics.
+pub(super) fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
     match serde_json::from_slice(body) {
         Ok(value) => Ok(value),
         Err(_) => Err(Error::Unavailable),

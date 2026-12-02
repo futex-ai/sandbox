@@ -14,19 +14,35 @@ use crate::{
     transport::{Plane, Response},
 };
 
+/// Machine-readable codes used by the control and exec clients.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Code {
+    /// The API key failed validation.
     InvalidApiKey,
+    /// The deployment refused the caller's IP address.
     IpNotAllowed,
+    /// The provider could not accept the request.
     InvalidRequest,
+    /// The instance is suspended.
     InstanceSuspended,
+    /// The account has insufficient balance to start the instance.
     InsufficientBalance,
+    /// The account reached its instance limit.
     InstanceLimitReached,
+    /// Capacity is unavailable for create.
     NoCapacity,
+    /// Capacity is unavailable for start.
+    CapacityUnavailable,
+    /// The provider asks the caller to retry.
     TryAgain,
+    /// The instance could not save its memory during sleep.
+    MemoryNotSaved,
+    /// The instance failed to wake during exec.
     WakeFailed,
+    /// The instance wake timed out during exec.
     WakeTimeout,
+    /// The provider sent an unrecognized code.
     #[serde(other)]
     Unknown,
 }
@@ -47,6 +63,7 @@ enum Payload {
     Flat(Code),
 }
 
+/// Reads the error code from the envelope accepted on the selected plane.
 pub(crate) fn code(plane: Plane, body: &[u8]) -> Option<Code> {
     let envelope: Envelope = serde_json::from_slice(body).ok()?;
     match (plane, envelope.error) {
@@ -56,7 +73,25 @@ pub(crate) fn code(plane: Plane, body: &[u8]) -> Option<Code> {
 }
 
 pub(super) fn create_failure(response: &Response) -> Error {
-    let reason = match (response.status, code(Plane::Control, &response.body)) {
+    start_failure(
+        response,
+        control_code(response),
+        (StatusCode::SERVICE_UNAVAILABLE, Code::NoCapacity),
+    )
+}
+
+/// Reads the control-plane code without retaining provider text.
+pub(super) fn control_code(response: &Response) -> Option<Code> {
+    code(Plane::Control, &response.body)
+}
+
+/// Converts the documented start refusals for the selected route.
+pub(super) fn start_failure(
+    response: &Response,
+    code: Option<Code>,
+    capacity: (StatusCode, Code),
+) -> Error {
+    let reason = match (response.status, code) {
         (StatusCode::PAYMENT_REQUIRED, Some(Code::InsufficientBalance)) => {
             return Error::StartRefused {
                 refusal: SandboxStartRefusal::Billing {
@@ -67,7 +102,7 @@ pub(super) fn create_failure(response: &Response) -> Error {
         (StatusCode::CONFLICT, Some(Code::InstanceLimitReached)) => {
             TemporaryStartRefusalReason::AccountConcurrencyLimit
         }
-        (StatusCode::SERVICE_UNAVAILABLE, Some(Code::NoCapacity)) => {
+        (status, Some(code)) if (status, code) == capacity => {
             TemporaryStartRefusalReason::OutOfCapacity
         }
         _ => return Error::Unavailable,

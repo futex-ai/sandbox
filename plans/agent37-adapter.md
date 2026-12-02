@@ -320,16 +320,21 @@ Depends on: 3
 
 Depends on: 2
 
-- [ ] Implement `SandboxResumableLifecycle` with sleep and start.
-- [ ] Run the resumable probe on the fake server.
+- [x] Implement `SandboxResumableLifecycle` with sleep and start. Branch:
+      `calummoore/agent37-adapter-resumable-and-snapshots-1fzj`
+- [x] Run the resumable probe on the fake server. Branch:
+      `calummoore/agent37-adapter-resumable-and-snapshots-1fzj`
 
 ## Milestone 6: Saved snapshots
 
 Depends on: 2
 
-- [ ] Implement `SandboxSnapshots` on workspace templates.
-- [ ] Support restore from a snapshot in create and recovery.
-- [ ] Run the snapshot probes on the fake server.
+- [x] Implement `SandboxSnapshots` on workspace templates. Branch:
+      `calummoore/agent37-adapter-resumable-and-snapshots-1fzj`
+- [x] Support restore from a snapshot in create and recovery. Branch:
+      `calummoore/agent37-adapter-resumable-and-snapshots-1fzj`
+- [x] Run the snapshot probes on the fake server. Branch:
+      `calummoore/agent37-adapter-resumable-and-snapshots-1fzj`
 
 ## Milestone 7: Port ingress
 
