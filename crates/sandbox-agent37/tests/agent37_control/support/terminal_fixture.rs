@@ -12,8 +12,8 @@ use serde_json::json;
 
 use super::{
     Action, CREATED, FakeServer, Fixture, INSTANCE_ID, Reply, TerminalAction, config,
-    runtime_routes::shell_arguments,
     terminal_routes::{Terminal, key},
+    wire::shell_arguments,
 };
 
 pub(crate) use super::terminal_routes::{BOOT, PID, SCHEMA, START, STORAGE};

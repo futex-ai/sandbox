@@ -7,15 +7,20 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::{
+    backend::Agent37SandboxBackend,
     error::{Error, Result},
     trusted_runtime::manifest::Bundle,
 };
 
-const RESIZE_PROCESS: &str = concat!(
-    include_str!("../trusted_runtime/helpers/process.py"),
-    "\n",
-    include_str!("helpers/resize_process.py"),
-);
+impl Agent37SandboxBackend {
+    /// Process source that checks the sandbox resize cutoff before launch.
+    #[doc(hidden)]
+    pub const RESIZE_PROCESS_SOURCE: &str = concat!(
+        include_str!("../trusted_runtime/helpers/process.py"),
+        "\n",
+        include_str!("helpers/resize_process.py"),
+    );
+}
 
 #[derive(Deserialize, Serialize)]
 pub(super) struct SandboxClock {
@@ -47,7 +52,7 @@ pub(super) fn encode_bundle(bundle: &Bundle<'_>, cutoff: SandboxClock) -> Result
     };
     sources.insert(
         "process".to_owned(),
-        Value::String(STANDARD.encode(RESIZE_PROCESS)),
+        Value::String(STANDARD.encode(Agent37SandboxBackend::RESIZE_PROCESS_SOURCE)),
     );
     bundle.insert("resize_cutoff".to_owned(), json!(cutoff));
     match serde_json::to_vec(&bundle) {

@@ -2,16 +2,51 @@
 
 use std::time::SystemTime;
 
+use base64::{Engine, engine::general_purpose::STANDARD};
+use sandbox_agent37::Agent37SandboxBackend;
 use sandbox_interface::{
     BackendResizeScreenStackRequest, Error, ProviderRef, ResourceKind, Result, SandboxScreens,
     ScreenViewportSize,
 };
+use serde_json::json;
 
 use super::{
     ingress_tests::assert_unavailable,
     screen_stack_tests::screen_fixture,
-    support::{ACK, Action, Fault, Fixture, Frame, PollStatus, PollStep, Reply, screen_output},
+    support::{
+        ACK, Action, Fault, Fixture, Frame, PollStatus, PollStep, Reply, manual_time, screen_output,
+    },
 };
+
+#[tokio::test]
+async fn screens_resize_uploads_the_cutoff_and_the_process_that_enforces_it() {
+    manual_time(async {
+        let fixture = screen_fixture().await;
+        let reference = fixture.running().await;
+        assert_eq!(
+            resize(&fixture, &reference, None).await.unwrap(),
+            viewport()
+        );
+        let bundles = fixture.server.uploaded_bundles();
+        assert_eq!(bundles.len(), 1);
+        let bundle = &bundles[0];
+        assert_eq!(
+            bundle["resize_cutoff"],
+            json!({
+                "boot_id": "c0ae97b1-2368-4221-acc8-829be57e4a42",
+                "boot_nanoseconds": 15_001_000_000_u64
+            })
+        );
+        let process = STANDARD
+            .decode(bundle["sources"]["process"].as_str().unwrap())
+            .unwrap();
+        assert!(
+            process == Agent37SandboxBackend::RESIZE_PROCESS_SOURCE.as_bytes(),
+            "resize must upload the process source that checks the cutoff"
+        );
+    })
+    .await;
+}
 
 #[tokio::test]
 async fn screens_resize_collects_exact_acknowledgment_from_multiple_frames() {

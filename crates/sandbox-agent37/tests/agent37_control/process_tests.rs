@@ -1,12 +1,13 @@
 //! Shared process probes and framed completion over the local exec route.
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use futures_util::StreamExt;
 use sandbox_interface::{
     Error, ProcessStreamEvent, ProcessStreamOutcome, SandboxProcesses,
     conformance::exercise_processes,
 };
+use tokio::{sync::Notify, time::timeout};
 
 use super::support::{Action, Fixture, Frame, PollStatus, PollStep, run_request, stream_request};
 
@@ -181,14 +182,26 @@ async fn backpressure_ends_without_waiting_for_consumer_or_killing_decoded_exit(
     let fixture = Fixture::start().await;
     let reference = fixture.running().await;
     for exited in [false, true] {
-        let mut frames = vec![Frame::Stdout(vec![0]); 65];
+        let calls = fixture.server.runtime_calls();
+        let polled = calls
+            .iter()
+            .filter(|&&action| action == Action::Poll)
+            .count();
+        let before = fixture.server.runtime_actions().len();
+        let data = Arc::new(Notify::new());
+        let overflow = Arc::new(Notify::new());
+        let full_batch = vec![Frame::Stdout(vec![0]); 16];
+        let mut last_batch = full_batch.clone();
         if exited {
-            frames.push(Frame::Exit(0, true));
-            frames.push(Frame::Success);
+            last_batch[14] = Frame::Exit(0, true);
+            last_batch[15] = Frame::Success;
         }
         fixture.server.fixed_polls(vec![
             PollStep::running(vec![Frame::Start(123)]),
-            PollStep::running(frames),
+            PollStep::running(full_batch.clone()).gated(data.clone()),
+            PollStep::running(full_batch.clone()),
+            PollStep::running(full_batch),
+            PollStep::running(last_batch).gated(overflow.clone()),
         ]);
         let mut events = fixture
             .backend
@@ -199,22 +212,30 @@ async fn backpressure_ends_without_waiting_for_consumer_or_killing_decoded_exit(
             events.next().await,
             Some(ProcessStreamEvent::Started { pid: 123 })
         );
+        data.notify_one();
+        timeout(
+            Duration::from_secs(5),
+            fixture.server.wait_action(Action::Poll, polled + 6),
+        )
+        .await
+        .expect("the reader must poll while consumer delivery is blocked");
+        overflow.notify_one();
         let cleanup = if exited {
             Action::Ack
         } else {
             Action::Terminate
         };
-        tokio::time::timeout(
+        timeout(
             Duration::from_secs(15),
             fixture.server.wait_action(cleanup, 1),
         )
         .await
-        .unwrap();
+        .expect("cleanup must start while consumer delivery is blocked");
         let events: Vec<_> = events.collect().await;
         assert_eq!(
             events,
             [
-                vec![ProcessStreamEvent::Stdout(vec![0]); 32],
+                vec![ProcessStreamEvent::Stdout(vec![0]); 49],
                 vec![ProcessStreamEvent::Outcome(
                     ProcessStreamOutcome::ConsumerBackpressure
                 )],
@@ -222,12 +243,11 @@ async fn backpressure_ends_without_waiting_for_consumer_or_killing_decoded_exit(
             .concat()
         );
         let actions = fixture.server.runtime_actions();
-        assert_eq!(
-            actions
-                .iter()
-                .filter(|&&action| action == Action::Terminate)
-                .count(),
-            1
-        );
+        let cleanup_actions: Vec<_> = actions[before..]
+            .iter()
+            .copied()
+            .filter(|action| matches!(action, Action::Ack | Action::Terminate | Action::Abandon))
+            .collect();
+        assert_eq!(cleanup_actions, [cleanup, Action::Abandon]);
     }
 }

@@ -10,7 +10,11 @@ use crate::{
 
 use super::bootstrap;
 
-const MEASURE_SOURCE: &str = include_str!("helpers/image_measure.py");
+const MEASURE_SOURCE: &str = concat!(
+    include_str!("helpers/accounts.py"),
+    include_str!("helpers/mounts.py"),
+    include_str!("helpers/image_measure.py")
+);
 
 pub(crate) async fn scrub(
     exec: &ExecClient,

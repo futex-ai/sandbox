@@ -12,7 +12,7 @@ def stage_resize(root, controller, workload, args):
                  controller.pw_name, workload.pw_name, ID)
     assert result == (0, b'', b'')
     sources = {
-        'common': PINNED_COMMON, 'process': PINNED_PROCESS + '\n' + RESIZE_PROCESS,
+        'common': PINNED_COMMON, 'process': RESIZE_PROCESS,
         'files': PINNED_FILES,
     }
     boot_id = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
@@ -89,5 +89,3 @@ def resize_runner_timeout(root, controller, workload):
         finally:
             os.close(supervisor_fd)
             os.close(helper_fd)
-
-

@@ -11,6 +11,7 @@ mod image_phase_tests;
 mod image_process_tests;
 mod image_storage_tests;
 mod marker_publication_tests;
+mod port_guard_tests;
 mod process_tests;
 mod race_tests;
 mod reconciliation_tests;

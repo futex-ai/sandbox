@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 import grp
 import os
+from pathlib import Path
 import pwd
 import signal
 import socket
@@ -10,7 +11,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-CASE, GUARD = sys.argv[1:]
+CASE, GUARD, *EXTRA = sys.argv[1:]
 PYTHON = ['/usr/bin/python3', '-I', '-S', '-c']
 CONTROLLER = 'nobody'
 MISSING_WORKLOAD = 'sandbox-fixture-no-such-user'
@@ -40,8 +41,9 @@ def select_workload():
     raise ValueError('a restricted workload account is required')
 
 
-def assert_guard(port, expected, *, workload, preexec=None):
-    result = subprocess.run([*PYTHON, GUARD, CONTROLLER, workload, str(port)],
+def assert_guard(port, expected, *, workload, preexec=None, controller=CONTROLLER,
+                 state='/var/lib/sandbox-runtime'):
+    result = subprocess.run([*PYTHON, GUARD, controller, workload, state, str(port)],
                             preexec_fn=preexec, capture_output=True, timeout=10)
     assert (result.returncode, result.stdout, result.stderr) == (expected, b'', b''), (
         port, workload, expected, result.returncode, result.stdout, result.stderr)
@@ -103,7 +105,40 @@ def missing_workload():
         listener.bind(path)
         os.chmod(path, 0o777)
         listener.listen()
-        assert_guard(4173, 0, workload=MISSING_WORKLOAD)
+        assert_guard(4173, 62, workload=MISSING_WORKLOAD)
+
+
+def terminal_supervisor():
+    loader, workspace, workload_name, socket_path, *launch = EXTRA
+    _, state, controller = launch[:3]
+    account = pwd.getpwnam(workload_name)
+    ready, finish = (Path(workspace) / name for name in ('listener-ready', 'listener-finish'))
+    for fifo in (ready, finish):
+        os.mkfifo(fifo, 0o600)
+        os.chown(fifo, account.pw_uid, account.pw_gid)
+    with TemporaryDirectory() as directory:
+        profile = Path(directory) / 'profile'
+        profile.write_text("printf 'ready\\n' > listener-ready\n"
+                           "IFS= read -r command < listener-finish\nexit 0\n")
+        profile.chmod(0o644)
+        subprocess.run(['/usr/bin/mount', '--bind', profile, '/etc/profile'], check=True)
+        with subprocess.Popen([*PYTHON, loader, *launch],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            with ready.open('rb') as signal_pipe:
+                assert signal_pipe.readline() == b'ready\n'
+            try:
+                assert_guard(4173, 0, workload=workload_name, controller=controller, state=state)
+                assert_guard(4173, 62, workload=workload_name, controller=controller, state=directory)
+                alias = Path(socket_path).with_suffix('.extra-link')
+                os.link(socket_path, alias)
+                try:
+                    assert_guard(4173, 62, workload=workload_name, controller=controller, state=state)
+                finally:
+                    alias.unlink()
+            finally:
+                finish.write_text('exit\n')
+                stdout, stderr = process.communicate(timeout=10)
+            assert (process.returncode, stdout, stderr) == (0, b'', b'')
 
 
 def malformed_port():

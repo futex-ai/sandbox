@@ -18,6 +18,7 @@ use super::{
     wire::{self, CapturedRequest, Reply},
 };
 
+mod runtime_uploads;
 mod terminal_access;
 
 pub(crate) struct FakeServer {
@@ -153,11 +154,6 @@ impl FakeServer {
             .runtime
             .port_guard_arguments
             .clone()
-    }
-
-    /// Returns the manifests from completed uploads.
-    pub(crate) fn manifests(&self) -> Vec<Value> {
-        self.state.lock().unwrap().runtime.manifests.clone()
     }
 
     pub(crate) fn file_state(&self) -> (usize, usize) {

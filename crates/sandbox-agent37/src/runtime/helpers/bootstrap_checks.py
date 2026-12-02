@@ -42,7 +42,7 @@ def checks(controller, workload_name, state, workspace, one_shot):
         raise ValueError()
     if not as_workload(workload, lambda: private_from_workload(account.pw_dir, state, root_pid)):
         raise ValueError()
-    guard_listeners(workload)
+    guard_listeners(workload, state)
     workspace_mount(workspace, account.pw_dir, state)
     workspace_owner(workspace, workload)
     if one_shot:

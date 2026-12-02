@@ -7,11 +7,8 @@ use tokio::time::Instant;
 
 use crate::{
     error::{Error as AdapterError, Result as AdapterResult},
-    runtime::image,
-    trusted_runtime::{
-        image::{QUIESCE, SCRUB},
-        layout::DRIVE_PATHS,
-    },
+    runtime::{TERMINAL_RESTORE_DRIVE_PATHS, image},
+    trusted_runtime::image::{QUIESCE, SCRUB},
 };
 
 use super::{Agent37SandboxBackend, access::Access};
@@ -30,8 +27,8 @@ impl Agent37SandboxBackend {
             workload,
             helper,
             agent,
-            DRIVE_PATHS.mount,
-            DRIVE_PATHS.directory,
+            TERMINAL_RESTORE_DRIVE_PATHS.mount,
+            TERMINAL_RESTORE_DRIVE_PATHS.directory,
         ];
         let quiesce = [controller, workload];
         for (step, args) in [(SCRUB, scrub.as_slice()), (QUIESCE, quiesce.as_slice())] {

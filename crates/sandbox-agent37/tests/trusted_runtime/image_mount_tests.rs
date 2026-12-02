@@ -5,7 +5,11 @@ use sandbox_runtime_assets::trusted_runtime::image;
 use super::{fixture::Fixture, image_fixture, terminal_fixture::assert_result};
 
 const SCRIPT: &str = include_str!("image_mount_fixture.py");
-const EXTENSION: &str = include_str!("../../src/runtime/helpers/image_measure.py");
+const EXTENSION: &str = concat!(
+    include_str!("../../src/runtime/helpers/accounts.py"),
+    include_str!("../../src/runtime/helpers/mounts.py"),
+    include_str!("../../src/runtime/helpers/image_measure.py")
+);
 
 #[test]
 fn image_size_includes_the_billed_mount_without_counting_one_filesystem_twice() {
@@ -18,6 +22,11 @@ fn image_size_includes_the_billed_mount_without_counting_one_filesystem_twice() 
     ] {
         check(case);
     }
+}
+
+#[test]
+fn image_size_refuses_a_missing_billed_mount() {
+    check("missing-mount");
 }
 
 #[test]

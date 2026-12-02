@@ -8,7 +8,7 @@ use super::{
     API_KEY, runtime_files, runtime_frames, runtime_image,
     runtime_state::{Fault, Process, RuntimeState},
     terminal_routes::{self, TerminalAction},
-    wire::{CapturedRequest, Reply},
+    wire::{CapturedRequest, Reply, python_invocation},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -140,8 +140,8 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
                 assert_eq!(digest, args[3]);
                 let bundle: Value = serde_json::from_slice(&staged.bytes).unwrap();
                 assert_eq!(bundle["attempt"], attempt);
-                state.manifests.push(bundle["manifest"].clone());
                 staged.manifest = Some(bundle["manifest"].clone());
+                state.uploaded_bundles.push(bundle);
                 staged.digest = Some(digest);
             }
             finished(0, "")
@@ -222,12 +222,7 @@ pub(super) fn digest(bytes: &[u8]) -> String {
 }
 
 fn parse(command: &str) -> (Action, Vec<String>) {
-    let (_, body) = command
-        .split_once("'import base64;exec(base64.b64decode(\"")
-        .unwrap();
-    let (source, suffix) = body.split_once("\"))'").unwrap();
-    let source = String::from_utf8(STANDARD.decode(source).unwrap()).unwrap();
-    let args = shell_arguments(suffix);
+    let (source, args) = python_invocation(command).unwrap();
     if let Some((action, inner)) = terminal_routes::wrapped_action(&source, &args) {
         return (Action::Terminal(action), inner);
     }
@@ -270,29 +265,4 @@ fn parse(command: &str) -> (Action, Vec<String>) {
         _ => action,
     };
     (action, args)
-}
-
-pub(super) fn shell_arguments(suffix: &str) -> Vec<String> {
-    let mut input = suffix.trim_start();
-    let mut args = Vec::new();
-    while !input.is_empty() && !input.starts_with("&&") {
-        let mut argument = String::new();
-        while !input.is_empty() && !input.starts_with(' ') {
-            if let Some(quoted) = input.strip_prefix('\'') {
-                let (piece, remainder) = quoted.split_once('\'').unwrap();
-                argument.push_str(piece);
-                input = remainder;
-            } else if let Some(remainder) = input.strip_prefix("\\'") {
-                argument.push('\'');
-                input = remainder;
-            } else {
-                let end = input.find(' ').unwrap_or(input.len());
-                argument.push_str(&input[..end]);
-                input = &input[end..];
-            }
-        }
-        args.push(argument);
-        input = input.trim_start();
-    }
-    args
 }

@@ -96,8 +96,8 @@ async fn image_preparation_stages_then_verifies_then_scrubs_and_measures() {
                 "sandbox-workload",
                 "scrub-helper-v2",
                 "image-agent.v3",
-                "/drives/me",
-                "/tmp/sandbox-drive"
+                "/var/lib/sandbox-runtime/no-drive-mount",
+                "/var/lib/sandbox-runtime/no-drive-data"
             ],
             vec!["node", "sandbox-workload"],
             vec![

@@ -22,6 +22,9 @@ disk.mkdir()
 if case in ('separate-filesystem', 'partial-disk', 'empty-disk', 'empty-root'):
     mount_tmpfs(disk)
     assert disk.stat().st_dev != root.stat().st_dev
+elif case == 'same-filesystem':
+    bind(disk, disk)
+    assert disk.stat().st_dev == root.stat().st_dev
 elif case == 'same-device-under-separate-filesystem':
     mount_tmpfs(disk)
     sibling = Path(workspace) / 'disk-source'
@@ -44,6 +47,8 @@ if case == 'partial-disk':
                              capture_output=True, timeout=10, env={'LC_ALL': 'C'})
     assert partial.returncode != 0 and partial.stdout.partition(b'\t')[0].isdigit()
     expect_output(image_helper('image_measure_retained', root, disk, prefix=limited), 49)
+elif case == 'missing-mount':
+    expect_output(image_helper('image_measure_retained', root, disk), 49)
 elif case == 'symlink-parent':
     real = disk / 'mounted'
     real.mkdir()

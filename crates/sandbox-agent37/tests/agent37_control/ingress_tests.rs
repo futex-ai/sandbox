@@ -46,7 +46,12 @@ async fn ingress_probe_checks_the_port_before_mint_and_cleans_up() {
     assert_eq!(fixture.server.runtime_actions(), [Action::PortGuard]);
     assert_eq!(
         fixture.server.port_guard_arguments(),
-        [["node", "sandbox-workload", "4173"]]
+        [[
+            "node",
+            "sandbox-workload",
+            "/var/lib/sandbox-runtime",
+            "4173"
+        ]]
     );
     assert_eq!(
         requests[4].body,
@@ -92,7 +97,12 @@ async fn ingress_uses_configured_routing_and_ttl_with_redacted_upstream() {
     assert!(diagnostic.contains("[redacted]"));
     assert_eq!(
         fixture.server.port_guard_arguments(),
-        [["fixture-controller", "fixture-workload", "5173"]]
+        [[
+            "fixture-controller",
+            "fixture-workload",
+            "/var/lib/sandbox-runtime",
+            "5173"
+        ]]
     );
     let requests = fixture.server.requests();
     assert_eq!(
