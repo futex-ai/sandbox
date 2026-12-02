@@ -15,13 +15,19 @@ mod identity;
 mod lifecycle;
 mod mapping;
 mod processes;
+mod terminal_access;
+mod terminal_identity;
+mod terminal_operations;
+mod terminal_output;
+mod terminal_record;
+mod terminals;
 mod validation;
 
 pub use clock::Agent37Clock;
 use clock::SystemClock;
 pub(crate) use validation::MANAGED_TOKEN_OVERRIDE;
 
-/// Agent37 implementation of the sandbox lifecycle and process capabilities.
+/// Agent37 implementation of the sandbox lifecycle, process, and terminal capabilities.
 pub struct Agent37SandboxBackend {
     config: Agent37AdapterConfig,
     control: Arc<dyn ControlApi>,

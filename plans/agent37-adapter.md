@@ -342,8 +342,10 @@ Depends on: 3
 
 Depends on: 3
 
-- [ ] Implement `SandboxTerminals` with the copied supervisor.
-- [ ] Run the terminal probe on the fake server.
+- [x] Implement `SandboxTerminals` with the copied supervisor. Branch:
+      `calummoore/agent37-adapter-terminals-hjqk`
+- [x] Run the terminal probe on the fake server. Branch:
+      `calummoore/agent37-adapter-terminals-hjqk`
 
 ## Milestone 9: Image preparation
 

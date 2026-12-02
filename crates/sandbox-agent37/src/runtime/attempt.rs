@@ -131,6 +131,11 @@ impl Attempt {
         Ok(Session::new(self, &layout))
     }
 
+    /// Returns the checked layout bound to this attempt's bundle.
+    pub(super) fn layout(&self) -> Result<RuntimeLayout<'_>> {
+        self.supervisor_layout.checked()
+    }
+
     pub(crate) fn delegate_cleanup(&mut self) {
         self.armed = false;
     }

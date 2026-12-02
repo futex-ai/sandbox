@@ -20,6 +20,9 @@ mod runtime_frames;
 mod runtime_routes;
 mod runtime_state;
 mod server;
+pub(super) mod terminal_fixture;
+mod terminal_routes;
+mod terminal_transfers;
 mod tls;
 mod wire;
 
@@ -28,6 +31,7 @@ pub(super) use runtime_frames::{Frame, PollStatus, PollStep};
 pub(super) use runtime_routes::Action;
 pub(super) use runtime_state::Fault;
 pub(super) use server::{FakeServer, instance_for};
+pub(super) use terminal_routes::TerminalAction;
 pub(super) use wire::Reply;
 
 pub(super) const API_KEY: &str = "placeholder-private-agent37-key";

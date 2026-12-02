@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use super::{
     API_KEY, runtime_frames,
     runtime_state::{Fault, Process, RuntimeState},
+    terminal_routes::{self, TerminalAction},
     wire::{CapturedRequest, Reply},
 };
 
@@ -21,6 +22,7 @@ pub(crate) enum Action {
     Ack,
     Terminate,
     Abandon,
+    Terminal(TerminalAction),
 }
 
 pub(super) fn handle(
@@ -38,12 +40,20 @@ pub(super) fn handle(
     assert!(request.raw_body.len() <= 1_000_000);
     let user = request.body.get("user").and_then(Value::as_str);
     match action {
-        Action::Controller | Action::Upload => assert_eq!(user, None),
+        Action::Controller
+        | Action::Upload
+        | Action::Terminal(TerminalAction::StageInput | TerminalAction::Download) => {
+            assert_eq!(user, None);
+        }
         _ => assert_eq!(user, Some("root")),
     }
     assert_eq!(
         request.body.get("background").and_then(Value::as_bool),
-        (action == Action::Launch).then_some(true)
+        matches!(
+            action,
+            Action::Launch | Action::Terminal(TerminalAction::Supervise)
+        )
+        .then_some(true)
     );
     let name = request.body["name"].as_str().unwrap();
     assert!((1..=128).contains(&name.len()));
@@ -73,7 +83,11 @@ pub(super) fn handle(
     if row["status"] == "sleeping" {
         row["status"] = json!("running");
     }
-    let reply = apply(state, action, &args);
+    let reply = apply(state, instance, action, &args);
+    let reply = match &fault {
+        Some(Fault::DispatchedReply(reply)) => reply.clone(),
+        _ => reply,
+    };
     state
         .named
         .insert(key, (request.raw_body.clone(), reply.clone()));
@@ -84,7 +98,7 @@ pub(super) fn handle(
     }
 }
 
-fn apply(state: &mut RuntimeState, action: Action, args: &[String]) -> Reply {
+fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[String]) -> Reply {
     state.actions.push(action);
     match action {
         Action::Controller => finished(0, r#"{"home":"/home/node"}"#),
@@ -98,10 +112,7 @@ fn apply(state: &mut RuntimeState, action: Action, args: &[String]) -> Reply {
             staged.bytes.extend(STANDARD.decode(&args[4]).unwrap());
             assert!(staged.bytes.len() <= total);
             if staged.bytes.len() == total {
-                let digest: String = Sha256::digest(&staged.bytes)
-                    .iter()
-                    .map(|byte| format!("{byte:02x}"))
-                    .collect();
+                let digest = digest(&staged.bytes);
                 assert_eq!(digest, args[3]);
                 let bundle: Value = serde_json::from_slice(&staged.bytes).unwrap();
                 assert_eq!(bundle["attempt"], attempt);
@@ -157,6 +168,7 @@ fn apply(state: &mut RuntimeState, action: Action, args: &[String]) -> Reply {
             state.attempts.remove(&args[2]);
             finished(0, "")
         }
+        Action::Terminal(action) => terminal_routes::apply(state, instance, action, args),
     }
 }
 
@@ -169,6 +181,13 @@ pub(super) fn finished(exit_code: i32, stdout: &str) -> Reply {
         200,
         json!({"exit_code": exit_code, "stdout": stdout, "stderr":"", "truncated":false}),
     )
+}
+
+pub(super) fn digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn parse(command: &str) -> (Action, Vec<String>) {
@@ -188,6 +207,7 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     ]
     .into_iter()
     .find_map(|(marker, action)| source.contains(marker).then_some(action))
+    .or_else(|| terminal_routes::parse(&source, &args).map(Action::Terminal))
     .unwrap_or_else(|| match args.last().unwrap().as_str() {
         "supervise" => Action::Launch,
         "release" => Action::Release,

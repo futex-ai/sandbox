@@ -14,6 +14,7 @@ use super::{
     runtime_frames::PollStep,
     runtime_routes::{self, Action},
     runtime_state::{Fault, RuntimeState},
+    terminal_routes::Terminals,
     tls,
     wire::{self, CapturedRequest, Reply},
 };
@@ -113,6 +114,14 @@ impl FakeServer {
         self.state.lock().unwrap().runtime.manifests.clone()
     }
 
+    pub(crate) fn terminals<T>(&self, access: impl FnOnce(&mut Terminals) -> T) -> T {
+        access(&mut self.state.lock().unwrap().runtime.terminals)
+    }
+
+    pub(crate) fn pending_attempts(&self) -> usize {
+        self.state.lock().unwrap().runtime.attempts.len()
+    }
+
     pub(crate) async fn wait_action(&self, action: Action, count: usize) {
         self.wait_for(|state| {
             state
@@ -193,7 +202,10 @@ impl State {
                 }
             }
             ("DELETE", _) => match self.instances.remove(id) {
-                Some(_) => Reply::json(200, json!({"id": id, "deleted": true})),
+                Some(_) => {
+                    self.runtime.terminals.remove_instance(id);
+                    Reply::json(200, json!({"id": id, "deleted": true}))
+                }
                 None => Reply::error(404, "not_found"),
             },
             _ => Reply::error(404, "not_found"),
