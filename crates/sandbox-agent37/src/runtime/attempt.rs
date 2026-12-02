@@ -1,0 +1,177 @@
+//! One private, digest-bound attempt and its abandonment lease.
+
+use std::{sync::Arc, time::Duration};
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use tokio::{runtime::Handle, time::Instant};
+use uuid::Uuid;
+
+use crate::{
+    error::{Error, Result},
+    runtime_conventions::Agent37RuntimeConventions,
+    transport::exec::{ExecClient, ExecTarget, ExecUser},
+    trusted_runtime::{
+        command as pinned,
+        layout::RuntimeLayout,
+        manifest::{Bundle, Manifest},
+        staged::digest,
+    },
+};
+
+use super::{bootstrap, command, session::Session};
+
+const CHUNK: usize = 64 * 1024;
+const MAX_BUNDLE: usize = 2 * 1024 * 1024;
+const UPLOAD: &str = include_str!("helpers/chunk.py");
+
+pub(crate) const CLEANUP_BUDGET: Duration = Duration::from_secs(2);
+
+pub(crate) struct Attempt {
+    pub(super) exec: Arc<ExecClient>,
+    pub(super) target: Arc<ExecTarget>,
+    pub(super) id: String,
+    pub(super) digest: String,
+    supervisor_layout: Layout,
+    armed: bool,
+}
+
+struct Layout {
+    controller: String,
+    home: String,
+    stage: String,
+    workspace: String,
+}
+
+impl Layout {
+    fn checked(&self) -> Result<RuntimeLayout<'_>> {
+        bootstrap::layout(&self.controller, &self.home, &self.stage, &self.workspace)
+    }
+}
+
+impl Attempt {
+    pub(crate) async fn prepare(
+        exec: Arc<ExecClient>,
+        target: Arc<ExecTarget>,
+        conventions: &Agent37RuntimeConventions,
+        workspace: String,
+        manifest: Manifest,
+        deadline: Instant,
+    ) -> Result<Self> {
+        let controller = conventions.controller_account().to_owned();
+        let workload = conventions.workload_account().to_owned();
+        let home = bootstrap::controller(&exec, &target, &controller, deadline)
+            .await?
+            .home;
+        let stage = format!("{home}/.sandbox-runtime");
+        let supervisor_layout = Layout {
+            controller,
+            home,
+            stage,
+            workspace,
+        };
+        let layout = supervisor_layout.checked()?;
+        let id = Uuid::new_v4().simple().to_string();
+        let bundle = Bundle::new(&layout, id.clone(), workload.clone(), manifest);
+        let bytes = match serde_json::to_vec(&bundle) {
+            Ok(bytes) if bytes.len() <= MAX_BUNDLE => bytes,
+            _ => return Err(Error::InvalidRequest),
+        };
+        let digest = digest(&bytes);
+        let command = bootstrap::bootstrap(&layout, &workload, &id, target.one_shot);
+        let attempt = Self {
+            exec,
+            target,
+            id,
+            digest,
+            supervisor_layout,
+            armed: true,
+        };
+        let result = attempt.initialize(&command, &bytes, deadline).await;
+        if let Err(error) = result {
+            attempt.abandon().await;
+            return Err(error);
+        }
+        Ok(attempt)
+    }
+
+    async fn initialize(&self, bootstrap: &str, bytes: &[u8], deadline: Instant) -> Result<()> {
+        let output = self
+            .exec
+            .run(&self.target, bootstrap, ExecUser::Root, deadline)
+            .await?;
+        bootstrap::checked_exit(&output)?;
+        if !output.stdout.is_empty() {
+            return Err(Error::InvalidExecReply);
+        }
+        let layout = self.supervisor_layout.checked()?;
+        let path = pinned::staged_path(&layout, &self.id, "");
+        let stage = path.trim_end_matches('/');
+        let total = bytes.len().to_string();
+        for (index, chunk) in bytes.chunks(CHUNK).enumerate() {
+            let encoded = STANDARD.encode(chunk);
+            let offset = (index * CHUNK).to_string();
+            let command = command::python(
+                UPLOAD,
+                &[stage, &offset, &total, &self.digest, &encoded],
+                false,
+            );
+            let output = self
+                .exec
+                .run(&self.target, &command, ExecUser::Controller, deadline)
+                .await?;
+            if !output.empty_success() {
+                return Err(Error::InvalidExecReply);
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn session(&self) -> Result<Session> {
+        let layout = self.supervisor_layout.checked()?;
+        Ok(Session::new(self, &layout))
+    }
+
+    pub(crate) fn delegate_cleanup(&mut self) {
+        self.armed = false;
+    }
+
+    pub(crate) async fn abandon(mut self) {
+        self.armed = false;
+        if let Ok(layout) = self.supervisor_layout.checked() {
+            let command = pinned::abandon(&layout, &self.id);
+            let _ = self
+                .exec
+                .run(
+                    &self.target,
+                    &command,
+                    ExecUser::Root,
+                    Instant::now() + CLEANUP_BUDGET,
+                )
+                .await;
+        }
+    }
+}
+
+impl Drop for Attempt {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        if let (Ok(layout), Ok(runtime)) = (self.supervisor_layout.checked(), Handle::try_current())
+        {
+            let command = pinned::abandon(&layout, &self.id);
+            let exec = self.exec.clone();
+            let target = self.target.clone();
+            let _cleanup = runtime.spawn(async move {
+                let _ = exec
+                    .run(
+                        &target,
+                        &command,
+                        ExecUser::Root,
+                        Instant::now() + CLEANUP_BUDGET,
+                    )
+                    .await;
+            });
+        }
+    }
+}

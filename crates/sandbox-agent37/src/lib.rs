@@ -1,13 +1,22 @@
-//! Agent37 Cloud lifecycle for the provider-neutral sandbox interface.
+//! Agent37 Cloud adapter for the provider-neutral sandbox interface.
 
 mod backend;
 mod catalogue;
 mod config;
 mod control;
 mod error;
+mod process;
 mod profile;
+mod runtime;
 mod runtime_conventions;
 mod transport;
+#[expect(
+    dead_code,
+    reason = "pinned file, terminal, image, and screen helpers are wired in later milestones"
+)]
+mod trusted_runtime;
+
+use sandbox_runtime_assets::{REGULAR_FILE_CLEANUP, REGULAR_FILE_WRITE};
 
 pub use backend::{Agent37Clock, Agent37SandboxBackend};
 pub use catalogue::Agent37Shape;

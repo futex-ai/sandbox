@@ -1,7 +1,7 @@
 //! Agent37 instance calls, response envelopes, and start refusals.
 
 mod client;
-mod refusal;
+pub(crate) mod refusal;
 mod types;
 
 pub(crate) use client::{ControlApi, ControlClient};

@@ -1,0 +1,305 @@
+import base64
+from contextlib import contextmanager
+import ctypes
+import grp
+import hashlib
+import json
+import os
+from pathlib import Path
+import pwd
+import shlex
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+CASE, HOST_USER, ACCOUNTS, CONTROLLER, PREFLIGHT, LISTENERS, WATCHDOG, CHECKS, CHUNK, SPOOL, \
+    SUPERVISOR, READER, WORKLOAD_EXEC, PINNED_BOOTSTRAP, PINNED_LOADER, PINNED_ABANDON, \
+    PINNED_COMMON, PINNED_PROCESS, PINNED_FILES = sys.argv[1:]
+PYTHON = ['/usr/bin/python3', '-I', '-S', '-c']
+ID = '0123456789abcdef0123456789abcdef'
+
+
+def library(*sources):
+    namespace = {'__name__': 'fixture'}
+    for source in sources:
+        exec(compile(source, '<helper>', 'exec'), namespace)
+    return namespace
+
+
+def account(name):
+    return pwd.getpwnam(name)
+
+
+def select_workload():
+    accounts = pwd.getpwall()
+    for candidate in sorted(accounts, key=lambda row: row.pw_uid):
+        if candidate.pw_uid == 0 or candidate.pw_name in ('nobody', HOST_USER):
+            continue
+        if any(row != candidate and (row.pw_uid == candidate.pw_uid or row.pw_gid == candidate.pw_gid)
+               for row in accounts):
+            continue
+        group = grp.getgrgid(candidate.pw_gid)
+        if group.gr_name in (candidate.pw_name, 'nogroup') and not group.gr_mem \
+                and os.getgrouplist(candidate.pw_name, candidate.pw_gid) == [candidate.pw_gid]:
+            return candidate
+    raise ValueError('a restricted workload account is required')
+
+
+def actor(source, *args, user=None, **kwargs):
+    become = None if user is None else lambda: library(ACCOUNTS)['become_workload'](user)
+    return subprocess.Popen([*PYTHON, source, *map(str, args)], preexec_fn=become,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs)
+
+
+def run(source, *args, user=None, **kwargs):
+    with managed_actor(source, *args, user=user, **kwargs) as process:
+        stdout, stderr = process.communicate(timeout=10)
+        return process.returncode, stdout, stderr
+
+
+@contextmanager
+def managed_actor(source, *args, **kwargs):
+    with actor(source, *args, **kwargs) as process:
+        try:
+            yield process
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+
+
+def chunks(root, controller, workload):
+    path = root / 'private'
+    path.mkdir(mode=0o700)
+    os.chown(path, controller.pw_uid, controller.pw_gid)
+    data = b'\x00a\xffb\n'
+    digest = hashlib.sha256(data).hexdigest()
+
+    def append(offset, part, checksum=digest):
+        return run(CHUNK, path, offset, len(data), checksum,
+                   base64.b64encode(part).decode(), user=controller)
+
+    assert append(0, data[:2]) == (0, b'', b'')
+    assert (path / 'bundle.partial').is_file() and not (path / 'bundle.json').exists()
+    assert append(3, data[3:]) == (51, b'', b'')
+    assert append(2, b'XXX') == (51, b'', b'')
+    assert not (path / 'bundle.json').exists()
+    (path / 'bundle.partial').unlink()
+    assert append(0, data[:2]) == (0, b'', b'')
+    assert append(2, data[2:]) == (0, b'', b'')
+    bundle = path / 'bundle.json'
+    assert bundle.read_bytes() == data
+    assert bundle.stat().st_uid == controller.pw_uid
+    assert stat.S_IMODE(bundle.stat().st_mode) == 0o600
+    assert run("import sys; open(sys.argv[1], 'rb').read()", bundle, user=workload)[0] == 1
+
+
+def listeners(root, controller, workload):
+    guard = library(ACCOUNTS, LISTENERS)['guard_listeners']
+
+    def result():
+        try:
+            guard(workload)
+        except SystemExit as error:
+            return error.code
+        return 0
+
+    assert result() == 0
+    for family, kind, address in (
+        (socket.AF_INET, socket.SOCK_STREAM, ('0.0.0.0', 0)),
+        (socket.AF_INET, socket.SOCK_DGRAM, ('0.0.0.0', 0)),
+        (socket.AF_INET6, socket.SOCK_STREAM, ('::', 0)),
+        (socket.AF_UNIX, socket.SOCK_STREAM, '\0runtime-fixture'),
+        (socket.AF_UNIX, socket.SOCK_DGRAM, '\0runtime-datagram'),
+        (socket.AF_UNIX, socket.SOCK_STREAM, str(root / 'visible socket')),
+        (socket.AF_INET, socket.SOCK_STREAM, ('0.0.0.0', 22022)),
+    ):
+        with socket.socket(family, kind) as server:
+            server.bind(address)
+            if kind == socket.SOCK_STREAM:
+                server.listen()
+            if family == socket.AF_UNIX and not address.startswith('\0'):
+                os.chmod(address, 0o777)
+            assert result() == 62, (family, kind, address)
+
+    hidden = root / 'hidden'
+    hidden.mkdir(mode=0o700)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+        server.bind(str(hidden / 'socket'))
+        server.listen()
+        os.chmod(hidden / 'socket', 0o777)
+        assert result() == 0
+        alias = root / 'linked socket'
+        os.link(hidden / 'socket', alias)
+        assert result() == 62
+        alias.unlink()
+
+    serving = """
+import socket,sys
+listener = socket.socket()
+listener.bind(('0.0.0.0', 0))
+listener.listen()
+print('ready', flush=True)
+sys.stdin.read()
+"""
+    with actor(serving, user=workload, stdin=subprocess.PIPE) as process:
+        assert process.stdout.readline() == b'ready\n'
+        assert result() == 0
+        process.communicate(timeout=10)
+        assert process.returncode == 0
+
+
+def watchdog(root, controller, workload):
+    helpers = library(ACCOUNTS, WATCHDOG)
+    with managed_actor("import signal; signal.pause()", user=controller) as supervisor, \
+            managed_actor("import os,signal; os.setsid(); signal.pause()", user=workload) as first:
+        (root / 'bootstrap-lock').touch(mode=0o600)
+        deadline = int(time.time()) + 3
+        helpers['ensure_watchdog'](str(root), workload.pw_uid, deadline)
+        helpers['ensure_watchdog'](str(root), workload.pw_uid, deadline)
+        assert first.wait(timeout=10) == -signal.SIGKILL
+        with managed_actor("import os,signal; os.setsid(); signal.pause()", user=workload) as late:
+            assert late.wait(timeout=10) == -signal.SIGKILL
+        assert supervisor.poll() is None
+        supervisor.terminate()
+        supervisor.wait(timeout=10)
+
+
+def poll(root, _controller, _workload):
+    state = root / 'private'
+    state.mkdir(mode=0o700)
+    attempt = state / ID
+    attempt.mkdir(mode=0o700)
+    data = b'event\n' * 24 + bytes(range(33, 126)) * 7_800
+    loader = shlex.join([*PYTHON, "import sys; sys.stdout.buffer.write(b'event\\n'*24+bytes(range(33,126))*7800)"])
+    with managed_actor(SPOOL + SUPERVISOR, state, ID, 10_000, '', loader, '/bin/false', '/bin/false') as writer:
+        received = bytearray()
+        for index in range(45):
+            code, stdout, stderr = run(SPOOL + READER, state, ID, len(received))
+            assert (code, stderr) == (0, b'')
+            answer = json.loads(stdout)
+            assert answer['offset'] == len(received)
+            chunk = base64.b64decode(answer['data'], validate=True)
+            assert len(chunk) <= 65_536
+            assert chunk.count(b'\n') <= 16
+            received.extend(chunk)
+            if answer['status'] != 'running':
+                assert answer['status'] == 'ended'
+                break
+        assert received == data
+        assert 0 < (attempt / 'events').stat().st_size <= 512 * 1024 + 17
+        assert run(SPOOL + READER, state, ID, len(data) + 1) == (49, b'', b'')
+        (attempt / 'events').unlink()
+        attempt.rmdir()
+        assert writer.wait(timeout=10) == 0
+
+
+def bootstrap(root, controller, workload):
+    source = ACCOUNTS + CONTROLLER
+    assert run(source, controller.pw_name, 'disabled')[0] == 60
+    status, stdout, stderr = run(source, controller.pw_name, 'disabled', user=controller)
+    assert (status, stderr) == (0, b'')
+    assert json.loads(stdout) == {'home': controller.pw_dir}
+    assert run(source, controller.pw_name, 'wrong', user=controller)[0] == 63
+    preflight = ACCOUNTS + PREFLIGHT
+    host = account(HOST_USER)
+    workspace = root / 'workspace mount'
+    workspace.mkdir()
+    state = root / 'state'
+    state.mkdir(mode=0o700)
+    args = [controller.pw_name, controller.pw_dir, workload.pw_name, state, workspace, 'disabled']
+    assert run(preflight, *args)[0] == 63
+    assert run(preflight, host.pw_name, host.pw_dir, *args[2:])[0] == 61
+    checks = ACCOUNTS + LISTENERS + WATCHDOG + CHECKS
+    assert run(checks, controller.pw_name, workload.pw_name, state, workspace, '')[0] == 63
+    libc = ctypes.CDLL(None, use_errno=True)
+    path = os.fsencode(workspace)
+    assert libc.mount(path, path, None, 4096, None) == 0, ctypes.get_errno()
+    try:
+        assert run(preflight, *args) == (0, b'', b'')
+        assert run(checks, controller.pw_name, workload.pw_name, state, workspace, '') == (0, b'', b'')
+        assert (workspace.stat().st_uid, workspace.stat().st_gid) == (workload.pw_uid, workload.pw_gid)
+    finally:
+        assert libc.umount2(path, 2) == 0
+
+
+def cwd(root, controller, workload):
+    hidden = root / 'hidden'
+    hidden.mkdir(mode=0o700)
+    os.chown(hidden, controller.pw_uid, controller.pw_gid)
+    nested = hidden / 'public-child'
+    nested.mkdir(mode=0o755)
+    assert run(WORKLOAD_EXEC, nested, '/bin/pwd', user=workload) == (126, b'', b'')
+    assert run(WORKLOAD_EXEC, root, '/bin/pwd', user=workload) == (0, os.fsencode(root) + b'\n', b'')
+
+
+def pipeline(root, controller, workload):
+    home, state, workspace = [root / part for part in ('home', 'state', 'workspace')]
+    home.mkdir(mode=0o700)
+    os.chown(home, controller.pw_uid, controller.pw_gid)
+    stage = home / '.private'
+    assert run(PINNED_BOOTSTRAP, home, stage, state, workspace, controller.pw_name, workload.pw_name, ID) == (0, b'', b'')
+    sources = {
+        key: base64.b64encode(src.encode()).decode()
+        for key, src in [('common', PINNED_COMMON), ('process', PINNED_PROCESS), ('files', PINNED_FILES)]
+    }
+    args = ['-I', '-S', '-c', WORKLOAD_EXEC, str(workspace), '/usr/bin/python3', '-I', '-S', '-c',
+            "import os; os.write(1, bytes([255,0])+os.getcwd().encode()); os.write(2, os.environb[b'EXPLICIT'])"]
+    bundle = json.dumps({
+        'version': 1, 'attempt': ID, 'workspace': str(workspace), 'sources': sources,
+        'workload_user': workload.pw_name, 'manifest': {
+            'operation': 'process', 'command': '/usr/bin/python3', 'args': args,
+            'cwd': '/', 'envs': {'EXPLICIT': 'private'}, 'timeout_ms': 10_000,
+        },
+    }).encode()
+    digest = hashlib.sha256(bundle).hexdigest()
+    assert run(CHUNK, stage / ID, 0, len(bundle), digest,
+               base64.b64encode(bundle).decode(), user=controller) == (0, b'', b'')
+    loader_args = [PINNED_LOADER, str(stage), str(state), controller.pw_name, ID, digest]
+
+    def shell(source, arguments):
+        return shlex.join(['/usr/bin/sudo', '-n', '/usr/bin/env', '-i', *PYTHON, source, *arguments])
+
+    abandon = shell(PINNED_ABANDON, [str(stage), str(state), ID])
+    with managed_actor(SPOOL + SUPERVISOR, state, ID, 10_000, '', shell(loader_args[0], [*loader_args[1:], 'supervise']),
+               shell(loader_args[0], [*loader_args[1:], 'terminate']), abandon) as writer:
+        events = []
+        pending = b''
+        offset = 0
+        for index in range(15):
+            code, stdout, stderr = run(SPOOL + READER, state, ID, offset)
+            assert (code, stderr) == (0, b'')
+            reply = json.loads(stdout)
+            data = base64.b64decode(reply['data'], validate=True)
+            offset += len(data)
+            pending += data
+            while b'\n' in pending:
+                line, pending = pending.split(b'\n', 1)
+                event = json.loads(line)
+                events.append(event)
+                if event['kind'] in ('hello', 'success'):
+                    action = 'release' if event['kind'] == 'hello' else 'ack'
+                    assert run(*loader_args, action) == (0, b'', b'')
+            if reply['status'] != 'running':
+                assert reply['status'] == 'ended'
+                break
+        assert not pending
+        assert [entry['kind'] for entry in events[:2]] == ['hello', 'started']
+        assert events[1]['pid'] > 0
+        assert [entry['kind'] for entry in events[-2:]] == ['exited', 'success']
+        for channel, expected in [('stdout', bytes([255,0])+os.fsencode(workspace)), ('stderr', b'private')]:
+            assert b''.join(base64.b64decode(event['data']) for event in events if event['kind'] == channel) == expected
+        assert run(PINNED_ABANDON, stage, state, ID) == (0, b'', b'')
+        assert writer.wait(timeout=10) == 0
+
+
+signal.alarm(35)
+with tempfile.TemporaryDirectory(prefix='trusted-runtime-') as temporary:
+    root = Path(temporary)
+    root.chmod(0o755)
+    globals()[CASE](root, account('nobody'), select_workload())
+print(CASE)

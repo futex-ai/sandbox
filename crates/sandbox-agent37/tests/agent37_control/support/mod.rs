@@ -1,6 +1,9 @@
 //! Shared Agent37 sandbox fixtures, clock, and request constructors.
 
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 
 use sandbox_agent37::{
     Agent37AdapterConfig, Agent37Clock, Agent37InstanceType, Agent37Profile, Agent37Region,
@@ -12,10 +15,18 @@ use sandbox_interface::{
 };
 use uuid::Uuid;
 
+mod process;
+mod runtime_frames;
+mod runtime_routes;
+mod runtime_state;
 mod server;
 mod tls;
 mod wire;
 
+pub(super) use process::{manual_time, run_request, stream_request};
+pub(super) use runtime_frames::{Frame, PollStatus, PollStep};
+pub(super) use runtime_routes::Action;
+pub(super) use runtime_state::Fault;
 pub(super) use server::{FakeServer, instance_for};
 pub(super) use wire::Reply;
 
@@ -28,6 +39,7 @@ pub(super) const INSTANCES: &str = "/v1/instances";
 pub(super) struct Fixture {
     pub(super) server: FakeServer,
     pub(super) backend: Agent37SandboxBackend,
+    clock: Arc<FixedClock>,
 }
 
 impl Fixture {
@@ -38,10 +50,19 @@ impl Fixture {
     pub(super) async fn with_config(config: Agent37AdapterConfig, now: u64) -> Self {
         let server = FakeServer::start().await;
         let config = config.with_origins(&server.origin, &server.origin).unwrap();
+        let clock = Arc::new(FixedClock(AtomicU64::new(now)));
         let backend = Agent37SandboxBackend::with_trust_root(config, &server.root_pem)
             .unwrap()
-            .with_clock(Arc::new(FixedClock(now)));
-        Self { server, backend }
+            .with_clock(clock.clone());
+        Self {
+            server,
+            backend,
+            clock,
+        }
+    }
+
+    pub(super) fn set_time(&self, now: u64) {
+        self.clock.0.store(now, Ordering::Relaxed);
     }
 }
 
@@ -98,10 +119,10 @@ fn uuid(value: &str) -> Uuid {
     value.parse().unwrap()
 }
 
-struct FixedClock(u64);
+struct FixedClock(AtomicU64);
 
 impl Agent37Clock for FixedClock {
     fn unix_seconds(&self) -> u64 {
-        self.0
+        self.0.load(Ordering::Relaxed)
     }
 }

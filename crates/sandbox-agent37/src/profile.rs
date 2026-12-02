@@ -76,20 +76,14 @@ impl Agent37Profile {
         })
     }
 
-    /// Sets the absolute, non-root path for the billed disk.
+    /// Sets the canonical absolute, non-root path for the billed disk.
     pub fn with_mount_path(mut self, path: impl Into<String>) -> Result<Self> {
         let path = path.into();
-        let mut depth = 0_usize;
-        for component in path.split('/') {
-            match component {
-                "" | "." => {}
-                ".." => depth = depth.saturating_sub(1),
-                _ => depth += 1,
-            }
-        }
-        if !path.starts_with('/')
-            || depth == 0
-            || path.contains('\0')
+        if path.strip_prefix('/').is_none_or(|relative| {
+            relative
+                .split('/')
+                .any(|component| matches!(component, "" | "." | ".."))
+        }) || path.contains('\0')
             || path.len() > FILE_TRANSFER_PATH_MAX_BYTES
         {
             return Err(Error::InvalidMountPath);

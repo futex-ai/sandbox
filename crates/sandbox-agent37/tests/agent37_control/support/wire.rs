@@ -1,9 +1,10 @@
 //! HTTP/1 request capture and deterministic response framing.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::sync::Notify;
 
 use super::API_KEY;
 
@@ -13,14 +14,19 @@ pub(crate) struct CapturedRequest {
     pub(crate) path: String,
     pub(crate) headers: BTreeMap<String, String>,
     pub(crate) body: Value,
+    pub(crate) raw_body: Vec<u8>,
 }
 
+#[derive(Clone)]
 pub(crate) struct Reply {
     status: u16,
     body: Vec<u8>,
     headers: Vec<(&'static str, String)>,
     chunked: bool,
     stall: bool,
+    close: bool,
+    wait: Option<Arc<Notify>>,
+    disconnected: Option<Arc<Notify>>,
 }
 
 impl Reply {
@@ -35,6 +41,9 @@ impl Reply {
             headers: Vec::new(),
             chunked: false,
             stall: false,
+            close: false,
+            wait: None,
+            disconnected: None,
         }
     }
 
@@ -62,6 +71,23 @@ impl Reply {
             stall: true,
             ..Self::raw(status, Vec::new())
         }
+    }
+
+    pub(crate) fn close() -> Self {
+        Self {
+            close: true,
+            ..Self::raw(200, Vec::new())
+        }
+    }
+
+    pub(crate) fn after(mut self, wait: Option<Arc<Notify>>) -> Self {
+        self.wait = wait;
+        self
+    }
+
+    pub(crate) fn report_disconnect(mut self, signal: Option<Arc<Notify>>) -> Self {
+        self.disconnected = signal;
+        self
     }
 }
 
@@ -98,6 +124,7 @@ pub(super) async fn read(stream: &mut (impl AsyncRead + Unpin)) -> CapturedReque
         path,
         headers,
         body,
+        raw_body: bytes[header_end..header_end + length].to_vec(),
     }
 }
 
@@ -108,7 +135,26 @@ async fn read_chunk(stream: &mut (impl AsyncRead + Unpin), bytes: &mut Vec<u8>) 
     bytes.extend_from_slice(&chunk[..count]);
 }
 
-pub(super) async fn write(stream: &mut (impl AsyncWrite + Unpin), reply: Reply) {
+pub(super) async fn write(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), reply: Reply) {
+    if reply.close {
+        return;
+    }
+    if let Some(wait) = reply.wait {
+        if let Some(signal) = reply.disconnected {
+            let mut byte = [0];
+            tokio::select! {
+                biased;
+                result = stream.read(&mut byte) => {
+                    assert!(matches!(result, Ok(0) | Err(_)));
+                    signal.notify_one();
+                    return;
+                }
+                _ = wait.notified() => {}
+            }
+        } else {
+            wait.notified().await;
+        }
+    }
     let mut head = format!(
         "HTTP/1.1 {} Fixture\r\nContent-Type: application/json\r\nConnection: close\r\n",
         reply.status

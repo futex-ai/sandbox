@@ -125,7 +125,7 @@ impl Agent37SandboxBackend {
         }
     }
 
-    fn metadata_keys(&self) -> MetadataKeys<'_> {
+    pub(super) fn metadata_keys(&self) -> MetadataKeys<'_> {
         MetadataKeys::new(self.config.runtime_conventions().metadata_key_prefix())
     }
 
@@ -143,14 +143,14 @@ impl Agent37SandboxBackend {
         })
     }
 
-    fn result<T>(&self, result: AdapterResult<T>) -> Result<T> {
+    pub(super) fn result<T>(&self, result: AdapterResult<T>) -> Result<T> {
         match result {
             Ok(value) => Ok(value),
             Err(error) => Err(self.failure(error)),
         }
     }
 
-    fn failure(&self, error: AdapterError) -> Error {
+    pub(super) fn failure(&self, error: AdapterError) -> Error {
         match error {
             AdapterError::Unavailable => Error::BackendUnavailable {
                 backend_id: self.backend_id().to_owned(),
@@ -162,7 +162,8 @@ impl Agent37SandboxBackend {
                 backend_id: self.backend_id().to_owned(),
                 refusal,
             },
-            error => Error::internal_with(error, "Agent37 lifecycle"),
+            AdapterError::RuntimeStateConflict { state } => Error::SandboxStateConflict { state },
+            error => Error::internal_with(error, "Agent37 sandbox"),
         }
     }
 }

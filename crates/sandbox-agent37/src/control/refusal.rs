@@ -16,12 +16,17 @@ use crate::{
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
-enum Code {
+pub(crate) enum Code {
     InvalidApiKey,
     IpNotAllowed,
+    InvalidRequest,
+    InstanceSuspended,
     InsufficientBalance,
     InstanceLimitReached,
     NoCapacity,
+    TryAgain,
+    WakeFailed,
+    WakeTimeout,
     #[serde(other)]
     Unknown,
 }
@@ -42,7 +47,7 @@ enum Payload {
     Flat(Code),
 }
 
-fn code(plane: Plane, body: &[u8]) -> Option<Code> {
+pub(crate) fn code(plane: Plane, body: &[u8]) -> Option<Code> {
     let envelope: Envelope = serde_json::from_slice(body).ok()?;
     match (plane, envelope.error) {
         (_, Payload::Object { code, .. }) | (Plane::Exec, Payload::Flat(code)) => Some(code),

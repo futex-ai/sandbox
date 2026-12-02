@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 use crate::error::Error;
 
-#[derive(Deserialize, Eq, Hash, PartialEq)]
+#[derive(Clone, Deserialize, Eq, Hash, PartialEq)]
 #[serde(try_from = "String")]
 pub(crate) struct InstanceId(String);
 
@@ -48,10 +48,6 @@ pub(crate) enum Route<'a> {
     List,
     Inspect(&'a InstanceId),
     Destroy(&'a InstanceId),
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the exec capability uses this route")
-    )]
     Exec(&'a InstanceId),
 }
 

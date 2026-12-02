@@ -1,0 +1,44 @@
+//! Attempt state, named exec results, and fault scripts for the local provider.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use serde_json::Value;
+
+use super::{runtime_frames::PollStep, runtime_routes::Action, wire::Reply};
+
+pub(crate) enum Fault {
+    Reply(Reply),
+    LostResult,
+    GatewayTimeout,
+    Waking,
+    RetryUntilCutoff,
+}
+
+#[derive(Default)]
+pub(super) struct Process {
+    pub(super) offset: u64,
+    pub(super) hello: bool,
+    pub(super) released: bool,
+    pub(super) acked: bool,
+    pub(super) polls: VecDeque<PollStep>,
+}
+
+#[derive(Default)]
+pub(super) struct Attempt {
+    pub(super) bytes: Vec<u8>,
+    pub(super) manifest: Option<Value>,
+    pub(super) digest: Option<String>,
+    pub(super) process: Option<Process>,
+}
+
+#[derive(Default)]
+pub(super) struct RuntimeState {
+    pub(super) calls: Vec<Action>,
+    pub(super) actions: Vec<Action>,
+    pub(super) faults: VecDeque<(Action, Fault)>,
+    pub(super) waking: BTreeSet<String>,
+    pub(super) polls: Option<Vec<PollStep>>,
+    pub(super) named: BTreeMap<(String, String), (Vec<u8>, Reply)>,
+    pub(super) attempts: BTreeMap<String, Attempt>,
+    pub(super) manifests: Vec<Value>,
+}

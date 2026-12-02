@@ -1,4 +1,4 @@
-//! Composition of the validated Agent37 lifecycle backend.
+//! Composition of the validated Agent37 backend.
 
 use std::{fmt, sync::Arc};
 
@@ -6,24 +6,26 @@ use crate::{
     config::Agent37AdapterConfig,
     control::{ControlApi, ControlClient},
     error::Result,
-    transport::{HttpsClient, Plane},
+    transport::{HttpsClient, Plane, exec::ExecClient},
 };
 
+mod access;
 mod clock;
 mod identity;
 mod lifecycle;
 mod mapping;
+mod processes;
 mod validation;
 
 pub use clock::Agent37Clock;
 use clock::SystemClock;
+pub(crate) use validation::MANAGED_TOKEN_OVERRIDE;
 
-/// Agent37 implementation of the sandbox lifecycle capability.
+/// Agent37 implementation of the sandbox lifecycle and process capabilities.
 pub struct Agent37SandboxBackend {
     config: Agent37AdapterConfig,
     control: Arc<dyn ControlApi>,
-    #[expect(dead_code, reason = "the exec capability uses this client")]
-    exec: HttpsClient,
+    exec: Arc<ExecClient>,
     clock: Arc<dyn Agent37Clock>,
 }
 
@@ -39,12 +41,19 @@ impl Agent37SandboxBackend {
     }
 
     fn build(config: Agent37AdapterConfig, extra_root_pem: Option<&[u8]>) -> Result<Self> {
-        let control = HttpsClient::new(&config, Plane::Control, extra_root_pem)?;
-        let exec = HttpsClient::new(&config, Plane::Exec, extra_root_pem)?;
+        let control: Arc<dyn ControlApi> = Arc::new(ControlClient(HttpsClient::new(
+            &config,
+            Plane::Control,
+            extra_root_pem,
+        )?));
+        let exec = ExecClient::new(
+            HttpsClient::new(&config, Plane::Exec, extra_root_pem)?,
+            control.clone(),
+        );
         Ok(Self {
             config,
-            control: Arc::new(ControlClient(control)),
-            exec,
+            control,
+            exec: Arc::new(exec),
             clock: Arc::new(SystemClock),
         })
     }

@@ -1,0 +1,109 @@
+//! Real-UID tests for the Agent37 transport and bootstrap helpers.
+
+use std::process::Command;
+
+const FIXTURE: &str = include_str!("runtime_fixture.py");
+const ACCOUNTS: &str = include_str!("../../src/runtime/helpers/accounts.py");
+const CONTROLLER: &str = include_str!("../../src/runtime/helpers/controller.py");
+const PREFLIGHT: &str = include_str!("../../src/runtime/helpers/preflight.py");
+const LISTENERS: &str = include_str!("../../src/runtime/helpers/listeners.py");
+const WATCHDOG: &str = include_str!("../../src/runtime/helpers/watchdog.py");
+const CHECKS: &str = include_str!("../../src/runtime/helpers/bootstrap_checks.py");
+const CHUNK: &str = include_str!("../../src/runtime/helpers/chunk.py");
+const SPOOL: &str = include_str!("../../src/runtime/helpers/spool.py");
+const SUPERVISOR: &str = include_str!("../../src/runtime/helpers/supervisor.py");
+const READER: &str = include_str!("../../src/runtime/helpers/reader.py");
+const PINNED_BOOTSTRAP: &str = include_str!("../../src/trusted_runtime/helpers/bootstrap.py");
+const PINNED_LOADER: &str = include_str!("../../src/trusted_runtime/helpers/loader.py");
+const PINNED_ABANDON: &str = include_str!("../../src/trusted_runtime/helpers/abandon.py");
+const PINNED_COMMON: &str = include_str!("../../src/trusted_runtime/helpers/common.py");
+const PINNED_PROCESS: &str = include_str!("../../src/trusted_runtime/helpers/process.py");
+const PINNED_FILES: &str = include_str!("../../src/trusted_runtime/helpers/files.py");
+const WORKLOAD_EXEC: &str = include_str!("../../src/runtime/helpers/workload_exec.py");
+
+fn probe(name: &str) {
+    let controller = Command::new("/usr/bin/id").arg("-un").output().unwrap();
+    let controller = std::str::from_utf8(&controller.stdout).unwrap().trim();
+    let output = Command::new("/usr/bin/sudo")
+        .args([
+            "-n",
+            "/usr/bin/unshare",
+            "--net",
+            "--pid",
+            "--fork",
+            "--mount-proc",
+            "/usr/bin/env",
+            "-i",
+            "AGENT37_MANAGED_TOKEN=disabled",
+            "AGENT37_STARTER_TOKEN=disabled",
+            "OPENCLAW_STARTER_TOKEN=disabled",
+            "/usr/bin/python3",
+            "-I",
+            "-S",
+            "-c",
+            FIXTURE,
+            name,
+            controller,
+            ACCOUNTS,
+            CONTROLLER,
+            PREFLIGHT,
+            LISTENERS,
+            WATCHDOG,
+            CHECKS,
+            CHUNK,
+            SPOOL,
+            SUPERVISOR,
+            READER,
+            WORKLOAD_EXEC,
+            PINNED_BOOTSTRAP,
+            PINNED_LOADER,
+            PINNED_ABANDON,
+            PINNED_COMMON,
+            PINNED_PROCESS,
+            PINNED_FILES,
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{name}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), name);
+}
+
+#[test]
+fn chunk_helper_enforces_offsets_digest_and_private_publication() {
+    probe("chunks");
+}
+
+#[test]
+fn listener_guard_distinguishes_reachable_foreign_sockets_from_workload_sockets() {
+    probe("listeners");
+}
+
+#[test]
+fn watchdog_kills_workload_across_process_groups_and_after_deadline() {
+    probe("watchdog");
+}
+
+#[test]
+fn long_poll_reader_keeps_exact_offsets_across_ring_wrap_and_proves_exit() {
+    probe("poll");
+}
+
+#[test]
+fn bootstrap_checks_real_default_uid_token_override_and_mount_ownership() {
+    probe("bootstrap");
+}
+
+#[test]
+fn workload_changes_directory_only_with_its_own_access() {
+    probe("cwd");
+}
+
+#[test]
+fn detached_wrapper_runs_the_pinned_supervisor_and_waits_for_normal_eof() {
+    probe("pipeline");
+}

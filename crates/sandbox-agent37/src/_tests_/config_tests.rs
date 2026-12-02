@@ -144,7 +144,15 @@ fn profiles_validate_workspace_template_region_disk_and_mount() {
     ));
     let profile =
         Agent37Profile::new("workspace@2", Performance, ApSouth, EightBySixtyFour, 100).unwrap();
-    for path in ["relative", "/", "/work/..", "/work\0space"] {
+    for path in [
+        "relative",
+        "/",
+        "/work/..",
+        "/work\0space",
+        "/workspace/",
+        "/run/../workspace",
+        "//workspace",
+    ] {
         assert!(
             matches!(profile.clone().with_mount_path(path), Err(InvalidMountPath)),
             "{path:?}"
