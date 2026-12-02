@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use sandbox_agent37::Agent37AdapterError;
+use sandbox_agent37::{Agent37AdapterError, Agent37RuntimeConventions};
 use sandbox_interface::{
     Error, ProviderRef, SandboxConsumer, SandboxLifecycle, SandboxLifetime, SandboxNetworkPolicy,
     SandboxState,
@@ -10,16 +10,32 @@ use sandbox_interface::{
 use serde_json::{Value, json};
 
 use super::support::{
-    API_KEY, BACKEND_ID, Fixture, INSTANCE_ID, INSTANCES, Reply, create_request, instance_for,
+    API_KEY, BACKEND_ID, CREATED, Fixture, INSTANCE_ID, INSTANCES, Reply, config, create_request,
+    instance_for,
 };
 
 #[tokio::test]
 async fn creates_both_lifetimes_with_exact_body_and_no_preflight() {
     let idle = SandboxLifetime::IdleAutoPause;
-    for lifetime in [idle, one_shot(60), one_shot(86_400)] {
-        let fixture = Fixture::start().await;
+    for (lifetime, idle_override) in [
+        (idle, None),
+        (idle, Some(1800)),
+        (one_shot(60), None),
+        (one_shot(86_400), None),
+    ] {
         let mut request = create_request(lifetime);
         let mut expected = idle_body();
+        let fixture = if let Some(seconds) = idle_override {
+            let conventions = Agent37RuntimeConventions::default()
+                .with_idle_timeout_seconds(seconds)
+                .unwrap();
+            expected["idle_timeout_seconds"] = json!(1800);
+            expected["metadata"]["sandbox_settings"] =
+                json!("v1:679401e185745925921b8e5e0abbe080b6c40065bc5cdd7f6d375592690e0b9a");
+            Fixture::with_config(config().with_runtime_conventions(conventions), CREATED).await
+        } else {
+            Fixture::start().await
+        };
         if let SandboxLifetime::OneShot { max_lifetime } = lifetime {
             request.consumer = SandboxConsumer::Browser;
             request.profile = "virtual-machine".to_owned();
@@ -56,6 +72,10 @@ async fn creates_both_lifetimes_with_exact_body_and_no_preflight() {
         assert_eq!(call.headers["content-type"], "application/json");
         assert_eq!(call.headers.get("x-agent37-key"), None);
         assert_eq!(call.headers.get("idempotency-key"), None);
+        assert_eq!(
+            call.body["idle_timeout_seconds"],
+            expected["idle_timeout_seconds"]
+        );
         assert_eq!(call.body, expected);
     }
 }

@@ -73,12 +73,6 @@ struct Capture<'a> {
     description: &'a str,
 }
 
-#[derive(Deserialize)]
-struct Deletion {
-    name: String,
-    deleted: bool,
-}
-
 /// Reads the named template once.
 pub(super) async fn read(client: &HttpsClient, name: &SnapshotName) -> Result<Option<Template>> {
     let response = client.send(Route::InspectTemplate(name), None).await?;
@@ -116,20 +110,4 @@ pub(super) async fn capture(
         return Err(Error::Unavailable);
     }
     decode(&response.body)
-}
-
-/// Deletes the exact template or accepts that it is already gone.
-pub(super) async fn delete(client: &HttpsClient, name: &SnapshotName) -> Result<()> {
-    let response = client.send(Route::DeleteTemplate(name), None).await?;
-    match response.status {
-        StatusCode::OK => {
-            let deletion: Deletion = decode(&response.body)?;
-            if deletion.name != name.as_str() || !deletion.deleted {
-                return Err(Error::Unavailable);
-            }
-            Ok(())
-        }
-        StatusCode::NOT_FOUND => Ok(()),
-        _ => Err(Error::Unavailable),
-    }
 }

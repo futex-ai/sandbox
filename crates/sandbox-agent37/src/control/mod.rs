@@ -7,7 +7,7 @@ mod signed_url;
 mod templates;
 mod types;
 
-pub(crate) use client::{ControlApi, ControlClient};
+pub(crate) use client::{ControlApi, ControlClient, DeleteTarget};
 pub(crate) use power::{PowerAction, PowerOutcome};
 pub(crate) use templates::{Template, TemplateRevision, TemplateScope, TemplateStatus};
 pub(crate) use types::{

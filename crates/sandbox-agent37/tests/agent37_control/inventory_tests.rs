@@ -86,7 +86,7 @@ async fn managed_inventory_filters_deployment_and_preserves_known_metadata() {
 }
 
 #[tokio::test]
-async fn inspect_binds_identity_and_destroy_accepts_only_completion_statuses() {
+async fn inspect_binds_identity_and_destroy_checks_target_confirmation() {
     let fixture = Fixture::start().await;
     let reference = ProviderRef::new(INSTANCE_ID);
     let invalid = ProviderRef::new("/private-error-path");
@@ -130,11 +130,35 @@ async fn inspect_binds_identity_and_destroy_accepts_only_completion_statuses() {
     assert!(!format!("{error:?} {error}").contains(API_KEY));
     assert!(!format!("{error:?} {error}").contains("/private-error-path"));
 
-    fixture.server.reply(Reply::error(202, "try_again"));
-    assert!(matches!(
-        fixture.backend.destroy_sandbox(reference.clone()).await,
-        Err(Error::BackendUnavailable { backend_id }) if backend_id == BACKEND_ID
-    ));
+    let mut results = Vec::new();
+    for (case, reply) in [
+        (
+            "different ID",
+            Reply::json(200, json!({"id": "box0000002", "deleted": true})),
+        ),
+        (
+            "deletion not confirmed",
+            Reply::json(200, json!({"id": INSTANCE_ID, "deleted": false})),
+        ),
+        (
+            "template identity instead of an instance ID",
+            Reply::json(200, json!({"name": INSTANCE_ID, "deleted": true})),
+        ),
+        ("non-completion status", Reply::error(202, "try_again")),
+    ] {
+        fixture.server.reply(reply);
+        results.push((
+            case,
+            fixture.backend.destroy_sandbox(reference.clone()).await,
+        ));
+    }
+    assert!(
+        results.iter().all(|(_, result)| matches!(
+            result,
+            Err(Error::BackendUnavailable { backend_id }) if backend_id == BACKEND_ID
+        )),
+        "{results:?}"
+    );
     fixture
         .backend
         .destroy_sandbox(reference.clone())

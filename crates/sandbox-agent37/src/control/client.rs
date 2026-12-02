@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use async_trait::async_trait;
 use reqwest::StatusCode;
-use serde::de::DeserializeOwned;
+use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::{
     error::{Error, Result},
@@ -21,7 +21,22 @@ use super::{
     types::{CreateInstance, Instance, InstanceList},
 };
 
-/// HTTP boundary for Agent37 instance operations.
+/// Validated resource identity for a control-plane delete.
+pub(crate) enum DeleteTarget<'a> {
+    /// An instance ID.
+    Instance(&'a InstanceId),
+    /// A bare workspace template name.
+    Template(&'a SnapshotName),
+}
+
+#[derive(Deserialize)]
+struct Deletion {
+    id: Option<String>,
+    name: Option<String>,
+    deleted: bool,
+}
+
+/// HTTP boundary for Agent37 instance and template operations.
 #[async_trait]
 pub(crate) trait ControlApi: Send + Sync {
     /// Dispatches one instance create request.
@@ -30,8 +45,8 @@ pub(crate) trait ControlApi: Send + Sync {
     async fn list(&self) -> Result<Vec<Instance>>;
     /// Reads the exact requested instance.
     async fn inspect(&self, id: &InstanceId) -> Result<Instance>;
-    /// Deletes the exact requested instance.
-    async fn destroy(&self, id: &InstanceId) -> Result<()>;
+    /// Idempotently deletes the exact requested resource.
+    async fn delete(&self, target: DeleteTarget<'_>) -> Result<()>;
     /// Mints one embed link for the requested instance and checked port.
     async fn signed_url(
         &self,
@@ -50,8 +65,6 @@ pub(crate) trait ControlApi: Send + Sync {
         name: &SnapshotName,
         description: &str,
     ) -> Result<Template>;
-    /// Idempotently deletes a template by bare name.
-    async fn delete_template(&self, name: &SnapshotName) -> Result<()>;
 }
 
 pub(crate) struct ControlClient(pub(crate) HttpsClient);
@@ -95,10 +108,25 @@ impl ControlApi for ControlClient {
         Ok(row)
     }
 
-    async fn destroy(&self, id: &InstanceId) -> Result<()> {
-        let response = self.0.send(Route::Destroy(id), None).await?;
+    async fn delete(&self, target: DeleteTarget<'_>) -> Result<()> {
+        let route = match target {
+            DeleteTarget::Instance(id) => Route::Destroy(id),
+            DeleteTarget::Template(name) => Route::DeleteTemplate(name),
+        };
+        let response = self.0.send(route, None).await?;
         match response.status {
-            StatusCode::OK | StatusCode::NOT_FOUND => Ok(()),
+            StatusCode::OK => {
+                let deletion: Deletion = decode(&response.body)?;
+                let matches = match target {
+                    DeleteTarget::Instance(id) => deletion.id.as_deref() == Some(id.as_str()),
+                    DeleteTarget::Template(name) => deletion.name.as_deref() == Some(name.as_str()),
+                };
+                if !deletion.deleted || !matches {
+                    return Err(Error::Unavailable);
+                }
+                Ok(())
+            }
+            StatusCode::NOT_FOUND => Ok(()),
             _ => Err(refusal::read_failure(Plane::Control, &response)),
         }
     }
@@ -127,10 +155,6 @@ impl ControlApi for ControlClient {
         description: &str,
     ) -> Result<Template> {
         templates::capture(&self.0, source, name, description).await
-    }
-
-    async fn delete_template(&self, name: &SnapshotName) -> Result<()> {
-        templates::delete(&self.0, name).await
     }
 }
 

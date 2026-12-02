@@ -1,4 +1,4 @@
-//! Provider shapes and minimum resource selection through create.
+//! Provider shapes and minimum resource selection through create and recovery.
 
 use sandbox_interface::{
     Error, ResourceAmount, ResourceUnit, SandboxLifecycle, SandboxLifetime, SandboxResources,
@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::{
     create_tests::unsent,
-    support::{Fixture, create_request},
+    support::{Fixture, INSTANCES, assertions::assert_requests, create_request},
 };
 
 #[tokio::test]
@@ -68,6 +68,42 @@ async fn resource_selection_rounds_decimal_gb_and_never_cuts_cpu() {
         );
     }
     assert_eq!(fixture.server.requests().len(), 3);
+}
+
+#[tokio::test]
+async fn recovery_checks_size_against_the_catalogue_without_using_the_current_profile() {
+    use ResourceUnit::Gigabytes;
+
+    let fixture = Fixture::start().await;
+    let mut request = create_request(SandboxLifetime::IdleAutoPause);
+    for selection in [
+        SandboxSizeSelection::ProviderSize("8x64".to_owned()),
+        minimum(8, 64, Gigabytes, 100, Gigabytes),
+    ] {
+        request.size = Some(selection.clone());
+        let result = fixture
+            .backend
+            .recover_sandbox_create(request.clone())
+            .await;
+        assert!(matches!(result, Ok(None)), "{selection:?}: {result:?}");
+    }
+    for selection in [
+        SandboxSizeSelection::ProviderSize("16x128".to_owned()),
+        minimum(9, 64, Gigabytes, 100, Gigabytes),
+        minimum(8, 65, Gigabytes, 100, Gigabytes),
+        minimum(8, 64, Gigabytes, 101, Gigabytes),
+    ] {
+        request.size = Some(selection.clone());
+        let result = fixture
+            .backend
+            .recover_sandbox_create(request.clone())
+            .await;
+        assert!(
+            matches!(&result, Err(Error::UnsupportedSizeSelection { selection: value }) if value == &selection),
+            "{selection:?}: {result:?}"
+        );
+    }
+    assert_requests(&fixture, &[("GET", INSTANCES); 2]);
 }
 
 fn minimum(

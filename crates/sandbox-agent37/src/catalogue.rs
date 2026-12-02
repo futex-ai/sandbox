@@ -1,6 +1,6 @@
 //! Published Agent37 shapes and exact resource selection.
 
-use sandbox_interface::{ResourceAmount, ResourceUnit, SandboxSizeSelection};
+use sandbox_interface::{ResourceAmount, ResourceUnit, SandboxResources, SandboxSizeSelection};
 use serde::{Deserialize, Serialize};
 
 use crate::profile::{Agent37InstanceType, Agent37Profile};
@@ -73,6 +73,19 @@ impl Agent37Shape {
         };
         Resources { cpu, memory, disk }
     }
+
+    fn fit(
+        self,
+        instance_type: Agent37InstanceType,
+        disk: u32,
+        minimum: &SandboxResources,
+    ) -> Option<Resources> {
+        let resources = self.resources(disk);
+        (self.supports_disk(instance_type, disk)
+            && resources.cpu >= minimum.vcpus
+            && u128::from(resources.memory) * DECIMAL_GB >= bytes(minimum.memory))
+        .then_some(resources)
+    }
 }
 
 pub(crate) fn select(
@@ -88,17 +101,28 @@ pub(crate) fn select(
             })
             .map(|shape| shape.resources(profile.disk_gb)),
         Some(SandboxSizeSelection::Resources(minimum)) => {
-            let disk = u32::try_from(bytes(minimum.disk).div_ceil(DECIMAL_GB)).ok()?;
+            let disk = requested_disk(minimum.disk)?;
             SHAPES
                 .into_iter()
-                .filter(|shape| shape.supports_disk(profile.instance_type, disk))
-                .map(|shape| shape.resources(disk))
-                .find(|resources| {
-                    resources.cpu >= minimum.vcpus
-                        && u128::from(resources.memory) * DECIMAL_GB >= bytes(minimum.memory)
-                })
+                .find_map(|shape| shape.fit(profile.instance_type, disk, minimum))
         }
     }
+}
+
+/// Checks whether the catalogue can support a recorded selection on any profile.
+pub(crate) fn supports_selection(selection: &SandboxSizeSelection) -> bool {
+    match selection {
+        SandboxSizeSelection::ProviderSize(name) => SHAPES.iter().any(|shape| shape.name() == name),
+        SandboxSizeSelection::Resources(minimum) => requested_disk(minimum.disk)
+            .and_then(|disk| {
+                Agent37Shape::EightBySixtyFour.fit(Agent37InstanceType::Vm, disk, minimum)
+            })
+            .is_some(),
+    }
+}
+
+fn requested_disk(amount: ResourceAmount) -> Option<u32> {
+    u32::try_from(bytes(amount).div_ceil(DECIMAL_GB)).ok()
 }
 
 fn bytes(amount: ResourceAmount) -> u128 {
