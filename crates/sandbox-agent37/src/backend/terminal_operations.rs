@@ -13,6 +13,7 @@ use crate::{
         Attempt, TERMINAL_ACTION_BUSY, TERMINAL_RESTORE_DRIVE_PATHS, TERMINAL_STAGE_CHUNK,
         TerminalTools,
     },
+    transport::dispatch::ExecDispatch,
     trusted_runtime::{
         exit_codes::{
             FAILED, NOT_FOUND, NOT_REGULAR, STAGED_PAYLOAD_INVALID, TERMINAL_INPUT_ACK,
@@ -90,15 +91,13 @@ async fn deliver(
     if budget_ms == 0 {
         return Err(access.unavailable());
     }
+    let dispatch = ExecDispatch::default();
     let output = match attempt
-        .terminal_action(
-            "terminal-input",
-            &[&budget_ms.to_string(), &keyed_digest],
-            cutoff,
-        )
+        .terminal_input(budget_ms, &keyed_digest, cutoff, &dispatch)
         .await
     {
         Ok(output) if output.no_diagnostics() => output,
+        Err(error) if !dispatch.may_have_sent() => return access.result(Err(error)),
         _ => return Err(Error::DeliveryUnknown),
     };
     match (output.exit_code, output.stdout.as_str()) {

@@ -3,6 +3,7 @@
 mod conformance_tests;
 mod create_tests;
 mod exec_tests;
+mod exec_wake_tests;
 mod file_tests;
 mod file_write_tests;
 mod image_failure_tests;

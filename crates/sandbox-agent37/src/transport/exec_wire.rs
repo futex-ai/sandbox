@@ -62,6 +62,7 @@ struct Background {
 #[derive(PartialEq, Eq)]
 pub(super) enum Retry {
     NotStarted,
+    NotRunning,
     Waking,
     Ambiguous,
 }
@@ -103,10 +104,10 @@ pub(super) fn encode(command: &str, user: ExecUser, background: bool) -> Result<
 
 pub(super) fn classify(response: &Response) -> Result<Retry> {
     match (response.status, refusal::code(Plane::Exec, &response.body)) {
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Some(Code::TryAgain | Code::WakeTimeout | Code::WakeFailed),
-        ) => Ok(Retry::NotStarted),
+        (StatusCode::SERVICE_UNAVAILABLE, Some(Code::TryAgain)) => Ok(Retry::NotStarted),
+        (StatusCode::SERVICE_UNAVAILABLE, Some(Code::WakeTimeout | Code::WakeFailed)) => {
+            Ok(Retry::NotRunning)
+        }
         (StatusCode::GATEWAY_TIMEOUT, Some(Code::TryAgain)) => Ok(Retry::Ambiguous),
         (StatusCode::BAD_REQUEST, Some(Code::InvalidRequest)) => Ok(Retry::Waking),
         (StatusCode::PAYMENT_REQUIRED, Some(Code::InstanceSuspended)) => Err(Error::StartRefused {

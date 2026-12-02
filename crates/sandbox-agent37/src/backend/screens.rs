@@ -19,7 +19,7 @@ use serde::Deserialize;
 use tokio::time::{Instant, timeout_at};
 
 use crate::{
-    error::Error as AdapterError, process::Mode, transport::release::ReleaseDispatch,
+    error::Error as AdapterError, process::Mode, transport::dispatch::ExecDispatch,
     trusted_runtime::screen_resize,
 };
 
@@ -99,7 +99,7 @@ impl SandboxScreens for Agent37SandboxBackend {
             .ok_or_else(unavailable)?
             .min(MAX_EXECUTION);
         let outer_deadline = origin + outer;
-        let dispatch = Arc::new(ReleaseDispatch::default());
+        let dispatch = Arc::new(ExecDispatch::default());
 
         let viewport = request.viewport;
         let helper = self.config.runtime_conventions().screen_helper_path();

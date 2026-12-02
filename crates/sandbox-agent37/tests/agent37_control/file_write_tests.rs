@@ -2,7 +2,10 @@
 
 use std::{sync::Arc, time::Duration};
 
-use sandbox_interface::{Error, SandboxFiles, SandboxLifetime, WriteFileRequest};
+use sandbox_interface::{
+    BillingRefusalReason, Error, SandboxFiles, SandboxLifetime, SandboxStartRefusal,
+    WriteFileRequest,
+};
 use serde_json::json;
 use tokio::{sync::Notify, time::advance};
 
@@ -54,7 +57,7 @@ async fn file_uncertain_write_fences_the_attempt_after_the_resend_window() {
         let reference = fixture.running().await;
         fixture
             .server
-            .runtime_fault(Action::Write, Fault::RetryUntilCutoff);
+            .runtime_fault(Action::Write, Fault::Repeat(Reply::error(504, "try_again")));
         let write = fixture
             .backend
             .write_file(write(&reference, b"payload".to_vec()));
@@ -76,6 +79,41 @@ async fn file_uncertain_write_fences_the_attempt_after_the_resend_window() {
         assert_eq!(fixture.server.file_state(), (0, 1));
     })
     .await;
+}
+
+#[tokio::test]
+async fn file_write_keeps_billing_refusal_when_the_writer_never_ran() {
+    let fixture = Fixture::start().await;
+    let reference = fixture.running().await;
+    for action in [Action::Write, Action::Reconcile] {
+        fixture.server.runtime_fault(
+            action,
+            Fault::Reply(Reply::error(402, "instance_suspended")),
+        );
+    }
+    let result = fixture
+        .backend
+        .write_file(write(&reference, b"payload".to_vec()))
+        .await;
+    assert!(
+        matches!(
+            result,
+            Err(Error::SandboxStartRefused {
+                refusal: SandboxStartRefusal::Billing {
+                    reason: BillingRefusalReason::BillingRequired
+                },
+                ..
+            })
+        ),
+        "{result:?}"
+    );
+    assert!(
+        fixture
+            .server
+            .runtime_calls()
+            .ends_with(&[Action::Write, Action::Clean])
+    );
+    assert_eq!(fixture.server.file_state(), (0, 0));
 }
 
 #[tokio::test]

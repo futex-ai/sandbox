@@ -88,14 +88,16 @@ pub(super) fn handle(
         Some(Fault::Reply(reply)) => return reply,
         Some(Fault::FileCode(code)) => return runtime_files::receipt(&args[4], &args[6], code, ""),
         Some(Fault::FileWrongAction) => return runtime_files::receipt(&args[4], "assemble", 0, ""),
+        Some(Fault::FileArray) => return runtime_files::positional(state, instance, &args),
         Some(Fault::Waking) => {
             row["status"] = json!("waking");
             state.waking.insert(instance.to_owned());
             return flat(400, "invalid_request");
         }
-        Some(Fault::RetryUntilCutoff) => {
-            state.faults.push_front((action, Fault::RetryUntilCutoff));
-            return flat(504, "try_again");
+        Some(Fault::Repeat(reply)) => {
+            let next = Fault::Repeat(reply.clone());
+            state.faults.push_front((action, next));
+            return reply;
         }
         _ => {}
     }
@@ -199,7 +201,7 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
         Action::ImageScrub | Action::ImageQuiesce | Action::ImageStaging | Action::ImageMeasure => {
             finished(0, runtime_image::acknowledgment(action))
         }
-        _ => runtime_files::apply(state, instance, action, args),
+        _ => runtime_files::apply(state, instance, action, args, false),
     }
 }
 

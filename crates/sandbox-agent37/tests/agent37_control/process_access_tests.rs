@@ -124,7 +124,9 @@ async fn stateless_exec_returns_ordered_combined_bytes_or_a_typed_refusal() {
     assert_eq!(result.exit_code, Some(7));
 }
 
-fn read_request(reference: &sandbox_interface::ProviderRef) -> BackendReadOnlyExecRequest {
+pub(super) fn read_request(
+    reference: &sandbox_interface::ProviderRef,
+) -> BackendReadOnlyExecRequest {
     BackendReadOnlyExecRequest {
         sandbox_provider_ref: reference.clone(),
         cwd: "/explicit".to_owned(),

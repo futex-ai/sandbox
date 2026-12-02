@@ -3,19 +3,20 @@
 use std::{sync::Arc, time::Duration};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+use sandbox_interface::BackendFileContent;
 use serde::Deserialize;
 use tokio::{runtime::Handle, sync::OwnedSemaphorePermit, time::Instant};
 
 use crate::{
     error::{Error, Result},
-    transport::exec::ExecUser,
+    transport::{dispatch::ExecDispatch, exec::ExecUser},
     trusted_runtime::{
         exit_codes,
         staged::{CHUNK_BYTES, digest},
     },
 };
 
-use super::{Attempt, command, reader};
+use super::{Attempt, command};
 
 const ACTION: &str = concat!(
     include_str!("helpers/spool.py"),
@@ -24,7 +25,6 @@ const ACTION: &str = concat!(
 const LOADER: &str = include_str!("../trusted_runtime/helpers/loader.py");
 const ACTION_BUDGET: Duration = Duration::from_secs(120);
 const CLEANUP_BUDGET: Duration = Duration::from_secs(25);
-pub(crate) const DOWNLOAD_PIECE: usize = 256 * 1024;
 
 pub(crate) struct FileAttempt {
     commands: Arc<FileCommands>,
@@ -93,10 +93,6 @@ impl FileAttempt {
         }
     }
 
-    pub(crate) fn id(&self) -> &str {
-        &self.commands.attempt.id
-    }
-
     pub(crate) async fn upload(&self, bytes: &[u8], deadline: Instant) -> Result<()> {
         for (index, chunk) in bytes.chunks(CHUNK_BYTES).enumerate() {
             self.commands
@@ -104,7 +100,10 @@ impl FileAttempt {
                 .upload(chunk, &digest(chunk), Some(index), deadline)
                 .await?;
         }
-        let output = self.commands.run(FileStep::Assemble, deadline).await?;
+        let output = self
+            .commands
+            .run(FileStep::Assemble, deadline, None)
+            .await?;
         if output.code != 0 {
             return Err(Error::InvalidExecReply);
         }
@@ -112,54 +111,39 @@ impl FileAttempt {
     }
 
     pub(crate) async fn export(&self, deadline: Instant) -> Result<FileReply> {
-        self.commands.run(FileStep::Read, deadline).await
+        self.commands.run(FileStep::Read, deadline, None).await
     }
 
-    pub(crate) async fn download(
+    pub(crate) async fn download_export(
         &self,
-        index: usize,
-        size: usize,
-        offset: usize,
-        length: usize,
+        header: &str,
+        offset: u64,
+        maximum: usize,
         deadline: Instant,
-    ) -> Result<Vec<u8>> {
-        let attempt = &self.commands.attempt;
-        let layout = attempt.layout()?.parameters();
-        let command = command::python(
-            reader::SOURCE,
-            &[
-                "file",
-                layout.staging_root,
-                layout.controller,
-                &attempt.id,
-                &index.to_string(),
-                &size.to_string(),
-                &offset.to_string(),
-                &length.to_string(),
-            ],
-            false,
-        );
-        let reply = attempt
-            .exec
-            .run(&attempt.target, &command, ExecUser::Root, deadline)
-            .await?;
-        match reader::decode(reply, offset as u64, length)? {
-            (bytes, reader::PollStatus::Ended) => Ok(bytes),
-            _ => Err(Error::InvalidExecReply),
-        }
+    ) -> Result<BackendFileContent> {
+        self.commands
+            .attempt
+            .download_export(header, offset, maximum, deadline)
+            .await
     }
 
-    pub(crate) async fn replace(&mut self, deadline: Instant) -> WriteOutcome {
+    pub(crate) async fn replace(&mut self, deadline: Instant) -> Result<WriteOutcome> {
         self.cleanup = Some(Cleanup::Writer);
-        let outcome = match self.commands.run(FileStep::Write, deadline).await {
-            Ok(FileReply { code: 0, .. }) => WriteOutcome::Committed,
+        let dispatch = ExecDispatch::default();
+        let outcome = match self
+            .commands
+            .run(FileStep::Write, deadline, Some(&dispatch))
+            .await
+        {
+            Ok(FileReply { code: 0, .. }) => Ok(WriteOutcome::Committed),
             Ok(FileReply { code, .. }) if definitive_rejection(code) => {
-                WriteOutcome::Rejected(code)
+                Ok(WriteOutcome::Rejected(code))
             }
-            _ => self.commands.reconcile().await,
+            Err(error) if !dispatch.may_have_sent() => Err(error),
+            _ => Ok(self.commands.reconcile().await),
         };
         self.cleanup = match outcome {
-            WriteOutcome::Unconfirmed => None,
+            Ok(WriteOutcome::Unconfirmed) => None,
             _ => Some(Cleanup::Staging),
         };
         outcome
@@ -174,7 +158,12 @@ impl FileAttempt {
 }
 
 impl FileCommands {
-    async fn run(&self, step: FileStep, deadline: Instant) -> Result<FileReply> {
+    async fn run(
+        &self,
+        step: FileStep,
+        deadline: Instant,
+        dispatch: Option<&ExecDispatch>,
+    ) -> Result<FileReply> {
         let attempt = &self.attempt;
         let layout = attempt.layout()?.parameters();
         let budget = deadline
@@ -198,10 +187,20 @@ impl FileCommands {
             false,
         );
         let command = format!("/usr/bin/sudo -n {command}");
-        let output = attempt
-            .exec
-            .run(&attempt.target, &command, ExecUser::Root, deadline)
-            .await?;
+        let output = match dispatch {
+            Some(dispatch) => {
+                attempt
+                    .exec
+                    .run_tracked(&attempt.target, &command, deadline, dispatch)
+                    .await?
+            }
+            None => {
+                attempt
+                    .exec
+                    .run(&attempt.target, &command, ExecUser::Root, deadline)
+                    .await?
+            }
+        };
         if output.exit_code != 0 || !output.no_diagnostics() {
             return Err(Error::InvalidExecReply);
         }
@@ -219,7 +218,7 @@ impl FileCommands {
 
     async fn reconcile(&self) -> WriteOutcome {
         let deadline = Instant::now() + CLEANUP_BUDGET;
-        match self.run(FileStep::Reconcile, deadline).await {
+        match self.run(FileStep::Reconcile, deadline, None).await {
             Ok(FileReply { code: 0, .. }) => WriteOutcome::Revoked,
             Ok(FileReply {
                 code: exit_codes::WRITE_COMMITTED,
@@ -231,7 +230,7 @@ impl FileCommands {
 
     async fn clean(&self) {
         let _ = self
-            .run(FileStep::Clean, Instant::now() + CLEANUP_BUDGET)
+            .run(FileStep::Clean, Instant::now() + CLEANUP_BUDGET, None)
             .await;
     }
 }

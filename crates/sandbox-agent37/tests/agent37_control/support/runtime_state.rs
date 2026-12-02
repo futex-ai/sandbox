@@ -19,10 +19,11 @@ pub(crate) enum Fault {
     After(Reply),
     FileCode(i32),
     FileWrongAction,
+    FileArray,
     LostResult,
     GatewayTimeout,
     Waking,
-    RetryUntilCutoff,
+    Repeat(Reply),
 }
 
 #[derive(Default)]
