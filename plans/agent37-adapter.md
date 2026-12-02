@@ -374,12 +374,12 @@ Depends on: 7
 
 Depends on: 2 to 10
 
-- [ ] Add the ignored live tests behind `live-agent37`.
+- [x] Add the ignored live tests behind `live-agent37`.
 - [x] Update `README.md` and `AGENTS.md` where they name the adapters and the
       live features.
-- [ ] Record the follow-up items of decisions 2, 3, and 4.
-- [ ] Run the one-shot and resumable probes on the fake server.
-- [ ] Run the complete conformance harness, `exercise_backend`, on the fake
+- [x] Record the follow-up items of decisions 2, 3, and 4.
+- [x] Run the one-shot and resumable probes on the fake server.
+- [x] Run the complete conformance harness, `exercise_backend`, on the fake
       server, because the adapter implements all eight of its capabilities.
 
 ## Milestone 12: Verification, commit, review, and pull request

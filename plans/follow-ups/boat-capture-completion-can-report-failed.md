@@ -8,11 +8,14 @@
   finding 402 and its finding check of 2026-11-30. The review asked the user
   to choose between A and B. The check confirmed the finding, found the
   full-disk case, added options C and D, and recommended D. D keeps lookups
-  read-only, so the trade-off of the review does not apply.
+  read-only, so the trade-off of the review does not apply. On 2026-12-02 the
+  branch `calummoore/agent37-sandbox-provider-jnf8` added the Agent37 facts.
 - **Location:** `crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:98-119`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_identity.py:54-66`,
   `docs/boat-runtime.md:177-196`,
-  `crates/sandbox-boat/tests/trusted_runtime/terminal_capture_tests.rs:119`.
+  `crates/sandbox-boat/tests/trusted_runtime/terminal_capture_tests.rs:119`,
+  `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal.py:98-119`,
+  `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_identity.py:54-66`.
 - **Reason:** The source branch used both review fix rounds, and a false
   `Failed` needs a rare interruption or a full disk during completion.
 
@@ -85,6 +88,12 @@
     bundle (`crates/sandbox-boat/src/trusted_runtime/manifest.rs:96-146`).
     A supervisor keeps the code that it started with. So a newer identity
     helper can read an entry that an older supervisor completed.
+  - The Agent37 adapter runs a copy of the same helpers with the same
+    completion steps
+    (`crates/sandbox-agent37/src/trusted_runtime/helpers/terminal.py:98-119`,
+    `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_identity.py:54-66`).
+    It reports a `failed` capture as `Failed` in the same way, and no Agent37
+    wrapper guards the case.
 - **Problem:**
   - The supervisor can die after the directory sync succeeds and before it
     removes the pending link. The matching complete entry is durable, but
@@ -193,6 +202,10 @@
   `crates/sandbox-boat/src/trusted_runtime/helpers/common.py` now fills and
   syncs a private file before it exposes the final name.
 - **Related:**
+  - `plans/follow-ups/agent37-copied-trusted-runtime.md` and
+    `plans/follow-ups/copied-helper-defects-found-by-agent37.md`: the Agent37
+    copy has this defect, and a shared fix reaches it only through that
+    swap. Neither item waits for the other.
   - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
     the same code. Its option C moves output reads into one combined helper
     that reuses the identity functions of `terminal_identity.py`. That helper

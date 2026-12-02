@@ -141,6 +141,10 @@
   `58a6a3a` of 2026-11-28 fixed it at the call site. Commit `037fbd7` of
   2026-11-17 tied each deletion confirmation to its exact sandbox target.
 - **Related:**
+  - `plans/follow-ups/contract-sandbox-absence-not-found.md`: the other half
+    of the same rule. That item proposes that a proven sandbox absence
+    returns `NotFound { resource: Sandbox }`, and this item keeps an answer
+    that proves nothing from claiming it. Neither item waits for the other.
   - `plans/follow-ups/boat-create-identity-uses-current-config.md`: both
     change `crates/sandbox-boat/src/backend/lifecycle.rs`. The changes do not
     conflict.

@@ -11,12 +11,18 @@
   option C of finding 102, option D is option D of the check of finding 102,
   option E is option A of finding 2, and option F is option D of the check of
   finding 2. The options keep these letters, so they are not in effort order.
+  On 2026-12-02 the branch `calummoore/agent37-sandbox-provider-jnf8` added
+  the Agent37 facts and option G.
 - **Location:** `crates/sandbox-boat/src/backend/screens.rs:153-200`,
   `crates/sandbox-boat/src/runtime/screen_resize_supervisor.py:18-23`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/process.py:1-33`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/common.py:141-169`,
   `crates/sandbox-boat/src/process/reader.rs:46-165`,
-  `crates/sandbox-boat/src/process/cleanup.rs:32-39`.
+  `crates/sandbox-boat/src/process/cleanup.rs:32-39`,
+  `crates/sandbox-agent37/src/trusted_runtime/helpers/common.py:141-169`,
+  `crates/sandbox-agent37/src/trusted_runtime/helpers/screen_resize_supervisor.py:18-23`,
+  `crates/sandbox-agent37/src/runtime/helpers/resize_process.py:1-33`,
+  `crates/sandbox-agent37/src/runtime/resize.rs:14-56`.
 - **Reason:** Both findings are Medium and Rare, and the fix moves resize
   supervision into the trusted runner with new frames and real-UID tests,
   which is more than a day of work.
@@ -93,6 +99,29 @@
     and a fake-server test that the adapter sends the shipped supervisor
     text as argument 3,
     `crates/sandbox-boat/tests/boat_control/screen_resize_supervisor_tests.rs`.
+  - The Agent37 adapter carries the same runner and supervisor in its copy of
+    the shared helpers, `crates/sandbox-agent37/src/trusted_runtime/`. Its
+    `terminate_group` kills the supervisor's group at `common.py:167`, and its
+    supervisor starts the helper in its own session at
+    `screen_resize_supervisor.py:19-23`. So the copy has the same defect.
+  - Commit `67153d3` of 2026-12-02 avoids the defect on the Agent37 resize
+    path without an edit of the copied files:
+    - The resize bundle runs `crates/sandbox-agent37/src/runtime/helpers/resize_process.py`
+      after the copied `process.py` (`crates/sandbox-agent37/src/runtime/resize.rs:14-18`,
+      `:41-56`).
+    - That source replaces `terminate_group` with a function that does
+      nothing. So no runner stop kills the supervisor, and the supervisor's
+      own deadline stops a late helper with its group and reports 124.
+    - It refuses the release and the privilege handoff after a cutoff on the
+      sandbox boot clock, bound to the boot ID. The adapter derives that
+      cutoff from its own release deadline and the boot clock that the
+      controller probe of the attempt samples. So a late release never starts
+      the supervisor.
+    - A resize whose release provably never reached the sandbox returns
+      `BackendUnavailable`. A resize that may have run and has no proven
+      outcome returns `ScreenViewportResizeUnconfirmed`.
+    - `docs/agent37-adapter.md`, section "Image Preparation, Terminals, And
+      Screens", states these rules for Agent37.
 - **Problem:** The helper's time starts only at the supervisor's launch, so
   slow access, staging, start, attach, or release uses the 3-second
   allowance. Each stop by the runner kills the supervisor's group, not the
@@ -170,6 +199,20 @@
       latency comes out of the allowance, and a slow or failed call brings
       the gap back. The action must also cancel a launch that has not
       happened yet.
+  - **G.** Use the approach of the Agent37 resize path in the shared runner.
+    Effort: Medium.
+    - A resize mode of the runner replaces `terminate_group` with no stop for
+      the resize child, as `resize_process.py` does for Agent37. Only the
+      supervisor's own deadline then stops the helper's group.
+    - The runner refuses the release and the handoff after a cutoff on the
+      sandbox boot clock. The adapter sends that cutoff in the bundle, as
+      `crates/sandbox-agent37/src/runtime/resize.rs` does. So a late launch
+      never starts the supervisor, and the allowance stays whole.
+    - The supervisor script and its 0, 3, and 124 rule stay.
+    - Cost: the stop depends on the supervisor, which runs as the workload. A
+      workload process can kill it, and then nothing stops the helper's
+      group. The caller still keeps its fence, because no proven outcome
+      arrives.
 - **Left out:**
   - A fixed launch reserve taken from the budget. It fails when access,
     staging, and launch take longer than the reserve, and it shortens every
@@ -185,9 +228,10 @@
     (`crates/sandbox-interface/src/screen_stack.rs:117-118`), which stays.
   - A kernel parent-death signal, `PR_SET_PDEATHSIG`, on the helper. It
     stops the helper but not the other members of its group.
-  - No runner stop on a dropped call, as the E2B collected resize sends no
-    kill. The Rust deadline and the runner's own timer can still kill the
-    supervisor first.
+  - No runner stop on a dropped call alone, as the E2B collected resize sends
+    no kill. The Rust deadline and the runner's own timer can still kill the
+    supervisor first. G removes every runner stop of the resize child,
+    including the timer, so G stays an option.
   - Aligning the timers alone. It fails on the dropped-call path.
 - **Wider fix:** C. It also stops processes that leave the group, so it
   confirms the stop of everything that the helper started. It is blocked,
@@ -200,7 +244,13 @@
     copies that mechanism.
   - The E2B resize has the same start-time gap:
     `plans/follow-ups/e2b-resize-deadline-starts-before-start.md`.
+  - Commit `67153d3` of 2026-12-02 avoided the same defect on the Agent37
+    resize path. G copies that approach.
 - **Related:**
+  - `plans/follow-ups/agent37-copied-trusted-runtime.md`: the Agent37 copy of
+    `common.py` and the supervisor has this defect. A fix in the shared
+    helpers reaches Agent37 through that swap, and the swap must keep or drop
+    `resize_process.py`. Neither item waits for the other.
   - `plans/follow-ups/e2b-resize-deadline-starts-before-start.md`: the same
     class in the E2B adapter. The fixes are separate, because the E2B
     transport has no trusted runner. Neither item waits for the other.
@@ -237,6 +287,9 @@
 - **Recommendation:** B. It closes both gaps with one change, it needs no
   provider call at the cutoff, and it costs less than C. C best protects the
   codebase, because it also stops processes that leave the group, but it
-  waits for a live check of cgroup v2 control.
+  waits for a live check of cgroup v2 control. G costs less than B and
+  already runs on Agent37, but its stop depends on a supervisor that a
+  workload process can kill. The final call of 2026-11-30 chose B before G
+  existed.
 - **Action:** fix after merge, apply B, because both findings are Medium and
   Rare, and the fix does not get harder after the merge.

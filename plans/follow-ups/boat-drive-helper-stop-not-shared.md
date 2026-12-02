@@ -8,14 +8,18 @@
   review finding 14 of round 3, from its finding check of 2026-11-28. The
   check of review finding 25 of round 4 on the same day named the shared
   exit tracker as part of it. The lane merged into
-  `calummoore/boat-adapter-capability-parity-v3l7`.
+  `calummoore/boat-adapter-capability-parity-v3l7`. On 2026-12-02 the branch
+  `calummoore/agent37-sandbox-provider-jnf8` added the Agent37 facts.
 - **Location:** `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:24`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:43`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:61`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/image_processes.py:111`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/image_scrub.py:98`,
   `crates/sandbox-boat/src/trusted_runtime/manifest.rs:104`,
-  `crates/sandbox-boat/src/backend/image_scrub.rs:21`.
+  `crates/sandbox-boat/src/backend/image_scrub.rs:21`,
+  `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_cleanup.py:3`,
+  `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_cleanup.py:43-58`,
+  `crates/sandbox-agent37/src/runtime/terminal.rs:27-31`.
 - **Reason:** The image-scrub branch applied the direct fix, and the shared
   stop reaches the separate terminal helper runtime outside that branch.
 
@@ -84,6 +88,15 @@
     holds a target alive after KILL with ptrace and expects exit 49
     (`crates/sandbox-boat/tests/trusted_runtime/image_process_fixture.py:228-249`).
     No test reaches the unconfirmed exit of restored cleanup.
+  - The Agent37 adapter runs a copy of the same restored cleanup
+    (`crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_cleanup.py`).
+    Agent37 has no drive, so it passes two drive paths below its private
+    state root that it never creates
+    (`crates/sandbox-agent37/src/runtime/terminal.rs:27-31`). The unmount and
+    removal steps then do nothing.
+  - The name-based stop still runs on Agent37 and ends every process whose
+    command line contains `sandbox-drive-` (`terminal_cleanup.py:3`,
+    `:43-58`). On Agent37, it can only end unrelated processes.
 - **Problem:** Two privileged stop paths apply one requirement with
   different selection, exit-confirmation, and unmount rules. A fix or a
   regression in one path does not reach the other, and the tests of one
@@ -167,6 +180,13 @@
   this class. Before it, the image scrub filtered drive helpers by the
   workload UID, while restored cleanup selected them on every account.
 - **Related:**
+  - `plans/follow-ups/agent37-copied-trusted-runtime.md` and
+    `plans/follow-ups/copied-helper-defects-found-by-agent37.md`: the Agent37
+    copy runs this restored cleanup, and a shared fix reaches it only
+    through that swap. Neither item waits for the other.
+  - `plans/follow-ups/agent37-drive-path-reservation.md`: the same drive
+    steps. Its option C drops them for a provider without a drive, which also
+    removes the name-based stop on Agent37.
   - `plans/follow-ups/boat-restored-cleanup-drive-exit-untested.md`: the same
     code. It adds the missing test of the unconfirmed exit of restored
     cleanup. If B lands first, write that test against the shared stop.

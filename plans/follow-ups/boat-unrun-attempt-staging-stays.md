@@ -6,7 +6,8 @@
 - **Added:** 2026-11-30, from the lane branch
   `calummoore/boat-parity-terminals-b25n`, PR #22, review finding 12 of round
   3 and its finding check of 2026-11-29. The lane merged into
-  `calummoore/boat-adapter-capability-parity-v3l7`.
+  `calummoore/boat-adapter-capability-parity-v3l7`. On 2026-12-02 the branch
+  `calummoore/agent37-sandbox-provider-jnf8` added the Agent37 facts.
 - **Location:** `crates/sandbox-boat/src/runtime/configured/terminals.rs:108`,
   `crates/sandbox-boat/src/runtime/configured/terminals.rs:140`,
   `crates/sandbox-boat/src/trusted_runtime/attempt.rs:200`,
@@ -14,7 +15,10 @@
   `crates/sandbox-boat/src/trusted_runtime/helpers/abandon.py:49`,
   `crates/sandbox-boat/src/process/launch.rs:64`,
   `crates/sandbox-boat/src/process/cleanup.rs:12`,
-  `crates/sandbox-boat/src/files/read.rs:47`, `docs/boat-runtime.md:169-174`.
+  `crates/sandbox-boat/src/files/read.rs:47`, `docs/boat-runtime.md:169-174`,
+  `crates/sandbox-agent37/src/runtime/terminal.rs:76-91`,
+  `crates/sandbox-agent37/src/runtime/attempt.rs:212-251`,
+  `crates/sandbox-agent37/src/process/reader.rs:99-110`.
 - **Reason:** The case is rare, and the fix adds a trusted deletion path to
   the shared bootstrap, outside the terminal work.
 
@@ -89,6 +93,25 @@
     process bundles. They hold caller data, so this item grades Medium.
   - The review of 2026-11-29 recommended B. The finding check changed the
     recommendation to D.
+  - The Agent37 adapter has the same class. It runs a copy of the same
+    bootstrap and abandon helpers (`crates/sandbox-agent37/src/trusted_runtime/`).
+    - Its terminal launch hands cleanup to the supervisor before it sends the
+      start (`crates/sandbox-agent37/src/runtime/terminal.rs:76-91`). So after
+      a start error, the launch bundle stays in private controller staging
+      until the instance is deleted. The bundle holds the working directory
+      and the terminal identity.
+    - The other Agent37 attempts run the abandon helper when their call ends
+      or their `Attempt` drops, with a 2-second budget
+      (`crates/sandbox-agent37/src/runtime/attempt.rs:212-251`). When that
+      exec fails, the staging stays too. For terminal input, that staging
+      holds the input bytes.
+    - A process run that cannot prove that its supervisor stopped hands
+      cleanup to the supervisor (`crates/sandbox-agent37/src/process/reader.rs:99-110`).
+    - `docs/agent37-adapter.md`, section "Image Preparation, Terminals, And
+      Screens", states the terminal cases.
+    - Option D, built in the shared bootstrap and abandon helpers, also
+      covers Agent37 after
+      `plans/follow-ups/agent37-copied-trusted-runtime.md` replaces its copy.
 - **Problem:** Staging that no live attempt owns stays on the sandbox disk
   until the sandbox is deleted. This covers four cases:
   - the bundle of a terminal launch that never ran
@@ -176,6 +199,9 @@
   (`image_staging.py:72-94`) is the only reclaim path today. It needs a
   `finished` marker, which only process supervisors publish.
 - **Related:**
+  - `plans/follow-ups/agent37-copied-trusted-runtime.md`: the Agent37 copy
+    of the bootstrap and abandon helpers gets option D only through that
+    swap. Neither item waits for the other.
   - `plans/follow-ups/boat-file-staging-lacks-completion-record.md`: the
     same code and an overlap. Both cover the chunks of a file read whose
     `clean` fails (`files/read.rs:47-61`, `image_staging.py:72-94`). That

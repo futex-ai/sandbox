@@ -1,9 +1,5 @@
 # sandbox-agent37
 
-Status: Terminals are not built yet.
-[The terminals milestone](../../plans/agent37-adapter.md#milestone-8-terminals)
-builds them.
-
 `sandbox-agent37` is the Agent37 adapter for the `sandbox-interface`
 capabilities: lifecycle, resumable lifecycle, saved snapshots, image
 preparation, processes, files, terminals, port ingress, and screens.
@@ -40,11 +36,11 @@ owns the Agent37 transport, its copy of the trusted helpers, and its wiring.
 
 `Agent37SandboxBackend` implements `SandboxLifecycle`,
 `SandboxResumableLifecycle`, `SandboxSnapshots`, `SandboxImagePreparation`,
-`SandboxProcesses`, `SandboxFiles`, `SandboxPortIngress`, and
-`SandboxScreens`. It does not implement `SandboxAccountCapacity`. It offers
-no egress allowlist, no pause that is sure to keep memory, and no deletion of
-a one-shot sandbox at its deadline. The
-[remaining gaps](../../docs/agent37-adapter.md#remaining-gaps) give the
+`SandboxProcesses`, `SandboxFiles`, `SandboxTerminals`,
+`SandboxPortIngress`, and `SandboxScreens`. It does not implement
+`SandboxAccountCapacity`. It offers no egress allowlist, no pause that is
+sure to keep memory, and no deletion of a one-shot sandbox at its deadline.
+The [remaining gaps](../../docs/agent37-adapter.md#remaining-gaps) give the
 Agent37 reason for each. The
 [Agent37 adapter contract](../../docs/agent37-adapter.md) states every
 requirement that the code meets.
@@ -118,9 +114,10 @@ Each profile template belongs to the deployment. Its default user is the
 controller account, and no non-root account can use `sudo`. It has
 `/bin/sh`, `/usr/bin/python3` 3.10 or later, `/usr/sbin/useradd`,
 `/usr/bin/sudo`, and the GNU coreutils `/usr/bin/env`, `/usr/bin/du`, and
-`/usr/bin/timeout`. It runs no platform service. Only a root `sshd` on TCP
-port 22022 may listen. A screen template also has the screen helper at the
-configured path.
+`/usr/bin/timeout`. Terminals also need `/bin/bash`, which the workload
+account can start, and `/usr/bin/pkill` and `/usr/bin/pgrep`. It runs no
+platform service. Only a root `sshd` on TCP port 22022 may listen. A screen
+template also has the screen helper at the configured path.
 
 Bootstrap also requires the data disk as a separate mount at the profile
 `mount_path`. The
@@ -143,7 +140,9 @@ identical.
 All Agent37 code lives in other modules. They hold the exec transport, the
 chunked upload assembler, the framed long-poll reader, and the listener and
 port guards. They also hold the self-checks, the workspace owner step, the
-one-shot watchdog, and the resize launch cutoff.
+one-shot watchdog, and the resize launch cutoff. The terminal modules hold
+the template tool check, the masked input staging, and the root wrapper
+that bounds each terminal action.
 
 Every trusted helper command runs through exec as root. The copied commands
 keep their `sudo -n env -i` prefix, which works when root runs it. The
@@ -169,6 +168,9 @@ when a check fails.
   single revision the adapter proves.
 - Image preparation scrubs a running `IdleAutoPause` source. It measures the
   root filesystem and the data disk.
+- Terminals run under the trusted terminal supervisor, and the shell runs as
+  the workload. Input of up to 4 MiB travels masked in exec chunks, and one
+  read returns at most 256 KiB. Restored cleanup removes terminal state only.
 - Port ingress returns an expiring embed link with no credential field. The
   link cannot be revoked, and a one-shot link ends before the deadline.
 - Screens run the template helper at the configured screen-helper path, and
@@ -186,6 +188,7 @@ use sandbox_agent37::{
 use sandbox_interface::{
     SandboxFiles, SandboxImagePreparation, SandboxLifecycle, SandboxPortIngress,
     SandboxProcesses, SandboxResumableLifecycle, SandboxScreens, SandboxSnapshots,
+    SandboxTerminals,
 };
 
 # fn example(key: String) -> Result<(), Box<dyn std::error::Error>> {
@@ -219,6 +222,7 @@ let snapshots: Arc<dyn SandboxSnapshots> = backend.clone();
 let images: Arc<dyn SandboxImagePreparation> = backend.clone();
 let processes: Arc<dyn SandboxProcesses> = backend.clone();
 let files: Arc<dyn SandboxFiles> = backend.clone();
+let terminals: Arc<dyn SandboxTerminals> = backend.clone();
 let ingress: Arc<dyn SandboxPortIngress> = backend.clone();
 let screens: Arc<dyn SandboxScreens> = backend;
 # Ok(())
@@ -243,9 +247,9 @@ cargo xtask smoke-test
 
 The `agent37_control` tests use the production HTTPS clients and a local TLS
 fake server. On that fake server, they run the shared lifecycle, one-shot,
-resumable, snapshot, process, file, port-ingress, and screen probes. They
-also run the complete conformance harness, with test doubles for terminals
-and port ingress.
+resumable, snapshot, process, file, terminal, port-ingress, and screen
+probes. They also run the complete conformance harness on the backend, with
+no test double.
 
 The `trusted_runtime` tests run the real helpers on Linux with real local
 accounts. They need passwordless `sudo`, `/usr/bin/python3` 3.10 or later,
@@ -303,6 +307,10 @@ copy the helpers again.
 - `src/backend/ingress.rs` and `src/control/signed_url.rs` guard the port
   and mint and confirm embed links.
 - `src/backend/screens.rs` runs the screen helper and classifies resizes.
+- `src/backend/terminals.rs`, `terminal_operations.rs`, and
+  `terminal_output.rs` create, recover, inspect, write, read, close, and
+  clean up terminals. `src/runtime/terminal.rs` checks the template tools
+  and starts the terminal supervisor.
 - `src/process/` polls the trusted supervisor and enforces framing, limits,
   idle time, and cleanup.
 - `src/runtime/` wraps the copied helpers: bootstrap, attempts, sessions,

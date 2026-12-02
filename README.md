@@ -15,7 +15,7 @@ application -> sandbox-interface <- sandbox-e2b / sandbox-boat / sandbox-agent37
 | [`sandbox-interface`](crates/sandbox-interface/README.md) | Stable IDs, data types, errors, service and capability traits, mocks, and supported capability conformance probes. |
 | [`sandbox-e2b`](crates/sandbox-e2b/README.md) | The first concrete backend, implemented with E2B control and envd APIs. |
 | [`sandbox-boat`](crates/sandbox-boat/README.md) | Boat lifecycle, resumable lifecycle, saved snapshots, image preparation, processes, files, terminals, port ingress, screens, and account capacity over verified HTTPS. |
-| [`sandbox-agent37`](crates/sandbox-agent37/README.md) | Agent37 lifecycle, resumable lifecycle, saved snapshots, image preparation, processes, files, port ingress, and screens over verified HTTPS and named exec. |
+| [`sandbox-agent37`](crates/sandbox-agent37/README.md) | Agent37 lifecycle, resumable lifecycle, saved snapshots, image preparation, processes, files, terminals, port ingress, and screens over verified HTTPS and named exec. |
 | [`sandbox-runtime-assets`](crates/sandbox-runtime-assets/README.md) | Internal trusted file-writer and reconciliation assets shared by adapters. |
 | [`xtask`](xtask/README.md) | Repeatable formatting, linting, test, smoke, file-length, and review commands. |
 
@@ -59,8 +59,8 @@ ingress. The [Boat adapter contract](docs/boat-adapter.md#remaining-gaps) gives
 the Boat reason for each gap. Boat's trusted controller and restricted workload
 use separate operating-system identities.
 Agent37 implements lifecycle, resumable lifecycle, saved snapshots, image
-preparation, processes, files, port ingress, and screens. Agent37 terminals
-are not built yet. Trusted helpers run through root exec, and caller work runs
+preparation, processes, files, terminals, port ingress, and screens. Trusted
+helpers run through root exec, and caller work runs
 as a restricted workload account. An Agent37 pause is a sleep that usually
 keeps memory, a saved snapshot is a workspace template, and port ingress
 returns an expiring embed link. Agent37's remaining gaps are account capacity,

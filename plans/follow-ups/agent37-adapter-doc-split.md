@@ -1,0 +1,82 @@
+# Agent37 adapter doc is three times too long
+
+- **Severity:** Low. **Effort:** Medium. **Confidence:** High. **Harder later:** Yes.
+- **Kind:** Fix after merge.
+- **Category:** Docs or spec.
+- **Added:** 2026-12-02, from the branch
+  `calummoore/agent37-sandbox-provider-jnf8`. Each milestone of the Agent37
+  adapter plan added to the doc, and the plan kept the split for after the
+  merge.
+- **Location:** `docs/agent37-adapter.md:1-810`, `README.md:69`,
+  `README.md:251`, `crates/sandbox-agent37/README.md:43`,
+  `crates/sandbox-agent37/README.md:108-109`,
+  `crates/sandbox-agent37/README.md:124`.
+- **Reason:** The doc grew in the same branch that built the adapter, and a
+  split moves every section, which would have conflicted with the parallel
+  branches of that work.
+
+- **Background:**
+  - The `documentation` skill sets a target of about 250 lines for a protocol
+    doc. It says: "When you touch a doc that passes the target, split it into
+    linked pages in the same change."
+  - `docs/agent37-adapter.md` has 810 lines. These are its sections, each
+    with its first line:
+    - Remaining Gaps (18), Authentication And Transport (29), Profiles And
+      Templates (69), Secrets And Network (175), and Sizes (208).
+    - Creation And Recovery (236), Lifetimes (303), Pause, Resume, And Wakes
+      (355), Processes And Files (412), and Saved Snapshots (489).
+    - Image Preparation, Terminals, And Screens (558), Port Ingress (673),
+      Destruction And Data Retention (721), and Conformance And Live Tests
+      (739).
+    - Differences From E2B And Boat (749), and Assumptions That Need A Live
+      Run (773).
+  - Boat splits its contract into `docs/boat-adapter.md`, 250 lines, and
+    `docs/boat-runtime.md`, 240 lines. The adapter page holds the gaps,
+    authentication, creation, lifetimes, secrets, capacity, snapshots, and
+    destruction. The runtime page holds processes and files, port ingress,
+    stop and resume, terminals, image preparation, and screens.
+  - A split in two leaves each Agent37 page near 400 lines, so the target
+    needs at least three pages.
+  - These links point into the doc and must follow each moved section:
+    - `README.md:69` (`#remaining-gaps`) and `README.md:251`
+      (`#profiles-and-templates`).
+    - `crates/sandbox-agent37/README.md:43` (`#remaining-gaps`), `:108-109`
+      (`#sizes` and `#lifetimes`), and `:124` (`#profiles-and-templates`).
+    - Links inside the doc to `#assumptions-that-need-a-live-run`, `#sizes`,
+      `#remaining-gaps`, `#lifetimes`, `#pause-resume-and-wakes`, and
+      `#image-preparation-terminals-and-screens`.
+  - Follow-up items cite lines of this doc, for example
+    `plans/follow-ups/agent37-one-shot-deadline-contract.md`. Search
+    `plans/follow-ups/` for `agent37-adapter.md` and update each citation.
+- **Problem:** `docs/agent37-adapter.md` has 810 lines, more than three times
+  the target of 250 lines.
+- **Impact if no action:** Each reader and each agent reads the whole page for
+  one rule, and each later change makes the split larger.
+- **Root question:** How is the Agent37 contract divided so that each page
+  stays near the target?
+- **Options:**
+  - **A.** Split in two pages as Boat does: an adapter page and a runtime
+    page. Effort: Medium. Each page stays near 400 lines.
+  - **B.** Split in four pages. Effort: Medium. The line counts come from
+    the section sizes of today.
+    - The adapter page, about 270 lines: the gaps, authentication, sizes,
+      creation, lifetimes, destruction, conformance, and the differences
+      table.
+    - The template page, about 150 lines: profiles, templates, the bootstrap
+      checks, secrets, and the network.
+    - The runtime page, about 190 lines: pause and wakes, processes and
+      files, and port ingress.
+    - The capture and terminal page, about 220 lines: snapshots, image
+      preparation, terminals, screens, and the live-run assumptions.
+  - **C.** Before the split, test each sentence with the protocol-doc test of
+    the `documentation` skill, and move mechanics into the code and the
+    README. Then split as B. Effort: Large.
+- **Left out:** Keeping one page: it breaks the target of the
+  `documentation` skill, which stays.
+- **Wider fix:** None. The `documentation` skill already holds the rule.
+- **Previous examples:** The Boat contract split into
+  `docs/boat-adapter.md` and `docs/boat-runtime.md`.
+- **Recommendation:** B. Four pages keep each page near the target, and the
+  template rules get one home.
+- **Action:** fix after merge, apply B, because the split moves every
+  section, and no other open work depends on it.

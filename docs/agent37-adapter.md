@@ -1,9 +1,5 @@
 # Agent37 Adapter Contract
 
-Status: Terminals are not built yet.
-[The terminals milestone](../plans/agent37-adapter.md#milestone-8-terminals)
-builds them.
-
 The Agent37 adapter implements lifecycle, resumable lifecycle, saved
 snapshots, image preparation, processes, files, terminals, port ingress, and
 screens for [Agent37 Cloud](https://www.agent37.com/docs/). It follows the
@@ -115,6 +111,10 @@ The template belongs to the deployment and meets these requirements:
 - It has the GNU coreutils `/usr/bin/env`, `/usr/bin/du`, and
   `/usr/bin/timeout`. Image preparation measures with `du` and bounds each
   maintenance step with `timeout`.
+- It has `/bin/bash`, which the workload account can start, for terminal
+  shells. It has `/usr/bin/pkill` and `/usr/bin/pgrep` for restored terminal
+  cleanup. Each of these is a root-owned executable that no group and no
+  other account can write.
 - Its first process runs for the life of the instance, as Agent37 requires
   for an image that serves no port.
 - No process listens on a port, an abstract Unix socket, or a pathname Unix
@@ -449,11 +449,15 @@ The adapter meets the [process contract](sandbox-process-contract.md) and the
 - An exec answer `402 instance_suspended` returns a billing refusal.
 - Completion needs the trusted framing and a normal supervisor exit. An exec
   exit code alone never proves completion.
-- Caller argv, working directory, and environment travel in a private staged
-  manifest, never in shell syntax. A read-only exec uses the same private
-  staging, and the adapter removes it after the run.
-- Exec command text carries encoded caller data. It stays out of `Debug`,
-  errors, and diagnostics.
+- Caller argv, working directory, and environment travel in a staged
+  manifest in private staging, never in shell syntax. A read-only exec uses
+  the same private staging, and the adapter removes it after the run.
+- Exec command text carries caller data in base64: the staged manifest of
+  each process and the chunks of each file write. Unless `/proc` hides the
+  processes of other accounts, any process in the instance can read that
+  text while the upload runs. Terminal input travels masked instead, as
+  [the terminal rules](#image-preparation-terminals-and-screens) say.
+- Exec command text stays out of `Debug`, errors, and diagnostics.
 
 Uploads travel in exec commands into private staging. Each whole upload
 command, wrapper and base64 included, stays within 96 KiB. Downloads read
@@ -574,17 +578,64 @@ A snapshot keeps no `env`, so the token overrides need no scrub step. Agent37
 reports no creator logins, so the adapter has no check like Boat's
 `holdsCreatorLogins`.
 
-Terminals use the trusted terminal supervisor, started through exec. The
-shell runs as the workload with a fresh environment that holds no Agent37
-token and no `SUDO_*` name. Input of up to 4 MiB is staged in exec chunks,
-because the trusted input helper reads staged bytes. So one input needs
-several execs.
+Terminals use the trusted terminal supervisor, which a `background: true`
+root exec starts. The shell runs as the workload with a fresh environment
+that holds no Agent37 token and no `SUDO_*` name. Every terminal needs its
+versioned identity record with the boot ID, so the selector-only fallback of
+the shared contract does not apply. A terminal from before a fresh boot
+reports `Exited`. A terminal supervisor does not count toward the limit of
+8 detached supervisors, because a terminal can run without end. The adapter
+does not use SSH or the port 7681 shell, because neither gives a trusted
+transcript or acknowledgment.
 
-Input that the helper never delivers stays in private staging until the
-instance is deleted, and a snapshot can contain it. The identity record holds
-the boot ID, so a terminal from before a fresh boot reports `Exited`. The
-adapter does not use SSH or the port 7681 shell, because neither gives a
-trusted transcript or acknowledgment.
+Before a launch, a root check starts `/bin/bash` once as the workload.
+Before restored cleanup, the check covers `/usr/bin/pkill` and
+`/usr/bin/pgrep`. A failed check refuses the call with an internal error that
+names the path. Create returns the existing terminal of its operation without
+a second launch. After a launch, create waits at most 10 seconds for the
+identity record. Without the record, it returns `BackendUnavailable`.
+
+Input of up to 4 MiB is staged in exec chunks, because the trusted input
+helper reads staged bytes. So one input needs several execs. For each input,
+a controller exec creates a private key and returns it only in its reply.
+Each chunk travels masked with that key. No exec command text holds the
+input or a digest of it that the key does not protect.
+
+Only the exact acknowledgment of the input helper is success. A transport
+error after the adapter sends the input action returns `DeliveryUnknown`. An
+output read returns at most 256 KiB, also when the caller asks for more. The
+adapter returns the bytes only when their length and SHA-256 digest match
+the trusted export.
+
+The root helpers of each terminal call run within a time budget. The budget
+ends at least 3 seconds before the deadline of the call:
+
+- A terminal call has 30 seconds, and an input gets 1 more second for each
+  64 KiB.
+- An output read has its wait plus 15 seconds.
+- Restored cleanup has 300 seconds.
+- Each identity read ends within 10 seconds.
+- The deadline of a one-shot sandbox caps every budget.
+
+Every terminal call except restored cleanup waits for the shared terminal
+storage lock only within its budget. When the lock wait or the budget ends,
+the call returns `BackendUnavailable`. An input helper that its budget stops
+returns `DeliveryUnknown` instead.
+
+Restored cleanup stops the tagged terminal supervisors and removes all
+terminal state. Its drive steps get two paths below the private state root
+that Agent37 never creates. So it unmounts nothing and removes no file
+outside terminal storage. It still stops every process whose command line
+contains `sandbox-drive-`, as E2B and Boat do.
+
+The input helper removes the input after delivery and after a failure that
+it detects. The adapter also runs a best-effort cleanup after each input
+call. When the helper never runs and that cleanup fails, the input stays in
+private staging until the instance is deleted. A snapshot can then contain
+it. After a start error, a launch keeps its files in private staging, because
+an uncertain start can still load them. These files hold the working
+directory and the terminal identity, and they stay until the instance is
+deleted when no supervisor loads them.
 
 Screens use the E2B design. The profile names a screen-capable deployment
 template with the helper at the configured path, and the helper runs as the
@@ -713,6 +764,7 @@ with a configuration error and never passes silently.
 | Port ingress | An embed link that expires and cannot be revoked, with no credential field. Its token shows in DNS, TLS SNI, and `Host`. It works on a one-shot sandbox. | E2B returns a traffic-token header, and Boat a `_port_auth` cookie. Both refuse one-shot ingress. |
 | Snapshots | One workspace template for each snapshot, billed for storage until deleted. Capture does not pause the source and accepts a one-shot sandbox. A restore keeps the type and region of its source. | E2B pauses the source for capture. Boat captures only sources with snapshots on. |
 | Image sources | No creator-login check. | Boat refuses a source that holds creator logins. |
+| Terminals | Input travels masked in exec chunks, with a private key for each input. A read returns at most 256 KiB. Restored cleanup unmounts and removes no drive path. Every terminal needs its identity record. | Boat moves input and transcripts in native file chunks. E2B keeps legacy terminals without a record. Restored cleanup on both unmounts `/drives/me` and removes `/tmp/sandbox-drive`. |
 | Screens | A screen-capable deployment template on a `vm` profile. After the release, only the resize supervisor stops a late helper. A resize with a caller deadline never wakes the instance. | E2B stops the helper's group from the adapter when the budget ends. Boat starts screens from a saved snapshot. |
 | Account capacity | A gap, because Agent37 publishes monthly rates. | Boat reports exact hourly prices. E2B offers no capacity. |
 | Egress | `Open` only. Agent37's `network` field stays unused. | E2B supports IP and CIDR allowlists. Boat supports `Open` only. |
@@ -753,3 +805,6 @@ helper system call, or the data disk mount fails.
     result of a named exec.
 14. On every instance type, a resend of a named exec within five minutes
     returns the first run.
+15. A running `background: true` command does not count toward the 48
+    commands that one instance runs at a time. Each open terminal keeps its
+    supervisor running as such a command.
