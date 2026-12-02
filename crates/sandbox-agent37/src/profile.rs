@@ -76,15 +76,18 @@ impl Agent37Profile {
         })
     }
 
-    /// Sets the canonical absolute, non-root path for the billed disk.
+    /// Sets the canonical absolute path for the billed disk outside scrub targets.
     pub fn with_mount_path(mut self, path: impl Into<String>) -> Result<Self> {
         let path = path.into();
+        let parent = path.rsplit_once('/').map(|(parent, _)| parent);
         if path.strip_prefix('/').is_none_or(|relative| {
             relative
                 .split('/')
                 .any(|component| matches!(component, "" | "." | ".."))
         }) || path.contains('\0')
             || path.len() > FILE_TRANSFER_PATH_MAX_BYTES
+            || matches!(path.as_str(), "/tmp" | "/var/tmp")
+            || matches!(parent, Some("/tmp" | "/var/tmp"))
         {
             return Err(Error::InvalidMountPath);
         }

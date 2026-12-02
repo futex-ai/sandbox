@@ -6,7 +6,8 @@ use serde_json::Value;
 use super::{
     runtime_files::FileFixture,
     runtime_frames::{Frame, PollStep},
-    runtime_routes::{Action, shell_arguments},
+    runtime_routes::Action,
+    wire::shell_arguments,
 };
 
 const CAPTURE: &str = include_str!("../../../src/trusted_runtime/helpers/image_capture.py");

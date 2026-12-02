@@ -11,12 +11,15 @@ def image_measure_retained(root, workspace):
         while path != root:
             with image_directory(path) as directory:
                 if os.fstat(directory).st_dev != root_device:
-                    total = image_filesystem_size(root) + image_filesystem_size(workspace)
-                    if total == 0:
-                        raise ValueError()
-                    return IMAGE_SIZE_PREFIX + str(total)
+                    break
             path = os.path.dirname(path)
-        return image_measure(root)
+        require_workspace_mount(workspace)
+        if path == root:
+            return image_measure(root)
+        total = image_filesystem_size(root) + image_filesystem_size(workspace)
+        if total == 0:
+            raise ValueError()
+        return IMAGE_SIZE_PREFIX + str(total)
 
 
 def image_filesystem_size(path):

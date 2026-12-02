@@ -16,7 +16,7 @@ import sys
 import tempfile
 import time
 
-CASE, HOST_USER, ACCOUNTS, CONTROLLER, PREFLIGHT, LISTENERS, WATCHDOG, CHECKS, CHUNK, SPOOL, \
+CASE, HOST_USER, ACCOUNTS, MOUNTS, CONTROLLER, PREFLIGHT, LISTENERS, WATCHDOG, CHECKS, CHUNK, SPOOL, \
     SUPERVISOR, READER, WORKLOAD_EXEC, PINNED_BOOTSTRAP, PINNED_LOADER, PINNED_ABANDON, \
     PINNED_COMMON, PINNED_PROCESS, PINNED_FILES, FILE_ACTION, WRITER, RECONCILER, RESIZE_PROCESS, \
     RESIZE_SUPERVISOR = sys.argv[1:]
@@ -101,10 +101,12 @@ def chunks(root, controller, workload):
 
 def listeners(root, controller, workload):
     guard = library(ACCOUNTS, LISTENERS)['guard_listeners']
+    state = root / 'state'
+    state.mkdir(mode=0o700)
 
     def result():
         try:
-            guard(workload)
+            guard(workload, str(state))
         except SystemExit as error:
             return error.code
         return 0
@@ -129,15 +131,34 @@ def listeners(root, controller, workload):
 
     hidden = root / 'hidden'
     hidden.mkdir(mode=0o700)
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
-        server.bind(str(hidden / 'socket'))
-        server.listen()
-        os.chmod(hidden / 'socket', 0o777)
-        assert result() == 0
-        alias = root / 'linked socket'
-        os.link(hidden / 'socket', alias)
-        assert result() == 62
-        alias.unlink()
+    visible = root / 'visible'
+    visible.mkdir(mode=0o755)
+    symlink = hidden / 'directory'
+    symlink.symlink_to(visible, target_is_directory=True)
+    mounted = hidden / 'mounted'
+    mounted.mkdir()
+    libc = ctypes.CDLL(None, use_errno=True)
+    assert libc.mount(os.fsencode(visible), os.fsencode(mounted), None, 4096, None) == 0, ctypes.get_errno()
+    directory = os.open(visible, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for address, move_to in (
+            (symlink / 'symlinked', None),
+            (hidden / '..' / 'dot-dot', None),
+            (Path(f'/proc/self/fd/{directory}/descriptor'), None),
+            (hidden / 'renamed', visible / 'renamed'),
+            (mounted / 'bind-mounted', None),
+            (hidden / 'private', None),
+        ):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+                server.bind(os.fspath(address))
+                server.listen()
+                os.chmod(address, 0o777)
+                if move_to is not None:
+                    address.rename(move_to)
+                assert result() == 62, address
+    finally:
+        os.close(directory)
+        assert libc.umount2(os.fsencode(mounted), 2) == 0
 
     serving = """
 import socket,sys
@@ -152,6 +173,27 @@ sys.stdin.read()
         assert result() == 0
         process.communicate(timeout=10)
         assert process.returncode == 0
+
+
+def unix_listener_table(_root, _controller, _workload):
+    helpers = library(ACCOUNTS, LISTENERS)
+    read_proc = helpers['read_proc']
+    header = b'Num RefCount Protocol Flags Type St Inode Path\n'
+    row = b'0000000000000000: 00000002 00000000 00010000 0001 01 12345 '
+
+    def observed(content):
+        helpers['read_proc'] = lambda path, limit: (
+            header + content if path == '/proc/net/unix' else read_proc(path, limit))
+        try:
+            return helpers['listeners']()
+        except ValueError:
+            return None
+
+    assert observed(row + b'/private/listener\n') == {
+        12345: ('unix', b'/private/listener', None),
+    }
+    assert observed(row + b'/private/listener\n' + row + b'/duplicate\n') is None, (
+        'an ambiguous Unix listener row must fail the self-check')
 
 
 def watchdog(root, controller, workload):
@@ -206,7 +248,7 @@ def bootstrap(root, controller, workload):
     assert (status, stderr) == (0, b'')
     assert json.loads(stdout) == {'home': controller.pw_dir}
     assert run(source, controller.pw_name, 'wrong', user=controller)[0] == 63
-    preflight = ACCOUNTS + PREFLIGHT
+    preflight = ACCOUNTS + MOUNTS + PREFLIGHT
     host = account(HOST_USER)
     workspace = root / 'workspace mount'
     workspace.mkdir()
@@ -215,7 +257,7 @@ def bootstrap(root, controller, workload):
     args = [controller.pw_name, controller.pw_dir, workload.pw_name, state, workspace, 'disabled']
     assert run(preflight, *args)[0] == 63
     assert run(preflight, host.pw_name, host.pw_dir, *args[2:])[0] == 61
-    checks = ACCOUNTS + LISTENERS + WATCHDOG + CHECKS
+    checks = ACCOUNTS + MOUNTS + LISTENERS + WATCHDOG + CHECKS
     assert run(checks, controller.pw_name, workload.pw_name, state, workspace, '')[0] == 63
     libc = ctypes.CDLL(None, use_errno=True)
     path = os.fsencode(workspace)

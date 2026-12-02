@@ -2,6 +2,7 @@
 
 use std::process::Command;
 
+use sandbox_agent37::Agent37SandboxBackend;
 use sandbox_runtime_assets::{REGULAR_FILE_CLEANUP, REGULAR_FILE_WRITE};
 
 const FIXTURE: &str = concat!(
@@ -10,6 +11,7 @@ const FIXTURE: &str = concat!(
     include_str!("runtime_fixture.py")
 );
 const ACCOUNTS: &str = include_str!("../../src/runtime/helpers/accounts.py");
+const MOUNTS: &str = include_str!("../../src/runtime/helpers/mounts.py");
 const CONTROLLER: &str = include_str!("../../src/runtime/helpers/controller.py");
 const PREFLIGHT: &str = include_str!("../../src/runtime/helpers/preflight.py");
 const LISTENERS: &str = include_str!("../../src/runtime/helpers/listeners.py");
@@ -26,7 +28,6 @@ const PINNED_COMMON: &str = include_str!("../../src/trusted_runtime/helpers/comm
 const PINNED_PROCESS: &str = include_str!("../../src/trusted_runtime/helpers/process.py");
 const PINNED_FILES: &str = include_str!("../../src/trusted_runtime/helpers/files.py");
 const WORKLOAD_EXEC: &str = include_str!("../../src/runtime/helpers/workload_exec.py");
-const RESIZE_PROCESS: &str = include_str!("../../src/runtime/helpers/resize_process.py");
 const RESIZE_SUPERVISOR: &str =
     include_str!("../../src/trusted_runtime/helpers/screen_resize_supervisor.py");
 const FILE_ACTION: &str = include_str!("../../src/runtime/helpers/file_action.py");
@@ -55,6 +56,7 @@ fn probe(name: &str) {
             name,
             controller,
             ACCOUNTS,
+            MOUNTS,
             CONTROLLER,
             PREFLIGHT,
             LISTENERS,
@@ -74,7 +76,7 @@ fn probe(name: &str) {
             FILE_ACTION,
             REGULAR_FILE_WRITE,
             REGULAR_FILE_CLEANUP,
-            RESIZE_PROCESS,
+            Agent37SandboxBackend::RESIZE_PROCESS_SOURCE,
             RESIZE_SUPERVISOR,
         ])
         .output()
@@ -94,8 +96,13 @@ fn chunk_helper_enforces_offsets_digest_and_private_publication() {
 }
 
 #[test]
-fn listener_guard_distinguishes_reachable_foreign_sockets_from_workload_sockets() {
+fn listener_guard_refuses_foreign_socket_aliases_and_accepts_workload_listeners() {
     probe("listeners");
+}
+
+#[test]
+fn listener_guard_rejects_ambiguous_unix_listener_rows() {
+    probe("unix_listener_table");
 }
 
 #[test]

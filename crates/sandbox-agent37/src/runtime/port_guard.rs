@@ -41,6 +41,7 @@ pub(crate) async fn check_port(
         &[
             conventions.controller_account(),
             conventions.workload_account(),
+            bootstrap::STATE,
             &port.to_string(),
         ],
         false,

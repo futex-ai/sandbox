@@ -1,5 +1,10 @@
 import stat
 
+UNIX_ROW = re.compile(
+    rb'(?:0x)?[0-9A-Fa-f]+:[ \t]+(?:[0-9A-Fa-f]+[ \t]+){2}'
+    rb'([0-9A-Fa-f]+)[ \t]+([0-9A-Fa-f]+)[ \t]+[0-9A-Fa-f]+[ \t]+([0-9]+)(?: (.*))?'
+)
+
 
 def ip_listeners(kind):
     lines = read_proc('/proc/net/' + kind, 4 * 1024 * 1024).splitlines()
@@ -19,25 +24,36 @@ def ip_listeners(kind):
 
 
 def unix_listeners():
-    lines = read_proc('/proc/net/unix', 4 * 1024 * 1024).split(b'\n')
-    if not lines or lines[0].split()[:7] != [b'Num', b'RefCount', b'Protocol', b'Flags',
-                                            b'Type', b'St', b'Inode']:
+    header, *lines, end = read_proc('/proc/net/unix', 4 * 1024 * 1024).split(b'\n')
+    if end or header.split()[:7] != [b'Num', b'RefCount', b'Protocol', b'Flags',
+                                     b'Type', b'St', b'Inode']:
         raise ValueError()
-    for line in lines[1:]:
-        if not line:
-            continue
-        fields = line.split(None, 7)
-        if len(fields) < 7:
+    seen = set()
+    for line in lines:
+        row = UNIX_ROW.fullmatch(line)
+        if row is None:
             raise ValueError()
-        flags, kind = int(fields[3], 16), int(fields[4], 16)
-        if len(fields) == 8 and (flags & 0x10000 or kind == 2):
-            yield int(fields[6]), ('unix', fields[7], None)
+        flags, kind, inode, path = row.groups()
+        inode = int(inode)
+        # The kernel prints newlines in socket names. A second row cannot replace an inode.
+        if inode and inode in seen:
+            raise ValueError()
+        if inode:
+            seen.add(inode)
+        accepting = int(flags, 16) & 0x10000
+        if accepting and not path:
+            raise ValueError()
+        if path and (accepting or int(kind, 16) == 2):
+            yield inode, ('unix', path, None)
 
 
 def listeners():
     entries = dict(unix_listeners())
     for kind in ('tcp', 'tcp6', 'udp', 'udp6'):
-        entries.update(ip_listeners(kind))
+        for inode, entry in ip_listeners(kind):
+            if inode in entries:
+                raise ValueError()
+            entries[inode] = entry
     if 0 in entries:
         raise ValueError()
     return entries
@@ -65,7 +81,7 @@ def socket_owners(inodes):
                             if (sock.st_ino != inode or not stat.S_ISSOCK(sock.st_mode)):
                                 continue
                             uids = proc_uids(tid)
-                            result[inode].add((sock.st_uid, uids, int(pid)))
+                            result[inode].add((sock.st_uid, uids, task))
                         except (FileNotFoundError, ProcessLookupError):
                             continue
                 except (FileNotFoundError, ProcessLookupError):
@@ -78,11 +94,11 @@ def socket_owners(inodes):
 def is_ssh(owners, kind, port, uid):
     if not kind.startswith('tcp') or port != 22022 or uid != 0:
         return False
-    for sock_uid, uids, pid in owners:
+    for sock_uid, uids, task in owners:
         if sock_uid != 0 or uids != (0, 0, 0, 0):
             return False
         try:
-            executable = os.readlink(f'/proc/{pid}/exe')
+            executable = os.readlink(task + '/exe')
         except (FileNotFoundError, ProcessLookupError):
             return False
         if executable not in ('/usr/sbin/sshd', '/usr/bin/sshd'):
@@ -90,43 +106,45 @@ def is_ssh(owners, kind, port, uid):
     return True
 
 
-def may_connect(path):
-    if not path.startswith(b'/'):
-        return True
+def is_terminal_socket(owners, location, state):
+    bound = re.fullmatch(rb'/proc/self/fd/([0-9]+)/([^/\0]+)', location)
+    if bound is None or any(uid != 0 or uids != (0, 0, 0, 0) for uid, uids, _ in owners):
+        return False
+    descriptor, name = map(os.fsdecode, bound.groups())
+    directory = None
     try:
-        mode = os.stat(path).st_mode
-    except OSError as error:
-        if error.errno in (errno.EACCES, errno.ENOENT, errno.ENOTDIR):
+        directory = open_directory(state + '/terminals', checked_ancestors=True)
+        expected = os.fstat(directory)
+        if expected.st_uid != 0 or stat.S_IMODE(expected.st_mode) != 0o700:
             return False
-        raise
-    return stat.S_ISSOCK(mode) and os.access(path, os.W_OK)
+        for _, _, task in owners:
+            if not os.path.samestat(expected, os.stat(f'{task}/fd/{descriptor}')):
+                return False
+        leaf = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        return leaf.st_uid == 0 and leaf.st_nlink == 1 and stat.S_ISSOCK(leaf.st_mode)
+    except (FileNotFoundError, NotADirectoryError, ProcessLookupError):
+        return False
+    finally:
+        if directory is not None:
+            os.close(directory)
 
 
-def guard_listeners(workload):
+def guard_listeners(workload, state):
     observed = listeners()
-    if not observed:
-        return
-    owners = socket_owners(observed)
+    owners = socket_owners(observed) if observed else {}
     current = listeners()
+    if workload is None and observed != current:
+        raise ValueError()
+    workload_uid = workload.pw_uid if workload is not None else None
     for inode, (kind, location, uid) in current.items():
         if observed.get(inode) != (kind, location, uid) or not owners[inode]:
             raise ValueError()
-        owned = all(sock_uid == workload.pw_uid and all(u == workload.pw_uid for u in uids)
-                    for sock_uid, uids, _ in owners[inode])
-        if owned and (uid is None or uid == workload.pw_uid):
+        if workload_uid is not None and uid in (None, workload_uid) and all(
+                sock_uid == workload_uid and uids == (workload_uid,) * 4
+                for sock_uid, uids, _ in owners[inode]):
             continue
         if is_ssh(owners[inode], kind, location, uid):
             continue
-        if kind == 'unix' and not unix_reachable(workload, location):
+        if kind == 'unix' and is_terminal_socket(owners[inode], location, state):
             continue
         raise SystemExit(LISTENER_REFUSED)
-
-
-def unix_reachable(workload, location):
-    if location.startswith(b'/'):
-        try:
-            if os.stat(location).st_nlink > 1:
-                return True
-        except (FileNotFoundError, NotADirectoryError):
-            pass
-    return as_workload(workload, lambda: may_connect(location))

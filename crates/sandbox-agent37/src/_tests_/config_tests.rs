@@ -152,10 +152,24 @@ fn profiles_validate_workspace_template_region_disk_and_mount() {
         "/workspace/",
         "/run/../workspace",
         "//workspace",
+        "/tmp",
+        "/tmp/workspace",
+        "/var/tmp",
+        "/var/tmp/workspace",
     ] {
         assert!(
             matches!(profile.clone().with_mount_path(path), Err(InvalidMountPath)),
             "{path:?}"
+        );
+    }
+    for path in [
+        "/drives/me",
+        "/tmp/root-owned/workspace",
+        "/var/tmp/root-owned/workspace",
+    ] {
+        assert_eq!(
+            profile.clone().with_mount_path(path).unwrap().mount_path,
+            path
         );
     }
     let profile = profile.with_mount_path("/private-mount").unwrap();

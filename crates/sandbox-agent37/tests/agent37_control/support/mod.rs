@@ -42,7 +42,7 @@ pub(super) use runtime_state::Fault;
 pub(super) use screen_frames::{ACK, CAPABILITIES, SCREEN_HELPER, screen_output};
 pub(super) use server::{FakeServer, instance_for};
 pub(super) use terminal_routes::TerminalAction;
-pub(super) use wire::Reply;
+pub(super) use wire::{Reply, python_invocation};
 
 pub(super) const API_KEY: &str = "placeholder-private-agent37-key";
 pub(super) const BACKEND_ID: &str = "agent37-fixture";

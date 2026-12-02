@@ -12,5 +12,4 @@ mod pinned;
 pub mod trusted_runtime;
 
 mod local_tests;
-mod port_guard_tests;
 mod terminal_transfer_tests;

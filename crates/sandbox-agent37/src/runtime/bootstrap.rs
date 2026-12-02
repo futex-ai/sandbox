@@ -21,10 +21,12 @@ const CONTROLLER: &str = concat!(
 );
 const PREFLIGHT: &str = concat!(
     include_str!("helpers/accounts.py"),
+    include_str!("helpers/mounts.py"),
     include_str!("helpers/preflight.py")
 );
 const CHECKS: &str = concat!(
     include_str!("helpers/accounts.py"),
+    include_str!("helpers/mounts.py"),
     include_str!("helpers/listeners.py"),
     include_str!("helpers/watchdog.py"),
     include_str!("helpers/bootstrap_checks.py")

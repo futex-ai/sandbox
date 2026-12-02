@@ -114,5 +114,3 @@ def file_signal(root, controller, workload):
     stage, state, _ = file_layout(root, controller, workload)
     killed = 'import os, signal; os.kill(os.getpid(), signal.SIGKILL)'
     assert file_step(stage, state, controller, workload, '0' * 64, 'read', killed) == (49, b'', b'')
-
-

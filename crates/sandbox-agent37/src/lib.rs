@@ -17,7 +17,7 @@ mod transport;
 #[expect(
     dead_code,
     reason = "unused copied items are WRITE_REVOKED, TERMINAL_DELIVERY_UNKNOWN, \
-              RECONCILIATION_FAILED, image::MEASURE, layout::DEFAULT_WORKLOAD_USER, \
+              RECONCILIATION_FAILED, image::MEASURE, layout::DEFAULT_WORKLOAD_USER, layout::DRIVE_PATHS, \
               RuntimeLayout::terminal_storage_path, and TerminalIdentity::log_path"
 )]
 mod trusted_runtime;

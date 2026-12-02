@@ -2,11 +2,44 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::Notify;
 
 use super::API_KEY;
+
+pub(crate) fn python_invocation(command: &str) -> Option<(String, Vec<String>)> {
+    let (_, body) = command.split_once("'import base64;exec(base64.b64decode(\"")?;
+    let (source, suffix) = body.split_once("\"))'")?;
+    let source = String::from_utf8(STANDARD.decode(source).ok()?).ok()?;
+    Some((source, shell_arguments(suffix)))
+}
+
+pub(super) fn shell_arguments(suffix: &str) -> Vec<String> {
+    let mut input = suffix.trim_start();
+    let mut args = Vec::new();
+    while !input.is_empty() && !input.starts_with("&&") {
+        let mut argument = String::new();
+        while !input.is_empty() && !input.starts_with(' ') {
+            if let Some(quoted) = input.strip_prefix('\'') {
+                let (piece, remainder) = quoted.split_once('\'').unwrap();
+                argument.push_str(piece);
+                input = remainder;
+            } else if let Some(remainder) = input.strip_prefix("\\'") {
+                argument.push('\'');
+                input = remainder;
+            } else {
+                let end = input.find(' ').unwrap_or(input.len());
+                argument.push_str(&input[..end]);
+                input = &input[end..];
+            }
+        }
+        args.push(argument);
+        input = input.trim_start();
+    }
+    args
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct CapturedRequest {
