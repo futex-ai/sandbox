@@ -12,7 +12,7 @@ mod runtime_conventions;
 mod transport;
 #[expect(
     dead_code,
-    reason = "remaining pinned file, image, and screen helpers are wired in later milestones"
+    reason = "the pinned image and screen helpers remain unused"
 )]
 mod trusted_runtime;
 

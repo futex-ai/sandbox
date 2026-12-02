@@ -21,7 +21,7 @@ use super::{
     exec_wire::{self, Retry},
 };
 
-pub(crate) use super::exec_wire::{ExecUser, HelperOutput};
+pub(crate) use super::exec_wire::{ExecUser, HelperOutput, MAX_COMMAND_BYTES};
 
 const RESEND_WINDOW: Duration = Duration::from_secs(299);
 const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(20);

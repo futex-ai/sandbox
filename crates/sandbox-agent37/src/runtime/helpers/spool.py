@@ -11,10 +11,7 @@ RUNNING, ENDED, FAILED = 0, 1, 2
 FLAGS = os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 
 
-def state_directory(state, attempt):
-    if len(attempt) != 32 or any(c not in '0123456789abcdef' for c in attempt):
-        raise ValueError()
-    path = state + '/' + attempt
+def private_directory(path, owner):
     flags = os.O_RDONLY | os.O_DIRECTORY | FLAGS
     directory = os.open('/', flags)
     try:
@@ -25,12 +22,18 @@ def state_directory(state, attempt):
             os.close(directory)
             directory = child
         info = os.fstat(directory)
-        if info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o700 or not info.st_nlink:
+        if info.st_uid != owner or stat.S_IMODE(info.st_mode) != 0o700 or not info.st_nlink:
             raise ValueError()
         return directory
     except BaseException:
         os.close(directory)
         raise
+
+
+def state_directory(state, attempt, owner=0):
+    if len(attempt) != 32 or any(c not in '0123456789abcdef' for c in attempt):
+        raise ValueError()
+    return private_directory(state + '/' + attempt, owner)
 
 
 def positions(fd):

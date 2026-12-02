@@ -313,8 +313,8 @@ Depends on: 2
 
 Depends on: 3
 
-- [ ] Implement `SandboxFiles` with chunked staging and the copied writer.
-- [ ] Run the file probe on the fake server.
+- [x] Implement `SandboxFiles` with chunked staging and the copied writer.
+- [x] Run the file probe on the fake server.
 
 ## Milestone 5: Resumable lifecycle
 

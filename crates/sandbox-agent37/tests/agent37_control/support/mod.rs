@@ -16,6 +16,7 @@ use sandbox_interface::{
 use uuid::Uuid;
 
 mod process;
+mod runtime_files;
 mod runtime_frames;
 mod runtime_routes;
 mod runtime_state;
@@ -25,6 +26,8 @@ mod terminal_routes;
 mod terminal_transfers;
 mod tls;
 mod wire;
+
+pub(super) use runtime_files::download_reply;
 
 pub(super) use process::{manual_time, run_request, stream_request};
 pub(super) use runtime_frames::{Frame, PollStatus, PollStep};

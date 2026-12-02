@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::{
     error::{Error, Result},
     runtime_conventions::Agent37RuntimeConventions,
-    transport::exec::{ExecClient, ExecTarget, ExecUser},
+    transport::exec::{ExecClient, ExecTarget, ExecUser, MAX_COMMAND_BYTES},
     trusted_runtime::{
         command as pinned,
         layout::RuntimeLayout,
@@ -20,7 +20,7 @@ use crate::{
 
 use super::{bootstrap, command, session::Session};
 
-const CHUNK: usize = 64 * 1024;
+const UPLOAD_PIECE: usize = 64 * 1024;
 const MAX_BUNDLE: usize = 2 * 1024 * 1024;
 const UPLOAD: &str = include_str!("helpers/chunk.py");
 
@@ -103,21 +103,54 @@ impl Attempt {
         if !output.stdout.is_empty() {
             return Err(Error::InvalidExecReply);
         }
-        let layout = self.supervisor_layout.checked()?;
+        self.upload(bytes, &self.digest, None, deadline).await
+    }
+
+    pub(super) fn layout(&self) -> Result<RuntimeLayout<'_>> {
+        self.supervisor_layout.checked()
+    }
+
+    pub(super) async fn upload(
+        &self,
+        bytes: &[u8],
+        digest: &str,
+        index: Option<usize>,
+        deadline: Instant,
+    ) -> Result<()> {
+        let layout = self.layout()?;
         let path = pinned::staged_path(&layout, &self.id, "");
         let stage = path.trim_end_matches('/');
         let total = bytes.len().to_string();
-        for (index, chunk) in bytes.chunks(CHUNK).enumerate() {
+        let index = index.map(|value| value.to_string());
+        let command = |offset: &str, data: &str| {
+            let args = [
+                stage,
+                offset,
+                &total,
+                digest,
+                data,
+                index.as_deref().unwrap_or(""),
+            ];
+            let count = 5 + usize::from(index.is_some());
+            command::python(UPLOAD, &args[..count], false)
+        };
+        let overhead = command(&total, "").len();
+        let room = MAX_COMMAND_BYTES.saturating_sub(overhead);
+        let piece = UPLOAD_PIECE.min(room / 4 * 3);
+        if piece == 0 {
+            return Err(Error::InvalidRequest);
+        }
+        for (part, chunk) in bytes.chunks(piece).enumerate() {
             let encoded = STANDARD.encode(chunk);
-            let offset = (index * CHUNK).to_string();
-            let command = command::python(
-                UPLOAD,
-                &[stage, &offset, &total, &self.digest, &encoded],
-                false,
-            );
+            let offset = (part * piece).to_string();
             let output = self
                 .exec
-                .run(&self.target, &command, ExecUser::Controller, deadline)
+                .run(
+                    &self.target,
+                    &command(&offset, &encoded),
+                    ExecUser::Controller,
+                    deadline,
+                )
                 .await?;
             if !output.empty_success() {
                 return Err(Error::InvalidExecReply);
@@ -129,11 +162,6 @@ impl Attempt {
     pub(crate) fn session(&self) -> Result<Session> {
         let layout = self.supervisor_layout.checked()?;
         Ok(Session::new(self, &layout))
-    }
-
-    /// Returns the checked layout bound to this attempt's bundle.
-    pub(super) fn layout(&self) -> Result<RuntimeLayout<'_>> {
-        self.supervisor_layout.checked()
     }
 
     pub(crate) fn delegate_cleanup(&mut self) {
