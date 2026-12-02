@@ -3,13 +3,14 @@
 use std::{io, time::Duration};
 
 use sandbox_interface::ProviderRef;
-use tokio::time::{sleep, timeout};
+use tokio::time::{Instant, sleep, sleep_until, timeout};
 
 use super::support::{LiveCase, LiveResult, LiveStage};
 
 const RECOVERY_BUDGET: Duration = Duration::from_secs(90);
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
-/// The saved template that this test might need to remove.
+/// The saved templates that this test might need to remove.
 pub(super) enum SnapshotCleanup {
     /// No capture started.
     Unused,
@@ -17,17 +18,24 @@ pub(super) enum SnapshotCleanup {
     Pending,
     /// A capture returned the exact template name.
     Known(String),
-    /// The shared probe already deleted the template it created.
+    /// The complete harness may have started more than one capture.
+    ConformancePending,
+    /// The shared probe deleted the templates it created.
     Deleted,
 }
 
 impl LiveCase {
     /// Verifies the test namespace is empty and records the upcoming capture.
     pub(super) async fn track_snapshot_attempt(&mut self) -> LiveResult<()> {
-        if self.snapshot_name().await?.is_some() {
-            return Err(io::Error::other("live snapshot prefix is already in use"));
-        }
+        self.require_unused_snapshot_prefix().await?;
         self.snapshot = SnapshotCleanup::Pending;
+        Ok(())
+    }
+
+    /// Reserves the test namespace for all captures in the complete harness.
+    pub(super) async fn track_conformance_snapshots(&mut self) -> LiveResult<()> {
+        self.require_unused_snapshot_prefix().await?;
+        self.snapshot = SnapshotCleanup::ConformancePending;
         Ok(())
     }
 
@@ -49,17 +57,49 @@ impl LiveCase {
             SnapshotCleanup::Unused => return Ok(()),
             SnapshotCleanup::Pending => self.find_pending_template().await?,
             SnapshotCleanup::Known(name) => name.clone(),
+            SnapshotCleanup::ConformancePending => {
+                return self.cleanup_conformance_snapshots().await;
+            }
             SnapshotCleanup::Deleted => {
-                let Some(name) = self.snapshot_name().await? else {
-                    return Ok(());
-                };
-                self.delete_and_confirm(&name).await?;
-                return Err(io::Error::other(
-                    "the snapshot probe left a template after deletion",
-                ));
+                if self.delete_owned_templates().await? {
+                    return Err(io::Error::other(
+                        "the snapshot probe left a template after deletion",
+                    ));
+                }
+                return Ok(());
             }
         };
         self.delete_and_confirm(&name).await
+    }
+
+    async fn require_unused_snapshot_prefix(&self) -> LiveResult<()> {
+        if !self.snapshot_names().await?.is_empty() {
+            return Err(io::Error::other("live snapshot prefix is already in use"));
+        }
+        Ok(())
+    }
+
+    /// Covers late saves after a timeout even if another template was already visible.
+    async fn cleanup_conformance_snapshots(&self) -> LiveResult<()> {
+        let deadline = Instant::now() + RECOVERY_BUDGET;
+        let mut cleanup = Ok(());
+        loop {
+            cleanup = cleanup.and(self.delete_owned_templates().await.map(|_| ()));
+            let now = Instant::now();
+            if now >= deadline {
+                return cleanup;
+            }
+            sleep_until((now + POLL_INTERVAL).min(deadline)).await;
+        }
+    }
+
+    async fn delete_owned_templates(&self) -> LiveResult<bool> {
+        let names = self.snapshot_names().await?;
+        let mut cleanup = Ok(());
+        for name in &names {
+            cleanup = cleanup.and(self.delete_and_confirm(name).await);
+        }
+        cleanup.map(|()| !names.is_empty())
     }
 
     async fn delete_and_confirm(&self, name: &str) -> LiveResult<()> {
@@ -73,30 +113,31 @@ impl LiveCase {
     async fn find_pending_template(&self) -> LiveResult<String> {
         timeout(RECOVERY_BUDGET, async {
             loop {
-                if let Some(name) = self.snapshot_name().await? {
+                let mut names = self.snapshot_names().await?;
+                if names.len() > 1 {
+                    return Err(io::Error::other(
+                        "multiple templates match the live snapshot prefix",
+                    ));
+                }
+                if let Some(name) = names.pop() {
                     return Ok(name);
                 }
-                sleep(Duration::from_secs(2)).await;
+                sleep(POLL_INTERVAL).await;
             }
         })
         .await
         .stage("find an unacknowledged capture under the live template prefix")?
     }
 
-    async fn snapshot_name(&self) -> LiveResult<Option<String>> {
+    async fn snapshot_names(&self) -> LiveResult<Vec<String>> {
         let templates = self.control.templates().await?;
-        let mut names = templates
+        Ok(templates
             .iter()
             .filter(|template| template["scope"].as_str() == Some("workspace"))
             .filter_map(|template| template["name"].as_str())
-            .filter(|name| self.owns_template_name(name));
-        let name = names.next();
-        if names.next().is_some() {
-            return Err(io::Error::other(
-                "multiple templates match the live snapshot prefix",
-            ));
-        }
-        Ok(name.map(str::to_owned))
+            .filter(|name| self.owns_template_name(name))
+            .map(str::to_owned)
+            .collect())
     }
 
     fn owns_template_name(&self, name: &str) -> bool {

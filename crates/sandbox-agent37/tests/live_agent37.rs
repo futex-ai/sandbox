@@ -2,6 +2,8 @@
 
 #![cfg(feature = "live-agent37")]
 
+#[path = "live_agent37/conformance_tests.rs"]
+mod conformance_tests;
 #[path = "live_agent37/control.rs"]
 mod control;
 #[path = "live_agent37/ingress_tests.rs"]
@@ -20,3 +22,5 @@ mod snapshot_tests;
 mod support;
 #[path = "live_agent37/templates.rs"]
 mod templates;
+#[path = "live_agent37/terminal_tests.rs"]
+mod terminal_tests;

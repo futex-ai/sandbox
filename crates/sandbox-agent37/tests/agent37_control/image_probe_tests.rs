@@ -1,11 +1,9 @@
-//! Shared image conformance flow over the fake Agent37 control and exec planes.
+//! Complete backend conformance over the fake Agent37 control and exec planes.
 
 use sandbox_interface::{
-    BackendTerminal, BackendTerminalOutput, PortIngress, ProviderRef, SandboxPortIngressMock,
-    SandboxTerminalsMock, TerminalState,
+    TerminalState,
     conformance::{BackendConformance, exercise_backend},
 };
-use unimock::{MockFn, Unimock, matching};
 
 use super::{
     image_tests::{maintenance_steps, phase_scripts},
@@ -13,42 +11,9 @@ use super::{
 };
 
 #[tokio::test]
-async fn image_shared_probe_prepares_captures_retains_and_cleans_sources() {
+async fn agent37_adapter_satisfies_the_shared_conformance_harness() {
     let fixture = Fixture::start().await;
     let backend = &fixture.backend;
-    let pending_capabilities = Unimock::new((
-        SandboxPortIngressMock::port_ingress
-            .some_call(matching!(_))
-            .returns(Ok(PortIngress::new("https://unused.example", None))),
-        SandboxTerminalsMock::clean_restored_terminals
-            .each_call(matching!(_))
-            .answers(&|_, _| Ok(())),
-        SandboxTerminalsMock::create_terminal
-            .some_call(matching!(_))
-            .returns(Ok(terminal())),
-        SandboxTerminalsMock::recover_terminal_create
-            .some_call(matching!(_))
-            .returns(Ok(Some(terminal()))),
-        SandboxTerminalsMock::inspect_terminal
-            .some_call(matching!(_, _))
-            .returns(Ok(terminal())),
-        SandboxTerminalsMock::write_terminal
-            .some_call(matching!(_))
-            .returns(Ok(())),
-        SandboxTerminalsMock::read_terminal
-            .some_call(matching!(_))
-            .returns(Ok(BackendTerminalOutput {
-                bytes: b"conformance\n".to_vec(),
-                next_offset: 12,
-                total_size: 12,
-                state: TerminalState::Ready,
-                exit_code: None,
-                overflowed: false,
-            })),
-        SandboxTerminalsMock::close_terminal
-            .each_call(matching!(_, _))
-            .answers(&|_, _, _| Ok(())),
-    ));
     let result = exercise_backend(
         BackendConformance {
             lifecycle: backend,
@@ -57,15 +22,26 @@ async fn image_shared_probe_prepares_captures_retains_and_cleans_sources() {
             images: backend,
             processes: backend,
             files: backend,
-            terminals: &pending_capabilities,
-            ingress: &pending_capabilities,
+            terminals: backend,
+            ingress: backend,
         },
         "general",
     )
     .await;
     assert_eq!(fixture.server.remaining_instances(), 0);
     assert_eq!(fixture.server.remaining_templates(), 0);
-    assert!(matches!(result, Ok(())), "{result:?}");
+    result.expect("Agent37 adapter should conform");
+    assert_eq!(fixture.server.pending_attempts(), 0);
+    assert_eq!(
+        fixture.server.terminals(|terminals| {
+            terminals
+                .records
+                .values()
+                .map(|terminal| terminal.state)
+                .collect::<Vec<_>>()
+        }),
+        [TerminalState::Exited]
+    );
     assert_eq!(
         phase_scripts(&fixture),
         [
@@ -75,12 +51,4 @@ async fn image_shared_probe_prepares_captures_retains_and_cleans_sources() {
         ]
     );
     assert_eq!(maintenance_steps(&fixture), STEPS);
-}
-
-fn terminal() -> BackendTerminal {
-    BackendTerminal {
-        provider_ref: ProviderRef::new("fixture-terminal"),
-        provider_log_path: "/tmp/fixture-terminal-log".to_owned(),
-        state: TerminalState::Ready,
-    }
 }
