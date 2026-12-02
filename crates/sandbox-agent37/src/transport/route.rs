@@ -48,6 +48,8 @@ pub(crate) enum Route<'a> {
     List,
     Inspect(&'a InstanceId),
     Destroy(&'a InstanceId),
+    /// Mints an embed link on the control plane.
+    SignedUrl(&'a InstanceId),
     Exec(&'a InstanceId),
 }
 
@@ -65,6 +67,11 @@ impl Route<'_> {
                 Plane::Control,
                 Method::DELETE,
                 format!("/v1/instances/{}", id.as_str()),
+            ),
+            Self::SignedUrl(id) => (
+                Plane::Control,
+                Method::POST,
+                format!("/v1/instances/{}/signed-url", id.as_str()),
             ),
             Self::Exec(id) => (
                 Plane::Exec,

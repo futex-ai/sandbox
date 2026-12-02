@@ -14,6 +14,8 @@ use super::{
 pub(crate) enum Action {
     Controller,
     Bootstrap,
+    /// Checks ownership of a requested ingress port.
+    PortGuard,
     Upload,
     Launch,
     Poll,
@@ -88,7 +90,7 @@ fn apply(state: &mut RuntimeState, action: Action, args: &[String]) -> Reply {
     state.actions.push(action);
     match action {
         Action::Controller => finished(0, r#"{"home":"/home/node"}"#),
-        Action::Bootstrap => finished(0, ""),
+        Action::Bootstrap | Action::PortGuard => finished(0, ""),
         Action::Upload => {
             let attempt = args[0].rsplit('/').next().unwrap();
             let staged = state.attempts.entry(attempt.to_owned()).or_default();
@@ -119,10 +121,9 @@ fn apply(state: &mut RuntimeState, action: Action, args: &[String]) -> Reply {
             assert_eq!(staged.digest.as_deref(), Some(loader[4].as_str()));
             assert!(staged.process.is_none(), "duplicate execution");
             let manifest = staged.manifest.as_ref().unwrap();
-            let polls = state
-                .polls
-                .clone()
-                .unwrap_or_else(|| runtime_frames::default_polls(manifest));
+            let polls = state.polls.clone().unwrap_or_else(|| {
+                runtime_frames::default_polls(manifest, state.capability_polls.as_deref())
+            });
             staged.process = Some(Process {
                 polls: polls.into(),
                 ..Process::default()
@@ -181,6 +182,7 @@ fn parse(command: &str) -> (Action, Vec<String>) {
     let action = [
         ("def controller_identity(", Action::Controller),
         ("def preflight(", Action::Bootstrap),
+        ("def port_guard(", Action::PortGuard),
         ("def upload(", Action::Upload),
         ("def launch(", Action::Launch),
         ("def poll(", Action::Poll),

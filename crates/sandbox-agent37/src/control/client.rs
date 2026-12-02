@@ -13,10 +13,11 @@ use crate::{
 
 use super::{
     refusal,
+    signed_url::{self, SignedUrl},
     types::{CreateInstance, Instance, InstanceList},
 };
 
-/// HTTP boundary for Agent37 lifecycle operations.
+/// HTTP boundary for Agent37 instance operations.
 #[async_trait]
 pub(crate) trait ControlApi: Send + Sync {
     /// Dispatches one instance create request.
@@ -27,6 +28,8 @@ pub(crate) trait ControlApi: Send + Sync {
     async fn inspect(&self, id: &InstanceId) -> Result<Instance>;
     /// Deletes the exact requested instance.
     async fn destroy(&self, id: &InstanceId) -> Result<()>;
+    /// Mints one embed link for the requested instance and port.
+    async fn signed_url(&self, id: &InstanceId, port: u16, ttl_seconds: u64) -> Result<SignedUrl>;
 }
 
 pub(crate) struct ControlClient(pub(crate) HttpsClient);
@@ -77,9 +80,14 @@ impl ControlApi for ControlClient {
             _ => Err(refusal::read_failure(Plane::Control, &response)),
         }
     }
+
+    async fn signed_url(&self, id: &InstanceId, port: u16, ttl_seconds: u64) -> Result<SignedUrl> {
+        signed_url::mint(&self.0, id, port, ttl_seconds).await
+    }
 }
 
-fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
+/// Decodes a control reply without including its contents in an error.
+pub(super) fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
     match serde_json::from_slice(body) {
         Ok(value) => Ok(value),
         Err(_) => Err(Error::Unavailable),

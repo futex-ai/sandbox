@@ -87,6 +87,9 @@ pub enum Error {
     /// A foreign listener is reachable by the workload.
     #[error("[sandbox_agent37/runtime] reachable foreign listener")]
     RuntimeListener,
+    /// The requested ingress port has a foreign TCP listener.
+    #[error("[sandbox_agent37/runtime] foreign ingress listener")]
+    ForeignPortListener,
     /// A runtime safety or prerequisite check failed.
     #[error("[sandbox_agent37/runtime] runtime self-check failed")]
     RuntimeSelfCheck,

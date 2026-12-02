@@ -2,6 +2,7 @@
 
 mod client;
 pub(crate) mod refusal;
+mod signed_url;
 mod types;
 
 pub(crate) use client::{ControlApi, ControlClient};
