@@ -104,6 +104,12 @@ impl SandboxSnapshots for Agent37SandboxBackend {
 
     async fn delete_snapshot(&self, provider_ref: ProviderRef) -> Result<()> {
         let name = self.result(SnapshotName::from_ref(&self.config, &provider_ref))?;
+        let Some(template) = self.result(self.control.read_template(&name).await)? else {
+            return Ok(());
+        };
+        if !self.proves_snapshot_identity(&name, &template) {
+            return Err(reconciliation_required());
+        }
         self.result(self.control.delete_template(&name).await)
     }
 }

@@ -172,21 +172,50 @@ async fn template_inventory_inspection_and_delete_use_exact_identity() {
         "{error:?}"
     );
 
+    let mut routes = vec![("GET", TEMPLATE); 12];
+    assert_requests(&fixture, &routes);
+
+    fixture.server.reply(Reply::error(404, "not_found"));
+    let result = fixture
+        .backend
+        .delete_snapshot(ProviderRef::new(PINNED))
+        .await;
+    assert!(matches!(result, Ok(())), "{result:?}");
+    routes.push(("GET", TEMPLATE));
+    assert_requests(&fixture, &routes);
+
     fixture
         .server
-        .reply(Reply::json(200, json!({"name": NAME, "deleted": true})));
-    for _ in 0..2 {
+        .reply(Reply::error(502, "provisioning_failed"));
+    let error = fixture
+        .backend
+        .delete_snapshot(ProviderRef::new(PINNED))
+        .await
+        .unwrap_err();
+    assert_unavailable(&error);
+    routes.push(("GET", TEMPLATE));
+    assert_requests(&fixture, &routes);
+
+    for reply in [
+        Reply::json(200, json!({"name": NAME, "deleted": true})),
+        Reply::error(404, "not_found"),
+    ] {
+        fixture.server.reply(Reply::json(200, template("ready")));
+        fixture.server.reply(reply);
         let result = fixture
             .backend
             .delete_snapshot(ProviderRef::new(PINNED))
             .await;
         assert!(matches!(result, Ok(())), "{result:?}");
+        routes.extend([("GET", TEMPLATE), ("DELETE", TEMPLATE)]);
+        assert_requests(&fixture, &routes);
     }
     for reply in [
         Reply::json(200, json!({"name": "different-template", "deleted": true})),
         Reply::json(200, json!({"name": NAME, "deleted": false})),
         Reply::error(403, "forbidden"),
     ] {
+        fixture.server.reply(Reply::json(200, template("ready")));
         fixture.server.reply(reply);
         let error = fixture
             .backend
@@ -194,6 +223,8 @@ async fn template_inventory_inspection_and_delete_use_exact_identity() {
             .await
             .unwrap_err();
         assert_unavailable(&error);
+        routes.extend([("GET", TEMPLATE), ("DELETE", TEMPLATE)]);
+        assert_requests(&fixture, &routes);
     }
     for invalid in [
         "workspace-shell@1",
@@ -210,9 +241,51 @@ async fn template_inventory_inspection_and_delete_use_exact_identity() {
             matches!(error, Agent37AdapterError::InvalidSnapshotRef)
         });
     }
-    let mut routes = vec![("GET", TEMPLATE); 12];
-    routes.extend([("DELETE", TEMPLATE); 5]);
     assert_requests(&fixture, &routes);
+}
+
+#[tokio::test]
+async fn delete_refuses_templates_without_proof_of_a_single_owned_revision() {
+    let other_capture = format!("source=box0000002 correlation={CORRELATION} {API_KEY}");
+    for (case, reply) in [
+        (
+            "second published revision",
+            with_field("revisions", json!([{"revision": 2}, {"revision": 1}])),
+        ),
+        ("latest revision is two", with_field("revision", json!(2))),
+        (
+            "different capture",
+            with_field("description", json!(other_capture)),
+        ),
+        (
+            "malformed description",
+            with_field("description", json!(CORRELATION)),
+        ),
+        ("system scope", with_field("scope", json!("system"))),
+    ] {
+        let fixture = Fixture::start().await;
+        fixture.server.reply(reply);
+        fixture
+            .server
+            .reply(Reply::json(200, json!({"name": NAME, "deleted": true})));
+        let result = fixture
+            .backend
+            .delete_snapshot(ProviderRef::new(PINNED))
+            .await;
+        let Err(
+            error @ Error::SnapshotReconciliationRequired {
+                retained_sandbox: None,
+            },
+        ) = result
+        else {
+            panic!("{case}: {result:?}");
+        };
+        let diagnostics = format!("{error:?} {error}");
+        assert!(!diagnostics.contains(CORRELATION));
+        assert!(!diagnostics.contains(&other_capture));
+        assert!(!diagnostics.contains(API_KEY));
+        assert_requests(&fixture, &[("GET", TEMPLATE)]);
+    }
 }
 
 fn with_field(field: &str, value: Value) -> Reply {

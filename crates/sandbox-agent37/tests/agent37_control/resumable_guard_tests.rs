@@ -1,6 +1,6 @@
 //! Lifetime, state, and failure fences for instance power operations.
 
-use std::time::Duration;
+use std::{task::Poll, time::Duration};
 
 use sandbox_agent37::Agent37AdapterError;
 use sandbox_interface::{
@@ -8,6 +8,7 @@ use sandbox_interface::{
     SandboxStartRefusal, SandboxStartRetry, SandboxState, TemporaryStartRefusalReason,
 };
 use serde_json::json;
+use tokio::time::{advance, sleep};
 
 use super::{
     create_tests::assert_adapter_error,
@@ -15,7 +16,7 @@ use super::{
     support::{
         API_KEY, BACKEND_ID, CREATED, Fixture, Reply,
         assertions::{assert_requests, assert_unavailable},
-        config,
+        config, manual_time_from_start,
     },
 };
 
@@ -151,6 +152,39 @@ async fn unsettled_pause_and_resume_stop_after_150_recorded_waits() {
         assert_eq!(fixture.pacer.waits(), [Duration::from_secs(2); 150]);
         assert_requests(&fixture, &[("GET", ID); 151]);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn pause_and_resume_expire_at_300_seconds_during_a_held_wait() {
+    manual_time_from_start(async {
+        for (route, status) in [(SLEEP, "stopping"), (START, "starting")] {
+            let fixture = Fixture::start().await;
+            fixture.server.reply(read(status));
+            let held = fixture.pacer.hold_waits();
+            let deadline_tick = sleep(Duration::from_secs(300));
+            let operation = change(&fixture, route);
+            tokio::pin!(operation);
+            let waiting = async {
+                fixture.server.wait_requests(1).await;
+                held.notified().await;
+            };
+            tokio::select! {
+                result = &mut operation => panic!("{route} settled before the held wait: {result:?}"),
+                () = waiting => {}
+            }
+
+            advance(Duration::from_millis(299_999)).await;
+            assert!(futures_util::poll!(&mut operation).is_pending(), "{route} settled before 300 seconds");
+            advance(Duration::from_millis(1)).await;
+            // Let the timer driver process the deadline before polling the operation.
+            deadline_tick.await;
+            let result = futures_util::poll!(&mut operation);
+            assert!(matches!(result, Poll::Ready(Err(Error::BackendUnavailable { ref backend_id })) if backend_id == BACKEND_ID), "{route} at 300 seconds: {result:?}");
+            assert_eq!(fixture.pacer.waits(), [Duration::from_secs(2)]);
+            assert_requests(&fixture, &[("GET", ID)]);
+        }
+    })
+    .await;
 }
 
 #[tokio::test]

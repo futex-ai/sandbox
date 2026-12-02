@@ -46,6 +46,26 @@ impl Agent37SandboxBackend {
             description,
         })
     }
+
+    /// Checks whether a template read proves the requested snapshot identity.
+    pub(super) fn proves_snapshot_identity(
+        &self,
+        name: &SnapshotName,
+        template: &Template,
+    ) -> bool {
+        let Some((source, correlation)) = template
+            .description
+            .as_deref()
+            .and_then(|description| description.strip_prefix("source="))
+            .and_then(|description| description.split_once(" correlation="))
+        else {
+            return false;
+        };
+        let Ok(identity) = self.snapshot_identity(&ProviderRef::new(source), correlation) else {
+            return false;
+        };
+        identity.name.as_str() == name.as_str() && identity.observed(template).is_some()
+    }
 }
 
 impl SnapshotIdentity {

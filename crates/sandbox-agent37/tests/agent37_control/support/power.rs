@@ -1,10 +1,16 @@
-//! Fake sleep and start routes and instant polling waits.
+//! Fake sleep and start routes and controlled polling waits.
 
-use std::{collections::BTreeMap, sync::Mutex, time::Duration};
+use std::{
+    collections::BTreeMap,
+    future::pending,
+    sync::{Mutex, OnceLock},
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use sandbox_agent37::Agent37Pacer;
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 
 use super::wire::{CapturedRequest, Reply};
 
@@ -37,18 +43,30 @@ pub(super) fn reply(
 
 /// Records each requested delay without advancing time.
 #[derive(Default)]
-pub(crate) struct RecordingPacer(Mutex<Vec<Duration>>);
+pub(crate) struct RecordingPacer {
+    waits: Mutex<Vec<Duration>>,
+    held: OnceLock<Notify>,
+}
 
 impl RecordingPacer {
     /// Returns the durations in call order.
     pub(crate) fn waits(&self) -> Vec<Duration> {
-        self.0.lock().unwrap().clone()
+        self.waits.lock().unwrap().clone()
+    }
+
+    /// Holds later waits and signals when one starts.
+    pub(crate) fn hold_waits(&self) -> &Notify {
+        self.held.get_or_init(Notify::new)
     }
 }
 
 #[async_trait]
 impl Agent37Pacer for RecordingPacer {
     async fn wait(&self, duration: Duration) {
-        self.0.lock().unwrap().push(duration);
+        self.waits.lock().unwrap().push(duration);
+        if let Some(held) = self.held.get() {
+            held.notify_one();
+            pending::<()>().await;
+        }
     }
 }

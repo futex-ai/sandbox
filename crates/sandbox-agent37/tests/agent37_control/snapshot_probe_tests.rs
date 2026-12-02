@@ -32,6 +32,7 @@ async fn shared_snapshot_probe_recovers_a_ready_capture_and_deletes_its_template
             ("POST", CAPTURE),
             ("GET", &route),
             ("GET", &route),
+            ("GET", &route),
             ("DELETE", &route),
         ],
     );

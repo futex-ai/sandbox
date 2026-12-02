@@ -26,7 +26,7 @@ mod tls;
 mod wire;
 
 pub(super) mod assertions;
-pub(super) use process::{manual_time, run_request, stream_request};
+pub(super) use process::{manual_time, manual_time_from_start, run_request, stream_request};
 pub(super) use runtime_frames::{Frame, PollStatus, PollStep};
 pub(super) use runtime_routes::Action;
 pub(super) use runtime_state::Fault;
