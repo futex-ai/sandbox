@@ -1,11 +1,6 @@
 //! Durable terminal creation, recovery, and restored cleanup over local TLS.
 
-use std::time::Duration;
-
-use sandbox_interface::{
-    Error, OperationId, ResourceKind, SandboxLifetime, SandboxTerminals, TerminalState,
-    exercise_terminals,
-};
+use sandbox_interface::{Error, OperationId, ResourceKind, SandboxTerminals, TerminalState};
 use serde_json::json;
 
 use super::support::{
@@ -15,33 +10,6 @@ use super::support::{
         update,
     },
 };
-
-#[tokio::test]
-async fn terminal_probe_passes_in_both_lifetimes_and_abandons_every_attempt() {
-    use TerminalAction::*;
-
-    for lifetime in [
-        SandboxLifetime::IdleAutoPause,
-        SandboxLifetime::OneShot {
-            max_lifetime: Duration::from_secs(60),
-        },
-    ] {
-        let fixture = terminal::start().await;
-        exercise_terminals(&fixture.backend, &fixture.backend, "general", lifetime)
-            .await
-            .unwrap();
-        assert_eq!(
-            actions(&fixture.server),
-            [
-                Init, Identity, Supervise, Identity, Init, Identity, Identity, Identity,
-                StageInput, Input, Identity, Read, Download, Close,
-            ],
-            "{lifetime:?}"
-        );
-        assert_eq!(fixture.server.pending_attempts(), 0);
-        assert_eq!(fixture.server.remaining_instances(), 0);
-    }
-}
 
 #[tokio::test]
 async fn terminal_init_requires_a_clean_empty_ack_before_identity_or_launch() {
@@ -95,7 +63,7 @@ async fn terminal_create_polls_one_identity_attempt_and_reuses_the_record() {
     assert_eq!(terminal, expected_terminal(request.terminal_id));
     assert_eq!(
         actions(&fixture.server),
-        [Init, Identity, Supervise, Identity, Identity]
+        [Init, Identity, CheckTools, Supervise, Identity, Identity]
     );
     let manifests = fixture.server.manifests();
     let operations: Vec<_> = manifests
@@ -136,7 +104,7 @@ async fn terminal_create_polls_one_identity_attempt_and_reuses_the_record() {
     assert_eq!(
         actions(&fixture.server),
         [
-            Init, Identity, Supervise, Identity, Identity, Init, Identity
+            Init, Identity, CheckTools, Supervise, Identity, Identity, Init, Identity
         ]
     );
     assert_eq!(fixture.server.pending_attempts(), 0);

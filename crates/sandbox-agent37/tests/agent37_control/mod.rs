@@ -30,5 +30,8 @@ mod terminal_input_delivery_tests;
 mod terminal_input_tests;
 mod terminal_lifecycle_tests;
 mod terminal_output_tests;
+mod terminal_probe_tests;
+mod terminal_read_timing_tests;
 mod terminal_record_tests;
+mod terminal_tool_tests;
 mod transport_tests;

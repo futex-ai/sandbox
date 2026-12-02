@@ -158,6 +158,8 @@ async fn terminal_input_recovers_a_lost_reply_by_name_without_delivering_twice()
     let fixture = terminal::start().await;
     let (_, terminal) = terminal::create(&fixture).await;
     let action = Action::Terminal(TerminalAction::Input);
+    let key = Action::Terminal(TerminalAction::InputKey);
+    fixture.server.runtime_fault(key, Fault::LostResult);
     fixture.server.runtime_fault(action, Fault::LostResult);
     fixture
         .backend
@@ -172,6 +174,24 @@ async fn terminal_input_recovers_a_lost_reply_by_name_without_delivering_twice()
             .filter(|&&call| call == action)
             .count(),
         2
+    );
+    assert_eq!(
+        fixture
+            .server
+            .runtime_calls()
+            .iter()
+            .filter(|&&call| call == key)
+            .count(),
+        2
+    );
+    assert_eq!(
+        fixture
+            .server
+            .runtime_actions()
+            .iter()
+            .filter(|&&call| call == key)
+            .count(),
+        1
     );
     fixture
         .server

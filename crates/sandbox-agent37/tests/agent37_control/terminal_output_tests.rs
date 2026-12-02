@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sandbox_interface::{Error, ResourceKind, SandboxTerminals, TerminalState};
+use serde_json::json;
 
 use super::support::{
-    Action, Fault, TerminalAction,
+    Action, Fault, TerminalAction, download_reply,
     terminal_fixture::{self as terminal, actions, output_request, result, sandbox, update},
 };
 
@@ -82,10 +83,13 @@ async fn terminal_output_reads_a_large_transcript_in_two_verified_windows() {
     assert_eq!(second.bytes, bytes[split..]);
     assert_eq!(second.next_offset, 307_200);
     assert_eq!(second.total_size, 307_200);
+    assert_eq!(fixture.server.file_download_sizes(), [262_144, 45_056]);
     assert_eq!(
-        actions(&fixture.server)
+        fixture
+            .server
+            .runtime_actions()
             .iter()
-            .filter(|&&action| action == TerminalAction::Download)
+            .filter(|&&action| action == Action::Download)
             .count(),
         2
     );
@@ -102,8 +106,8 @@ async fn terminal_output_rejects_tampered_chunks_and_unsafe_exports() {
     });
     let tampered = STANDARD.encode(b"private-fault");
     fixture.server.runtime_fault(
-        Action::Terminal(TerminalAction::Download),
-        Fault::DispatchedReply(result(0, &tampered, "")),
+        Action::Download,
+        Fault::DispatchedReply(download_reply(0, b"private-fault", false)),
     );
     let error = fixture
         .backend
@@ -113,6 +117,18 @@ async fn terminal_output_rejects_tampered_chunks_and_unsafe_exports() {
     assert!(matches!(error, Error::BackendUnavailable { .. }));
     assert!(!format!("{error} {error:?}").contains(&tampered));
     assert!(!format!("{error} {error:?}").contains("private-bytes"));
+    let premature = json!({"offset": 0, "data": STANDARD.encode(transcript), "status": "running"});
+    fixture.server.runtime_fault(
+        Action::Download,
+        Fault::DispatchedReply(result(0, &premature.to_string(), "")),
+    );
+    assert!(matches!(
+        fixture
+            .backend
+            .read_terminal(output_request(&terminal))
+            .await,
+        Err(Error::BackendUnavailable { .. })
+    ));
     fixture
         .server
         .terminals(|state| state.positional_export = true);
@@ -147,7 +163,7 @@ async fn terminal_output_rejects_tampered_chunks_and_unsafe_exports() {
 }
 
 #[tokio::test]
-async fn terminal_output_treats_a_missing_transcript_as_empty_only_while_ready() {
+async fn terminal_output_reports_a_missing_terminal_when_its_transcript_is_absent() {
     let fixture = terminal::start().await;
     let (create, terminal) = terminal::create(&fixture).await;
     update(&fixture.server, create.terminal_id, |terminal| {
@@ -155,28 +171,26 @@ async fn terminal_output_treats_a_missing_transcript_as_empty_only_while_ready()
     });
     let mut request = output_request(&terminal);
     request.offset = 10;
-    let output = fixture
-        .backend
-        .read_terminal(request.clone())
-        .await
-        .unwrap();
-    assert_eq!(output.state, TerminalState::Ready);
-    assert!(output.bytes.is_empty());
-    assert_eq!(output.next_offset, 10);
-    assert_eq!(output.total_size, 10);
-    assert!(!output.overflowed);
-    for state in [TerminalState::Exited, TerminalState::Failed] {
+    for state in [
+        TerminalState::Ready,
+        TerminalState::Exited,
+        TerminalState::Failed,
+    ] {
         update(&fixture.server, create.terminal_id, |terminal| {
             terminal.state = state
         });
-        assert!(matches!(
-            fixture.backend.read_terminal(request.clone()).await,
-            Err(Error::NotFound {
-                resource: ResourceKind::Terminal
-            })
-        ));
+        let read = fixture.backend.read_terminal(request.clone()).await;
+        assert!(
+            matches!(
+                read,
+                Err(Error::NotFound {
+                    resource: ResourceKind::Terminal
+                })
+            ),
+            "{state:?}: {read:?}"
+        );
     }
-    assert!(!actions(&fixture.server).contains(&TerminalAction::Download));
+    assert!(!fixture.server.runtime_calls().contains(&Action::Download));
     assert_eq!(fixture.server.pending_attempts(), 0);
 }
 

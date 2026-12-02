@@ -9,7 +9,7 @@ use sandbox_interface::{
 use tokio::time::{Instant, sleep_until};
 
 use crate::{
-    runtime::{Attempt, TERMINAL_DOWNLOAD_WINDOW, terminal_storage},
+    runtime::{Attempt, DOWNLOAD_PIECE, terminal_storage},
     trusted_runtime::{
         exit_codes::{NOT_FOUND, NOT_REGULAR, TOO_LARGE},
         manifest::Manifest,
@@ -24,7 +24,7 @@ use super::{
     terminals::validate_transcript_limit,
 };
 
-const READ_ALLOWANCE: Duration = Duration::from_secs(5);
+const READ_ALLOWANCE: Duration = Duration::from_secs(15);
 const HELPER_RETURN_RESERVE: Duration = Duration::from_millis(100);
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
 
@@ -69,7 +69,7 @@ pub(super) async fn read(
         attempt: None,
         path: identity.log_name(),
         offset: request.offset,
-        maximum: request.max_bytes.min(TERMINAL_DOWNLOAD_WINDOW),
+        maximum: request.max_bytes.min(DOWNLOAD_PIECE),
     };
     let result = poll(
         &access,
@@ -105,40 +105,24 @@ async fn poll(
                 .await?,
         )?;
         let content = export.read(access).await?;
-        let waiting = record.state == TerminalState::Ready && Instant::now() < poll_until;
-        match content {
-            Some(content) if !content.bytes.is_empty() || !waiting => {
-                let next_offset = request
-                    .offset
-                    .checked_add(content.bytes.len() as u64)
-                    .ok_or_else(|| {
-                        Error::internal_message("Agent37 terminal output cursor overflowed")
-                    })?;
-                return Ok(BackendTerminalOutput {
-                    bytes: content.bytes,
-                    next_offset,
-                    total_size: content.total_size,
-                    state: record.state,
-                    exit_code: None,
-                    overflowed: content.total_size >= request.provider_log_limit as u64,
-                });
-            }
-            None if record.state != TerminalState::Ready => {
-                return Err(Error::NotFound {
-                    resource: ResourceKind::Terminal,
-                });
-            }
-            None if !waiting => {
-                return Ok(BackendTerminalOutput {
-                    bytes: Vec::new(),
-                    next_offset: request.offset,
-                    total_size: request.offset,
-                    state: record.state,
-                    exit_code: None,
-                    overflowed: false,
-                });
-            }
-            _ => {}
+        if !content.bytes.is_empty()
+            || record.state != TerminalState::Ready
+            || Instant::now() >= poll_until
+        {
+            let next_offset = request
+                .offset
+                .checked_add(content.bytes.len() as u64)
+                .ok_or_else(|| {
+                    Error::internal_message("Agent37 terminal output cursor overflowed")
+                })?;
+            return Ok(BackendTerminalOutput {
+                bytes: content.bytes,
+                next_offset,
+                total_size: content.total_size,
+                state: record.state,
+                exit_code: None,
+                overflowed: content.total_size >= request.provider_log_limit as u64,
+            });
         }
         sleep_until((Instant::now() + POLL_INTERVAL).min(poll_until)).await;
         identity_cutoff = Lookup::cutoff(access)?;
@@ -153,7 +137,7 @@ struct Transcript {
 }
 
 impl Transcript {
-    async fn read(&mut self, access: &TerminalAccess<'_>) -> Result<Option<BackendFileContent>> {
+    async fn read(&mut self, access: &TerminalAccess<'_>) -> Result<BackendFileContent> {
         let cutoff = access.cutoff(access.deadline())?;
         let attempt = match &mut self.attempt {
             Some(attempt) => attempt,
@@ -176,14 +160,14 @@ impl Transcript {
             return Err(access.unavailable());
         }
         match (output.exit_code, output.stdout.as_str()) {
-            (0, header) => Ok(Some(
-                access.result(
-                    attempt
-                        .download_terminal_export(header, self.offset, self.maximum, cutoff)
-                        .await,
-                )?,
-            )),
-            (NOT_FOUND, "") => Ok(None),
+            (0, header) => access.result(
+                attempt
+                    .download_terminal_export(header, self.offset, self.maximum, cutoff)
+                    .await,
+            ),
+            (NOT_FOUND, "") => Err(Error::NotFound {
+                resource: ResourceKind::Terminal,
+            }),
             (NOT_REGULAR, _) => Err(Error::FileNotRegular),
             (TOO_LARGE, _) => Err(Error::FileTooLarge {
                 limit: FILE_TRANSFER_MAX_BYTES,

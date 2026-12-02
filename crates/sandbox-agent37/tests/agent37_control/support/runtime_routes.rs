@@ -50,7 +50,7 @@ pub(super) fn handle(
         Action::Controller
         | Action::Upload
         | Action::FileUpload
-        | Action::Terminal(TerminalAction::StageInput | TerminalAction::Download) => {
+        | Action::Terminal(TerminalAction::InputKey | TerminalAction::StageInput) => {
             assert_eq!(user, None);
         }
         _ => assert_eq!(user, Some("root")),

@@ -10,13 +10,10 @@ const INPUT: &str = concat!(
     include_str!("../../src/runtime/helpers/terminal_stage.py"),
     include_str!("../../src/runtime/helpers/terminal_input_stage.py"),
 );
-const DOWNLOAD: &str = concat!(
-    include_str!("../../src/runtime/helpers/terminal_stage.py"),
-    include_str!("../../src/runtime/helpers/terminal_download.py"),
-);
 const BOOTSTRAP: &str = include_str!("../../src/trusted_runtime/helpers/bootstrap.py");
 const LOADER: &str = include_str!("../../src/trusted_runtime/helpers/loader.py");
 const LOGIN: &str = include_str!("terminal_login.py");
+const TOOLS: &str = include_str!("../../src/runtime/helpers/terminal_tools.py");
 
 fn probe(name: &str) {
     let sources = serde_json::to_string(&source_map()).unwrap();
@@ -39,11 +36,11 @@ fn probe(name: &str) {
             FIXTURE,
             name,
             INPUT,
-            DOWNLOAD,
             ACCOUNTS,
             BOOTSTRAP,
             LOADER,
             LOGIN,
+            TOOLS,
             &sources,
         ])
         .output()
@@ -56,6 +53,16 @@ fn probe(name: &str) {
     );
     assert_eq!(output.stdout, format!("{name}\n").as_bytes());
     assert!(output.stderr.is_empty(), "{name}: {:?}", output.stderr);
+}
+
+#[test]
+fn terminal_input_creates_one_private_key_per_attempt() {
+    probe("input_key_creation");
+}
+
+#[test]
+fn terminal_input_refuses_missing_and_symlinked_keys() {
+    probe("input_key_required");
 }
 
 #[test]
@@ -79,11 +86,11 @@ fn terminal_transfers_refuse_symlinked_directories_and_unsafe_mode() {
 }
 
 #[test]
-fn terminal_download_checks_exact_windows_names_and_file_identity() {
-    probe("chunk_download");
+fn terminal_stage_delivers_binary_input_to_a_live_pinned_supervisor() {
+    probe("input_delivery");
 }
 
 #[test]
-fn terminal_stage_delivers_binary_input_to_a_live_pinned_supervisor() {
-    probe("input_delivery");
+fn terminal_tools_require_safe_executables_and_check_mount_tools_only_for_a_drive() {
+    probe("terminal_tools");
 }

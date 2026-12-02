@@ -9,7 +9,7 @@ use sandbox_interface::{
 use tokio::time::Instant;
 
 use crate::{
-    runtime::{Attempt, TERMINAL_STAGE_CHUNK},
+    runtime::{Attempt, TERMINAL_STAGE_CHUNK, TerminalTools},
     trusted_runtime::{
         exit_codes::{
             FAILED, NOT_FOUND, NOT_REGULAR, STAGED_PAYLOAD_INVALID, TERMINAL_INPUT_ACK,
@@ -148,6 +148,10 @@ pub(super) async fn clean_restored(
 ) -> Result<()> {
     let access = backend
         .terminal_access(&sandbox, Instant::now() + RESTORE_CLEANUP_BUDGET)
+        .await?;
+    let cutoff = access.cutoff(access.deadline())?;
+    access
+        .check_tools(TerminalTools::RestoredCleanup, cutoff)
         .await?;
     let output = access
         .helper(

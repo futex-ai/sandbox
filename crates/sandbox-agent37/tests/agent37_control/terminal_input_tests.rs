@@ -1,7 +1,9 @@
 //! Terminal input staging, acknowledgment, and mutation fences.
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use sandbox_interface::{Error, ProviderRef, SandboxTerminals, TerminalState};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use super::support::{
     Action, Fault, TerminalAction, manual_time,
@@ -33,6 +35,31 @@ async fn terminal_input_stages_exact_binary_and_empty_payloads() {
     })
     .await;
 
+    let requests = fixture.server.requests();
+    let plain_digest: String = Sha256::digest(&bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let plain_chunks: Vec<_> = bytes
+        .chunks(65_536)
+        .map(|chunk| STANDARD.encode(chunk))
+        .collect();
+    let commands: Vec<_> = requests[before..]
+        .iter()
+        .filter_map(|call| call.body["command"].as_str())
+        .collect();
+    assert_eq!(
+        (
+            commands
+                .iter()
+                .any(|command| plain_chunks.iter().any(|chunk| command.contains(chunk))),
+            commands
+                .iter()
+                .any(|command| command.contains(&plain_digest)),
+        ),
+        (false, false),
+        "terminal exec arguments exposed a plain chunk or digest"
+    );
     fixture.server.terminals(|state| {
         assert_eq!(state.inputs, [bytes, Vec::new()]);
         assert_eq!(
@@ -49,7 +76,7 @@ async fn terminal_input_stages_exact_binary_and_empty_payloads() {
         assert_eq!(state.input_budgets[1], 26_000);
     });
     assert_eq!(
-        fixture.server.requests()[before..]
+        requests[before..]
             .iter()
             .filter(|call| call.method == "GET")
             .count(),
@@ -68,6 +95,39 @@ async fn terminal_input_stages_exact_binary_and_empty_payloads() {
         );
     }
     assert_eq!(fixture.server.pending_attempts(), 0);
+}
+
+#[tokio::test]
+async fn terminal_input_refuses_an_unconfirmed_key_before_staging() {
+    let fixture = terminal::start().await;
+    let (_, terminal) = terminal::create(&fixture).await;
+    let key = STANDARD.encode([0x42; 32]);
+    for reply in [
+        result(1, &key, ""),
+        result(0, &key, "private-key-diagnostic"),
+        result(0, "private-key-invalid-base64", ""),
+        result(0, &STANDARD.encode([0x42; 31]), ""),
+        result(0, &STANDARD.encode([0x42; 33]), ""),
+    ] {
+        fixture.server.runtime_fault(
+            Action::Terminal(TerminalAction::InputKey),
+            Fault::Reply(reply),
+        );
+        let error = fixture
+            .backend
+            .write_terminal(input_request(&terminal, INPUT))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, Error::BackendUnavailable { .. }));
+        let diagnostic = format!("{error} {error:?}");
+        assert!(!diagnostic.contains(&key));
+        assert!(!diagnostic.contains("private-key-"));
+        assert_eq!(fixture.server.pending_attempts(), 0);
+    }
+    assert!(!fixture.server.runtime_calls().iter().any(|call| matches!(
+        call,
+        Action::Terminal(TerminalAction::StageInput | TerminalAction::Input)
+    )));
 }
 
 #[tokio::test]
@@ -117,7 +177,9 @@ async fn terminal_input_refuses_exited_and_failed_records_before_staging() {
     }
     assert!(!fixture.server.runtime_calls().iter().any(|call| matches!(
         call,
-        Action::Terminal(TerminalAction::StageInput | TerminalAction::Input)
+        Action::Terminal(
+            TerminalAction::InputKey | TerminalAction::StageInput | TerminalAction::Input
+        )
     )));
     assert_eq!(fixture.server.pending_attempts(), 0);
 }

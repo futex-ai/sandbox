@@ -10,7 +10,7 @@ use sandbox_interface::{
 use tokio::time::{Instant, sleep_until};
 
 use crate::{
-    runtime::Attempt,
+    runtime::{Attempt, TerminalTools},
     trusted_runtime::{manifest::Manifest, terminal_record::terminal_tag},
 };
 
@@ -125,6 +125,10 @@ async fn create(
         )
         .await?;
     let tag = terminal_tag(tag_prefix, request.terminal_id);
+    if let Err(error) = access.check_tools(TerminalTools::Shell, cutoff).await {
+        access.abandon(launch).await;
+        return Err(error);
+    }
     access.result(launch.launch_terminal(&tag, cutoff).await)?;
 
     let cutoff = Lookup::cutoff(access)?;

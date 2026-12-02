@@ -20,10 +20,11 @@ pub(crate) enum TerminalAction {
     Init,
     Identity,
     Supervise,
+    CheckTools,
+    InputKey,
     StageInput,
     Input,
     Read,
-    Download,
     Close,
     RestoreCleanup,
 }
@@ -66,11 +67,15 @@ impl Terminals {
 }
 
 pub(super) fn parse(source: &str, args: &[String]) -> Option<TerminalAction> {
-    if source.contains("def stage_terminal_input(") {
-        return Some(TerminalAction::StageInput);
+    if source.contains("def check_terminal_tools(") {
+        return Some(TerminalAction::CheckTools);
     }
-    if source.contains("def download_terminal_window(") {
-        return Some(TerminalAction::Download);
+    if source.contains("def stage_terminal_input(") {
+        return Some(if args.first().is_some_and(|mode| mode == "key") {
+            TerminalAction::InputKey
+        } else {
+            TerminalAction::StageInput
+        });
     }
     match args.get(5)?.as_str() {
         "terminal-init" => Some(TerminalAction::Init),
@@ -91,8 +96,22 @@ pub(super) fn apply(
     args: &[String],
 ) -> Reply {
     let operation = match action {
+        TerminalAction::CheckTools => {
+            assert!(
+                args == ["", "/bin/bash"]
+                    || args
+                        == [
+                            "/drives/me",
+                            "/usr/bin/mountpoint",
+                            "/usr/bin/umount",
+                            "/usr/bin/pkill",
+                            "/usr/bin/pgrep",
+                        ]
+            );
+            return finished(0, "");
+        }
+        TerminalAction::InputKey => return terminal_transfers::create_key(state, args),
         TerminalAction::StageInput => return terminal_transfers::stage_input(state, args),
-        TerminalAction::Download => return terminal_transfers::download(state, args),
         TerminalAction::Init => "terminal_init",
         TerminalAction::Identity => "terminal_identity",
         TerminalAction::Supervise => "terminal_supervise",
@@ -126,13 +145,9 @@ pub(super) fn apply(
             terminals.input_budgets.push(budget);
             terminal_transfers::deliver(terminals, instance, &manifest, &mut staged.terminal)
         }
-        TerminalAction::Read => terminal_transfers::export(
-            terminals,
-            instance,
-            attempt,
-            &manifest,
-            &mut staged.terminal,
-        ),
+        TerminalAction::Read => {
+            terminal_transfers::export(terminals, instance, attempt, &manifest, &mut staged.files)
+        }
         TerminalAction::Close => close(terminals, instance, &manifest),
         TerminalAction::RestoreCleanup => {
             assert_eq!(manifest["drive_directory"], "/tmp/sandbox-drive");
@@ -140,7 +155,9 @@ pub(super) fn apply(
             terminals.remove_instance(instance);
             finished(0, "")
         }
-        TerminalAction::StageInput | TerminalAction::Download => unreachable!(),
+        TerminalAction::CheckTools | TerminalAction::InputKey | TerminalAction::StageInput => {
+            unreachable!()
+        }
     }
 }
 

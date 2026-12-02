@@ -7,7 +7,7 @@ use tokio::time::{Instant, timeout_at};
 
 use crate::{
     error::{Error as AdapterError, Result as AdapterResult},
-    runtime::Attempt,
+    runtime::{Attempt, TerminalTools, check_terminal_tools},
     transport::exec::HelperOutput,
     trusted_runtime::manifest::Manifest,
 };
@@ -98,11 +98,57 @@ impl TerminalAccess<'_> {
         let _ = timeout_at(self.deadline(), attempt.abandon()).await;
     }
 
-    /// Treats attempt or transport failure as an unavailable helper result.
+    /// Refuses a terminal mutation whose template prerequisite check fails.
+    pub(super) async fn check_tools(&self, tools: TerminalTools, cutoff: Instant) -> Result<()> {
+        let output = self.result(
+            check_terminal_tools(&self.backend.exec, &self.access.target, tools, cutoff).await,
+        )?;
+        if output.empty_success() {
+            Ok(())
+        } else {
+            Err(Error::internal_message(
+                "Agent37 terminal template prerequisite is missing or invalid",
+            ))
+        }
+    }
+
+    /// Preserves proven outcomes and reports unconfirmed helper results as unavailable.
     pub(super) fn result<T>(&self, result: AdapterResult<T>) -> Result<T> {
         match result {
             Ok(value) => Ok(value),
-            Err(_) => Err(self.unavailable()),
+            Err(
+                AdapterError::Unavailable
+                | AdapterError::DeadlineExpired
+                | AdapterError::ExecAmbiguous
+                | AdapterError::InvalidExecReply
+                | AdapterError::TruncatedExecReply
+                | AdapterError::InvalidRequest,
+            ) => Err(self.unavailable()),
+            Err(
+                error @ (AdapterError::InvalidBackendId
+                | AdapterError::InvalidOrigin
+                | AdapterError::InvalidApiKey
+                | AdapterError::InvalidProfiles
+                | AdapterError::InvalidCreateTimeout
+                | AdapterError::InvalidTemplate
+                | AdapterError::UnsupportedRegion
+                | AdapterError::UnsupportedProfileSize
+                | AdapterError::InvalidMountPath
+                | AdapterError::InvalidConvention { .. }
+                | AdapterError::InvalidTrustRoot
+                | AdapterError::ClientConstruction
+                | AdapterError::InvalidInstanceId
+                | AdapterError::NotFound
+                | AdapterError::Unauthorized
+                | AdapterError::RuntimeStateConflict { .. }
+                | AdapterError::RuntimeDefaultAccount
+                | AdapterError::RuntimeAccountPrivileges
+                | AdapterError::RuntimeListener
+                | AdapterError::RuntimeSelfCheck
+                | AdapterError::StartRefused { .. }
+                | AdapterError::InvalidSnapshotRef
+                | AdapterError::RecoveryConflict),
+            ) => Err(self.backend.failure(error)),
         }
     }
 

@@ -4,15 +4,15 @@ use std::{sync::Arc, time::Duration};
 
 use sandbox_interface::{
     Error, FILE_TRANSFER_MAX_BYTES, ProviderRef, SandboxLifecycle, SandboxLifetime, SandboxState,
-    SandboxTerminals, TERMINAL_INPUT_MAX_BYTES, TerminalState,
+    SandboxTerminals, TerminalState,
 };
 use tokio::{sync::Notify, time::advance};
 
 use super::support::{
-    CREATED, Reply, create_request, instance_for, manual_time,
+    Action, CREATED, Fault, Reply, create_request, instance_for, manual_time,
     terminal_fixture::{
         self as terminal, BOOT, PID, START, expected_terminal, input_request, output_request,
-        sandbox,
+        result, sandbox,
     },
 };
 
@@ -106,14 +106,53 @@ async fn terminal_bounds_and_canonical_paths_are_checked_before_provider_access(
     }
     let mut input = input_request(&expected, &[]);
     input.terminal_provider_ref = ProviderRef::new("malformed");
-    input.input.resize(TERMINAL_INPUT_MAX_BYTES + 1, 0);
+    input.input.resize(4_194_304, 0);
+    let at_limit = fixture.backend.write_terminal(input.clone()).await;
+    assert!(matches!(at_limit, Err(Error::Internal(_))), "{at_limit:?}");
+    assert!(fixture.server.requests().is_empty());
+
+    input.input.resize(4_194_305, 0);
     assert!(matches!(
         fixture.backend.write_terminal(input).await,
-        Err(Error::InputTooLarge {
-            limit: TERMINAL_INPUT_MAX_BYTES,
-        })
+        Err(Error::InputTooLarge { limit: 4_194_304 })
     ));
     assert!(fixture.server.requests().is_empty());
+}
+
+#[tokio::test]
+async fn terminal_access_preserves_a_one_shot_deadline_that_passes_during_the_call() {
+    let fixture = terminal::start().await;
+    let sandbox = fixture
+        .backend
+        .create_sandbox(create_request(SandboxLifetime::OneShot {
+            max_lifetime: Duration::from_secs(60),
+        }))
+        .await
+        .unwrap()
+        .provider_ref;
+    let reference = expected_terminal(terminal::create_request().terminal_id).provider_ref;
+    let gate = Arc::new(Notify::new());
+    fixture.server.runtime_fault(
+        Action::Controller,
+        Fault::Reply(result(0, r#"{"home":"/home/node"}"#, "").after(Some(gate.clone()))),
+    );
+    let expire = async {
+        fixture.server.wait_action(Action::Controller, 1).await;
+        fixture.set_time(CREATED + 60);
+        gate.notify_one();
+    };
+    let (outcome, ()) = tokio::join!(fixture.backend.inspect_terminal(sandbox, reference), expire);
+    assert!(
+        matches!(
+            outcome,
+            Err(Error::SandboxStateConflict {
+                state: SandboxState::Destroying
+            })
+        ),
+        "{outcome:?}"
+    );
+    assert_eq!(fixture.server.runtime_calls(), [Action::Controller]);
+    assert_eq!(fixture.server.pending_attempts(), 0);
 }
 
 #[tokio::test]
@@ -205,7 +244,7 @@ async fn terminal_read_refuses_to_start_exec_inside_the_return_reserve() {
         );
         let clock = async {
             fixture.server.wait_requests(before.len() + 1).await;
-            advance(Duration::from_millis(1_901)).await;
+            advance(Duration::from_millis(11_901)).await;
             gate.notify_one();
         };
         let (read, ()) = tokio::join!(
