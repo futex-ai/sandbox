@@ -11,6 +11,7 @@ use crate::{
 
 mod access;
 mod clock;
+mod files;
 mod identity;
 mod lifecycle;
 mod mapping;
@@ -21,7 +22,7 @@ pub use clock::Agent37Clock;
 use clock::SystemClock;
 pub(crate) use validation::MANAGED_TOKEN_OVERRIDE;
 
-/// Agent37 implementation of the sandbox lifecycle and process capabilities.
+/// Agent37 implementation of sandbox lifecycle, processes, and files.
 pub struct Agent37SandboxBackend {
     config: Agent37AdapterConfig,
     control: Arc<dyn ControlApi>,

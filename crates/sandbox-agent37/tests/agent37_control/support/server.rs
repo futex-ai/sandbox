@@ -113,6 +113,24 @@ impl FakeServer {
         self.state.lock().unwrap().runtime.manifests.clone()
     }
 
+    pub(crate) fn file_state(&self) -> (usize, usize) {
+        let state = self.state.lock().unwrap();
+        (
+            state.runtime.attempts.len(),
+            state.runtime.files.fences.len(),
+        )
+    }
+
+    pub(crate) fn file_download_sizes(&self) -> Vec<usize> {
+        self.state
+            .lock()
+            .unwrap()
+            .runtime
+            .files
+            .download_sizes
+            .clone()
+    }
+
     pub(crate) async fn wait_action(&self, action: Action, count: usize) {
         self.wait_for(|state| {
             state

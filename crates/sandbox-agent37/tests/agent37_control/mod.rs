@@ -3,6 +3,8 @@
 mod conformance_tests;
 mod create_tests;
 mod exec_tests;
+mod file_tests;
+mod file_write_tests;
 mod inventory_tests;
 mod process_access_tests;
 mod process_tests;

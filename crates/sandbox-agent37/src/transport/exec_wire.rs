@@ -14,7 +14,7 @@ use crate::{
 
 use super::{Plane, Response};
 
-const MAX_COMMAND_BYTES: usize = 96 * 1024;
+pub(crate) const MAX_COMMAND_BYTES: usize = 96 * 1024;
 const MAX_BODY_BYTES: usize = 1_000_000;
 const MAX_REPLY_STREAM: usize = 512_000;
 
