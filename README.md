@@ -5,7 +5,7 @@ adapters. The workspace keeps application code dependent on a provider-neutral
 interface while composition roots choose a concrete provider.
 
 ```text
-application -> sandbox-interface <- sandbox-e2b / sandbox-boat
+application -> sandbox-interface <- sandbox-e2b / sandbox-boat / sandbox-agent37
 ```
 
 ## Workspace
@@ -15,6 +15,7 @@ application -> sandbox-interface <- sandbox-e2b / sandbox-boat
 | [`sandbox-interface`](crates/sandbox-interface/README.md) | Stable IDs, data types, errors, service and capability traits, mocks, and supported capability conformance probes. |
 | [`sandbox-e2b`](crates/sandbox-e2b/README.md) | The first concrete backend, implemented with E2B control and envd APIs. |
 | [`sandbox-boat`](crates/sandbox-boat/README.md) | Boat lifecycle, resumable lifecycle, saved snapshots, image preparation, processes, files, terminals, port ingress, screens, and account capacity over verified HTTPS. |
+| [`sandbox-agent37`](crates/sandbox-agent37/README.md) | Agent37 lifecycle, resumable lifecycle, saved snapshots, image preparation, processes, files, port ingress, and screens over verified HTTPS and named exec. |
 | [`sandbox-runtime-assets`](crates/sandbox-runtime-assets/README.md) | Internal trusted file-writer and reconciliation assets shared by adapters. |
 | [`xtask`](xtask/README.md) | Repeatable formatting, linting, test, smoke, file-length, and review commands. |
 
@@ -37,6 +38,8 @@ bounded one-shot sandboxes remain running until explicit destroy or their
 provider timeout and are never resumed. Shared durations accept six hours.
 E2B keeps its 3,600-second maximum. Boat accepts one-shot lifetimes through
 30 days, preserves six-hour requests, and reports typed trial refusals.
+Agent37 accepts one-shot lifetimes through 86,400 seconds, and the adapter
+enforces the deadline itself.
 Boat implements lifecycle, resumable lifecycle, saved snapshots, image
 preparation, processes, files, terminals, port ingress, screens, and account
 capacity. Boat creates exclude account environment data and disable
@@ -55,6 +58,16 @@ egress allowlist, a pause that is sure to keep memory, and one-shot port
 ingress. The [Boat adapter contract](docs/boat-adapter.md#remaining-gaps) gives
 the Boat reason for each gap. Boat's trusted controller and restricted workload
 use separate operating-system identities.
+Agent37 implements lifecycle, resumable lifecycle, saved snapshots, image
+preparation, processes, files, port ingress, and screens. Agent37 terminals
+are not built yet. Trusted helpers run through root exec, and caller work runs
+as a restricted workload account. An Agent37 pause is a sleep that usually
+keeps memory, a saved snapshot is a workspace template, and port ingress
+returns an expiring embed link. Agent37's remaining gaps are account capacity,
+the egress allowlist, and a pause that is sure to keep memory. A fourth gap
+is the deletion of a one-shot sandbox at its deadline. The
+[Agent37 adapter contract](docs/agent37-adapter.md#remaining-gaps) gives the
+Agent37 reason for each gap.
 Detached HTTPS attach preserves exact binary output through private manifests
 and authenticated frames. Native file calls transfer protected chunks.
 Trusted helpers perform final descriptor-bound file operations. Managed inventory
@@ -70,21 +83,23 @@ IP, CIDR, and DNS destinations. E2B supports the IP and CIDR forms, rejects DNS
 policies before provider access, preserves private and deployment deny ranges,
 and refuses to recover a sandbox created with a different policy. Its public
 control client independently revalidates typed allow destinations before
-transport. Boat accepts only `Open` and rejects every allowlist before provider
-access.
+transport. Boat and Agent37 accept only `Open` and reject every allowlist
+before provider access.
 Image consumers also own the durable phase transitions: source creation,
 one-shot preparation, snapshot dispatch, recover-only retries, and final source
 cleanup are separate backend calls so eventual consistency cannot silently
 duplicate provider work. When capture pauses the source, as on E2B, the source
 remains paused while snapshot recovery finds no completed result or more than
 one candidate; it reconnects only after the adapter proves exactly one
-completed snapshot. The Boat adapter does not pause the source for capture.
+completed snapshot. The Boat and Agent37 adapters do not pause the source for
+capture.
 Snapshot probes in the shared conformance harness accept immediate or
 asynchronous completion. Independent lifecycle, one-shot, process, file, and
 snapshot probes need only their supported capability. The standalone snapshot
 probe accepts a caller-owned capture-enabled source and never destroys it.
-The complete harness receives explicit `BackendConformance` references. E2B and
-Boat both run it offline. The harness retains every sandbox and snapshot create
+The complete harness receives explicit `BackendConformance` references. E2B,
+Boat, and Agent37 run it offline.
+The harness retains every sandbox and snapshot create
 request before dispatch,
 proves each returned identity through bounded one-second-paced recovery, and
 runs its cwd, environment, and collected and streaming split-output checks
@@ -192,8 +207,9 @@ cargo xtask rust-file-length-lint --all
 cargo xtask smoke-test
 ```
 
-None of these commands contacts Boat or E2B. Boat integration tests use a local
-TLS fake server with the production HTTPS client. GitHub Actions runs the same deterministic
+None of these commands contacts Agent37, Boat, or E2B. Agent37 and Boat
+integration tests use a local TLS fake server with the production HTTPS
+clients. GitHub Actions runs the same deterministic
 checks without provider secrets. Without `--all`, the file-length command
 checks branch, staged, unstaged, and untracked Rust files; `cargo xtask check`
 and the explicit `--all` form audit the complete workspace.
@@ -219,6 +235,24 @@ cleanup even after an operation fails. Every sandbox and snapshot request is
 stored in cleanup state before dispatch; uncertain or eventually consistent
 creation uses recover-only polling, and a returned sandbox is tracked before
 later initialization can fail.
+
+## Optional Live Agent37 Tests
+
+The Agent37 live tests are also feature-gated and ignored by default, and they
+can cost money. Nobody has run them yet, because no Agent37 credential exists.
+Run them only when external calls are intended:
+
+```bash
+AGENT37_API_KEY=... AGENT37_TEMPLATE=... cargo test -p sandbox-agent37 \
+  --features live-agent37 --test live_agent37 -- --ignored --test-threads=1
+```
+
+`AGENT37_TEMPLATE` names a deployment workspace template that meets the
+[template requirements](docs/agent37-adapter.md#profiles-and-templates).
+The optional `AGENT37_TYPE`, `AGENT37_REGION`, and `AGENT37_SCREEN_TEMPLATE`
+select the instance type, the region, and the template of the screen test.
+The [crate README](crates/sandbox-agent37/README.md#development) gives the
+details.
 
 ## Review Workflow
 
@@ -271,6 +305,11 @@ copy application orchestration or provider template infrastructure.
 - [`docs/boat-adapter.md`](docs/boat-adapter.md) defines Boat's adapter contract.
 - [`docs/boat-runtime.md`](docs/boat-runtime.md) defines Boat's process, file,
   port-ingress, stop-and-resume, terminal, image, and screen requirements.
+- [`crates/sandbox-agent37/README.md`](crates/sandbox-agent37/README.md)
+  documents the supported Agent37 capabilities, construction, and deployment
+  conventions.
+- [`docs/agent37-adapter.md`](docs/agent37-adapter.md) defines Agent37's
+  adapter contract.
 - [`docs/process-diagnostics.md`](docs/process-diagnostics.md) separates exact
   sensitive process data from metadata-only diagnostics.
 - [`docs/juno-adoption.md`](docs/juno-adoption.md) describes the separate

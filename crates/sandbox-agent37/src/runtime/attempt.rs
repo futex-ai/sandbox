@@ -18,7 +18,7 @@ use crate::{
     },
 };
 
-use super::{bootstrap, command, session::Session};
+use super::{bootstrap, command, resize, session::Session};
 
 const UPLOAD_PIECE: usize = 64 * 1024;
 const MAX_BUNDLE: usize = 2 * 1024 * 1024;
@@ -57,11 +57,46 @@ impl Attempt {
         manifest: Manifest,
         deadline: Instant,
     ) -> Result<Self> {
+        Self::prepare_with_release_cutoff(
+            exec,
+            target,
+            conventions,
+            workspace,
+            manifest,
+            deadline,
+            None,
+        )
+        .await
+    }
+
+    /// Stages an attempt and applies a sandbox launch cutoff when used for resize.
+    pub(crate) async fn prepare_with_release_cutoff(
+        exec: Arc<ExecClient>,
+        target: Arc<ExecTarget>,
+        conventions: &Agent37RuntimeConventions,
+        workspace: String,
+        manifest: Manifest,
+        deadline: Instant,
+        release_by: Option<Instant>,
+    ) -> Result<Self> {
         let controller = conventions.controller_account().to_owned();
         let workload = conventions.workload_account().to_owned();
-        let home = bootstrap::controller(&exec, &target, &controller, deadline)
-            .await?
-            .home;
+        let bootstrap::Controller { home, resize_clock } = bootstrap::controller_with_clock(
+            &exec,
+            &target,
+            &controller,
+            deadline,
+            release_by.is_some(),
+        )
+        .await?;
+        let resize_cutoff = match release_by {
+            Some(release_by) => Some(
+                resize_clock
+                    .ok_or(Error::InvalidExecReply)?
+                    .cutoff(release_by)?,
+            ),
+            None => None,
+        };
         let stage = bootstrap::staging_root(&home);
         let supervisor_layout = Layout {
             controller,
@@ -72,10 +107,16 @@ impl Attempt {
         let layout = supervisor_layout.checked()?;
         let id = Uuid::new_v4().simple().to_string();
         let bundle = Bundle::new(&layout, id.clone(), workload.clone(), manifest);
-        let bytes = match serde_json::to_vec(&bundle) {
-            Ok(bytes) if bytes.len() <= MAX_BUNDLE => bytes,
-            _ => return Err(Error::InvalidRequest),
+        let bytes = match resize_cutoff {
+            Some(cutoff) => resize::encode_bundle(&bundle, cutoff)?,
+            None => match serde_json::to_vec(&bundle) {
+                Ok(bytes) => bytes,
+                Err(_) => return Err(Error::InvalidRequest),
+            },
         };
+        if bytes.len() > MAX_BUNDLE {
+            return Err(Error::InvalidRequest);
+        }
         let digest = digest(&bytes);
         let command = bootstrap::bootstrap(&layout, &workload, &id, target.one_shot);
         let attempt = Self {

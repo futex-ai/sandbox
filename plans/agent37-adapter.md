@@ -375,7 +375,7 @@ Depends on: 7
 Depends on: 2 to 10
 
 - [ ] Add the ignored live tests behind `live-agent37`.
-- [ ] Update `README.md` and `AGENTS.md` where they name the adapters and the
+- [x] Update `README.md` and `AGENTS.md` where they name the adapters and the
       live features.
 - [ ] Record the follow-up items of decisions 2, 3, and 4.
 - [ ] Run the one-shot and resumable probes on the fake server.
