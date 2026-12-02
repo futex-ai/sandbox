@@ -57,11 +57,12 @@ def supervise(fd, loader, terminate, until):
     except (OSError, TimeoutError, subprocess.TimeoutExpired):
         # Closing the pipe also gives a blocked supervisor a chance to run its cleanup.
         child.stdout.close()
-        try:
-            subprocess.run(['/bin/sh', '-c', 'exec ' + terminate], stdin=subprocess.DEVNULL,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
-        except subprocess.TimeoutExpired:
-            pass
+        if terminate:
+            try:
+                subprocess.run(['/bin/sh', '-c', 'exec ' + terminate], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
     finally:
         finish(fd, status)
     return child

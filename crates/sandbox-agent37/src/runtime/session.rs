@@ -6,7 +6,10 @@ use tokio::{sync::OwnedSemaphorePermit, time::Instant};
 
 use crate::{
     error::{Error, Result},
-    transport::exec::{ExecClient, ExecTarget, ExecUser},
+    transport::{
+        exec::{ExecClient, ExecTarget, ExecUser},
+        release::ReleaseDispatch,
+    },
     trusted_runtime::{command as pinned, layout::RuntimeLayout},
 };
 
@@ -59,7 +62,7 @@ impl Session {
         self.target.reserve_supervisor(deadline).await
     }
 
-    pub(crate) async fn start(&self, deadline: Instant) -> Result<()> {
+    pub(crate) async fn start(&self, deadline: Instant, resize: bool) -> Result<()> {
         let milliseconds = deadline
             .saturating_duration_since(Instant::now())
             .as_millis()
@@ -68,6 +71,7 @@ impl Session {
             .target
             .one_shot
             .map_or_else(String::new, |time| time.to_string());
+        let terminate = if resize { "" } else { &self.terminate };
         let launch = command::python(
             SUPERVISOR,
             &[
@@ -76,7 +80,7 @@ impl Session {
                 &milliseconds,
                 &one_shot,
                 &self.launch,
-                &self.terminate,
+                terminate,
                 &self.abandon,
             ],
             false,
@@ -103,8 +107,24 @@ impl Session {
         })
     }
 
-    pub(crate) async fn release(&self, deadline: Instant) -> Result<()> {
-        self.empty(&self.release, deadline).await
+    pub(crate) async fn release(
+        &self,
+        deadline: Instant,
+        dispatch: Option<&ReleaseDispatch>,
+    ) -> Result<()> {
+        let Some(dispatch) = dispatch else {
+            return self.empty(&self.release, deadline).await;
+        };
+        match self
+            .exec
+            .run_release(&self.target, &self.release, deadline, dispatch)
+            .await
+        {
+            Ok(output) if output.empty_success() => Ok(()),
+            Ok(_) => Err(Error::InvalidExecReply),
+            Err(Error::DeadlineExpired) if dispatch.may_have_sent() => Err(Error::ExecAmbiguous),
+            Err(error) => Err(error),
+        }
     }
 
     pub(crate) async fn acknowledge(&self, deadline: Instant) -> Result<()> {

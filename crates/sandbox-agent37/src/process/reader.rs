@@ -76,14 +76,22 @@ impl Reader {
 
     pub(super) async fn run(mut self, attempt: Attempt, session: Arc<Session>) -> Terminal {
         let outcome = self.read(&session).await;
-        if !self.released {
+        let released = self
+            .settings
+            .resize
+            .as_ref()
+            .map_or(self.released, |resize| resize.dispatch.may_have_sent());
+        if !released {
             attempt.abandon().await;
         } else {
             let settled = if outcome == ProcessStreamOutcome::Completed || self.ack_confirmed {
                 true
             } else if self.framing.ended && !self.ack_opened {
                 session.acknowledge_cleanup().await.is_ok()
-            } else if !self.framing.ended && self.framing.pid.is_some() {
+            } else if !self.framing.ended
+                && self.framing.pid.is_some()
+                && self.settings.resize.is_none()
+            {
                 session.terminate().await.is_ok()
             } else {
                 false
@@ -125,8 +133,11 @@ impl Reader {
                 .await?
                 .map_err(|error| self.failure(error))?,
         );
-        self.known_or_ambiguous(session.start(deadline), Phase::Start)
-            .await?;
+        self.known_or_ambiguous(
+            session.start(deadline, self.settings.resize.is_some()),
+            Phase::Start,
+        )
+        .await?;
         let mut offset = 0_u64;
         loop {
             let poll = self
@@ -154,8 +165,17 @@ impl Reader {
                 PollStatus::Running => {}
             }
             if self.framing.hello && !self.released {
-                self.known_or_ambiguous(session.release(deadline), Phase::Release)
-                    .await?;
+                let cutoff = self.settings.release_cutoff().unwrap_or(deadline);
+                let dispatch = self
+                    .settings
+                    .resize
+                    .as_ref()
+                    .map(|resize| resize.dispatch.clone());
+                self.known_or_ambiguous(
+                    session.release(cutoff, dispatch.as_deref()),
+                    Phase::Release,
+                )
+                .await?;
             }
             if self.framing.succeeded() && !self.ack_opened {
                 self.ack_confirmed = self
@@ -190,15 +210,19 @@ impl Reader {
             {
                 return Err(ProcessStreamOutcome::TransportFailure);
             }
-            let cutoff = self
-                .dropped
-                .unwrap_or(self.idle)
-                .min(self.settings.deadline);
-            let expired = self.expired(cutoff != self.settings.deadline);
+            let deadline = if !self.released && phase != Phase::Release {
+                self.settings
+                    .release_cutoff()
+                    .unwrap_or(self.settings.deadline)
+            } else {
+                self.settings.deadline
+            };
+            let cutoff = self.dropped.unwrap_or(self.idle).min(deadline);
+            let expired = self.expired(cutoff != deadline);
             tokio::select! {
                 biased;
                 _ = self.consumer.closed(), if self.dropped.is_none() => {
-                    if !self.opened || self.framing.pid.is_some() || (phase == Phase::Release && !polled) {
+                    if self.settings.resize.is_some() || !self.opened || self.framing.pid.is_some() || (phase == Phase::Release && !polled) {
                         return Err(ProcessStreamOutcome::TransportFailure);
                     }
                     self.dropped = Some(Instant::now() + DROP_GRACE);

@@ -119,10 +119,11 @@ impl SandboxProcesses for Agent37SandboxBackend {
 }
 
 impl Agent37SandboxBackend {
-    async fn process(
+    /// Validates and prepares each process with its access and launch policy.
+    pub(super) async fn process(
         &self,
         request: BackendStreamProcessRequest,
-        mode: Mode,
+        mode: Mode<'_>,
         origin: Instant,
     ) -> Result<ProcessEventStream> {
         process::validate(&request, mode)?;
@@ -132,14 +133,18 @@ impl Agent37SandboxBackend {
         if Instant::now() >= deadline {
             return Ok(process::expired());
         }
-        let Some(access) = self
-            .runtime_access(
-                &request.sandbox_provider_ref,
-                deadline,
-                matches!(mode, Mode::ReadOnly),
-            )
-            .await?
-        else {
+        let reference = &request.sandbox_provider_ref;
+        let access = match mode {
+            Mode::Resize {
+                caller_deadline: true,
+                ..
+            } => self.running_access(reference, deadline).await?,
+            _ => {
+                self.runtime_access(reference, deadline, matches!(mode, Mode::ReadOnly))
+                    .await?
+            }
+        };
+        let Some(access) = access else {
             return Ok(process::expired());
         };
         self.process_with_access(request, mode, access).await
@@ -148,18 +153,19 @@ impl Agent37SandboxBackend {
     pub(super) async fn process_with_access(
         &self,
         request: BackendStreamProcessRequest,
-        mode: Mode,
+        mode: Mode<'_>,
         access: Access,
     ) -> Result<ProcessEventStream> {
         let settings = Settings::new(&request, mode, access.deadline);
         let manifest = process::manifest(request, access.workspace.clone(), access.deadline);
-        let attempt = Attempt::prepare(
+        let attempt = Attempt::prepare_with_release_cutoff(
             self.exec.clone(),
             access.target,
             self.config.runtime_conventions(),
             access.workspace,
             manifest,
             access.deadline,
+            settings.release_cutoff(),
         )
         .await;
         match attempt {

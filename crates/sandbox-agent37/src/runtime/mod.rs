@@ -7,6 +7,7 @@ mod file;
 pub(crate) mod image;
 mod port_guard;
 mod reader;
+mod resize;
 mod session;
 
 pub(crate) use attempt::Attempt;

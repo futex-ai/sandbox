@@ -6,6 +6,7 @@ use sandbox_runtime_assets::{REGULAR_FILE_CLEANUP, REGULAR_FILE_WRITE};
 
 const FIXTURE: &str = concat!(
     include_str!("file_transport_fixture.py"),
+    include_str!("resize_fixture.py"),
     include_str!("runtime_fixture.py")
 );
 const ACCOUNTS: &str = include_str!("../../src/runtime/helpers/accounts.py");
@@ -25,6 +26,9 @@ const PINNED_COMMON: &str = include_str!("../../src/trusted_runtime/helpers/comm
 const PINNED_PROCESS: &str = include_str!("../../src/trusted_runtime/helpers/process.py");
 const PINNED_FILES: &str = include_str!("../../src/trusted_runtime/helpers/files.py");
 const WORKLOAD_EXEC: &str = include_str!("../../src/runtime/helpers/workload_exec.py");
+const RESIZE_PROCESS: &str = include_str!("../../src/runtime/helpers/resize_process.py");
+const RESIZE_SUPERVISOR: &str =
+    include_str!("../../src/trusted_runtime/helpers/screen_resize_supervisor.py");
 const FILE_ACTION: &str = include_str!("../../src/runtime/helpers/file_action.py");
 
 fn probe(name: &str) {
@@ -70,6 +74,8 @@ fn probe(name: &str) {
             FILE_ACTION,
             REGULAR_FILE_WRITE,
             REGULAR_FILE_CLEANUP,
+            RESIZE_PROCESS,
+            RESIZE_SUPERVISOR,
         ])
         .output()
         .unwrap();
@@ -115,6 +121,16 @@ fn workload_changes_directory_only_with_its_own_access() {
 #[test]
 fn detached_wrapper_runs_the_pinned_supervisor_and_waits_for_normal_eof() {
     probe("pipeline");
+}
+
+#[test]
+fn resize_release_after_the_sandbox_cutoff_never_starts_the_workload() {
+    probe("late_resize_release");
+}
+
+#[test]
+fn resize_supervisor_outlives_the_runner_and_kills_its_helper_at_its_own_deadline() {
+    probe("resize_runner_timeout");
 }
 
 #[test]

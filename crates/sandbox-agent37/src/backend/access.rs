@@ -23,6 +23,7 @@ pub(super) struct Access {
 enum AccessKind {
     Runtime,
     ReadOnly,
+    RunningOnly,
     Image,
 }
 
@@ -39,6 +40,16 @@ impl Agent37SandboxBackend {
             AccessKind::Runtime
         };
         self.access(provider_ref, deadline, kind).await
+    }
+
+    /// Reads the instance once and requires it to be running.
+    pub(super) async fn running_access(
+        &self,
+        provider_ref: &ProviderRef,
+        deadline: Instant,
+    ) -> Result<Option<Access>> {
+        self.access(provider_ref, deadline, AccessKind::RunningOnly)
+            .await
     }
 
     pub(super) async fn image_access(
@@ -112,7 +123,8 @@ impl Agent37SandboxBackend {
                 (SandboxState::Ready, InstanceStatus::Running) => {}
                 (SandboxState::Paused, InstanceStatus::Sleeping) if allow_wake => {}
                 (SandboxState::Paused, InstanceStatus::Waking)
-                    if kind != AccessKind::Image && one_shot.is_none() =>
+                    if matches!(kind, AccessKind::Runtime | AccessKind::ReadOnly)
+                        && one_shot.is_none() =>
                 {
                     sleep_until((Instant::now() + Duration::from_millis(250)).min(deadline)).await;
                     continue;

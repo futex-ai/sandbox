@@ -1,6 +1,6 @@
 //! Shared execution validation, deadlines, and cumulative capture limits.
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use sandbox_interface::{
     BackendStreamProcessRequest, Error, PROCESS_RUN_MAX_ARGV_BYTES, PROCESS_RUN_MAX_DEADLINE,
@@ -9,26 +9,37 @@ use sandbox_interface::{
 };
 use tokio::time::Instant;
 
-use crate::trusted_runtime::manifest::Manifest;
+use crate::{transport::release::ReleaseDispatch, trusted_runtime::manifest::Manifest};
 
 const WORKLOAD_EXEC: &str = include_str!("../runtime/helpers/workload_exec.py");
 
 #[derive(Clone, Copy)]
-pub(crate) enum Mode {
+pub(crate) enum Mode<'a> {
     Stream,
     Collected,
     ReadOnly,
+    Resize {
+        completion_budget: Duration,
+        caller_deadline: bool,
+        dispatch: &'a Arc<ReleaseDispatch>,
+    },
 }
 
 pub(crate) struct Settings {
     pub(crate) deadline: Instant,
     pub(super) idle_timeout: Duration,
+    pub(super) resize: Option<ResizeLaunch>,
     stdout_limit: usize,
     stderr_limit: usize,
     combined: Option<usize>,
 }
 
-pub(crate) fn validate(request: &BackendStreamProcessRequest, mode: Mode) -> Result<()> {
+pub(super) struct ResizeLaunch {
+    pub(super) cutoff: Instant,
+    pub(super) dispatch: Arc<ReleaseDispatch>,
+}
+
+pub(crate) fn validate(request: &BackendStreamProcessRequest, mode: Mode<'_>) -> Result<()> {
     request.validate_execution_context()?;
     if request.command.is_empty() {
         return Err(Error::EmptyText { field: "command" });
@@ -65,7 +76,7 @@ pub(crate) fn validate(request: &BackendStreamProcessRequest, mode: Mode) -> Res
         }
     }
     let maximum = match mode {
-        Mode::Stream => PROCESS_STREAM_MAX_DEADLINE,
+        Mode::Stream | Mode::Resize { .. } => PROCESS_STREAM_MAX_DEADLINE,
         Mode::Collected | Mode::ReadOnly => PROCESS_RUN_MAX_DEADLINE,
     };
     if request.deadline > maximum {
@@ -75,7 +86,7 @@ pub(crate) fn validate(request: &BackendStreamProcessRequest, mode: Mode) -> Res
             maximum: maximum.as_secs(),
         });
     }
-    if matches!(mode, Mode::Stream)
+    if matches!(mode, Mode::Stream | Mode::Resize { .. })
         && (request.idle_timeout.is_zero() || request.idle_timeout > request.deadline)
     {
         return Err(Error::InvalidProcessIdleTimeout);
@@ -86,16 +97,35 @@ pub(crate) fn validate(request: &BackendStreamProcessRequest, mode: Mode) -> Res
 impl Settings {
     pub(crate) fn new(
         request: &BackendStreamProcessRequest,
-        mode: Mode,
+        mode: Mode<'_>,
         deadline: Instant,
     ) -> Self {
+        let resize = match mode {
+            Mode::Resize {
+                completion_budget,
+                dispatch,
+                ..
+            } => Some(ResizeLaunch {
+                cutoff: deadline
+                    .checked_sub(completion_budget)
+                    .unwrap_or_else(Instant::now),
+                dispatch: dispatch.clone(),
+            }),
+            _ => None,
+        };
         Self {
             deadline,
             idle_timeout: request.idle_timeout,
+            resize,
             stdout_limit: request.stdout_limit,
             stderr_limit: request.stderr_limit,
             combined: matches!(mode, Mode::ReadOnly).then_some(request.stdout_limit),
         }
+    }
+
+    /// Leaves the resize execution and report budgets after the release.
+    pub(crate) fn release_cutoff(&self) -> Option<Instant> {
+        self.resize.as_ref().map(|resize| resize.cutoff)
     }
 }
 

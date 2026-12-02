@@ -13,7 +13,7 @@ use crate::{
     },
 };
 
-use super::command;
+use super::{command, resize::SandboxClock};
 
 const CONTROLLER: &str = concat!(
     include_str!("helpers/accounts.py"),
@@ -35,6 +35,7 @@ pub(super) const STATE: &str = "/var/lib/sandbox-runtime";
 #[derive(Deserialize)]
 pub(super) struct Controller {
     pub(super) home: String,
+    pub(super) resize_clock: Option<SandboxClock>,
 }
 
 pub(super) fn staging_root(home: &str) -> String {
@@ -47,7 +48,21 @@ pub(super) async fn controller(
     name: &str,
     deadline: Instant,
 ) -> Result<Controller> {
-    let probe = command::python(CONTROLLER, &[name, MANAGED_TOKEN_OVERRIDE], true);
+    controller_with_clock(exec, target, name, deadline, false).await
+}
+
+pub(super) async fn controller_with_clock(
+    exec: &ExecClient,
+    target: &ExecTarget,
+    name: &str,
+    deadline: Instant,
+    sample_clock: bool,
+) -> Result<Controller> {
+    let mut args = vec![name, MANAGED_TOKEN_OVERRIDE];
+    if sample_clock {
+        args.push("sample-clock");
+    }
+    let probe = command::python(CONTROLLER, &args, true);
     let output = exec
         .run(target, &probe, ExecUser::Controller, deadline)
         .await?;

@@ -89,7 +89,7 @@ async fn screens_resize_keeps_fence_without_a_proven_end() {
 }
 
 #[tokio::test]
-async fn screens_resize_keeps_fence_after_transport_failure() {
+async fn screens_resize_keeps_fence_without_killing_after_transport_failure() {
     let fixture = screen_fixture().await;
     let reference = fixture.running().await;
     let mut failed = PollStep::running(Vec::new());
@@ -105,6 +105,10 @@ async fn screens_resize_keeps_fence_after_transport_failure() {
     let calls = fixture.server.runtime_calls();
     assert!(calls.contains(&Action::Launch));
     assert!(calls.contains(&Action::Release));
+    assert!(
+        !calls.contains(&Action::Terminate),
+        "runtime calls: {calls:?}"
+    );
 }
 
 #[tokio::test]

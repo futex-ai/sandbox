@@ -106,6 +106,10 @@ pub(super) fn handle(
 fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[String]) -> Reply {
     state.actions.push(action);
     match action {
+        Action::Controller if args.get(2).is_some_and(|arg| arg == "sample-clock") => finished(
+            0,
+            r#"{"home":"/home/node","resize_clock":{"boot_id":"c0ae97b1-2368-4221-acc8-829be57e4a42","boot_nanoseconds":1000000}}"#,
+        ),
         Action::Controller => finished(0, r#"{"home":"/home/node"}"#),
         Action::Bootstrap | Action::PortGuard => finished(0, ""),
         Action::Upload => {

@@ -1,6 +1,9 @@
 //! Screen stack operations through the trusted workload process path.
 
-use std::time::{Duration, SystemTime};
+use std::{
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
 
 use async_trait::async_trait;
 use futures_util::StreamExt;
@@ -16,9 +19,7 @@ use serde::Deserialize;
 use tokio::time::{Instant, timeout_at};
 
 use crate::{
-    error::Error as AdapterError,
-    process::{self, Mode, Settings},
-    runtime::Attempt,
+    error::Error as AdapterError, process::Mode, transport::release::ReleaseDispatch,
     trusted_runtime::screen_resize,
 };
 
@@ -82,6 +83,7 @@ impl SandboxScreens for Agent37SandboxBackend {
         request: BackendResizeScreenStackRequest,
     ) -> Result<ScreenViewportSize> {
         let unavailable = || self.failure(AdapterError::Unavailable);
+        let origin = Instant::now();
         let setup_and_report = SETUP_ALLOWANCE + REPORT_ALLOWANCE;
         let max_outer = MAX_EXECUTION + setup_and_report;
         let outer = match request.deadline_at.map(SystemTime::from) {
@@ -96,11 +98,12 @@ impl SandboxScreens for Agent37SandboxBackend {
             .filter(|budget| *budget >= Duration::from_millis(1))
             .ok_or_else(unavailable)?
             .min(MAX_EXECUTION);
-        let outer_deadline = Instant::now() + outer;
+        let outer_deadline = origin + outer;
+        let dispatch = Arc::new(ReleaseDispatch::default());
 
         let viewport = request.viewport;
         let helper = self.config.runtime_conventions().screen_helper_path();
-        let process = self.resize_stream(
+        let process = self.process(
             BackendStreamProcessRequest {
                 sandbox_provider_ref: request.sandbox_provider_ref,
                 command: screen_resize::SUPERVISOR_PROGRAM.to_owned(),
@@ -112,63 +115,33 @@ impl SandboxScreens for Agent37SandboxBackend {
                 deadline: outer,
                 idle_timeout: outer,
             },
-            request.deadline_at.is_some(),
+            Mode::Resize {
+                completion_budget: execution + REPORT_ALLOWANCE,
+                caller_deadline: request.deadline_at.is_some(),
+                dispatch: &dispatch,
+            },
+            origin,
         );
         let events = match timeout_at(outer_deadline, process).await {
             Ok(result) => result?,
             Err(_) => return Err(unavailable()),
         };
 
-        if outer_deadline.saturating_duration_since(Instant::now()) < execution + REPORT_ALLOWANCE {
-            return Err(unavailable());
-        }
-
-        match timeout_at(outer_deadline, resize_result(self, viewport, events)).await {
+        let result = match timeout_at(outer_deadline, resize_result(self, viewport, events)).await {
             Ok(result) if Instant::now() < outer_deadline => result,
             _ => Err(Error::ScreenViewportResizeUnconfirmed),
+        };
+        if matches!(result, Err(Error::ScreenViewportResizeUnconfirmed))
+            && dispatch.close_if_unsent()
+        {
+            Err(unavailable())
+        } else {
+            result
         }
     }
 }
 
 impl Agent37SandboxBackend {
-    async fn resize_stream(
-        &self,
-        request: BackendStreamProcessRequest,
-        read_only: bool,
-    ) -> Result<ProcessEventStream> {
-        let origin = Instant::now();
-        let mode = Mode::Stream;
-        process::validate(&request, mode)?;
-        let deadline = origin
-            .checked_add(request.deadline)
-            .ok_or_else(|| Error::internal_message("Agent37 process deadline overflow"))?;
-        if Instant::now() >= deadline {
-            return Ok(process::expired());
-        }
-        let Some(access) = self
-            .runtime_access(&request.sandbox_provider_ref, deadline, read_only)
-            .await?
-        else {
-            return Ok(process::expired());
-        };
-        let settings = Settings::new(&request, mode, access.deadline);
-        let manifest = process::manifest(request, access.workspace.clone(), access.deadline);
-        let attempt = Attempt::prepare(
-            self.exec.clone(),
-            access.target,
-            self.config.runtime_conventions(),
-            access.workspace,
-            manifest,
-            access.deadline,
-        )
-        .await;
-        match attempt {
-            Ok(attempt) => self.result(process::events(attempt, settings)),
-            Err(AdapterError::DeadlineExpired) => Ok(process::expired()),
-            Err(error) => Err(self.failure(error)),
-        }
-    }
-
     async fn run_screen_helper(
         &self,
         sandbox_provider_ref: ProviderRef,

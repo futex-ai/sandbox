@@ -19,6 +19,7 @@ use super::{
     HttpsClient, InstanceId, Response, Route,
     exec_limits::{ExecLimits, InstanceLimits},
     exec_wire::{self, Retry},
+    release::ReleaseDispatch,
 };
 
 pub(crate) use super::exec_wire::{ExecUser, HelperOutput, MAX_COMMAND_BYTES};
@@ -102,7 +103,30 @@ impl ExecClient {
         user: ExecUser,
         deadline: Instant,
     ) -> Result<HelperOutput> {
-        let response = self.send(target, command, user, false, deadline).await?;
+        let response = self
+            .send(target, command, user, false, deadline, None)
+            .await?;
+        exec_wire::foreground(&response.body)
+    }
+
+    /// Sends a resize release and records whether it could reach the sandbox.
+    pub(crate) async fn run_release(
+        &self,
+        target: &ExecTarget,
+        command: &str,
+        deadline: Instant,
+        dispatch: &ReleaseDispatch,
+    ) -> Result<HelperOutput> {
+        let response = self
+            .send(
+                target,
+                command,
+                ExecUser::Root,
+                false,
+                deadline,
+                Some(dispatch),
+            )
+            .await?;
         exec_wire::foreground(&response.body)
     }
 
@@ -113,7 +137,7 @@ impl ExecClient {
         deadline: Instant,
     ) -> Result<()> {
         let response = self
-            .send(target, command, ExecUser::Root, true, deadline)
+            .send(target, command, ExecUser::Root, true, deadline, None)
             .await?;
         exec_wire::background(&response.body)
     }
@@ -125,6 +149,7 @@ impl ExecClient {
         user: ExecUser,
         background: bool,
         deadline: Instant,
+        dispatch: Option<&ReleaseDispatch>,
     ) -> Result<Response> {
         let body = exec_wire::encode(command, user, background)?;
         let mut resend_until = None;
@@ -148,16 +173,39 @@ impl ExecClient {
                 if now >= send_by {
                     return Err(resend_expired(ambiguous));
                 }
+                if dispatch.is_some_and(|dispatch| !dispatch.begin()) {
+                    return Err(Error::DeadlineExpired);
+                }
                 resend_until.get_or_insert(now + RESEND_WINDOW);
                 let request = self.http.send(Route::Exec(&target.id), Some(body.clone()));
                 timeout_at(deadline.min(now + EXCHANGE_TIMEOUT), request).await
             };
             let retry = match result {
                 Ok(Ok(response)) if response.status == StatusCode::OK => return Ok(response),
-                Ok(Ok(response)) => exec_wire::classify(&response)?,
+                Ok(Ok(response)) => match exec_wire::classify(&response) {
+                    Ok(retry) => retry,
+                    Err(error) => {
+                        if !ambiguous
+                            && matches!(
+                                error,
+                                Error::StartRefused { .. } | Error::NotFound | Error::Unauthorized
+                            )
+                            && let Some(dispatch) = dispatch
+                        {
+                            dispatch.record_not_started();
+                        }
+                        return Err(error);
+                    }
+                },
                 Ok(Err(Error::Unavailable)) | Err(_) => Retry::Ambiguous,
                 Ok(Err(error)) => return Err(error),
             };
+            if !ambiguous
+                && retry != Retry::Ambiguous
+                && let Some(dispatch) = dispatch
+            {
+                dispatch.record_not_started();
+            }
             ambiguous |= retry == Retry::Ambiguous;
             let retry_by = deadline.min(resend_until.unwrap_or(deadline));
             if retry == Retry::Waking {
