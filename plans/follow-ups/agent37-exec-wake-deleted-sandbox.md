@@ -1,6 +1,6 @@
-# Agent37 exec retries use a second state map
+# Agent37 no-wake resends skip the state read
 
-- **Severity:** Low. **Likelihood:** Rare. **Effort:** Medium. **Confidence:** High. **Harder later:** No.
+- **Severity:** Low. **Likelihood:** Rare. **Effort:** Small. **Confidence:** High. **Harder later:** No.
 - **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-02, from the branch
@@ -8,136 +8,106 @@
   `calummoore/agent37-adapter-terminals-hjqk`, found the deleting-sandbox
   case in the shared exec transport, which it could not change. Review
   round 1 of the same day added option D of finding 104, one state map for
-  the access read, the wake check, and each resend, as the wider fix.
-- **Location:** `crates/sandbox-agent37/src/transport/exec.rs:154-265`,
+  the access read, the wake check, and each resend, as the wider fix. On
+  2026-12-03, review round 2 (findings 402 and 403, commit `a52a943`) built
+  that state map for each read after a wake refusal. This item now keeps
+  only the resends before the first wake refusal of a call.
+- **Location:** `crates/sandbox-agent37/src/transport/exec.rs:111-203`,
+  `crates/sandbox-agent37/src/transport/exec_target.rs:71-109`,
   `crates/sandbox-agent37/src/transport/exec_wire.rs:105-123`,
-  `crates/sandbox-agent37/src/backend/access.rs:80-157`,
-  `crates/sandbox-agent37/src/backend/files.rs:152-162`,
-  `crates/sandbox-agent37/src/backend/terminal_access.rs:126-165`,
-  `crates/sandbox-agent37/src/process/reader.rs:249-257`.
-- **Reason:** The deleting case needs a delete between the access read of a
-  call and its exec, the next call recovers, and the adapter contract
-  accepts the resend race for each exec of a call.
+  `crates/sandbox-agent37/src/backend/mapping.rs:55-95`,
+  `docs/agent37-adapter.md:467-493`, `docs/agent37-adapter.md:530-542`.
+- **Reason:** The case needs a sleep that starts between two sends of one
+  exec, and the adapter contract already accepts the same race for each
+  first send of an exec.
 
 - **Terms:**
-  - **Access read:** `read_runtime`, the instance read before the first
-    exec of each runtime call (`access.rs:80-157`). It maps the Agent37
-    status, the lifetime, the one-shot deadline, and settings drift to a
-    state, and it decides whether the call may wake the instance.
-  - **Wake check:** `ExecClient::wait_for_wake` (`exec.rs:236-265`). After
-    an exec answers `400 invalid_request`, a call that may wake the instance
-    reads the instance and resends only after it sees a wake.
   - **No-wake call:** a call that must not wake the instance: a read-only
     exec, image preparation, a screen resize with a caller deadline, and
     every call on a one-shot sandbox.
+  - **Resend:** a second send of the same named exec, with the same body,
+    within five minutes of the first send. The adapter resends after a lost
+    answer, after `504 try_again`, and after `503 try_again`.
+  - **Wake refusal:** an exec answer that shows that the instance is not
+    running: `503 wake_failed`, `503 wake_timeout`, or
+    `400 invalid_request`.
 - **Background:**
-  - Agent37 says that exec answers `400 invalid_request` for an instance
-    that is already `waking`, "as does any other status that is not
-    `running` or `sleeping`". A deleted instance answers `404 not_found`.
-    `503 wake_failed` and `503 wake_timeout` mean that a wake failed and
-    the command did not start.
-  - The exec client classifies these answers (`exec_wire.rs:105-123`).
-    Since commit `8afca9a` of 2 December 2026 (finding 104, option C), a
-    no-wake call stops on `503 wake_failed`, `503 wake_timeout`, and
-    `400 invalid_request` without a resend (`exec.rs:220-227`). After an
-    earlier uncertain send, it returns `ExecAmbiguous`. Other calls keep the
-    retries and the wake check.
-  - The wake check maps `waking`, `running` after a wake, `sleeping`,
-    `stopping`, `stopped`, and `failed`. Every other status, `deleting` and
-    `deleted` included, returns `Error::InvalidRequest` (the arm at
-    `exec.rs:261`). A `404` on the read returns `NotFound`.
-  - The access read maps `deleting` to
-    `SandboxStateConflict { state: Destroying }`. So the deleting case needs
-    a delete after that read.
-  - `InvalidRequest` then gives a different result in each capability:
-    - A file call returns an internal error (`files.rs:152-162` and the
-      shared mapping `Agent37SandboxBackend::failure`,
-      `crates/sandbox-agent37/src/backend/lifecycle.rs:169-185`). That
-      mapping also turns the adapter error `RuntimeStateConflict { state }`
-      into the shared `SandboxStateConflict { state }` (`:182`).
-    - A terminal call returns `BackendUnavailable`
-      (`terminal_access.rs:126-165`).
-    - A process run ends as `TransportFailure` (`reader.rs:249-257`).
-  - The two maps differ in more ways. The access read lets a read-only exec
-    wait through `waking` (`access.rs:125-131`), but its exec stops on
-    `400 invalid_request`. The access read applies the lifetime, the
-    one-shot deadline, and settings drift. The wake check applies none of
-    them.
-  - A resend after a lost answer or a `504 try_again` sends the same exec
-    again without a read. For a no-wake call, that resend wakes an instance
-    that started to sleep after the first send. `docs/agent37-adapter.md`,
-    section "Pause, Resume, And Wakes", accepts this race for each exec of a
-    call.
-- **Problem:** The wake check judges the instance by its own small state
-  map, not by the map of the access read. So a call that meets a `deleting`
-  or `deleted` sandbox during a wake check loses that state, and the two
-  maps can drift further. A no-wake call also resends after a lost answer
-  without a state read.
-- **Impact if no action:** The caller treats a sandbox that is going away as
-  a retryable or unknown fault until its next call reads the state. A
-  no-wake call can wake a sandbox that starts to sleep just before a
-  resend.
-- **Root question:** How does each exec retry of a call judge the instance
-  by the same rules as the access read?
+  - Agent37 exec wakes a sleeping instance, and Agent37 has no exec that
+    refuses a sleeping instance. A control read, such as
+    `GET /v1/instances/{id}`, does not wake the instance.
+  - `docs/agent37-adapter.md`, section "Pause, Resume, And Wakes", says
+    that a sleep can start after the first read of a call and before any
+    exec of the call, and that this exec then wakes the instance. The
+    contract accepts that race. After a wake refusal, a no-wake call sends
+    that exec no more, reads the instance once, and returns the mapped
+    state. Each later exec of the call, cleanup included, goes out only
+    after a new read shows `running`.
+  - Since commit `a52a943` of 3 December 2026, `ExecTarget::confirm_running`
+    records the refusal and reads the instance with `RuntimeStateCheck`,
+    the state map of the access read, with the lifetime, the one-shot
+    deadline, and settings drift (`exec_target.rs:93-109`,
+    `crates/sandbox-agent37/src/backend/mapping.rs:68-95`). `ExecClient::send`
+    checks `wake_refused` before each send of the call
+    (`exec.rs:137-141`). The wake check of a call that may wake uses the
+    same map (`exec.rs:205-227`). A `deleting` instance returns
+    `SandboxStateConflict { state: Destroying }`, and a `deleted` instance
+    returns `NotFound` (`mapping.rs:55-65`).
+  - Before the first wake refusal of a call, `send` resends the same exec
+    after a lost answer or `504 try_again` (`Retry::Ambiguous`), and after
+    `503 try_again` (`Retry::NotStarted`), with no control read
+    (`exec.rs:124-202`, `exec_wire.rs:105-123`). For a no-wake call, a
+    resend can reach a sleeping instance. When the first send did not run,
+    the resend runs as a new command, and it wakes an instance that started
+    to sleep after the first send.
+- **Problem:** Before its first wake refusal, a no-wake call resends an
+  exec without a state read: the loop of `exec.rs:124-202` sends again after
+  `Retry::Ambiguous` or `Retry::NotStarted`, and the read at
+  `exec.rs:137-141` runs only after a refusal. So a resend can wake an
+  instance that started to sleep after the first send.
+- **Impact if no action:** A read-only call, an image step, a resize with a
+  caller deadline, or a call on a one-shot sandbox can wake a sleeping
+  instance. Compute billing then starts again, and a wake that boots fresh
+  loses the processes and the memory of the instance.
+- **Root question:** How does each resend of a no-wake call keep the rule
+  that the call must not wake the instance?
 - **Options:**
-  - **A.** Map `deleting` to `RuntimeStateConflict { state: Destroying }`
-    and `deleted` to `NotFound` in the wake check. Keep `InvalidRequest` for
-    the other statuses that the catch-all arm meets today: `provisioning`,
-    `starting`, `restarting`, `updating`, and `running` before a wake was
-    seen (`crates/sandbox-agent37/src/control/types.rs:111-126`). Effort:
-    Small. The two maps stay apart.
-    - The process reader maps `Destroying` to a deadline outcome, because
-      that state means an expired one-shot deadline there
-      (`reader.rs:251-254`). So the process path needs its own mapping for a
-      deleted sandbox.
-  - **B.** Change nothing. Effort: Small. The deleting case keeps its wrong
-    result, and the two maps can drift further.
-  - **C.** After a `400`, run the full access read again for a call that may
-    wake. Effort: Medium. It adds the lifetime and deadline checks of that
-    read to the wake check, but not to a resend after a lost answer.
-  - **D.** Move the state map of `read_runtime` into one function. The
-    access read, the wake check, and a read before each resend of a no-wake
-    call all use it. Effort: Medium.
-    - Each resend then meets the same lifetime, deadline, and wake rules as
-      the first exec, and `deleting` and `deleted` get typed results.
-    - Keep `ExecAmbiguous` after an uncertain send.
-    - The access layer must give the check to the transport.
-    - It costs one control read for each resend of a no-wake call.
-  - C and D change rules that `docs/agent37-adapter.md` states: the no-wake
-    rule (`:437-445`) and the retry rules (`:480-486`). That doc has 890
-    lines, so the `documentation` skill of `futex-ai/skills` requires its
-    split in the same change, unless
-    `plans/follow-ups/agent37-adapter-doc-split.md` lands first.
-- **Left out:**
-  - A retry until the status changes: a deleting instance never becomes
-    runnable, so the retry only spends the call budget.
-  - A read before every exec of a call: it doubles the requests of a call
-    for a race that the adapter contract accepts.
-- **Wider fix:** D. One state map decides the first exec and each retry, so
-  a new retryable code or a new instance status cannot bypass the access
-  rules.
-- **Previous examples:** Finding 104 of review round 1 of 2 December 2026:
-  the exec client retried wake errors for no-wake calls. Commit `8afca9a`
-  fixed it with option C of its check.
+  - **A.** Before each resend of a no-wake call, read the instance, and
+    resend only on `running`. Return the mapped state otherwise, and keep
+    `ExecAmbiguous` after an uncertain send. Add one sentence to the wake
+    rule of the doc. Effort: Small.
+    - Cost: `confirm_running` sets the refusal flag before it reads
+      (`exec_target.rs:99`). So if A reuses it, each later send of the call
+      also needs a read (`exec.rs:137-141`), not only each resend. A read
+      that does not set the flag keeps the cost at one read for each
+      resend.
+  - **B.** Change nothing, and let the doc name the resend in the accepted
+    race. Effort: Small. A resend after a sign of trouble then wakes the
+    instance as a first send can.
+  - **C.** Read the instance before every exec of a no-wake call, not only
+    before a resend. Effort: Small. It doubles the requests of each no-wake
+    call, and the race between the read and the send stays.
+- **Left out:** An atomic running-only exec: the Agent37 exec API has none.
+- **Wider fix:** None. Since commit `a52a943`, one target check decides
+  every exec after a wake refusal, and A applies the same check to the
+  resends before it.
+- **Previous examples:** Review round 1 of 2 December 2026 found that the
+  exec client retried wake errors for no-wake calls, fixed in commit
+  `8afca9a`. Review round 2 of 3 December 2026 found that a cleanup exec
+  after a wake refusal could wake the instance, and that the refusal
+  reported a guessed state, both fixed in commit `a52a943`.
 - **Related:**
-  - `plans/follow-ups/contract-sandbox-absence-not-found.md`: it proposes
-    the shared rule that a proven absence returns
-    `NotFound { resource: Sandbox }`. Options A and D apply that rule to the
-    `deleted` state. Neither item waits for the other.
-  - `plans/follow-ups/agent37-one-shot-deadline-contract.md`: the same code
-    (`access.rs:134-140`). Its option A makes
-    `SandboxStateConflict { state: Destroying }` the contract result of an
-    expired one-shot deadline. Option A here gives that state to a deleting
-    sandbox, which the process reader reads as a deadline. Keep the two
-    meanings apart. Neither item waits for the other.
-  - `plans/follow-ups/agent37-adapter-doc-split.md`: options C and D edit
-    the doc that it splits. Do the split first, or in the same change.
+  - `plans/follow-ups/agent37-adapter-doc-split.md`: A and B edit the doc
+    that it splits. Do the split first, or in the same change.
   - `plans/follow-ups/agent37-exec-delivery-evidence-opt-in.md`: the same
     send loop, `ExecClient::send`. Its option B returns delivery evidence
-    with every exec result. The changes do not conflict, and option D here
-    keeps `ExecAmbiguous` after an uncertain send in either form.
-- **Recommendation:** D. One map then judges the first exec and each retry,
-  and the deleting case gets its typed result.
-- **Action:** fix after merge, apply D, because the deleting case needs a
-  delete in a short window, the next call recovers, and the resend race is
-  accepted.
+    with every exec result. The changes do not conflict, and A here keeps
+    `ExecAmbiguous` after an uncertain send in either form.
+  - `plans/follow-ups/agent37-process-results-wait-for-cleanup.md`: its
+    option B moves cleanup execs into a worker, and those execs go through
+    the same send loop and target check. A read before a resend here also
+    applies to a resent cleanup exec. Neither item waits for the other.
+- **Recommendation:** A. It applies the existing target check to the one
+  send path that still skips it, for one control read per resend.
+- **Action:** fix after merge, apply A, because the case needs a sleep
+  between two sends of one exec, and the contract accepts the same race
+  for each first send.

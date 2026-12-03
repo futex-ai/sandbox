@@ -12,7 +12,7 @@
 - **Location:** `crates/sandbox-agent37/src/backend/snapshot_identity.rs:41-42`,
   `crates/sandbox-agent37/src/backend/snapshot_identity.rs:50-68`,
   `crates/sandbox-interface/src/backend.rs:88-99`,
-  `docs/agent37-adapter.md:542-548`.
+  `docs/agent37-adapter.md:604-610`.
 - **Reason:** The change alters a documented format and decision 12 of the
   Agent37 adapter plan, which the lane could not change.
 
@@ -26,7 +26,7 @@
     name is a fixed prefix plus a digest of the deployment, the source
     instance, and the correlation name. The description holds the source and
     the correlation.
-  - `docs/agent37-adapter.md:542-548` states the format: "The `description`
+  - `docs/agent37-adapter.md:604-610` states the format: "The `description`
     is exactly `source=<instance ID> correlation=<correlation name>`". The
     digest uses the backend ID, because snapshot requests carry no deployment
     ID.

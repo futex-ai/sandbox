@@ -11,11 +11,11 @@
 - **Location:** `crates/sandbox-agent37/src/transport/route.rs:134-142`,
   `crates/sandbox-agent37/src/transport/http.rs:93`,
   `crates/sandbox-agent37/tests/agent37_control/power_timeout_tests.rs:16-74`,
-  `docs/agent37-adapter.md:40-42`.
+  `docs/agent37-adapter.md:48-50`.
 - **Reason:** The lane that found the gap did not own the transport tests.
 
 - **Background:**
-  - `docs/agent37-adapter.md:40-42` says: "A sleep or a start times out after
+  - `docs/agent37-adapter.md:48-50` says: "A sleep or a start times out after
     120 seconds, and any other control request after 60 seconds."
   - `Route::timeout` sets the request timeout of each route: the configured
     create timeout for a create, 120 seconds for a sleep or a start, 900

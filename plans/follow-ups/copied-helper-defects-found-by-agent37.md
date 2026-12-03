@@ -16,6 +16,8 @@
   `crates/sandbox-agent37/src/trusted_runtime/helpers/image_scrub.py:80-82`,
   `crates/sandbox-agent37/src/trusted_runtime/helpers/image_capture.py:17-21`,
   `crates/sandbox-agent37/src/trusted_runtime/staged.rs:28-36`,
+  `crates/sandbox-agent37/src/trusted_runtime/process.rs:29-39`,
+  `crates/sandbox-agent37/src/trusted_runtime/process.rs:71`,
   `crates/sandbox-runtime-assets/src/regular_file_write.py:32-36`,
   `crates/sandbox-runtime-assets/src/regular_file_write.py:79-121`,
   `crates/sandbox-runtime-assets/src/regular_file_write.py:256-261`,
@@ -23,8 +25,8 @@
   `crates/sandbox-runtime-assets/src/regular_file_cleanup.py:135-174`.
 - **Reason:** The defects are in shared helper code, and the shared helpers
   are not on `main` yet. The Agent37 adapter guards each defect that its
-  calls can reach, except the credential-file check and the four defects
-  that have their own items.
+  calls can reach, except the credential-file check, the supervisor event
+  decoder, and the four defects that have their own items.
 
 - **Terms:**
   - **Copy:** `crates/sandbox-agent37/src/trusted_runtime/`, a byte-identical
@@ -36,9 +38,10 @@
     `main`. E2B, Boat, and Agent37 run them.
   - **Workload:** the restricted account that runs caller code.
 - **Background:**
-  - Decision 2 says that a review finding in copied code becomes a follow-up
-    item against the shared crate. A wrapper fixes it in Agent37 only when
-    Agent37 use makes it worse.
+  - The trusted helper source decision of 2 December 2026 says that a
+    review finding in copied code becomes a follow-up item against the
+    shared crate. A wrapper fixes it in Agent37 only when Agent37 use makes
+    it worse. The same decision forbids edits of the copy.
   - Each entry below gives the defect, its effect, and the Agent37 guard of
     today. The paths without a crate are in `crates/sandbox-agent37/`.
   - Real-account checks on 2 December 2026 reproduced the image loader, the
@@ -154,8 +157,25 @@
     - Agent37 guard: since commit `8afca9a` of 2 December 2026, file reads
       and terminal transcript reads share one download, which refuses a
       header that does not start with `{` before it decodes the header
-      (`src/runtime/export.rs:26-28`). Before that commit, only the
-      transcript read had this check.
+      (`src/runtime/export.rs:27-31`). Before that commit, only the
+      transcript read had this check. Since commit `244d4bb` of 3 December
+      2026, that check is the object-only decoder of `src/reply.rs:1-23`,
+      which the control and exec replies and the other helper replies also
+      use.
+  - **The supervisor event decoder accepts a JSON array.** `Inner`
+    (`src/trusted_runtime/process.rs:29-39`) derives `Deserialize` with
+    `deny_unknown_fields`, and `EventDecoder::event` decodes each event line
+    with `serde_json::from_slice` (`:71`). Serde also accepts its seven
+    fields as a positional JSON array, and `deny_unknown_fields` does not
+    stop that. The Agent37 process reader decodes each line through it
+    (`src/process/batch.rs:64`), so this decoder does not use
+    `src/reply.rs`.
+    - Effect: an event line in array form counts as a valid event.
+    - Agent37 guard: none in code. Only the root supervisor of the attempt
+      writes event lines, to root-owned storage that the workload cannot
+      write, and the workload output reaches a line only as base64 in its
+      `data` field. So an array line needs a fault of the trusted
+      supervisor.
   - Four more defects of the copy already have their own items. Each item
     names Boat's copy, which has the same code. The Agent37 facts are here:
     - The storage-lock timeout exits 49 like a record fault:
@@ -183,9 +203,11 @@
       has no drive helpers, so both stops can only end unrelated processes.
       No guard.
 - **Problem:** The copied helpers and the shared writer and reconciler carry
-  the defects above. The Agent37 adapter guards most of them in its own
-  wrappers. The credential-file check and the four defects with their own
-  items have no guard.
+  the defects above, each with its line. The Agent37 adapter guards most of
+  them in its own wrappers. The credential-file check
+  (`src/trusted_runtime/helpers/image_scrub.py:80-82`), the supervisor event
+  decoder (`src/trusted_runtime/process.rs:71`), and the four defects with
+  their own items have no guard.
 - **Impact if no action:** An image can keep a credential file that a setup
   step hid below an unreadable directory. Each adapter that runs these
   helpers without the Agent37 guards meets the other defects, and Boat
@@ -206,8 +228,8 @@
     remove each Agent37 guard that a fix makes unneeded. Agent37 gets the
     fixes through the swap of
     `plans/follow-ups/agent37-copied-trusted-runtime.md`. Effort: Large.
-- **Left out:** Edits of the copy: decision 2 forbids them, so that the swap
-  stays mechanical.
+- **Left out:** Edits of the copy: the trusted helper source decision of
+  2 December 2026 forbids them, so that the swap stays mechanical.
 - **Wider fix:** C. One fix in the shared code reaches every adapter, and
   the adapter guards can go.
 - **Previous examples:** The shared-helper branch fixed three High helper
@@ -225,6 +247,13 @@
   - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: it shares
     the credential rule between E2B and Boat. Make the unreadable-parent fix
     in that shared rule.
+  - `plans/follow-ups/boat-deletion-replies-accept-json-arrays.md`: the same
+    class as the read header and event decoder defects here, a derived
+    decoder that accepts a JSON array, in the Boat deletion replies. Neither
+    item waits for the other.
+  - `plans/follow-ups/shared-deletion-proof-rule.md`: the same class in
+    provider deletion answers. Its rule asks for named fields of a JSON
+    object. Neither item waits for the other.
 - **Recommendation:** C. It fixes each defect once for every adapter.
 - **Action:** fix after merge, apply C, because the shared helpers must reach
   `main` first, and each defect is rare or already guarded in Agent37.

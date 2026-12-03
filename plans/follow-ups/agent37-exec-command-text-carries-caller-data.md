@@ -13,7 +13,7 @@
   `crates/sandbox-agent37/src/runtime/terminal_transfer.rs:28-98`,
   `crates/sandbox-agent37/src/runtime/terminal_transfer.rs:101-119`,
   `crates/sandbox-agent37/src/runtime/helpers/terminal_input_bundle.py:44-83`,
-  `docs/agent37-adapter.md:495-499`.
+  `docs/agent37-adapter.md:557-561`.
 - **Reason:** The data reaches mostly the account that receives it anyway,
   and the fix changes the upload path of every attempt and the bundle digest
   of the shared loader.
@@ -62,7 +62,7 @@
     before delivery. A process of another non-root account, which only the
     deployment template can run, can read environment values that it could
     not read from the running process.
-  - `docs/agent37-adapter.md:495-499` states the exposure.
+  - `docs/agent37-adapter.md:557-561` states the exposure.
 - **Problem:** Process manifests and file chunks travel in base64 in exec
   command text, which other processes in the instance can read while the
   upload runs.

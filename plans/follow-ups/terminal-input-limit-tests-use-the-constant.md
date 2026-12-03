@@ -120,6 +120,12 @@
   different comparisons. D is stronger, but it is blocked. C is a test for the
   class and needs the user.
 - **Previous examples:**
+  - The Agent37 adapter already tests the literal bound. Since commit
+    `9e5748d` of 2 December 2026, its terminal input test checks that
+    4,194,304 bytes pass the size check and that 4,194,305 bytes return
+    `InputTooLarge { limit: 4_194_304 }`, both with no provider request
+    (`crates/sandbox-agent37/tests/agent37_control/terminal_access_tests.rs:107-119`).
+    Use it as the pattern for the Boat and E2B tests.
   - `oversized_terminal_transcript_limit_fails_before_provider_access`
     (`crates/sandbox-e2b/src/backend/_tests_/terminal_limit_tests.rs:15-52`)
     takes the oversized transcript limit and the expected maximum from

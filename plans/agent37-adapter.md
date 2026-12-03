@@ -215,7 +215,13 @@ are kept in brackets.
     and it still accepts a one-shot source that sleeps or is stopped before
     its deadline. Finding 2: a template delete, like an instance destroy,
     completes on a `200` only when the answer names the requested resource
-    and holds `deleted: true`.
+    and holds `deleted: true`. Review round 2 on 3 December 2026 (finding
+    401) added: each control and exec answer, error objects and deletion
+    answers included, and each helper reply except the supervisor event
+    lines and the image command status of the copied helpers, must be a
+    JSON object, so a positional JSON array never proves a deletion or a
+    refusal. Rejected in that review: an object check in the deletion type
+    only, which left the error and exec answers open.
 13. **Image preparation [sub-question 8].** Use the shared phases on an
     `IdleAutoPause` source. Capture does not pause the source.
 14. **Port ingress [item 6; options check A with F].** Mint an `embed: true`
@@ -289,8 +295,19 @@ are kept in brackets.
     covers each exec of a call, and a call that must not wake the instance
     stops on `503 wake_failed`, `503 wake_timeout`, and
     `400 invalid_request` instead of a resend. An earlier send that may have
-    run keeps the exec uncertain. One state map for the access read and each
-    resend is the follow-up item
+    run keeps the exec uncertain. Review round 2 on 3 December 2026
+    (findings 402 and 403, option D of each check) added: after such an
+    answer, the call reads the instance once and returns the state that the
+    map of the access read gives, with `BackendUnavailable` for `running`;
+    the wake check of a call that may wake uses the same map; each later
+    exec of the call, cleanup included, goes out only after a new read
+    shows `running`; a blocked cleanup of a supervisor that may have started
+    keeps its supervisor slot until 3 seconds after the process deadline.
+    Rejected in that review: a stop of every later exec of the call, which
+    leaves staging that no supervisor removes; a state guessed from the
+    lifetime, which the answer cannot prove; a cleanup that the sandbox runs
+    by itself, which changes the bootstrap path. A read before each resend
+    of a no-wake call before the first refusal is the follow-up item
     `plans/follow-ups/agent37-exec-wake-deleted-sandbox.md`.
 19. **Data retention [brainstorm design call 15].** The doc states that
     Agent37 keeps a named exec result, file chunks included, for 5 minutes,
@@ -436,9 +453,9 @@ Depends on: 2 to 10
 
 Depends on: every other milestone
 
-- [ ] Merge `main`, then run the targeted tests and `cargo xtask check`.
-- [ ] Commit with Conventional Commits and push the branch.
-- [ ] Review the complete diff against `origin/main` with the
+- [x] Merge `main`, then run the targeted tests and `cargo xtask check`.
+- [x] Commit with Conventional Commits and push the branch.
+- [x] Review the complete diff against `origin/main` with the
       `implementation-review` skill after the push. Fix every High and Medium
       finding and each cheap Low finding. Record follow-up items under
       `plans/follow-ups/` for the rest. Re-review once, and report.

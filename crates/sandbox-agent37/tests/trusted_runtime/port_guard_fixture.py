@@ -15,14 +15,17 @@ CASE, GUARD, *EXTRA = sys.argv[1:]
 PYTHON = ['/usr/bin/python3', '-I', '-S', '-c']
 CONTROLLER = 'nobody'
 MISSING_WORKLOAD = 'sandbox-fixture-no-such-user'
+STATE = '/var/lib/sandbox-runtime'
 SERVE = """
 import socket
 import sys
 with socket.socket() as listener:
     listener.bind(('0.0.0.0', 0))
-    listener.listen()
     print(listener.getsockname()[1], flush=True)
-    sys.stdin.buffer.read(1)
+    if sys.stdin.buffer.read(1):
+        listener.listen()
+        print('listening', flush=True)
+        sys.stdin.buffer.read(1)
 """
 
 
@@ -42,7 +45,7 @@ def select_workload():
 
 
 def assert_guard(port, expected, *, workload, preexec=None, controller=CONTROLLER,
-                 state='/var/lib/sandbox-runtime'):
+                 state=STATE):
     result = subprocess.run([*PYTHON, GUARD, controller, workload, state, str(port)],
                             preexec_fn=preexec, capture_output=True, timeout=10)
     assert (result.returncode, result.stdout, result.stderr) == (expected, b'', b''), (
@@ -54,20 +57,117 @@ def root_listener(family):
     with socket.socket(family) as listener:
         listener.bind(('0.0.0.0' if family == socket.AF_INET else '::', 0))
         listener.listen()
-        yield listener.getsockname()[1]
+        yield listener
 
 
 @contextmanager
-def workload_listener(preexec):
+def bound_workload_socket(preexec):
     with subprocess.Popen([*PYTHON, SERVE], preexec_fn=preexec,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         try:
             port = int(process.stdout.readline())
-            yield port
+            yield port, process
         finally:
-            process.stdin.close()
-            if process.wait(timeout=10) != 0:
-                raise ValueError('workload listener failed')
+            close_workload_socket(process)
+
+
+def start_listening(process):
+    process.stdin.write(b'1')
+    process.stdin.flush()
+    assert process.stdout.readline() == b'listening\n'
+
+
+def close_workload_socket(process):
+    process.stdin.close()
+    assert process.wait(timeout=10) == 0
+
+
+@contextmanager
+def workload_listener(preexec):
+    with bound_workload_socket(preexec) as (port, process):
+        start_listening(process)
+        yield port
+
+
+def assert_guard_after_table_change(reader, listener_port, change, expected, workload_name):
+    helpers = {'__name__': 'fixture'}
+    exec(compile(GUARD, '<port guard>', 'exec'), helpers)
+    read_table = helpers[reader]
+    snapshots = []
+
+    def read_with_change(*args):
+        if len(snapshots) == 1:
+            change()
+        snapshot = read_table(*args)
+        snapshots.append(snapshot)
+        return snapshot
+
+    helpers[reader] = read_with_change
+    with socket.socket() as unused_port:
+        unused_port.bind(('0.0.0.0', 0))
+        port = listener_port if reader == 'tcp_listeners_on' else unused_port.getsockname()[1]
+        result = None
+        try:
+            helpers['port_guard'](CONTROLLER, workload_name, STATE, str(port))
+        except ValueError as error:
+            result = type(error)
+        except SystemExit as error:
+            result = error.code
+
+    assert len(snapshots) == 2, (reader, snapshots, result)
+    assert snapshots[0] != snapshots[1], (reader, listener_port, snapshots)
+    assert result == expected, (reader, listener_port, workload_name, expected, result)
+
+
+def check_opening_listener(reader):
+    with bound_workload_socket(become_workload) as (port, process):
+        assert_guard_after_table_change(reader, port, lambda: start_listening(process),
+                                        ValueError, workload.pw_name)
+
+
+def check_listener_uid_change(reader):
+    with root_listener(socket.AF_INET) as listener:
+        assert_guard_after_table_change(reader, listener.getsockname()[1],
+                                        lambda: os.fchown(listener.fileno(), workload.pw_uid, -1),
+                                        ValueError, workload.pw_name)
+
+
+def check_closing_foreign_listener(expected, workload_name):
+    with root_listener(socket.AF_INET) as listener:
+        assert_guard_after_table_change('listeners', listener.getsockname()[1], listener.close,
+                                        expected, workload_name)
+
+
+def listener_opens():
+    check_opening_listener('listeners')
+
+
+def listener_changes():
+    check_listener_uid_change('listeners')
+
+
+def listener_closes():
+    check_closing_foreign_listener(None, workload.pw_name)
+
+
+def listener_closes_without_workload():
+    check_closing_foreign_listener(ValueError, MISSING_WORKLOAD)
+
+
+def requested_port_listener_opens():
+    check_opening_listener('tcp_listeners_on')
+
+
+def requested_port_listener_changes():
+    check_listener_uid_change('tcp_listeners_on')
+
+
+def requested_port_listener_closes():
+    with bound_workload_socket(become_workload) as (port, process):
+        start_listening(process)
+        assert_guard_after_table_change('tcp_listeners_on', port,
+                                        lambda: close_workload_socket(process),
+                                        ValueError, workload.pw_name)
 
 
 def workload_ports():
@@ -78,20 +178,21 @@ def workload_ports():
 
 def foreign_ports():
     for family in (socket.AF_INET, socket.AF_INET6):
-        with root_listener(family) as port:
-            assert_guard(port, 65, workload=workload.pw_name)
+        with root_listener(family) as listener:
+            assert_guard(listener.getsockname()[1], 65, workload=workload.pw_name)
 
 
 def other_ports():
     with workload_listener(become_workload) as port, root_listener(socket.AF_INET) as foreign:
-        assert port != foreign
+        assert port != foreign.getsockname()[1]
         assert_guard(port, 62, workload=workload.pw_name)
 
 
 def missing_workload():
     assert MISSING_WORKLOAD not in {row.pw_name for row in pwd.getpwall()}
     assert_guard(4173, 0, workload=MISSING_WORKLOAD)
-    with root_listener(socket.AF_INET) as port:
+    with root_listener(socket.AF_INET) as listener:
+        port = listener.getsockname()[1]
         assert port != 4173
         assert_guard(port, 65, workload=MISSING_WORKLOAD)
         assert_guard(4173, 62, workload=MISSING_WORKLOAD)

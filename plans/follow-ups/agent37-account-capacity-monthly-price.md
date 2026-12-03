@@ -10,7 +10,7 @@
   `crates/sandbox-interface/src/capability_account_capacity.rs:11-16`,
   `docs/sandbox-contract.md:45`, `docs/sandbox-contract.md:65-68`,
   `crates/sandbox-boat/src/catalogue.rs:34-40`,
-  `docs/agent37-adapter.md:24`, `docs/agent37-adapter.md:846`.
+  `docs/agent37-adapter.md:24`, `docs/agent37-adapter.md:920`.
 - **Reason:** The Agent37 adapter plan allowed no change of the shared
   interface types, so the capability stayed a documented gap.
 

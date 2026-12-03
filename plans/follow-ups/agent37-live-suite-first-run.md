@@ -8,7 +8,7 @@
   during that work, so nothing ran against the live API before the merge.
 - **Location:** `crates/sandbox-agent37/tests/live_agent37.rs`,
   `crates/sandbox-agent37/tests/live_agent37/`,
-  `docs/agent37-adapter.md:11-16`, `docs/agent37-adapter.md:850-890`,
+  `docs/agent37-adapter.md:11-16`, `docs/agent37-adapter.md:924-964`,
   `crates/sandbox-agent37/README.md:274-295`, `README.md:239-245`.
 - **Reason:** The run needs an Agent37 key and a paid workspace, and the
   repository rules forbid provider calls in the default tests and the gate.
@@ -30,7 +30,7 @@
     terminals, and the complete conformance harness. Each live test cleans up
     what it creates, and each can cost money.
   - `docs/agent37-adapter.md`, section "Assumptions That Need A Live Run"
-    (lines 850-890), lists 15 facts that only a live run can settle:
+    (lines 924-964), lists 15 facts that only a live run can settle:
     1. `GET /v1/instances` returns every instance in one answer.
     2. `metadata` keeps and echoes the adapter's string values exactly.
     3. The `env` override replaces the managed token and its two older names
@@ -119,7 +119,7 @@
   - The live suite has run once on each used instance type. Each test passed,
     or its failure has a follow-up item.
   - Each of the 15 facts is confirmed and removed from
-    `docs/agent37-adapter.md`, or it has a follow-up item. That doc has 890
+    `docs/agent37-adapter.md`, or it has a follow-up item. That doc has 964
     lines, so the `documentation` skill of `futex-ai/skills` requires its
     split in the change that edits it, unless
     `plans/follow-ups/agent37-adapter-doc-split.md` lands first.
@@ -145,3 +145,6 @@
   - `plans/follow-ups/agent37-snapshot-description-lacks-ids.md`: fact 9,
     that a template `description` comes back exactly, decides whether its
     option A can work.
+  - `plans/follow-ups/agent37-listener-guard-fails-on-new-sockets.md`: fact
+    4, that the listener guard can map each socket to its holders, holds
+    under each of its options.

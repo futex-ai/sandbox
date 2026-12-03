@@ -1,6 +1,6 @@
 # Shared contract lacks adapter-built one-shot deadlines
 
-- **Severity:** Medium. **Effort:** Small. **Confidence:** High. **Harder later:** No.
+- **Severity:** Medium. **Effort:** Medium. **Confidence:** High. **Harder later:** No.
 - **Kind:** Needs decision.
 - **Category:** Docs or spec.
 - **Added:** 2026-12-02, from the branch
@@ -12,7 +12,7 @@
   `docs/sandbox-contract.md:85-112`,
   `crates/sandbox-interface/src/lifetime.rs:7-11`,
   `crates/sandbox-interface/src/lifetime.rs:17`,
-  `docs/agent37-adapter.md:331-381`, `docs/agent37-adapter.md:27`.
+  `docs/agent37-adapter.md:361-411`, `docs/agent37-adapter.md:27`.
 - **Reason:** The Agent37 adapter plan did not allow a change of
   `docs/sandbox-contract.md`, so the adapter shipped its deadline with the
   conflict named in its own doc.
@@ -42,9 +42,9 @@
   - Agent37 never deletes a running instance. Its auto-delete clock runs only
     while an instance sleeps or is stopped, and Agent37 deletes the instance
     within an hour after that time runs out. A wake resets the clock.
-  - Decision 3 of 2 December 2026 chose an adapter-built deadline. The maximum
-    lifetime is 86,400 seconds. The deadline is the instance's `created` time
-    plus the lifetime from its metadata.
+  - The one-shot lifetime decision of 2 December 2026 chose an adapter-built
+    deadline. The maximum lifetime is 86,400 seconds. The deadline is the
+    instance's `created` time plus the lifetime from its metadata.
     - Create sends the provider net
       (`crates/sandbox-agent37/src/backend/validation.rs:21`, `:40-46`). So the
       instance cannot sleep for idleness before its deadline.
@@ -54,9 +54,16 @@
       sends no exec, link request, or capture request after those reads.
       It returns `SandboxStateConflict { state: Destroying }`, and a failed
       read returns its own error
-      (`crates/sandbox-agent37/src/backend/access.rs:134-140`).
+      (`crates/sandbox-agent37/src/backend/access.rs:109-115`).
     - Inspection and inventory report `Destroying`
-      (`crates/sandbox-agent37/src/backend/mapping.rs:71-77`).
+      (`crates/sandbox-agent37/src/backend/mapping.rs:44-53`, `:114-117`).
+    - Since commit `a52a943` of 3 December 2026, the read after an exec
+      answer that shows that the instance is not running also maps a
+      `deleting` instance to `SandboxStateConflict { state: Destroying }`,
+      the same result as a passed deadline. Only a process stream tells
+      the two apart: a passed deadline ends it with `DeadlineExpired`, and
+      a deletion ends it with `TransportFailure`
+      (`crates/sandbox-agent37/src/process/reader.rs:250-255`).
     - Every embed link of the sandbox expires by the deadline, and API reads do
       not count as Agent37 activity. So nothing that the adapter sends keeps
       an abandoned instance awake.
@@ -72,14 +79,17 @@
       without limit.
     - A deadline with the watchdog only. It still bills compute without
       limit.
-  - `docs/agent37-adapter.md`, section "Lifetimes", lines 331-381, states the
+  - `docs/agent37-adapter.md`, section "Lifetimes", lines 361-411, states the
     built deadline and says: "This differs from the shared contract, in which
     the provider deadline ends the sandbox." Its "Remaining Gaps" table lists
     the deletion of a one-shot sandbox at its deadline as a gap (line 27).
 - **Problem:** The shared contract and the interface doc comment say that the
-  provider ends a one-shot sandbox at its deadline. On Agent37, the adapter
-  ends the work at the deadline, and Agent37 deletes the instance hours
-  later. The contract has no rule for that case and does not name Agent37.
+  provider ends a one-shot sandbox at its deadline
+  (`docs/sandbox-contract.md:90-91`, `lifetime.rs:9-11`). On Agent37, the
+  adapter ends the work at the deadline, and Agent37 deletes the instance
+  one to two hours after it sleeps (`docs/agent37-adapter.md`, section
+  "Lifetimes"). The contract has no rule for that case and does not name
+  Agent37.
 - **Impact if no action:** A consumer that reads only the shared contract
   expects the resource and its bill to end at the deadline. The next adapter
   without a provider deadline has no shared rule to follow.
@@ -87,7 +97,8 @@
   one-shot sandbox when the provider cannot delete it at its deadline?
 - **Options:**
   - **A.** Add a rule for adapter-built deadlines to Sandbox Lifetimes, and
-    name Agent37 there. Effort: Small.
+    name Agent37 there. Effort: Small for the shared contract, and Medium
+    with the split of the Agent37 doc that its last step needs.
     - When the provider cannot end the sandbox at its deadline, the adapter
       must end every workload process at the deadline and keep it ended.
     - After the deadline, each call reads the provider state and then sends
@@ -104,10 +115,18 @@
       or the adapter ends the sandbox at the deadline. No trait or type
       changes.
     - Remove the sentence "This differs from the shared contract" from the
-      Agent37 doc.
-    - The edit moves lines of Sandbox Lifetimes that other items cite, such
-      as `docs/sandbox-contract.md:90` and `:109-111`. Update those
-      citations in the same change, as the `plans` skill requires.
+      Agent37 doc. That doc has 964 lines, so the `documentation` skill
+      requires its split in the same change, unless
+      `plans/follow-ups/agent37-adapter-doc-split.md` lands first.
+    - The edit moves lines of Sandbox Lifetimes that other items cite.
+      Update each citation in the same change, as the `plans` skill
+      requires:
+      `plans/follow-ups/resumable-probe-one-shot-checks-untested.md:25`
+      (`docs/sandbox-contract.md:109-111`),
+      `plans/follow-ups/follow-ups-cite-pre-split-contract.md:164` and
+      `:167` (`:90` and `:109-111`), and
+      `plans/follow-ups/boat-control-create-lifetime-from-labels.md:75`
+      (`:105-107`).
   - **B.** Name Agent37 in the contract as an exception that links its doc,
     with no general rule. Effort: Small. The next adapter of this kind needs
     its own exception.
@@ -118,8 +137,9 @@
     past its deadline. The composition root runs it on a schedule. Effort:
     Medium. It needs a scheduler in each deployment, a public method that
     deletes, and a clock-skew margin. It can combine with A.
-- **Left out:** Refusing `OneShot` on Agent37: decision 3 rejected it, because
-  it also blocks the shared resumable probe, and that reason still holds.
+- **Left out:** Refusing `OneShot` on Agent37: the one-shot lifetime
+  decision of 2 December 2026 rejected it, because it also blocks the
+  shared resumable probe, and that reason still holds.
 - **Wider fix:** A. One shared rule covers each later adapter whose provider
   cannot delete at the deadline.
 - **Previous examples:** None found. E2B and Boat both delete at the
@@ -128,12 +148,13 @@
   - `plans/follow-ups/agent37-live-suite-first-run.md`: a live run shows
     the real sleep and deletion times that the Agent37 doc must state.
     Neither item waits for the other.
-  - `plans/follow-ups/agent37-exec-wake-deleted-sandbox.md`: the same
-    code (`access.rs:134-140`). Its option A gives
-    `SandboxStateConflict { state: Destroying }` to a deleting sandbox,
-    while option A here makes that state the contract result of an
-    expired deadline. Keep the two meanings apart. Neither item waits
-    for the other.
+  - `plans/follow-ups/contract-sandbox-absence-not-found.md`: both edit
+    `docs/sandbox-contract.md`. Option A here makes
+    `SandboxStateConflict { state: Destroying }` the result of a passed
+    deadline, and a deleting Agent37 instance gives the same result. Give
+    the two rules one wording. Neither item waits for the other.
+  - `plans/follow-ups/agent37-adapter-doc-split.md`: option A edits the doc
+    that it splits. Do the split first, or in the same change.
 - **Recommendation:** A. It states the rule once, matches what the Agent37
   adapter already does, and changes no type.
 - **Action:** ask the user, because A changes a requirement of the shared

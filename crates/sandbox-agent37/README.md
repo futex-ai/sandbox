@@ -294,8 +294,9 @@ select the instance type and the region. The screen command also needs
 fails with a configuration error without it. Every live client follows no
 redirect, and every live test cleans up what it creates.
 
-Do not edit a file in `src/trusted_runtime/`. Put each Agent37 change in its
-own module, and wrap a copied helper when Agent37 needs other behaviour.
+Do not edit a file in `src/trusted_runtime/`, so that a later swap to the
+shared helpers stays mechanical. Put each Agent37 change in its own module,
+and wrap a copied helper when Agent37 needs other behaviour.
 Record a new source commit in [Trusted Runtime](#trusted-runtime) when you
 copy the helpers again.
 
@@ -311,7 +312,9 @@ copy the helpers again.
 - `src/backend/lifecycle.rs`, `validation.rs`, and `identity.rs` create,
   recover, list, inspect, and destroy instances.
 - `src/backend/access.rs` reads the instance before runtime work and applies
-  the deadline and wake fences.
+  the deadline and wake fences. `src/backend/mapping.rs` maps the Agent37
+  status, the lifetime, the one-shot deadline, and settings drift to one
+  state for inspection, that read, and each read after a refused exec.
 - `src/backend/processes.rs` is the shared process entry. It validates each
   run and chooses its wake policy.
 - `src/backend/resumable.rs` and `src/backend/pacing.rs` implement pause and
@@ -338,7 +341,14 @@ copy the helpers again.
   Agent37 Python helpers.
 - `src/transport/` holds the HTTPS clients, the routes, and the named exec
   client with its resend window and concurrency limits.
+  `src/transport/exec_target.rs` holds the checked route of one call. After
+  a refused exec, it lets a later exec of the call out only after a read
+  shows `running`.
 - `src/control/` holds the typed control API and its refusal mapping.
+- `src/reply.rs` holds the decoder that refuses a reply whose top-level JSON
+  value is not an object. The control and exec replies, their error
+  objects, and the helper replies use it. The copied supervisor event lines
+  and image command status do not.
 - `tests/agent37_control/mod.rs` runs the HTTP contracts, the shared probes,
   and the complete harness.
 - `tests/trusted_runtime/entry.rs` runs the helper tests on real local

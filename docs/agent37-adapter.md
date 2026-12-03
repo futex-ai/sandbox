@@ -26,6 +26,14 @@ The adapter does not offer these behaviours. Each gap has an Agent37 reason.
 | A pause that is sure to keep memory | "In-memory state usually survives a wake, but it is not guaranteed." A wake that rebuilds the instance boots it fresh. See [auto-sleep](https://www.agent37.com/docs/agents-api/instance-auto-sleep.md). |
 | Deletion of a one-shot sandbox at its deadline | Agent37 never deletes a running instance. Auto-delete counts only while an instance sleeps or is stopped. See [auto-delete](https://www.agent37.com/docs/agents-api/instance-auto-delete.md). |
 
+The runtime capabilities run through Agent37 exec and trusted helpers.
+Rejected alternatives: an adapter for the control plane only, which leaves
+out the capabilities that exec can support, and plain exec without trusted
+helpers, which cannot meet the process and file contracts. For account
+capacity, a rounded hourly price is rejected, because it invents a price. A
+price table of the deployment is rejected too, because it still cannot hold
+the exact rate.
+
 ## Authentication And Transport
 
 The control plane is `https://api.agent37.com/v1`, with the key in
@@ -52,6 +60,15 @@ flat `{"error": "<code>"}`. The adapter branches on the code. It never copies
 `message` or `detail`, because `detail` holds the tail of the container
 console. See
 [errors](https://www.agent37.com/docs/agents-api/errors.md).
+
+Each control and exec answer that the adapter decodes as JSON, error objects
+included, must have a JSON object at its top level. So must each JSON reply
+of a trusted helper, except the event lines of a process supervisor and the
+status of an image command, which the copied helpers define. The adapter
+reads no field of such an answer by its position, so any other shape, such
+as a JSON array, is a malformed answer. Each operation then applies its own
+rule for a malformed answer. Rejected alternative: an object check only for
+deletion answers, which leaves the same gap in the error and exec answers.
 
 The adapter takes one API key, with no key kinds and no map from key scope to
 capability. Agent37 said that one key covers the whole workspace and that
@@ -165,21 +182,31 @@ Each trusted bootstrap refuses runtime work in these cases:
   need under gVisor, the `/proc` permissions, and the socket owner map. They
   also check the managed-token override in the exec environments of the
   controller and of root, and in the first process. The socket owner map
-  fails when a socket table is ambiguous or changes between two reads, and
-  when a socket has no holder.
+  fails when a socket table is ambiguous, and when a socket opens or changes
+  during the check. It also fails when a socket that is still there at the
+  end of the check has no holder. A socket that closes during the check does
+  not count.
 
 A refusal returns an internal error with a typed cause: the default account,
 the account privileges, a listener, or a self-check. After the one-shot
 deadline, a bootstrap returns
 `SandboxStateConflict { state: Destroying }` instead. The guard runs at each
 bootstrap and before each embed link mint. Before the workload account
-exists, it treats every socket as foreign. A service that starts between two
-checks can serve workload processes that already run, with the rights of its
-account. Every later check refuses work. This residual risk stays.
+exists, it treats every socket as foreign, and a socket that closes during
+the check also fails the self-check. Each bootstrap creates or validates the
+account before its checks, so this stricter rule applies only at a mint. A
+service that starts between two checks can serve workload processes that
+already run, with the rights of its account. Every later check refuses work.
+This residual risk stays.
 
 Rejected alternative: accept a foreign pathname socket that the workload
 cannot reach. A path is only one name of a socket, so a renamed socket, a
-bind mount, or a bind through `/proc/self/fd` can hide a reachable socket.
+bind mount, or a bind through `/proc/self/fd` can hide a reachable socket. A
+second check of the resolved path closes only some of these forms, and a
+forged row of the socket table defeats a proof of privacy from the socket
+file and its directory. Another rejected alternative is a refusal of every
+table change also when the workload account exists, which refuses work when
+a listener closes during the check.
 
 The docs say that the entrypoint is PID 1 and that no init system runs.
 Agent37 said that systemd runs today on a `vm` instance with the entrypoint
@@ -296,7 +323,10 @@ holds exactly the request values and one version 1 settings digest. A later
 change of the idle timeout or of a profile changes no request value. So
 recovery still finds the original instance, also after the deployment
 removes its profile. Zero candidates stay in progress. Several candidates or
-a conflicting identity fail closed.
+a conflicting identity fail closed. Rejected alternatives: a recovery that
+reads the current profile, which fails after a deployment change or a
+profile removal, and resolved settings passed back through the shared
+request, which changes the shared interface.
 
 A fork copies the metadata of its source. Recovery fails closed while the
 source and a fork both match. When the source is gone, a fork can be the only
@@ -440,9 +470,27 @@ sleeping instance. Some calls must not wake the instance: a read-only exec,
 image preparation, a screen resize with a caller deadline, and every call on
 a one-shot sandbox. Such a call stops on an exec answer that shows that the
 instance is not running: `503 wake_failed`, `503 wake_timeout`, or
-`400 invalid_request`. It does not send that exec again. When an earlier
-send of the exec may have run, the exec stays uncertain, as after a lost
-answer.
+`400 invalid_request`. It does not send that exec again, and these rules
+apply:
+
+- The call reads the instance once, within the time that the exec had left.
+  A read does not wake the instance.
+- The read maps the status, the lifetime, the one-shot deadline, and the
+  settings digest as the first read of the call does. A `deleted` instance
+  and a `404` return `NotFound`. A `running` instance returns
+  `BackendUnavailable`, because the answer then proves no state. Every other
+  state returns `SandboxStateConflict` with that state, for example `Paused`
+  for a sleeping `IdleAutoPause` instance and `Destroying` for a `deleting`
+  instance. A failed read returns its own error.
+- When an earlier send of the exec may have run, the exec stays uncertain,
+  as after a lost answer, whatever the read shows.
+- After such an answer, each later exec of the call, cleanup included, goes
+  out only after a new read shows `running`. Otherwise the call sends no
+  more execs.
+
+Rejected alternatives: a state guessed from the lifetime, which the answer
+cannot prove, and a stop of every later exec of the call, which leaves
+staging behind also when the instance runs again.
 
 ## Processes And Files
 
@@ -472,6 +520,13 @@ The adapter meets the [process contract](sandbox-process-contract.md) and the
   Linux caps one argument at 128 KiB.
 - One backend value runs at most 12 exec requests and 8 detached
   supervisors at once on one instance, fewer than Agent37's 48 commands.
+- When the workload of a run may have started and the adapter cannot
+  confirm the end of the run, the supervisor removes its own staging after
+  its deadline. The same applies when the wake rule of
+  [Pause, Resume, And Wakes](#pause-resume-and-wakes) blocks the cleanup of
+  a supervisor that started or may have started. In both cases, the run
+  keeps its place among the 8 detached supervisors until 3 seconds after the
+  process deadline.
 - Every exec has a unique `name`. A resend after an uncertain answer repeats
   the same name and body, and only within five minutes of the first send.
   That time is always inside Agent37's window. After it, the adapter settles
@@ -481,9 +536,14 @@ The adapter meets the [process contract](sandbox-process-contract.md) and the
   command never started. A call that may wake the instance also retries
   `503 wake_failed` and `503 wake_timeout`, for the same reason. After a
   `400 invalid_request`, such a call reads the instance and resends only
-  after it sees a wake. A call that must not wake the instance stops on
-  these answers, as [Pause, Resume, And Wakes](#pause-resume-and-wakes)
-  says.
+  after it sees a wake. Otherwise it returns the state of that read, which
+  the adapter maps as for a call that must not wake the instance. Such a
+  call stops on these answers, as
+  [Pause, Resume, And Wakes](#pause-resume-and-wakes) says.
+- When the read after `503 wake_failed`, `503 wake_timeout`, or
+  `400 invalid_request` stops an open process stream, the stream ends with
+  `TransportFailure`. A `deleting` or `deleted` instance gives the same
+  outcome.
 - An exec answer `402 instance_suspended` returns a billing refusal. The
   write step of a file write and the input action of a terminal input return
   it only when no earlier send of that step may have run.
@@ -491,7 +551,9 @@ The adapter meets the [process contract](sandbox-process-contract.md) and the
   exit code alone never proves completion.
 - Caller argv, working directory, and environment travel in a staged
   manifest in private staging, never in shell syntax. A read-only exec uses
-  the same private staging, and the adapter removes it after the run.
+  the same private staging, and the adapter removes it after the run. When
+  the wake rule blocks the cleanup of a run whose supervisor never started,
+  the staging of the run stays. A later snapshot can then contain it.
 - Exec command text carries caller data in base64: the staged manifest of
   each process and the chunks of each file write. Unless `/proc` hides the
   processes of other accounts, any process in the instance can read that
@@ -749,14 +811,21 @@ header or cookie credential.
 - Before each mint, one root exec checks the requested port and then runs
   the listener guard. A TCP listener on the requested port must belong to the
   workload, and a foreign one fails with `InvalidPort`. A port with no
-  listener passes.
+  listener passes. A TCP listener on the requested port that opens, changes,
+  or closes during that check, or that has no holder, fails the self-check,
+  also when the workload account exists.
 - An `IdleAutoPause` sandbox gets the configured link lifetime. A one-shot
   sandbox asks for at most the time left before its deadline, less an
   allowance of 5 seconds for the mint delay and for any lag of the adapter
   clock behind Agent37's clock. Agent37 raises a shorter lifetime to
   60 seconds. So when less than 65 seconds remain before the deadline, port
-  ingress fails with `BackendUnavailable` and sends no exec and no mint. A
-  one-shot link expires by the deadline, as the answer rule below requires.
+  ingress fails with `BackendUnavailable`. A call that starts with less than
+  65 seconds left sends no exec and no mint. A call whose time drops below
+  65 seconds during the port check has already sent that exec, and it sends
+  no mint. When the deadline passes during the port check, the call sends no
+  mint and returns `SandboxStateConflict { state: Destroying }`, as
+  [Lifetimes](#lifetimes) says. A one-shot link expires by the deadline, as
+  the answer rule below requires.
 - The adapter host needs a synchronized clock. When the mint delay and the
   clock lag together pass 5 seconds, a shortened one-shot link expires after
   the deadline, and port ingress fails with `BackendUnavailable`.
@@ -764,6 +833,10 @@ header or cookie credential.
   the instance ID, the requested port, and the token. The token is the one
   host part that the returned URL supplies, and it must be exactly 40
   lowercase hexadecimal characters.
+- The mint accepts a `200` or a `201`, because Agent37 does not document
+  its success status. A `404` returns `NotFound`. A `401 invalid_api_key` or
+  `403 ip_not_allowed` answer returns an internal error with the
+  authorization cause. Every other answer fails with `BackendUnavailable`.
 - The answer must echo the requested port. The built URL must equal `url` or
   a `domain_urls` entry, and every matching entry must carry the same token.
 - A routing domain other than `agent37.app` must be an active custom domain
@@ -788,17 +861,18 @@ its deadline. E2B and Boat refuse it.
 One rejected alternative is the `X-Agent37-Key` header, which is the
 workspace key. Another is a default link, because the shared credential
 cannot carry its query token and Agent37 does not document its cookie name.
-See
+A gateway outside the sandbox that holds the key is rejected too, because
+each deployment would need to run that service. See
 [embed links](https://www.agent37.com/docs/agents-api/urls.md#embed-a-preview-in-your-own-app).
 
 ## Destruction And Data Retention
 
 Destruction sends `DELETE /v1/instances/{id}`. A `404` completes it. A `200`
-completes it only when its body names the requested `id` and holds
-`deleted: true`. A `401 invalid_api_key` or `403 ip_not_allowed` answer
-returns an internal error with the authorization cause. Every other answer,
-another `200` body included, is retryable `BackendUnavailable`. Agent37
-keeps data after a deletion:
+completes it only when its body is a JSON object that names the requested
+`id` and holds `deleted: true`. A `401 invalid_api_key` or
+`403 ip_not_allowed` answer returns an internal error with the authorization
+cause. Every other answer, another `200` body included, is retryable
+`BackendUnavailable`. Agent37 keeps data after a deletion:
 
 - It backs up the data disk of each instance every night. A copy of a deleted
   instance's data stays in backup storage for seven days. Agent37 support can

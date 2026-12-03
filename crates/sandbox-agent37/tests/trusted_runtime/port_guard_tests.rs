@@ -32,6 +32,41 @@ fn port_guard_refuses_foreign_listeners_without_a_workload_account() {
 }
 
 #[test]
+fn listener_guard_rejects_a_socket_that_opens_during_the_check() {
+    probe("listener_opens");
+}
+
+#[test]
+fn listener_guard_rejects_a_socket_that_changes_during_the_check() {
+    probe("listener_changes");
+}
+
+#[test]
+fn listener_guard_accepts_a_socket_closing_when_the_workload_account_exists() {
+    probe("listener_closes");
+}
+
+#[test]
+fn listener_guard_rejects_a_socket_closing_before_the_workload_account_exists() {
+    probe("listener_closes_without_workload");
+}
+
+#[test]
+fn port_guard_rejects_a_listener_that_opens_on_the_requested_port_during_the_check() {
+    probe("requested_port_listener_opens");
+}
+
+#[test]
+fn port_guard_rejects_a_listener_that_changes_on_the_requested_port_during_the_check() {
+    probe("requested_port_listener_changes");
+}
+
+#[test]
+fn port_guard_rejects_a_listener_that_closes_on_the_requested_port_during_the_check() {
+    probe("requested_port_listener_closes");
+}
+
+#[test]
 fn port_guard_accepts_a_root_terminal_supervisor_with_proven_socket_storage() {
     let terminal = TerminalFixture::new();
     let attempt = terminal.start_attempt(8192);
