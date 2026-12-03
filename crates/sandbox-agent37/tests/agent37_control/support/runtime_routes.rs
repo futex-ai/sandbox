@@ -86,6 +86,10 @@ pub(super) fn handle(
         .and_then(|index| state.faults.remove(index).map(|(_, fault)| fault));
     match fault {
         Some(Fault::Reply(reply)) => return reply,
+        Some(Fault::Status(status, reply)) => {
+            row["status"] = json!(status);
+            return reply;
+        }
         Some(Fault::FileCode(code)) => return runtime_files::receipt(&args[4], &args[6], code, ""),
         Some(Fault::FileWrongAction) => return runtime_files::receipt(&args[4], "assemble", 0, ""),
         Some(Fault::FileArray) => return runtime_files::positional(state, instance, &args),

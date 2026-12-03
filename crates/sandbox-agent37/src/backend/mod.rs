@@ -18,7 +18,7 @@ mod image_scrub;
 mod images;
 mod ingress;
 mod lifecycle;
-mod mapping;
+pub(crate) mod mapping;
 mod pacing;
 mod processes;
 mod resumable;

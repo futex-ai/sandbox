@@ -15,6 +15,7 @@ use super::{
 
 pub(crate) enum Fault {
     Reply(Reply),
+    Status(&'static str, Reply),
     DispatchedReply(Reply),
     After(Reply),
     FileCode(i32),

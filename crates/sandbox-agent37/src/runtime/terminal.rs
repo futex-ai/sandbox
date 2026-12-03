@@ -87,7 +87,7 @@ impl Attempt {
         // If the exec is unsent or refused after cleanup is delegated, no
         // supervisor removes the bundle. It stays in private staging until instance deletion.
         self.delegate_cleanup();
-        self.exec.start(&self.target, &launch, cutoff).await
+        self.exec.start(&self.target, &launch, cutoff, None).await
     }
 
     /// Validates the reported terminal record against the layout and requested identity.

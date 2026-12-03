@@ -180,6 +180,9 @@ impl Agent37SandboxBackend {
                 refusal,
             },
             AdapterError::RuntimeStateConflict { state } => Error::SandboxStateConflict { state },
+            AdapterError::OneShotExpired => Error::SandboxStateConflict {
+                state: SandboxState::Destroying,
+            },
             error => Error::internal_with(error, "Agent37 sandbox"),
         }
     }

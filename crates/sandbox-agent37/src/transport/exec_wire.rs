@@ -63,8 +63,8 @@ struct Background {
 #[derive(PartialEq, Eq)]
 pub(super) enum Retry {
     NotStarted,
-    NotRunning,
-    Waking,
+    WakeFailed,
+    InvalidRequest,
     Ambiguous,
 }
 
@@ -106,10 +106,10 @@ pub(super) fn classify(response: &Response) -> Result<Retry> {
     match (response.status, refusal::code(Plane::Exec, &response.body)) {
         (StatusCode::SERVICE_UNAVAILABLE, Some(Code::TryAgain)) => Ok(Retry::NotStarted),
         (StatusCode::SERVICE_UNAVAILABLE, Some(Code::WakeTimeout | Code::WakeFailed)) => {
-            Ok(Retry::NotRunning)
+            Ok(Retry::WakeFailed)
         }
         (StatusCode::GATEWAY_TIMEOUT, Some(Code::TryAgain)) => Ok(Retry::Ambiguous),
-        (StatusCode::BAD_REQUEST, Some(Code::InvalidRequest)) => Ok(Retry::Waking),
+        (StatusCode::BAD_REQUEST, Some(Code::InvalidRequest)) => Ok(Retry::InvalidRequest),
         (StatusCode::PAYMENT_REQUIRED, Some(Code::InstanceSuspended)) => Err(Error::StartRefused {
             refusal: SandboxStartRefusal::Billing {
                 reason: BillingRefusalReason::BillingRequired,
