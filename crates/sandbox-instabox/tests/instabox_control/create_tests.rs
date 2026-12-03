@@ -36,11 +36,12 @@ async fn idle_template_create_sends_one_post_with_exact_body_and_key() {
 #[tokio::test]
 async fn one_shot_template_create_sends_deadline_and_disables_suspend() {
     let fixture = Fixture::empty().await;
+    let backend = fixture.backend();
     let mut request = create_request();
     request.lifetime = SandboxLifetime::OneShot {
         max_lifetime: Duration::from_secs(86_400),
     };
-    let result = fixture.backend().create_sandbox(request).await;
+    let result = backend.create_sandbox(request).await;
     let requests = fixture.captured();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].headers["idempotency-key"], OPERATION_KEY);
@@ -52,6 +53,11 @@ async fn one_shot_template_create_sends_deadline_and_disables_suspend() {
     expected["metadata"]["sandbox.ttl"] = json!("86400");
     assert_eq!(requests[0].body, expected);
     assert_created(result);
+    let observed = backend.inspect_sandbox(ProviderRef::new(CREATED_ID)).await;
+    assert!(
+        matches!(observed, Ok(ref sandbox) if sandbox.provider_ref.as_str() == CREATED_ID && sandbox.state == SandboxState::Ready),
+        "{observed:?}"
+    );
 }
 
 #[tokio::test]

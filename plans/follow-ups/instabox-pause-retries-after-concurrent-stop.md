@@ -98,8 +98,8 @@
   must keep these mappings on each dispatch.
   `plans/follow-ups/instabox-refusals-ignore-reason.md` changes the
   `start_refusal` mapping that resume also uses, so C must keep that change
-  too. Option D of `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`
-  changes `mapping::sandbox_state`, which the first-read decision of C runs
+  too. `mapping::sandbox_state` reports a one-shot machine without its
+  lifetime evidence as `Failed`, and the first-read decision of C runs it
   again (`backend/resumable.rs:52`, `:78`).
 - **Recommendation:** C. It also covers the conflict without an operation
   ID, and it puts each mutation decision after a fresh read.

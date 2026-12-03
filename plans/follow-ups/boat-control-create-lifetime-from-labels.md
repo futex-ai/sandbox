@@ -156,7 +156,11 @@
   fields, but its one-shot payload keeps both places.
 - **Previous examples:** Commit `3818546` of 2026-11-28 first made the
   client read the lifetime from labels, which rejected one-shot payloads
-  without labels. Commit `58a6a3a` of the same day restored them.
+  without labels. Commit `58a6a3a` of the same day restored them. The
+  InstaBox adapter also reads the lifetime from its own labels. It now also
+  requires the provider-reported deadline and idle settings of a one-shot
+  machine before it reports the machine as usable
+  (`crates/sandbox-instabox/src/backend/mapping.rs:88-102`).
 - **Related:**
   - `plans/follow-ups/boat-create-identity-uses-current-config.md`: the same
     type and matcher. Option C gives its durable identity a typed lifetime.
@@ -178,9 +182,6 @@
     metadata marker whether a sandbox is one-shot. Its create type already
     holds a typed lifetime, the model for option C. Neither item waits for
     the other.
-  - `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`: the same
-    class in the InstaBox adapter, which also reads the lifetime from its
-    own labels. Neither item waits for the other.
 - **Recommendation:** C. It removes the second source of the lifetime from
   the public payload, closes the TTL-label gap by construction, and matches
   the E2B control type.

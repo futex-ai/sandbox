@@ -148,14 +148,10 @@
   - `plans/follow-ups/instabox-pause-retries-after-concurrent-stop.md`
     changes the dispatch loop of `control/transition.rs`. A resume also uses
     `start_refusal`, so that fix must keep the mapping of B.
-  - `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`: its option
-    F also needs a live InstaBox run, so one live session can serve both.
-    Neither item waits for the other.
-  - `docs/instabox-adapter.md` has 266 lines, past the 250-line target of
+  - `docs/instabox-adapter.md` has 264 lines, past the 250-line target of
     the `documentation` skill, so the first change that edits its body
     splits it into linked pages. B and C change only its status line, and A
-    changes its refusal table. This item also changes that doc:
-    `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`.
+    changes its refusal table.
 - **Recommendation:** B, which the user chose on 3 December 2026. Only B
   checks the code against InstaBox before the adapter depends on a value
   outside the documented `reason` list. If the user does not approve the

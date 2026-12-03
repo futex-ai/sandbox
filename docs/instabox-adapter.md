@@ -1,7 +1,6 @@
 # InstaBox Adapter Contract
 
 Status: These parts are not built yet:
-[the one-shot lifetime evidence](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes),
 [the complete conformance harness](../plans/instabox-adapter.md#milestone-13-screens),
 and [the live tests and the typed refusal of the daily start cap](../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
 

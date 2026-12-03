@@ -2,6 +2,7 @@
 
 pub(crate) mod fixture;
 mod machines;
+pub(crate) mod one_shot;
 pub(crate) mod requests;
 pub(crate) mod resumable;
 mod routes;

@@ -1,5 +1,8 @@
 //! Provider-neutral machine states and adapter error translation.
 
+use std::time::Duration;
+
+use chrono::{DateTime, TimeDelta};
 use sandbox_interface::{
     BackendSandbox, Error, ProviderRef, ResourceKind, Result, SandboxLifetime, SandboxState,
 };
@@ -10,6 +13,8 @@ use crate::{
 };
 
 use super::identity;
+
+const DEADLINE_ALLOWANCE: Duration = Duration::from_secs(60);
 
 pub(super) fn control_result<T>(
     result: AdapterResult<T>,
@@ -55,6 +60,9 @@ pub(super) fn sandbox(machine: Machine) -> BackendSandbox {
 }
 
 pub(super) fn sandbox_state(machine: &Machine, lifetime: Option<SandboxLifetime>) -> SandboxState {
+    if !has_lifetime_evidence(machine, lifetime) {
+        return SandboxState::Failed;
+    }
     let idle_auto_pause = lifetime == Some(SandboxLifetime::IdleAutoPause);
     match machine.state {
         MachineState::Running if machine.runtime.ready => SandboxState::Ready,
@@ -74,4 +82,21 @@ pub(super) fn sandbox_state(machine: &Machine, lifetime: Option<SandboxLifetime>
         MachineState::Deleting => SandboxState::Destroying,
         MachineState::Deleted => SandboxState::Destroyed,
     }
+}
+
+/// Verifies the provider settings required by a recorded one-shot lifetime.
+pub(super) fn has_lifetime_evidence(machine: &Machine, lifetime: Option<SandboxLifetime>) -> bool {
+    let Some(SandboxLifetime::OneShot { max_lifetime }) = lifetime else {
+        return true;
+    };
+    machine.auto_suspend_after_seconds == Some(None)
+        && machine.max_run_minutes == Some(-1)
+        && deadline_within_lifetime(machine, max_lifetime).unwrap_or(false)
+}
+
+fn deadline_within_lifetime(machine: &Machine, max_lifetime: Duration) -> Option<bool> {
+    let created_at = DateTime::parse_from_rfc3339(machine.created_at.as_deref()?).ok()?;
+    let delete_at = DateTime::parse_from_rfc3339(machine.delete_at.as_deref()?).ok()?;
+    let allowed = TimeDelta::from_std(max_lifetime.checked_add(DEADLINE_ALLOWANCE)?).ok()?;
+    Some(delete_at <= created_at.checked_add_signed(allowed)?)
 }

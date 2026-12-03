@@ -60,10 +60,12 @@ InstaBox reason for each.
   dispatch returns `Error::BackendUnavailable`. That create is
   delivery-ambiguous and needs `recover_sandbox_create` with the original
   request.
-- One-shot sandboxes accept 60 to 86,400 seconds and need a paid plan.
-  [Lifetimes](../../docs/instabox-adapter.md#lifetimes) gives the result of a
-  Free account's refusal. `IdleAutoPause` machines use the configured idle
-  timeout.
+- One-shot sandboxes accept 60 to 86,400 seconds and need a paid plan. A
+  one-shot machine without its lifetime evidence is `Failed` with its machine
+  ID in inspection and managed inventory, and recovery fails closed.
+  [Lifetimes](../../docs/instabox-adapter.md#lifetimes) gives that evidence and
+  the result of a Free account's refusal. `IdleAutoPause` machines use the
+  configured idle timeout.
 - A profile names an `InstaboxSize` of vCPUs and MiB of memory.
   [Size Selection](../../docs/instabox-adapter.md#size-selection) gives the
   provider size name and the result of each size selection.

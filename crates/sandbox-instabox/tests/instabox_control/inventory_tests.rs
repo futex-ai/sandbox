@@ -14,6 +14,7 @@ use serde_json::json;
 
 use super::support::{
     fixture::Fixture,
+    one_shot::report_lifetime,
     requests::{CREATED_ID, OTHER_ID},
     state::machine,
     wire::Reply,
@@ -28,6 +29,20 @@ async fn inspection_maps_every_state_for_both_lifetimes() {
 
     let fixture = Fixture::empty().await;
     let backend = fixture.backend();
+    let idle_machine = machine(
+        CREATED_ID,
+        "test-machine",
+        json!({"sandbox.lifetime": "idle_auto_pause"}),
+    );
+    let mut one_shot_machine = machine(
+        CREATED_ID,
+        "test-machine",
+        json!({"sandbox.lifetime": "one_shot", "sandbox.ttl": "60"}),
+    );
+    report_lifetime(&mut one_shot_machine);
+    let mut missing_deadline = one_shot_machine.clone();
+    missing_deadline.as_object_mut().unwrap().remove("deleteAt");
+    let mut mismatches = Vec::new();
     for (state, ready, idle, one_shot) in [
         ("creating", false, Creating, Creating),
         ("starting", false, Creating, Creating),
@@ -42,24 +57,32 @@ async fn inspection_maps_every_state_for_both_lifetimes() {
         ("deleted", false, Destroyed, Destroyed),
         ("error", false, Failed, Failed),
     ] {
-        for (metadata, expected) in [
-            (json!({"sandbox.lifetime": "idle_auto_pause"}), idle),
+        for (case, mut row, expected) in [
+            ("idle auto-pause", idle_machine.clone(), idle),
             (
-                json!({"sandbox.lifetime": "one_shot", "sandbox.ttl": "60"}),
+                "one-shot with lifetime evidence",
+                one_shot_machine.clone(),
                 one_shot,
             ),
+            (
+                "one-shot without deadline",
+                missing_deadline.clone(),
+                Failed,
+            ),
         ] {
-            let mut row = machine(CREATED_ID, "test-machine", metadata);
             row["state"] = json!(state);
             row["runtime"]["ready"] = json!(ready);
             fixture.put_machine(row);
             let result = backend.inspect_sandbox(ProviderRef::new(CREATED_ID)).await;
-            assert!(
-                matches!(result, Ok(ref sandbox) if sandbox.state == expected && sandbox.provider_ref.as_str() == CREATED_ID),
-                "{state}: expected {expected:?}, got {result:?}"
-            );
+            if !matches!(result, Ok(ref sandbox) if sandbox.state == expected && sandbox.provider_ref.as_str() == CREATED_ID)
+            {
+                mismatches.push(format!(
+                    "{case}, {state}, ready={ready}: expected {expected:?}, got {result:?}"
+                ));
+            }
         }
     }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }
 
 #[tokio::test]
@@ -92,7 +115,7 @@ async fn inspection_fences_wrong_ids_and_maps_missing_sandboxes() {
 async fn managed_inventory_reads_pages_and_keeps_only_valid_deployment_metadata() {
     let fixture = Fixture::empty().await;
     fixture.set_page_size(1);
-    fixture.put_machine(machine(
+    let mut known = machine(
         CREATED_ID,
         "known-machine",
         json!({
@@ -103,7 +126,9 @@ async fn managed_inventory_reads_pages_and_keeps_only_valid_deployment_metadata(
             "sandbox.lifetime": "one_shot",
             "sandbox.ttl": "60",
         }),
-    ));
+    );
+    report_lifetime(&mut known);
+    fixture.put_machine(known);
     let mut malformed = machine(
         OTHER_ID,
         "unknown-machine",

@@ -207,7 +207,8 @@ fn matches_create_request(
         && reported_snapshot == *snapshot_id
         && size.is_none_or(|size| {
             machine.spec.vcpus == size.vcpus() && machine.spec.mem_mib == size.mem_mib()
-        }))
+        })
+        && mapping::has_lifetime_evidence(machine, identity::lifetime(&machine.metadata)))
 }
 
 fn managed(machine: Machine) -> BackendManagedSandbox {
