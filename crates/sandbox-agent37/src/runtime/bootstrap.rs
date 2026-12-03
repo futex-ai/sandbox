@@ -4,8 +4,9 @@ use serde::Deserialize;
 use tokio::time::Instant;
 
 use crate::{
-    backend::MANAGED_TOKEN_OVERRIDE,
+    backend::{Agent37SandboxBackend, MANAGED_TOKEN_OVERRIDE},
     error::{Error, Result},
+    reply,
     transport::exec::{ExecClient, ExecTarget, ExecUser, HelperOutput},
     trusted_runtime::{
         command as pinned,
@@ -19,18 +20,26 @@ const CONTROLLER: &str = concat!(
     include_str!("helpers/accounts.py"),
     include_str!("helpers/controller.py")
 );
-const PREFLIGHT: &str = concat!(
-    include_str!("helpers/accounts.py"),
-    include_str!("helpers/mounts.py"),
-    include_str!("helpers/preflight.py")
-);
-const CHECKS: &str = concat!(
-    include_str!("helpers/accounts.py"),
-    include_str!("helpers/mounts.py"),
-    include_str!("helpers/listeners.py"),
-    include_str!("helpers/watchdog.py"),
-    include_str!("helpers/bootstrap_checks.py")
-);
+
+impl Agent37SandboxBackend {
+    /// Joined source for the preflight checks before trusted bootstrap.
+    #[doc(hidden)]
+    pub const BOOTSTRAP_PREFLIGHT_SOURCE: &str = concat!(
+        include_str!("helpers/accounts.py"),
+        include_str!("helpers/mounts.py"),
+        include_str!("helpers/preflight.py")
+    );
+
+    /// Joined source for the final checks after trusted bootstrap.
+    #[doc(hidden)]
+    pub const BOOTSTRAP_CHECKS_SOURCE: &str = concat!(
+        include_str!("helpers/accounts.py"),
+        include_str!("helpers/mounts.py"),
+        include_str!("helpers/listeners.py"),
+        include_str!("helpers/watchdog.py"),
+        include_str!("helpers/bootstrap_checks.py")
+    );
+}
 
 pub(super) const STATE: &str = "/var/lib/sandbox-runtime";
 
@@ -69,8 +78,8 @@ pub(super) async fn controller_with_clock(
         .run(target, &probe, ExecUser::Controller, deadline)
         .await?;
     checked_exit(&output)?;
-    match serde_json::from_str::<Controller>(&output.stdout) {
-        Ok(controller)
+    match reply::decode::<Controller>(output.stdout.as_bytes()) {
+        Some(controller)
             if controller.home.len() <= 4096 && !controller.home.chars().any(char::is_control) =>
         {
             Ok(controller)
@@ -108,7 +117,7 @@ pub(super) fn bootstrap(
 ) -> String {
     let params = layout.parameters();
     let preflight = command::python(
-        PREFLIGHT,
+        Agent37SandboxBackend::BOOTSTRAP_PREFLIGHT_SOURCE,
         &[
             params.controller,
             params.controller_home,
@@ -121,7 +130,7 @@ pub(super) fn bootstrap(
     );
     let deadline = one_shot.map_or_else(String::new, |seconds| seconds.to_string());
     let checks = command::python(
-        CHECKS,
+        Agent37SandboxBackend::BOOTSTRAP_CHECKS_SOURCE,
         &[
             params.controller,
             workload,

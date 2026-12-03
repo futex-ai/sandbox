@@ -8,6 +8,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::{
     error::{Error, Result},
+    reply,
     runtime::CheckedPort,
     snapshot_name::SnapshotName,
     transport::{HttpsClient, InstanceId, Plane, Route},
@@ -160,8 +161,5 @@ impl ControlApi for ControlClient {
 
 /// Decodes a bounded response without retaining provider-provided diagnostics.
 pub(super) fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
-    match serde_json::from_slice(body) {
-        Ok(value) => Ok(value),
-        Err(_) => Err(Error::Unavailable),
-    }
+    reply::decode(body).ok_or(Error::Unavailable)
 }

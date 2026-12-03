@@ -9,7 +9,7 @@ use sandbox_interface::{
 use serde_json::json;
 
 use super::support::{
-    API_KEY, Action, Fault, Fixture, Reply, manual_time, run_request, stream_request,
+    API_KEY, Action, BACKEND_ID, Fault, Fixture, Reply, manual_time, run_request, stream_request,
 };
 
 fn flat(status: u16, code: &str) -> Reply {
@@ -87,6 +87,21 @@ async fn replays_identical_named_bodies_after_loss_504_and_safe_refusals() {
         1
     );
     assert_eq!(steps.last(), Some(&Action::Abandon));
+
+    let first = fixture.server.runtime_calls().len();
+    fixture.server.runtime_fault(
+        Action::Controller,
+        Fault::Reply(Reply::json(503, json!(["wake_failed"]))),
+    );
+    let result = fixture.backend.run_process(run_request(&reference)).await;
+    assert!(
+        matches!(&result, Err(Error::BackendUnavailable { backend_id }) if backend_id == BACKEND_ID),
+        "{result:?}"
+    );
+    assert_eq!(
+        &fixture.server.runtime_calls()[first..],
+        [Action::Controller]
+    );
 }
 
 #[tokio::test]

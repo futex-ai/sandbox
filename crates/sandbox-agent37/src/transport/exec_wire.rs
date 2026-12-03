@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::{
     control::refusal::{self, Code},
     error::{Error, Result},
+    reply,
 };
 
 use super::{Plane, Response};
@@ -68,9 +69,9 @@ pub(super) enum Retry {
 }
 
 pub(super) fn foreground(body: &[u8]) -> Result<HelperOutput> {
-    match serde_json::from_slice::<HelperOutput>(body) {
-        Ok(output) if output.truncated => Err(Error::TruncatedExecReply),
-        Ok(output)
+    match reply::decode::<HelperOutput>(body) {
+        Some(output) if output.truncated => Err(Error::TruncatedExecReply),
+        Some(output)
             if output.stdout.len() < MAX_REPLY_STREAM && output.stderr.len() < MAX_REPLY_STREAM =>
         {
             Ok(output)
@@ -80,10 +81,9 @@ pub(super) fn foreground(body: &[u8]) -> Result<HelperOutput> {
 }
 
 pub(super) fn background(body: &[u8]) -> Result<()> {
-    match serde_json::from_slice::<Background>(body) {
-        Ok(_) => Ok(()),
-        Err(_) => Err(Error::InvalidExecReply),
-    }
+    reply::decode::<Background>(body)
+        .map(|_| ())
+        .ok_or(Error::InvalidExecReply)
 }
 
 pub(super) fn encode(command: &str, user: ExecUser, background: bool) -> Result<Vec<u8>> {

@@ -1,6 +1,7 @@
 import base64
 from contextlib import contextmanager
 import ctypes
+import fcntl
 import grp
 import hashlib
 import json
@@ -16,7 +17,7 @@ import sys
 import tempfile
 import time
 
-CASE, HOST_USER, ACCOUNTS, MOUNTS, CONTROLLER, PREFLIGHT, LISTENERS, WATCHDOG, CHECKS, CHUNK, SPOOL, \
+CASE, HOST_USER, ACCOUNTS, CONTROLLER, PREFLIGHT, LISTENERS, WATCHDOG, CHECKS, CHUNK, SPOOL, \
     SUPERVISOR, READER, WORKLOAD_EXEC, PINNED_BOOTSTRAP, PINNED_LOADER, PINNED_ABANDON, \
     PINNED_COMMON, PINNED_PROCESS, PINNED_FILES, FILE_ACTION, WRITER, RECONCILER, RESIZE_PROCESS, \
     RESIZE_SUPERVISOR = sys.argv[1:]
@@ -248,24 +249,55 @@ def bootstrap(root, controller, workload):
     assert (status, stderr) == (0, b'')
     assert json.loads(stdout) == {'home': controller.pw_dir}
     assert run(source, controller.pw_name, 'wrong', user=controller)[0] == 63
-    preflight = ACCOUNTS + MOUNTS + PREFLIGHT
     host = account(HOST_USER)
     workspace = root / 'workspace mount'
     workspace.mkdir()
     state = root / 'state'
     state.mkdir(mode=0o700)
     args = [controller.pw_name, controller.pw_dir, workload.pw_name, state, workspace, 'disabled']
-    assert run(preflight, *args)[0] == 63
-    assert run(preflight, host.pw_name, host.pw_dir, *args[2:])[0] == 61
-    checks = ACCOUNTS + MOUNTS + LISTENERS + WATCHDOG + CHECKS
-    assert run(checks, controller.pw_name, workload.pw_name, state, workspace, '')[0] == 63
+    assert run(PREFLIGHT, *args)[0] == 63
+    assert run(PREFLIGHT, host.pw_name, host.pw_dir, *args[2:])[0] == 61
+
+    def final_checks(deadline=''):
+        return run(CHECKS, controller.pw_name, workload.pw_name, state, workspace, deadline)
+
+    assert final_checks()[0] == 63
     libc = ctypes.CDLL(None, use_errno=True)
     path = os.fsencode(workspace)
     assert libc.mount(path, path, None, 4096, None) == 0, ctypes.get_errno()
     try:
-        assert run(preflight, *args) == (0, b'', b'')
-        assert run(checks, controller.pw_name, workload.pw_name, state, workspace, '') == (0, b'', b'')
+        result = run(PREFLIGHT, *args)
+        assert result == (0, b'', b''), ('mounted workspace preflight', result)
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
+            result = final_checks()
+            assert result == (62, b'', b''), ('root TCP listener', result)
+
+        result = final_checks()
+        assert result == (0, b'', b''), ('final checks after listener closed', result)
         assert (workspace.stat().st_uid, workspace.stat().st_gid) == (workload.pw_uid, workload.pw_gid)
+
+        state.chmod(0o711)
+        try:
+            result = final_checks()
+            assert result == (63, b'', b''), ('workload can traverse trusted state', result)
+        finally:
+            state.chmod(0o700)
+
+        (state / 'bootstrap-lock').touch(mode=0o600)
+        deadline = int(time.time()) + 60
+        assert final_checks(deadline) == (0, b'', b'')
+        lock = state / 'watchdog-lock'
+        assert lock.is_file(), 'final checks did not start the one-shot watchdog'
+        with lock.open('rb') as record:
+            assert record.read() == f'{workload.pw_uid}:{deadline * 1_000_000_000}\n'.encode()
+            try:
+                fcntl.flock(record, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                pass
+            else:
+                raise AssertionError('the one-shot watchdog does not hold its lock')
     finally:
         assert libc.umount2(path, 2) == 0
 

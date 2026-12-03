@@ -19,7 +19,7 @@ use serde::Deserialize;
 use tokio::time::{Instant, timeout_at};
 
 use crate::{
-    error::Error as AdapterError, process::Mode, transport::dispatch::ExecDispatch,
+    error::Error as AdapterError, process::Mode, reply, transport::dispatch::ExecDispatch,
     trusted_runtime::screen_resize,
 };
 
@@ -34,13 +34,10 @@ const SETUP_ALLOWANCE: Duration = Duration::from_secs(15);
 const REPORT_ALLOWANCE: Duration = Duration::from_secs(5);
 
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum CapabilityEnvelope {
-    Object {
-        version: u32,
-        features: CapabilityFeatures,
-        viewport: CapabilityViewport,
-    },
+struct CapabilityEnvelope {
+    version: u32,
+    features: CapabilityFeatures,
+    viewport: CapabilityViewport,
 }
 
 #[derive(Deserialize)]
@@ -175,8 +172,8 @@ impl Agent37SandboxBackend {
         ScreenStackCapabilities {
             dynamic_resize: succeeded(&output)
                 && matches!(
-                    serde_json::from_slice::<CapabilityEnvelope>(&output.stdout),
-                    Ok(CapabilityEnvelope::Object {
+                    reply::decode::<CapabilityEnvelope>(&output.stdout),
+                    Some(CapabilityEnvelope {
                         version: 1,
                         features: CapabilityFeatures::Object {
                             dynamic_resize: true
