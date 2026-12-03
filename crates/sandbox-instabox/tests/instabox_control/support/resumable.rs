@@ -12,6 +12,7 @@ use super::{
 };
 
 pub(crate) const MACHINE_PATH: &str = "/v1/machines/m_abcdefghijklmnopqrstuvwxyz";
+pub(crate) const MACHINE_LOGS_PATH: &str = "/v1/machines/m_abcdefghijklmnopqrstuvwxyz/logs?tail=1";
 pub(crate) const SUSPEND_PATH: &str = "/v1/machines/m_abcdefghijklmnopqrstuvwxyz/suspend";
 pub(crate) const RESUME_PATH: &str = "/v1/machines/m_abcdefghijklmnopqrstuvwxyz/resume";
 
@@ -28,6 +29,32 @@ pub(crate) fn observation(state: &str, lifetime: &str) -> Value {
     row["state"] = json!(state);
     row["runtime"]["ready"] = json!(state == "running");
     row
+}
+
+/// Builds a completed suspend recorded in machine history.
+pub(crate) fn suspend_operation(trigger: Option<&str>) -> Value {
+    let mut operation = json!({"type": "suspend", "state": "succeeded"});
+    if let Some(trigger) = trigger {
+        operation["trigger"] = json!(trigger);
+    }
+    operation
+}
+
+/// Returns the methods and paths received by the fake server.
+pub(crate) fn call_targets(calls: &[CapturedRequest]) -> Vec<(&str, &str)> {
+    calls
+        .iter()
+        .map(|call| (call.method.as_str(), call.path.as_str()))
+        .collect()
+}
+
+/// Gives the GET targets for a machine observation.
+pub(crate) fn machine_reads(include_history: bool) -> &'static [(&'static str, &'static str)] {
+    if include_history {
+        &[("GET", MACHINE_PATH), ("GET", MACHINE_LOGS_PATH)]
+    } else {
+        &[("GET", MACHINE_PATH)]
+    }
 }
 
 pub(super) fn suspend(state: &mut State, request: &CapturedRequest, id: &str) -> Reply {

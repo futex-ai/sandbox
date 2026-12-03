@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::support::{
     fixture::Fixture,
-    resumable::{MACHINE_PATH, RESUME_PATH, SUSPEND_PATH, observation},
+    resumable::{MACHINE_LOGS_PATH, MACHINE_PATH, RESUME_PATH, SUSPEND_PATH, observation},
     state::MACHINE_ID,
     wire::Reply,
 };
@@ -205,9 +205,16 @@ async fn one_shot_and_unknown_lifetimes_only_verify_a_ready_machine() {
         fixture
             .captured()
             .iter()
-            .map(|call| call.method.as_str())
+            .map(|call| (call.method.as_str(), call.path.as_str()))
             .collect::<Vec<_>>(),
-        ["GET", "GET", "GET", "GET", "GET"]
+        [
+            ("GET", MACHINE_PATH),
+            ("GET", MACHINE_PATH),
+            ("GET", MACHINE_LOGS_PATH),
+            ("GET", MACHINE_PATH),
+            ("GET", MACHINE_PATH),
+            ("GET", MACHINE_PATH),
+        ]
     );
 }
 

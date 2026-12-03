@@ -81,7 +81,11 @@ InstaBox reason for each.
   state. [Suspend And Resume](../../docs/instabox-runtime.md#suspend-and-resume)
   gives the rules.
 - On a one-shot sandbox, pause returns `BackendUnavailable` before any
-  mutation. Resume on a one-shot sandbox only reads the machine.
+  mutation. Resume on a one-shot sandbox only reads the machine. Inspection
+  reports a one-shot machine that InstaBox suspended for low host memory as
+  `Paused`, because the next use wakes it, as
+  [Suspend And Resume](../../docs/instabox-runtime.md#suspend-and-resume)
+  says.
 - A saved snapshot takes the correlation name as its InstaBox name and an
   operation marker as its `description`. Recovery reads the full snapshot
   list and adopts one snapshot with that name, source, and marker. A capture
@@ -230,6 +234,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/backend/validation.rs` validates each create request and selects its size before dispatch.
 - `src/backend/spec_refusal.rs` classifies a create refused with `spec_not_allowed` from the account plan and the snapshot, with the status rule as the fallback.
 - `src/backend/resumable.rs` implements pause and resume.
+- `src/backend/observation.rs` reads the newest suspend trigger of a suspended one-shot machine and maps the machine's state from it.
 - `src/backend/snapshots.rs` implements snapshot inventory, capture, recovery, inspection, and deletion.
 - `src/backend/capacity.rs` reports the account sizes with exact hourly prices.
 - `src/control/api.rs` defines the typed, injectable control boundary, `InstaboxControlApi`.

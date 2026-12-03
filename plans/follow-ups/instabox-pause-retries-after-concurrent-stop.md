@@ -6,7 +6,7 @@
   `calummoore/instabox-control-plane-5t45`, review finding 14.
 - **Location:** `crates/sandbox-instabox/src/control/transition.rs:71-106`
   (`dispatch`), `crates/sandbox-instabox/src/control/polling.rs:20-35`
-  (`wait_for_conflict`), `crates/sandbox-instabox/src/backend/resumable.rs:39-98`
+  (`wait_for_conflict`), `crates/sandbox-instabox/src/backend/resumable.rs:39-97`
   (`pause` and `resume`), and the tests
   `transition_conflict_waits_for_terminal_then_sends_one_fresh_post` and
   `a_second_transition_conflict_does_not_dispatch_again` in
@@ -25,7 +25,7 @@
 - **Background:** Pause reads the machine and sends one
   `POST /v1/machines/{id}/suspend` only when the machine is ready
   (`backend/resumable.rs:44-60`). Resume reads the machine and sends one
-  `POST /v1/machines/{id}/resume` only when it is suspended (`:76-96`). For a
+  `POST /v1/machines/{id}/resume` only when it is suspended (`:75-95`). For a
   `409 operation_conflict` that names an operation, the control client's
   `dispatch` waits until that operation ends and then sends the same
   transition once more (`control/transition.rs:88-95`,
@@ -67,7 +67,7 @@
     conflict, and `transition_conflict_waits_for_terminal_then_sends_one_fresh_post`
     pins a request list with no machine read between the dispatches. Cost:
     it changes the public control API, which only the backend
-    (`backend/resumable.rs:57`, `:88`) and the tests of this crate use.
+    (`backend/resumable.rs:57`, `:87`) and the tests of this crate use.
     Effort: Medium.
   - **D.** A new adapter error for each `409 operation_conflict` that the
     control client does not wait for. Pause and resume answer it with one
@@ -84,7 +84,7 @@
   before each mutation.
 - **Previous examples:** The pause path already waits until a `suspending`
   read settles before it reports a completed pause
-  (`backend/resumable.rs:104-123`, tests in
+  (`backend/resumable.rs:103-122`, tests in
   `tests/instabox_control/pause_settlement_tests.rs`). The existing conflict
   test `transition_conflict_waits_for_terminal_then_sends_one_fresh_post`
   uses a create that leaves the machine in the same state, so it does not
@@ -100,7 +100,7 @@
   `start_refusal` mapping that resume also uses, so C must keep that change
   too. `mapping::sandbox_state` reports a one-shot machine without its
   lifetime evidence as `Failed`, and the first-read decision of C runs it
-  again (`backend/resumable.rs:52`, `:78`).
+  again (`backend/resumable.rs:49`, `:77`).
 - **Recommendation:** C. It also covers the conflict without an operation
   ID, and it puts each mutation decision after a fresh read.
 - **Action:** fix after merge, apply C, because the defect needs a stop that

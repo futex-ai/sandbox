@@ -148,7 +148,7 @@
   matcher. InstaBox recovery now requires the reported lifetime evidence of
   a one-shot candidate, and it ignores the configured idle timeout of an
   `IdleAutoPause` machine, as option B here does
-  (`crates/sandbox-instabox/src/backend/lifecycle.rs:166-212`).
+  (`crates/sandbox-instabox/src/backend/lifecycle.rs:173-219`).
 - **Related:**
   - `plans/follow-ups/boat-create-confirms-unseen-settings.md`: the same
     matcher. That item decides which missing fields can confirm a setting.

@@ -578,9 +578,10 @@ Depends on: 15
 
 Depends on: 16
 
-- [ ] Apply decisions 10, 12, 13, 15, 16, 18, 20, and 21 in
+- [x] Apply decisions 10, 12, 13, 15, 16, 18, 20, and 21 in
       `crates/sandbox-instabox`, each with its regression test, and delete
       each follow-up item that a fix resolves.
+      Branch: `calummoore/instabox-shared-types-and-control-fixes-hp8m`.
 
 ## Milestone 18: Verification, commit, review, and pull request
 

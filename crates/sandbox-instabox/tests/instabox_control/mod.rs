@@ -9,6 +9,8 @@ mod create_validation_tests;
 mod deletion_tests;
 mod inventory_tests;
 mod one_shot_lifetime_tests;
+mod one_shot_suspend_tests;
+mod one_shot_transition_tests;
 mod pause_settlement_tests;
 mod recovery_size_tests;
 mod recovery_tests;

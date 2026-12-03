@@ -46,9 +46,7 @@ fn dispatch(state: &mut State, request: &CapturedRequest) -> Reply {
                 ],
             }),
         ),
-        ("GET", _) if path.starts_with("/v1/machines/") => {
-            machines::get(state, &path["/v1/machines/".len()..])
-        }
+        ("GET", _) if path.starts_with("/v1/machines/") => machines::get(state, &url),
         ("DELETE", _) if path.starts_with("/v1/machines/") => {
             machines::delete(state, request, &path["/v1/machines/".len()..])
         }

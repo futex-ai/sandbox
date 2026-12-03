@@ -117,7 +117,7 @@
     removes only completed staging, so a saved snapshot of that sandbox can
     contain those bytes." An orchestrator call of 2026-11-29 narrowed that
     text until this fix.
-  - `crates/sandbox-boat/README.md:213` says: "Normal completion and
+  - `crates/sandbox-boat/README.md:220` says: "Normal completion and
     confirmed cleanup remove transient attempt staging." No protocol doc
     requires the removal of the staging of a terminal launch that never ran.
   - The finding check of 2026-11-29 graded the finding Low. The launch
@@ -202,7 +202,7 @@
   - With C or D, add the missing `abandon_on_drop` guard to `files/read.rs`
     too, as `transcript.rs:32` does.
   - When the fix lands, update `docs/boat-runtime.md:169-174` and
-    `crates/sandbox-boat/README.md:213`.
+    `crates/sandbox-boat/README.md:220`.
   - The options keep the letters of their source item, so they are not in
     effort order.
 - **Left out:**

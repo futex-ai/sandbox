@@ -13,7 +13,7 @@
   `crates/sandbox-e2b/src/control/client.rs:256-261`,
   `crates/sandbox-e2b/src/control/request.rs:45`,
   `crates/sandbox-e2b/src/control/request.rs:49-52`,
-  `crates/sandbox-e2b/src/control/types.rs:176-180`.
+  `crates/sandbox-e2b/src/control/types.rs:185-189`.
 - **Reason:** The plan that found this problem on 2026-09-22 left the choice
   of the fix to a maintainer, and nobody has chosen yet.
 
@@ -110,7 +110,7 @@
     is only extended". The file is at
     <https://github.com/e2b-dev/E2B/blob/451a696c62d9a2fa764d523f2b1c1c7eb10e9708/spec/openapi.yml>.
   - The repository decodes only `autoResume`. `SandboxLifecycleBody` at
-    `types.rs:176-180` has no `onTimeout` field. `read_access` at
+    `types.rs:185-189` has no `onTimeout` field. `read_access` at
     `client.rs:237-239` returns `Unavailable` when the detail has no
     `lifecycle`.
   - Tests. No test covers the direct client from create to connect or pause.

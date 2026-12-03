@@ -183,6 +183,15 @@ impl Fixture {
             .insert(id.to_owned(), states.into_iter().collect());
     }
 
+    /// Sets the recent operations returned for one machine, oldest first.
+    pub(crate) fn set_machine_operations(&self, id: &str, operations: Vec<Value>) {
+        self.state
+            .lock()
+            .unwrap()
+            .machine_operations
+            .insert(id.to_owned(), operations);
+    }
+
     /// Retrieves the requests received by this listener.
     pub(crate) fn captured(&self) -> Vec<CapturedRequest> {
         self.state.lock().unwrap().requests.clone()

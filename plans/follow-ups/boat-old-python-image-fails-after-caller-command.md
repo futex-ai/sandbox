@@ -6,7 +6,7 @@
 - **Added:** 2026-12-01, from the branch
   `calummoore/instabox-shared-helpers-and-fixes-n11o`, a problem outside the
   scope that the finding check of review round 1 finding 6 found.
-- **Location:** `crates/sandbox-boat/README.md:197-199`,
+- **Location:** `crates/sandbox-boat/README.md:204-206`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:17-41`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:137`.
 - **Reason:** The README sentence and the helpers are older than the reviewed
@@ -24,7 +24,7 @@
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py`. It
     starts the caller command as the workload and streams its output.
 - **Background:**
-  - `crates/sandbox-boat/README.md:197-199` says: "The base image needs
+  - `crates/sandbox-boat/README.md:204-206` says: "The base image needs
     absolute Python 3, sudo, useradd, and standard Linux PID and
     file-descriptor support. Every helper uses isolated Python with site
     startup disabled. Incompatible runtime images fail before caller code

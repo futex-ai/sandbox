@@ -26,6 +26,7 @@ pub(super) struct State {
     pub(super) overrides: VecDeque<Override>,
     pub(super) machines: BTreeMap<String, Value>,
     pub(super) operations: BTreeMap<String, VecDeque<Value>>,
+    pub(super) machine_operations: BTreeMap<String, Vec<Value>>,
     pub(super) page_size: Option<usize>,
     pub(super) resume_processes_preserved: Option<bool>,
     pub(super) snapshots: Vec<Value>,

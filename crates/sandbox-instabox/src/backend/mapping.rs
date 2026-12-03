@@ -12,8 +12,6 @@ use crate::{
     error::{Error as AdapterError, Result as AdapterResult},
 };
 
-use super::identity;
-
 const DEADLINE_ALLOWANCE: Duration = Duration::from_secs(60);
 
 pub(super) fn control_result<T>(
@@ -51,28 +49,29 @@ pub(super) fn backend_unavailable(backend_id: &str) -> Error {
     }
 }
 
-pub(super) fn sandbox(machine: Machine) -> BackendSandbox {
-    let state = sandbox_state(&machine, identity::lifetime(&machine.metadata));
+pub(super) fn sandbox(machine: Machine, state: SandboxState) -> BackendSandbox {
     BackendSandbox {
         provider_ref: ProviderRef::new(machine.id),
         state,
     }
 }
 
-pub(super) fn sandbox_state(machine: &Machine, lifetime: Option<SandboxLifetime>) -> SandboxState {
+pub(super) fn sandbox_state(
+    machine: &Machine,
+    lifetime: Option<SandboxLifetime>,
+    one_shot_wakes_on_use: bool,
+) -> SandboxState {
     if !has_lifetime_evidence(machine, lifetime) {
         return SandboxState::Failed;
     }
-    let idle_auto_pause = lifetime == Some(SandboxLifetime::IdleAutoPause);
+    let can_reconnect = lifetime == Some(SandboxLifetime::IdleAutoPause) || one_shot_wakes_on_use;
     match machine.state {
         MachineState::Running if machine.runtime.ready => SandboxState::Ready,
         MachineState::Creating | MachineState::Starting | MachineState::Running => {
             SandboxState::Creating
         }
-        MachineState::Suspending | MachineState::Suspended if idle_auto_pause => {
-            SandboxState::Paused
-        }
-        MachineState::Resuming if idle_auto_pause => SandboxState::Creating,
+        MachineState::Suspending | MachineState::Suspended if can_reconnect => SandboxState::Paused,
+        MachineState::Resuming if can_reconnect => SandboxState::Creating,
         MachineState::Stopping
         | MachineState::Stopped
         | MachineState::Suspending

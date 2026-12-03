@@ -61,7 +61,11 @@ pub(super) fn create(state: &mut State, request: &CapturedRequest) -> Reply {
     Reply::json(202, operation(&operation_id, &id, "create", "queued"))
 }
 
-pub(super) fn get(state: &State, reference: &str) -> Reply {
+pub(super) fn get(state: &State, url: &Url) -> Reply {
+    let reference = &url.path()["/v1/machines/".len()..];
+    if let Some(id) = reference.strip_suffix("/logs") {
+        return logs(state, id);
+    }
     let row = state.machines.get(reference).or_else(|| {
         state
             .machines
@@ -71,6 +75,26 @@ pub(super) fn get(state: &State, reference: &str) -> Reply {
     row.map_or_else(
         || error(404, "not_found"),
         |row| Reply::json(200, row.clone()),
+    )
+}
+
+fn logs(state: &State, id: &str) -> Reply {
+    let Some(machine) = state.machines.get(id) else {
+        return error(404, "not_found");
+    };
+    let operations = state
+        .machine_operations
+        .get(id)
+        .map_or(&[][..], Vec::as_slice);
+    Reply::json(
+        200,
+        json!({
+            "machineId": id,
+            "state": machine["state"],
+            "console": "private fixture console output",
+            "cursor": 30,
+            "operations": operations,
+        }),
     )
 }
 

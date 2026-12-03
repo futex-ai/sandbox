@@ -21,7 +21,7 @@
   - **Attempt:** one trusted runtime operation of Boat, with its own staging
     and helper calls (`crates/sandbox-boat/src/trusted_runtime/attempt.rs`).
   - **`FileWriteUnconfirmed`:** the shared error for a write whose outcome
-    cannot be proven (`crates/sandbox-interface/src/error.rs:206`).
+    cannot be proven (`crates/sandbox-interface/src/error.rs:209`).
 - **Background:**
   - A Boat write uploads the bytes
     (`crates/sandbox-boat/src/files/write.rs:52-67`), runs `assemble`, and

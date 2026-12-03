@@ -5,12 +5,12 @@
 - **Added:** 2026-12-01, from the branch
   `calummoore/instabox-control-plane-5t45`, review finding 7, widened by
   the finding check of review finding 12.
-- **Location:** `crates/sandbox-instabox/src/control/snapshots.rs:23-61`
-  (`Snapshot`, `SnapshotStatus`, and `SnapshotList`) and `:114-117`
-  (`list`), `crates/sandbox-instabox/src/backend/snapshots.rs:142-153`
-  (`snapshots_by_name`), `:162-164` (`matches_identity`), and its callers:
-  inventory at `:27-33`, create at `:65`, recovery at `:93-99`, and
-  inspection at `:125`.
+- **Location:** `crates/sandbox-instabox/src/control/snapshots.rs:27-86`
+  (`Snapshot`, `SnapshotStatus`, and `SnapshotList`) and `:155-158`
+  (`list`), `crates/sandbox-instabox/src/backend/snapshots.rs:153-164`
+  (`snapshots_by_name`), `:173-175` (`matches_identity`), and its callers:
+  inventory at `:27-33`, create at `:65-68`, recovery at `:100-109`, and
+  inspection at `:135`.
 - **Reason:** The case needs a malformed or newer InstaBox reply, and the
   current code already prevents a wrong adoption.
 
@@ -70,16 +70,16 @@
     does not decode or has an ID that `valid_snapshot_id` rejects, and when
     a row has no readable `name`. Ignore every other field of the rows with
     other names. Move the ID test out of `matches_identity` into the create
-    check at `:65`, so that `matches_identity` compares only identity
+    check at `:65-68`, so that `matches_identity` compares only identity
     fields. Inspection stays safe, because it validates the requested ID
-    (`:115`) and compares it (`:123`). Add to the inventory test
+    (`:125`) and compares it (`:133`). Add to the inventory test
     `snapshot_absence_remains_in_progress_and_inventory_is_empty` and to the
     recovery test `snapshot_recovery_fences_wrong_sources_and_multiple_matches`
-    (`crates/sandbox-instabox/tests/instabox_control/snapshot_recovery_tests.rs:23`
-    and `:50`) a same-name row with a bad ID, and a row with another name and
+    (`crates/sandbox-instabox/tests/instabox_control/snapshot_recovery_tests.rs:24`
+    and `:51`) a same-name row with a bad ID, and a row with another name and
     an unknown status; expect `BackendUnavailable` for the first and a normal
     result for the second. Cost: the public `InstaboxControlApi::list_snapshots`
-    (`crates/sandbox-instabox/src/control/api.rs:43`) must take the name or
+    (`crates/sandbox-instabox/src/control/api.rs:45`) must take the name or
     return partly decoded rows, so its mock changes too; two more test cases;
     and the create check must keep its ID test. Effort: Small.
 - **Left out:** Skipping a bad same-name row can hide a second candidate or
@@ -91,7 +91,7 @@
 - **Wider fix:** D, because one helper classifies the rows for both callers.
 - **Previous examples:** E2B returns retryable unavailability for an
   unusable ID on every row of its page before it filters snapshots by name
-  (`crates/sandbox-e2b/src/control/pagination.rs:72-75`). That is the rule of
+  (`crates/sandbox-e2b/src/control/pagination.rs:76-79`). That is the rule of
   option B, but E2B reads source-scoped pages, so its check meets no row of
   another source. InstaBox lists the whole workspace, so D limits the check
   to the rows with the name.

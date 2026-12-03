@@ -46,10 +46,10 @@ async fn pause(
     if lifetime != Some(SandboxLifetime::IdleAutoPause) {
         return Err(mapping::backend_unavailable(backend.config.backend_id()));
     }
+    let state = backend.observed_state(&machine, lifetime).await?;
     if is_suspended(&machine, lifetime) {
-        return Ok(mapping::sandbox(machine));
+        return Ok(mapping::sandbox(machine, state));
     }
-    let state = mapping::sandbox_state(&machine, lifetime);
     if state != SandboxState::Ready {
         return Err(Error::SandboxStateConflict { state });
     }
@@ -60,12 +60,11 @@ async fn pause(
     )?;
     let observed = read_until_suspension_settles(backend, id).await?;
     let lifetime = identity::lifetime(&observed.metadata);
+    let state = backend.observed_state(&observed, lifetime).await?;
     if !is_suspended(&observed, lifetime) {
-        return Err(Error::SandboxStateConflict {
-            state: mapping::sandbox_state(&observed, lifetime),
-        });
+        return Err(Error::SandboxStateConflict { state });
     }
-    Ok(mapping::sandbox(observed))
+    Ok(mapping::sandbox(observed, state))
 }
 
 async fn resume(
@@ -75,9 +74,9 @@ async fn resume(
 ) -> Result<BackendSandbox> {
     let machine = read_until_suspension_settles(backend, id).await?;
     let lifetime = identity::lifetime(&machine.metadata);
-    let state = mapping::sandbox_state(&machine, lifetime);
+    let state = backend.observed_state(&machine, lifetime).await?;
     if state == SandboxState::Ready {
-        return Ok(mapping::sandbox(machine));
+        return Ok(mapping::sandbox(machine, state));
     }
     if lifetime != Some(SandboxLifetime::IdleAutoPause) {
         return Err(Error::SandboxStateConflict { state });
@@ -131,9 +130,9 @@ async fn read_until_ready(
     loop {
         let machine = backend.read_machine(id).await?;
         let lifetime = identity::lifetime(&machine.metadata);
-        let state = mapping::sandbox_state(&machine, lifetime);
+        let state = backend.observed_state(&machine, lifetime).await?;
         if state == SandboxState::Ready {
-            return Ok(mapping::sandbox(machine));
+            return Ok(mapping::sandbox(machine, state));
         }
         if lifetime != Some(SandboxLifetime::IdleAutoPause)
             || !(state == SandboxState::Creating

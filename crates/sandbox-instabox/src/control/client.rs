@@ -23,7 +23,7 @@ use super::{
     creation::{self, CreateMachineRequest},
     deletion, inventory,
     machine::{Machine, MachineMetadata},
-    operation::Operation,
+    operation::{MachineLogOperation, MachineLogs, Operation},
     payload,
     snapshots::{self, Snapshot},
     transition::{self, Transition},
@@ -68,6 +68,14 @@ impl InstaboxControlApi for ReqwestInstaboxControlApi {
             return Err(Error::InvalidResponse);
         }
         Ok(machine)
+    }
+
+    async fn recent_machine_operations(&self, id: &str) -> Result<Vec<MachineLogOperation>> {
+        let logs: MachineLogs = self.read(InstaboxRoute::MachineLogs(id.to_owned())).await?;
+        if logs.machine_id != id {
+            return Err(Error::InvalidResponse);
+        }
+        Ok(logs.operations)
     }
 
     async fn get_operation(&self, id: &str, wait: u8) -> Result<Operation> {

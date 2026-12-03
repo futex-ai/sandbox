@@ -6,7 +6,7 @@
 - **Added:** 2026-11-30, from the branch
   `calummoore/boat-adapter-capability-parity-v3l7`, a problem outside the
   scope that the finding check of final review round 1 finding 204 found.
-- **Location:** `crates/sandbox-e2b/README.md:346-359`,
+- **Location:** `crates/sandbox-e2b/README.md:349-362`,
   `crates/sandbox-e2b/tests/live_e2b.rs:75-80`.
 - **Reason:** These lines are unchanged since `origin/main`, and the branch
   that found the gap fixed only the Boat README.
@@ -18,7 +18,7 @@
     separate template release project builds. `E2B_SCREEN_TEMPLATE_ID`
     names one for the live screen test.
 - **Background:**
-  - The README gives three live commands (`crates/sandbox-e2b/README.md:348-359`).
+  - The README gives three live commands (`crates/sandbox-e2b/README.md:351-362`).
     The general command runs every ignored test of the `live_e2b` target:
     `E2B_API_KEY=... cargo test -p sandbox-e2b --features live-e2b --test live_e2b -- --ignored`.
     The third command runs `live_e2b_private_screen_bridges` with
@@ -68,7 +68,7 @@
   README.
 - **Related:** `plans/follow-ups/docs-miss-decisions-in-force.md`: the same
   file, `crates/sandbox-e2b/README.md`. That item adds a sentence after the
-  `private_tempdir` paragraph, which is now at lines 340-344, directly before
+  `private_tempdir` paragraph, which is now at lines 343-347, directly before
   the live commands that option A here changes. Make both changes in one
   branch, or rebase the second one.
 - **Recommendation:** A. It matches the Boat README, keeps the general run

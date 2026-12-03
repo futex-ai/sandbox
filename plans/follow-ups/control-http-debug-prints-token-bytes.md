@@ -43,8 +43,8 @@
     bodies at `types.rs:109-152` hold a template ID, non-secret metadata,
     network rules, timeouts, and a snapshot name.
   - The list queries hold the metadata filter, the page size, and the page
-    cursor, at `crates/sandbox-e2b/src/control/pagination.rs:30-34`, `:63-67`,
-    and `:96-100`. The path of a request can hold the provider sandbox ID, for
+    cursor, at `crates/sandbox-e2b/src/control/pagination.rs:31-35`, `:67-71`,
+    and `:100-104`. The path of a request can hold the provider sandbox ID, for
     example `/sandboxes/{id}/connect`.
   - The rule. `docs/e2b-adapter.md:174-176` says: "Access tokens and
     private-traffic credentials stay inside call-local types and are redacted

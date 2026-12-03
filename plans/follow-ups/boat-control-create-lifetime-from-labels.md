@@ -160,7 +160,7 @@
   InstaBox adapter also reads the lifetime from its own labels. It now also
   requires the provider-reported deadline and idle settings of a one-shot
   machine before it reports the machine as usable
-  (`crates/sandbox-instabox/src/backend/mapping.rs:88-102`).
+  (`crates/sandbox-instabox/src/backend/mapping.rs:87-101`).
 - **Related:**
   - `plans/follow-ups/boat-create-identity-uses-current-config.md`: the same
     type and matcher. Option C gives its durable identity a typed lifetime.

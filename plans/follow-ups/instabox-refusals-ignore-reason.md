@@ -7,12 +7,12 @@
   finding 18. Narrowed on 2026-12-03 in the branch
   `calummoore/instabox-shared-types-and-control-fixes-hp8m`, which built the
   abuse-lock part of decision 18 of `plans/instabox-adapter.md`.
-- **Location:** `crates/sandbox-instabox/src/control/refusal.rs:17-54`
-  (`start_refusal`, with the `429` codes at `:31`, `:36`, and `:37`),
+- **Location:** `crates/sandbox-instabox/src/control/refusal.rs:14-51`
+  (`start_refusal`, with the `429` codes at `:28`, `:33`, and `:34`),
   `crates/sandbox-instabox/src/control/payload.rs:18`
   (`InstaboxProviderError.reason`), and two places of
-  `docs/instabox-adapter.md`: the status line at `:3-6` and the refusal
-  table row at `:182`.
+  `docs/instabox-adapter.md`: the status line at `:3-5` and the refusal
+  table row at `:180`.
 - **Reason:** Only a live run that reaches the daily cap can show the code
   of its refusal, and that run needs an owner or admin setting and paid
   extra starts.
@@ -33,12 +33,12 @@
     InstaBox API, with a key in `INSTABOX_API_KEY`.
 - **Background:**
   - The adapter maps each InstaBox refusal of a create or a resume by its
-    HTTP status and `code` (`control/refusal.rs:17-54`). A `429 rate_limited`
+    HTTP status and `code` (`control/refusal.rs:14-51`). A `429 rate_limited`
     gives the temporary refusal `RateLimited` with the supplied retry timing,
-    whatever its `reason` (`:31`). A `429 concurrency_limit` gives
-    `AccountConcurrencyLimit` (`:36`), and a `429 quota_exceeded` gives
-    `UnspecifiedAccountQuota` (`:37`). Every other `429` code leaves a create
-    delivery-ambiguous, so recovery reads run (`:48`).
+    whatever its `reason` (`:28`). A `429 concurrency_limit` gives
+    `AccountConcurrencyLimit` (`:33`), and a `429 quota_exceeded` gives
+    `UnspecifiedAccountQuota` (`:34`). Every other `429` code leaves a create
+    delivery-ambiguous, so recovery reads run (`:45`).
   - For a create's `429 rate_limited`, `reason` names the quota:
     `creates_per_day`, `starts_per_day`, `starts_per_hour`, or
     `starts_per_minute`. Each one already gives `RateLimited` with its
@@ -61,8 +61,8 @@
     then it refuses and charges nothing.
   - `docs/instabox-adapter.md` requires a `429` with the reason
     `extra_starts_daily_cap` to give `RateLimited` and to keep
-    `retryAfterSeconds` or `Retry-After` (`:182`). It also says that the
-    `reason` decides a result where the contract names a reason (`:38-39`).
+    `retryAfterSeconds` or `Retry-After` (`:180`). It also says that the
+    `reason` decides a result where the contract names a reason (`:36-37`).
     Its status line names the daily start cap as not built yet.
   - On 3 December 2026 the user chose option B: a shared refusal reason for
     a provider abuse lock, and a live run that confirms the code of the
@@ -73,33 +73,33 @@
     `AbuseLock` exists (`crates/sandbox-interface/src/start_refusal.rs:66`).
     A resume refused with `409 machine_cooldown` gives `AbuseLock` when its
     `reason` starts with `abuse_`, and `RateLimited` otherwise, with the
-    supplied timing (`control/refusal.rs:57-81`). The test
+    supplied timing (`control/refusal.rs:54-78`). The test
     `resume_cooldown_keeps_body_or_header_retry_timing`
     (`crates/sandbox-instabox/tests/instabox_control/resumable_error_tests.rs:23-54`)
     pins both results, for an immediate refusal and for a failed resume
     operation. `docs/instabox-runtime.md` states this rule.
   - The OpenAPI document ties the daily start cap to a create. A resume
-    reaches `start_refusal` only through `control/refusal.rs:79`. A failed
-    resume operation maps only the codes that `control/refusal.rs:85-101`
+    reaches `start_refusal` only through `control/refusal.rs:76`. A failed
+    resume operation maps only the codes that `control/refusal.rs:82-98`
     lists. An unlisted code gives retryable `BackendUnavailable`
     (`control/transition.rs:122`).
   - The create refusal test `capacity_and_start_limit_codes_keep_their_typed_reasons`
-    (`crates/sandbox-instabox/tests/instabox_control/refusal_tests.rs:13-68`)
+    (`crates/sandbox-instabox/tests/instabox_control/refusal_tests.rs:17-72`)
     sends no `reason`. Its helper `provider_error`
-    (`crates/sandbox-instabox/tests/instabox_control/support/state.rs:116-122`)
+    (`crates/sandbox-instabox/tests/instabox_control/support/state.rs:117-123`)
     has no `reason` parameter. `resumable_error_tests.rs:31-37` already sends
     `extra_starts_daily_cap` as a `machine_cooldown` reason and expects
     `RateLimited`.
   - No live InstaBox test exists yet. The `live-instabox` feature
     (`crates/sandbox-instabox/Cargo.toml:9`) compiles the live tests. Each
     live test is also `#[ignore]` and reads `INSTABOX_API_KEY`
-    (`crates/sandbox-instabox/README.md:214-215`).
+    (`crates/sandbox-instabox/README.md:222-223`).
 - **Problem:** Nobody has seen the daily-cap refusal, so its code is
   unknown. The adapter gives `RateLimited` for it only when the code is
-  `rate_limited` (`control/refusal.rs:31`). With `concurrency_limit` it
-  gives `AccountConcurrencyLimit` (`:36`), and with `quota_exceeded` it
-  gives `UnspecifiedAccountQuota` (`:37`). With any other code the create is
-  delivery-ambiguous (`:48`).
+  `rate_limited` (`control/refusal.rs:28`). With `concurrency_limit` it
+  gives `AccountConcurrencyLimit` (`:33`), and with `quota_exceeded` it
+  gives `UnspecifiedAccountQuota` (`:34`). With any other code the create is
+  delivery-ambiguous (`:45`).
 - **Impact if no action:** A daily spend cap can look like a concurrency
   limit or an unspecified account quota. It can also keep a refused create
   in recovery until the caller's bound ends. The caller then gets a wrong
@@ -132,18 +132,18 @@
 - **Left out:**
   - Copying `reason` or `message` into the error text couples callers to
     provider words, and the protocol doc says that the adapter never copies
-    `message` (`docs/instabox-adapter.md:39-40`).
+    `message` (`docs/instabox-adapter.md:37-38`).
   - A billing refusal for a cap on spending breaks the `RateLimited`
-    requirement of the refusal table (`docs/instabox-adapter.md:182`), which
+    requirement of the refusal table (`docs/instabox-adapter.md:180`), which
     the choice of 3 December 2026 set.
 - **Wider fix:** None. The rule that a named `reason` decides the result is
-  already in force (`docs/instabox-adapter.md:38-39`).
+  already in force (`docs/instabox-adapter.md:36-37`).
 - **Previous examples:** `429 quota_exceeded` also covers several limits and
   names the limit only in `message`. The shared reason
   `UnspecifiedAccountQuota`
   (`crates/sandbox-interface/src/start_refusal.rs:63-64`) now carries it for
-  a create (`control/refusal.rs:37`), a resume, and a capture
-  (`crates/sandbox-instabox/src/control/snapshots.rs:114-117`).
+  a create (`control/refusal.rs:34`), a resume, and a capture
+  (`crates/sandbox-instabox/src/control/snapshots.rs:147-150`).
 - **Related:**
   - `plans/follow-ups/instabox-pause-retries-after-concurrent-stop.md`
     changes the dispatch loop of `control/transition.rs`. A resume also uses

@@ -11,10 +11,10 @@
 - **Location:** `crates/sandbox-boat/src/backend/mapping.rs:35-58`,
   `crates/sandbox-boat/src/backend/capacity.rs:11-37`,
   `crates/sandbox-boat/src/backend/configured.rs:31-35`,
-  `crates/sandbox-boat/src/control/client.rs:110-128`,
+  `crates/sandbox-boat/src/control/client.rs:114-132`,
   `crates/sandbox-boat/src/control/acknowledgment.rs:27-41`.
 - **Reason:** The review fixed the stop-record case directly, and this wider
-  fix changes 19 calls in 10 files for a rare provider reply.
+  fix changes 20 calls in 10 files for a rare provider reply.
 
 - **Terms:**
   - **`control_result`:** the helper at
@@ -34,13 +34,13 @@
     `control/acknowledgment.rs:36-41`. Its callers are these:
     - Resume and `PATCH` at `control/lifecycle.rs:49` and `:88`.
     - Stop at `control/stop.rs:91`, and port hosting at `control/host.rs:91`.
-    - The snapshot save at `control/snapshots.rs:61`.
+    - The snapshot save at `control/snapshots.rs:94`.
   - `control_result` takes `resource: Option<ResourceKind>`. It maps
     `NotFound` to `Error::NotFound`, and it uses `Sandbox` when the caller
     passes `None`, at `mapping.rs:42-44`. The same default is on
     `origin/main`.
-  - The helper has 19 calls under `crates/sandbox-boat/src/backend/`:
-    - `snapshots.rs` lines 42, 62, 86, and 146.
+  - The helper has 20 calls under `crates/sandbox-boat/src/backend/`:
+    - `snapshots.rs` lines 25, 49, 69, 93, and 179.
     - `configured.rs` line 31, and `capacity.rs` lines 12 and 24.
     - `ingress.rs` line 79, `resumable_stop.rs` lines 50 and 84, and
       `resumable.rs` line 70.
@@ -53,7 +53,7 @@
     internal error.
   - `SandboxAccountCapacity::account_capacity` calls `capacity::offers`, at
     `capabilities.rs:84-87`. `offers` reads `GET /limits` through
-    `control/client.rs:110-128`.
+    `control/client.rs:114-132`.
   - The review found the same default at the stop-record route. There, a 404
     means "no record yet", but pause reported a missing sandbox. The direct
     fix now handles that 404 before `control_result`, at
@@ -83,7 +83,7 @@
     - `control_result` takes a required value that states what a 404
       proves: a named `ResourceKind`, or nothing. "Nothing" maps a 404 to
       `BackendUnavailable`.
-    - Update the 19 calls. The capacity and construction calls pass
+    - Update the 20 calls. The capacity and construction calls pass
       "nothing".
     - Decide the meaning of each other route again, for reads and for
       mutations. Boat's OpenAPI file, read on 2026-11-28, gives every 404 the
@@ -91,21 +91,23 @@
       the resource. Only one 404 has a documented code: a create from a wrong
       or revoked share code returns `404 snapshot_not_found`. It lists no 404
       for `GET /limits` or `GET /sandboxes`.
-    - The 16 calls that pass a resource, with their routes:
-      - The path names only the sandbox: `snapshots.rs:42`,
+    - The 17 calls that pass a resource, with their routes:
+      - The path names only the sandbox: `snapshots.rs:49`,
         `access_gate.rs:180`, and `capabilities.rs:32` (`GET /sandboxes/{id}`),
         `access_gate.rs:76` (`PATCH`), `capabilities.rs:39` (`DELETE`),
         `resumable_stop.rs:50` (`POST /stop`), `resumable.rs:70`
         (`POST /resume`), and `ingress.rs:79` (`POST /host`). They pass
         `Sandbox`, which fits the path.
       - The request names another resource than the call passes:
-        `snapshots.rs:86`, the save `POST /saved-snapshots`, passes
+        `snapshots.rs:93`, the save `POST /saved-snapshots`, passes
         `Snapshot`, but its request names a source sandbox.
       - Boat documents no 404: `lifecycle.rs:47` and `lifecycle.rs:88`, the
         label lists `GET /sandboxes`. They pass `Sandbox`, so they would pass
-        "nothing" under B.
-      - The call sees no 404: `snapshots.rs:62` maps a local
-        `SnapshotCaptureDisabled`. `snapshots.rs:146` and
+        "nothing" under B. `snapshots.rs:25`, the saved-snapshot list
+        `GET /saved-snapshots?namePrefix=` of inventory, passes `Snapshot`, so
+        it would pass "nothing" under B too.
+      - The call sees no 404: `snapshots.rs:69` maps a local
+        `SnapshotCaptureDisabled`. `snapshots.rs:179` and
         `resumable_stop.rs:84` handle the 404 before the call. `mapping.rs:25`
         serves the create, which turns every reply that is not 202 into a
         typed refusal or `DeliveryAmbiguous`
@@ -174,5 +176,5 @@
 - **Recommendation:** B. It removes the default that caused the stop-record
   defect and the capacity defect, with no public API change. C protects the
   codebase best, but it needs the user.
-- **Action:** fix after merge, apply B, because it changes 19 calls in 10
+- **Action:** fix after merge, apply B, because it changes 20 calls in 10
   files for a rare provider reply, and the stop-record case is already fixed.

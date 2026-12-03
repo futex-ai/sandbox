@@ -10,7 +10,7 @@ use super::{
     account::{AccountPlan, AllowedMachineSpec},
     creation::CreateMachineRequest,
     machine::{Machine, MachineMetadata},
-    operation::Operation,
+    operation::{MachineLogOperation, Operation},
     snapshots::Snapshot,
 };
 
@@ -24,6 +24,8 @@ pub trait InstaboxControlApi: Send + Sync {
     async fn list_machines(&self, metadata: MachineMetadata) -> Result<Vec<Machine>>;
     /// Reads a machine by provider ID or machine name.
     async fn get_machine(&self, id_or_name: &str) -> Result<Machine>;
+    /// Reads the machine's recent operations in provider order, oldest first.
+    async fn recent_machine_operations(&self, id: &str) -> Result<Vec<MachineLogOperation>>;
     /// Reads operation progress with a wait from 0 to 30 whole seconds.
     async fn get_operation(&self, id: &str, wait: u8) -> Result<Operation>;
     /// Suspends one machine and confirms operation completion by the deadline.

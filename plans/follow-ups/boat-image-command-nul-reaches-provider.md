@@ -36,7 +36,7 @@
     (`images.rs:48`).
 - **Background:**
   - `docs/boat-runtime.md:216-217` says: "Every image command is validated
-    before provider access." `crates/sandbox-boat/README.md:244-245` says
+    before provider access." `crates/sandbox-boat/README.md:251-252` says
     that `prepare_image` validates every staged file and command before
     provider access.
   - `ImagePhaseRequest::new` (`image_phase.rs:52-88`) validates each image
@@ -102,7 +102,7 @@
     `TextTooLarge` name a size or an empty field. `InvalidProcessRunContext`
     names the working directory or the environment. `ImageSetupFailed` and
     `ImageVerificationFailed` report a command that exited unsuccessfully
-    (`crates/sandbox-interface/src/error.rs:238-255`), and
+    (`crates/sandbox-interface/src/error.rs:241-258`), and
     `with_retained_source` attaches the retained source to them
     (`images.rs:67-84`). A refused command never runs.
   - The `Error` enum has no `#[non_exhaustive]` attribute
