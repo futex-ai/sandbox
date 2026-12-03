@@ -22,6 +22,7 @@ use super::{
     api::InstaboxControlApi,
     creation::{self, CreateMachineRequest},
     deletion, inventory,
+    logs::MachineLogs,
     machine::{Machine, MachineMetadata},
     operation::Operation,
     payload,
@@ -68,6 +69,10 @@ impl InstaboxControlApi for ReqwestInstaboxControlApi {
             return Err(Error::InvalidResponse);
         }
         Ok(machine)
+    }
+
+    async fn machine_logs(&self, id: &str) -> Result<MachineLogs> {
+        self.read(InstaboxRoute::MachineLogs(id.to_owned())).await
     }
 
     async fn get_operation(&self, id: &str, wait: u8) -> Result<Operation> {

@@ -1,0 +1,56 @@
+//! Exact machine and lifetime checks before the first runtime request.
+
+use sandbox_interface::{Error, ProviderRef, Result, SandboxState};
+use tokio::time::{Instant, timeout_at};
+
+use crate::{control::machine::MachineState, trusted_runtime::layout};
+
+use super::{configured::InstaboxSandboxBackend, identity, mapping, wake};
+
+/// Machine identity and validated controller account used by trusted attempts.
+pub(crate) struct RuntimeAccess {
+    pub(crate) machine: String,
+    pub(crate) controller: String,
+}
+
+impl InstaboxSandboxBackend {
+    /// Checks runtime availability without changing the machine's lifetime.
+    pub(crate) async fn open_runtime(
+        &self,
+        provider_ref: &ProviderRef,
+        deadline: Instant,
+    ) -> Result<Option<RuntimeAccess>> {
+        if Instant::now() >= deadline {
+            return Ok(None);
+        }
+        let result = timeout_at(deadline, self.check_runtime(provider_ref.as_str())).await;
+        match result {
+            Ok(result) if Instant::now() < deadline => result.map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    async fn check_runtime(&self, id: &str) -> Result<RuntimeAccess> {
+        let machine = self.read_machine(id).await?;
+        let lifetime = identity::lifetime(&machine.metadata);
+        let wake = wake::read(self.control.as_ref(), &machine, lifetime, true).await;
+        let state = mapping::sandbox_state_with_wake(&machine, lifetime, wake);
+        let wakes = state == SandboxState::Paused
+            && machine.state == MachineState::Suspended
+            && wake == wake::Wake::Suspended;
+        if state != SandboxState::Ready && !wakes {
+            return Err(Error::SandboxStateConflict { state });
+        }
+        if let Err(source) = layout::layout(&machine.guest_user) {
+            return Err(Error::internal_with(source, "InstaBox runtime layout"));
+        }
+        Ok(RuntimeAccess {
+            machine: machine.id,
+            controller: machine.guest_user,
+        })
+    }
+
+    pub(crate) fn runtime_unavailable(&self) -> Error {
+        mapping::backend_unavailable(self.config.backend_id())
+    }
+}

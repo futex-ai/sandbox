@@ -49,9 +49,9 @@ pub trait InstaboxHttpTransport: Send + Sync {
 
 /// Bounded reqwest transport with account credentials outside the workload.
 pub struct ReqwestInstaboxHttpTransport {
-    client: Client,
-    origin: String,
-    api_key: header::HeaderValue,
+    pub(super) client: Client,
+    pub(super) origin: String,
+    pub(super) api_key: header::HeaderValue,
     settings: InstaboxHttpSettings,
 }
 

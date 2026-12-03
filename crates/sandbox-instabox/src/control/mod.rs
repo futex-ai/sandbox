@@ -7,6 +7,7 @@ pub mod client;
 pub mod creation;
 mod deletion;
 mod inventory;
+pub mod logs;
 pub mod machine;
 pub mod operation;
 pub mod payload;

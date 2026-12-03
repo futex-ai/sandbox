@@ -1,0 +1,165 @@
+//! Independent provider reader, output arrival time, and cleanup observations.
+
+use futures_util::StreamExt;
+use sandbox_interface::{ProcessStreamEvent, ProcessStreamOutcome};
+use tokio::{
+    sync::{mpsc::Sender, watch},
+    time::Instant,
+};
+
+use crate::trusted_runtime::attempt::Attempt;
+
+use super::{
+    framing::{Batch, Connection, TerminalFrame, Workload},
+    launch::LaunchLease,
+    settings::{Counts, Observation, Settings},
+    wait::Boundary,
+};
+
+pub(super) struct Terminal {
+    pub(super) outcome: ProcessStreamOutcome,
+    pub(super) prefix: Option<ProcessStreamEvent>,
+}
+
+pub(super) struct Reader {
+    pub(super) attempt: Attempt,
+    pub(super) launch: LaunchLease,
+    pub(super) settings: Settings,
+    pub(super) staged: Sender<ProcessStreamEvent>,
+    pub(super) consumer: Sender<ProcessStreamEvent>,
+    pub(super) observed: watch::Sender<Observation>,
+    pub(super) idle: Instant,
+    pub(super) dropped: Option<Instant>,
+    pub(super) polled: bool,
+    pub(super) prefix: Option<ProcessStreamEvent>,
+    pub(super) acknowledged: bool,
+}
+
+type Step<T> = std::result::Result<T, ProcessStreamOutcome>;
+
+impl Reader {
+    pub(super) async fn read(&mut self) -> ProcessStreamOutcome {
+        match self.read_to_end().await {
+            Ok(()) => ProcessStreamOutcome::Completed,
+            Err(outcome) => outcome,
+        }
+    }
+
+    async fn read_to_end(&mut self) -> Step<()> {
+        if self.consumer.is_closed() {
+            return Err(ProcessStreamOutcome::TransportFailure);
+        }
+        let attempt = self.attempt.clone();
+        let launch = attempt.supervise();
+        tokio::pin!(launch);
+        if !self
+            .wait(launch.as_mut(), Boundary::Provider)
+            .await?
+            .succeeded()
+        {
+            return Err(ProcessStreamOutcome::TransportFailure);
+        }
+        let mut workload = Workload::new(attempt.id.clone());
+        let mut counts = Counts::new();
+        let mut offset = 0;
+        loop {
+            let opening = attempt.attach(offset);
+            tokio::pin!(opening);
+            let mut stream = self.wait(opening.as_mut(), Boundary::Provider).await?;
+            let mut connection = Connection::new(&attempt.id, offset);
+            loop {
+                let next = async {
+                    let result = stream.next().await.transpose();
+                    attempt.classify(result)
+                };
+                tokio::pin!(next);
+                let Some(bytes) = self.wait(next.as_mut(), Boundary::Provider).await? else {
+                    break;
+                };
+                let arrived = Instant::now();
+                let mut bytes = bytes.as_slice();
+                while !bytes.is_empty() {
+                    let batch = match connection.next(&mut bytes, &mut workload) {
+                        Ok(batch) => batch,
+                        Err(_) => return Err(ProcessStreamOutcome::TransportFailure),
+                    };
+                    self.deliver(batch, arrived, &mut counts).await?;
+                }
+            }
+            match connection.finish() {
+                Ok(TerminalFrame::End) if self.acknowledged => return Ok(()),
+                Ok(TerminalFrame::Reconnect) if !self.launch.armed() => {
+                    offset = connection.offset();
+                }
+                _ => return Err(ProcessStreamOutcome::TransportFailure),
+            }
+        }
+    }
+
+    async fn deliver(&mut self, batch: Batch, arrived: Instant, counts: &mut Counts) -> Step<()> {
+        self.observed.send_modify(|value| {
+            for event in &batch.events {
+                match event {
+                    ProcessStreamEvent::Started { pid } if value.pid.is_none() => {
+                        value.pid = Some(*pid);
+                    }
+                    ProcessStreamEvent::Exited { .. } if value.pid.is_some() => {
+                        value.ended = true;
+                    }
+                    _ => (),
+                }
+            }
+        });
+        for mut event in batch.events {
+            if matches!(&event, ProcessStreamEvent::Stdout(b) | ProcessStreamEvent::Stderr(b) if !b.is_empty())
+            {
+                let Some(idle) = arrived.checked_add(self.settings.idle_timeout) else {
+                    return Err(ProcessStreamOutcome::TransportFailure);
+                };
+                self.idle = idle;
+            }
+            if let Some(outcome) = counts.capture(&mut event, &self.settings) {
+                self.prefix = Some(event);
+                return Err(outcome);
+            }
+            if self.staged.try_send(event).is_err() {
+                return Err(ProcessStreamOutcome::ConsumerBackpressure);
+            }
+            tokio::task::yield_now().await;
+        }
+        if batch.failure {
+            return Err(ProcessStreamOutcome::TransportFailure);
+        }
+        if batch.live && self.launch.armed() {
+            self.release().await?;
+        }
+        if batch.success {
+            let attempt = self.attempt.clone();
+            let ack = attempt.run("ack");
+            tokio::pin!(ack);
+            match self.wait(ack.as_mut(), Boundary::Provider).await {
+                Ok(output) if output.succeeded() => self.acknowledged = true,
+                _ => return Err(ProcessStreamOutcome::TransportFailure),
+            }
+        }
+        Ok(())
+    }
+
+    async fn release(&mut self) -> Step<()> {
+        if self.consumer.is_closed() {
+            return Err(ProcessStreamOutcome::TransportFailure);
+        }
+        let mut lease = self.launch.take();
+        let result = {
+            let release = lease.release();
+            tokio::pin!(release);
+            self.wait(release.as_mut(), Boundary::Release).await
+        };
+        self.launch = lease;
+        if result?.succeeded() {
+            Ok(())
+        } else {
+            Err(ProcessStreamOutcome::TransportFailure)
+        }
+    }
+}

@@ -2,6 +2,7 @@
 
 mod account;
 mod bootstrap_tests;
+mod detached_process_tests;
 mod file_tests;
 mod fixture;
 mod helper_sources;

@@ -4,7 +4,7 @@ use serde_json::json;
 use url::Url;
 
 use super::{
-    machines, resumable, snapshots,
+    machines, resumable, runtime_routes, snapshots,
     state::{State, error},
     wire::{CapturedRequest, Reply},
 };
@@ -47,7 +47,11 @@ fn dispatch(state: &mut State, request: &CapturedRequest) -> Reply {
             }),
         ),
         ("GET", _) if path.starts_with("/v1/machines/") => {
-            machines::get(state, &path["/v1/machines/".len()..])
+            let target = &path["/v1/machines/".len()..];
+            match target.strip_suffix("/logs") {
+                Some(id) => runtime_routes::logs(state, id, &url),
+                None => machines::get(state, target),
+            }
         }
         ("DELETE", _) if path.starts_with("/v1/machines/") => {
             machines::delete(state, request, &path["/v1/machines/".len()..])
@@ -73,6 +77,7 @@ fn post_machine(state: &mut State, request: &CapturedRequest, path: &str) -> Rep
         Some((id, "suspend")) => resumable::suspend(state, request, id),
         Some((id, "resume")) => resumable::resume(state, request, id),
         Some((id, "snapshots")) => snapshots::create(state, request, id),
+        Some((id, "exec")) => runtime_routes::exec(state, request, id),
         _ => error(404, "not_found"),
     }
 }

@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import time
+import uuid
 
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
@@ -85,12 +86,14 @@ def write_at(directory, name, value, uid=0, gid=0):
         os.fsync(directory)
 
 
-def emit(kind, **fields):
+def emit(kind, *, output=1, maximum=None, **fields):
     value = {'version': 1, 'attempt': attempt, 'kind': kind, **fields}
     data = json.dumps(value, separators=(',', ':'), ensure_ascii=True).encode('ascii') + b'\n'
+    if maximum is not None and os.fstat(output).st_size + len(data) > maximum:
+        raise ValueError()
     view = memoryview(data)
     while view:
-        view = view[os.write(1, view):]
+        view = view[os.write(output, view):]
 
 
 def marker(name):
@@ -118,10 +121,18 @@ def wait_marker(name, until):
         time.sleep(0.01)
 
 
-def child_identity(pid):
+def process_stat(pid):
     with open('/proc/' + str(pid) + '/stat', 'rb') as source:
-        fields = source.read(65536).rsplit(b') ', 1)[1].split()
-    return fields[19].decode('ascii')
+        return source.read(65536).rsplit(b') ', 1)[1].split()
+
+
+def child_identity(pid):
+    return process_stat(pid)[19].decode('ascii')
+
+
+def process_boot_id():
+    with open(boot_id_path, encoding='ascii') as source:
+        return str(uuid.UUID(source.read(64).strip()))
 
 
 @contextlib.contextmanager
@@ -139,26 +150,28 @@ def child_lock():
 
 
 def terminate_group():
+    """Return whether the supervisor can still finish on this boot."""
     with child_lock():
         try:
             identity = json.loads(read_file_at(state_fd, 'child.json', 1024))
         except FileNotFoundError:
             publish('cancel')
-            return
-        if marker('ended'):
-            return
+            return True
         pid = identity['pid']
+        if identity['attempt'] != attempt or pid <= 0:
+            raise ValueError()
+        if identity['boot_id'] != process_boot_id():
+            return False
+        if marker('ended'):
+            return True
         try:
-            current = child_identity(pid)
+            fields = process_stat(pid)
             supervisor = child_identity(identity['supervisor'])
         except FileNotFoundError:
-            return
-        if (identity['attempt'] != attempt or pid <= 0 or current != identity['start']
-                or supervisor != identity['supervisor_start']):
-            raise ValueError()
-        with open('/proc/' + str(pid) + '/stat', 'rb') as source:
-            parent = int(source.read(65536).rsplit(b') ', 1)[1].split()[1])
-        if parent != identity['supervisor']:
+            return True
+        if (fields[19].decode('ascii') != identity['start']
+                or supervisor != identity['supervisor_start']
+                or int(fields[1]) != identity['supervisor']):
             raise ValueError()
         pidfd = os.pidfd_open(pid, 0)
         try:
@@ -167,6 +180,7 @@ def terminate_group():
             os.killpg(pid, signal.SIGKILL)
         finally:
             os.close(pidfd)
+        return True
 
 
 def clean_attempt():

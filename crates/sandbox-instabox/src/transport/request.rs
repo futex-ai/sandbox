@@ -41,6 +41,8 @@ pub enum InstaboxRoute {
     CreateMachine,
     /// Machine read by ID or name, or machine deletion by ID.
     Machine(String),
+    /// Recent operations for one machine ID, with one console line.
+    MachineLogs(String),
     /// Suspend by machine ID.
     SuspendMachine(String),
     /// Resume by machine ID.
@@ -137,6 +139,9 @@ impl InstaboxRoute {
                 format!("/machines/{value}")
             }
             (Self::Machine(id), Delete) if valid_machine_id(id) => format!("/machines/{id}"),
+            (Self::MachineLogs(id), Get) if valid_machine_id(id) => {
+                format!("/machines/{id}/logs?tail=1")
+            }
             (Self::SuspendMachine(id), Post) if valid_machine_id(id) => {
                 format!("/machines/{id}/suspend")
             }

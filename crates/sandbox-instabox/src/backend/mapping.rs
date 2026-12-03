@@ -9,7 +9,7 @@ use crate::{
     error::{Error as AdapterError, Result as AdapterResult},
 };
 
-use super::identity;
+use super::{identity, wake::Wake};
 
 pub(super) fn control_result<T>(
     result: AdapterResult<T>,
@@ -47,7 +47,11 @@ pub(super) fn backend_unavailable(backend_id: &str) -> Error {
 }
 
 pub(super) fn sandbox(machine: Machine) -> BackendSandbox {
-    let state = sandbox_state(&machine, identity::lifetime(&machine.metadata));
+    sandbox_with_wake(machine, Wake::No)
+}
+
+pub(super) fn sandbox_with_wake(machine: Machine, wake: Wake) -> BackendSandbox {
+    let state = sandbox_state_with_wake(&machine, identity::lifetime(&machine.metadata), wake);
     BackendSandbox {
         provider_ref: ProviderRef::new(machine.id),
         state,
@@ -55,16 +59,29 @@ pub(super) fn sandbox(machine: Machine) -> BackendSandbox {
 }
 
 pub(super) fn sandbox_state(machine: &Machine, lifetime: Option<SandboxLifetime>) -> SandboxState {
+    sandbox_state_with_wake(machine, lifetime, Wake::No)
+}
+
+pub(super) fn sandbox_state_with_wake(
+    machine: &Machine,
+    lifetime: Option<SandboxLifetime>,
+    wake: Wake,
+) -> SandboxState {
     let idle_auto_pause = lifetime == Some(SandboxLifetime::IdleAutoPause);
+    let one_shot = matches!(lifetime, Some(SandboxLifetime::OneShot { .. }));
     match machine.state {
         MachineState::Running if machine.runtime.ready => SandboxState::Ready,
         MachineState::Creating | MachineState::Starting | MachineState::Running => {
             SandboxState::Creating
         }
-        MachineState::Suspending | MachineState::Suspended if idle_auto_pause => {
+        MachineState::Suspending | MachineState::Suspended
+            if idle_auto_pause || (one_shot && wake == Wake::Suspended) =>
+        {
             SandboxState::Paused
         }
-        MachineState::Resuming if idle_auto_pause => SandboxState::Creating,
+        MachineState::Resuming if idle_auto_pause || (one_shot && wake == Wake::Resuming) => {
+            SandboxState::Creating
+        }
         MachineState::Stopping
         | MachineState::Stopped
         | MachineState::Suspending

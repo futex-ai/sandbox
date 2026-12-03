@@ -15,7 +15,7 @@ use crate::{
 use super::{
     configured::InstaboxSandboxBackend,
     identity::{self, CreateIdentity, CreateSize},
-    mapping, validation,
+    mapping, validation, wake,
 };
 
 #[async_trait]
@@ -62,7 +62,10 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
                 );
             }
         }
-        reconcile(candidates, &expected, self.config.backend_id())
+        let Some(machine) = reconcile(candidates, &expected, self.config.backend_id())? else {
+            return Ok(None);
+        };
+        Ok(Some(self.inspect_machine(machine).await))
     }
 
     async fn list_managed_sandboxes(
@@ -73,17 +76,21 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
         let machines = self
             .list_by_label(identity::DEPLOYMENT, deployment_id.clone())
             .await?;
-        Ok(machines
+        let mut inventory = Vec::new();
+        for machine in machines
             .into_iter()
             .filter(|machine| machine.metadata.get(identity::DEPLOYMENT) == Some(&deployment_id))
-            .map(managed)
-            .collect())
+        {
+            let lifetime = identity::lifetime(&machine.metadata);
+            let wake = wake::read(self.control.as_ref(), &machine, lifetime, false).await;
+            inventory.push(managed(machine, wake));
+        }
+        Ok(inventory)
     }
 
     async fn inspect_sandbox(&self, provider_ref: ProviderRef) -> Result<BackendSandbox> {
-        Ok(mapping::sandbox(
-            self.read_machine(provider_ref.as_str()).await?,
-        ))
+        let machine = self.read_machine(provider_ref.as_str()).await?;
+        Ok(self.inspect_machine(machine).await)
     }
 
     async fn destroy_sandbox(&self, provider_ref: ProviderRef) -> Result<()> {
@@ -96,6 +103,12 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
 }
 
 impl InstaboxSandboxBackend {
+    async fn inspect_machine(&self, machine: Machine) -> BackendSandbox {
+        let lifetime = identity::lifetime(&machine.metadata);
+        let wake = wake::read(self.control.as_ref(), &machine, lifetime, false).await;
+        mapping::sandbox_with_wake(machine, wake)
+    }
+
     /// Reads the exact machine ID before returning data used for a capability.
     pub(super) async fn read_machine(&self, id: &str) -> Result<Machine> {
         if !valid_machine_id(id) {
@@ -135,7 +148,7 @@ fn reconcile(
     mut candidates: Vec<Machine>,
     expected: &CreateIdentity<'_>,
     backend_id: &str,
-) -> Result<Option<BackendSandbox>> {
+) -> Result<Option<Machine>> {
     let Some(candidate) = candidates.last() else {
         return Ok(None);
     };
@@ -155,7 +168,7 @@ fn reconcile(
             "InstaBox recovery request identity conflicts",
         ));
     }
-    Ok(candidates.pop().map(mapping::sandbox))
+    Ok(candidates.pop())
 }
 
 fn matches_create_request(
@@ -205,10 +218,10 @@ fn matches_create_request(
         }))
 }
 
-fn managed(machine: Machine) -> BackendManagedSandbox {
+fn managed(machine: Machine, wake: wake::Wake) -> BackendManagedSandbox {
     let metadata = &machine.metadata;
     let lifetime = identity::lifetime(metadata);
-    let state = mapping::sandbox_state(&machine, lifetime);
+    let state = mapping::sandbox_state_with_wake(&machine, lifetime, wake);
     BackendManagedSandbox {
         provider_ref: ProviderRef::new(machine.id),
         state,

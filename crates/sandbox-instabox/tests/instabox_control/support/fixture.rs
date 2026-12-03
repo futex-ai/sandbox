@@ -13,6 +13,7 @@ use tokio::task::{JoinHandle, JoinSet};
 
 use super::{
     routes,
+    runtime_state::RuntimeState,
     state::{Override, State},
     tls,
     wire::{self, CapturedRequest, Reply},
@@ -93,10 +94,17 @@ impl Fixture {
 
     /// Builds the backend over the fixture's production HTTPS clients.
     pub(crate) fn backend(&self) -> InstaboxSandboxBackend {
-        InstaboxSandboxBackend::with_clients(
+        let transport = Arc::new(self.transport(Default::default()));
+        InstaboxSandboxBackend::with_runtime_transport(
             self.config("fixture-key"),
-            Arc::new(self.control(Default::default())),
+            Arc::new(ReqwestInstaboxControlApi::with_transport(transport.clone())),
+            transport,
         )
+    }
+
+    /// Inspects or updates one isolated runtime fixture.
+    pub(crate) fn runtime<R>(&self, update: impl FnOnce(&mut RuntimeState) -> R) -> R {
+        update(&mut self.state.lock().unwrap().runtime)
     }
 
     /// Overrides the next reply for an exact method and request target.

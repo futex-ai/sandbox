@@ -1475,11 +1475,15 @@ name = "sandbox-instabox"
 version = "0.2.0"
 dependencies = [
  "async-trait",
+ "base64 0.23.1",
  "chrono",
+ "futures-core",
+ "futures-util",
  "internal-error",
  "rcgen",
  "reqwest",
  "sandbox-interface",
+ "sandbox-runtime-assets",
  "serde",
  "serde_json",
  "thiserror",

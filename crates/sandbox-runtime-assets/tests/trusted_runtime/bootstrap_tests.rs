@@ -1,8 +1,15 @@
 //! Concurrent first use exercises complete production helpers with private accounts.
 
-use std::{fs, os::unix::fs::PermissionsExt};
+use std::{
+    fs,
+    os::unix::fs::{MetadataExt, PermissionsExt},
+    process::Command,
+};
 
-use sandbox_runtime_assets::trusted_runtime::layout::{LayoutParameters, RuntimeLayout};
+use sandbox_runtime_assets::trusted_runtime::{
+    command,
+    layout::{LayoutParameters, RuntimeLayout},
+};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -123,6 +130,38 @@ fn bootstrap_rejects_a_workspace_parent_symlink_without_creating_the_workspace()
     assert_eq!(
         (output.status.code(), fs::read_dir(target).unwrap().count()),
         (Some(49), 0)
+    );
+}
+
+#[test]
+fn controller_owned_state_ancestor_requires_explicit_bootstrap_permission() {
+    let fixture = Fixture::new();
+    let data = fixture.home.join("data");
+    fs::create_dir(&data).unwrap();
+    let state = data.join("state");
+    let layout = RuntimeLayout::new(LayoutParameters {
+        state_root: state.to_str().unwrap(),
+        ..fixture.layout().parameters()
+    })
+    .unwrap();
+    let attempt = "11111111111111111111111111111111";
+    let run = |command: String| {
+        Command::new("/usr/bin/bash")
+            .args(["-c", &command])
+            .output()
+            .unwrap()
+    };
+
+    let default = command::bootstrap(&layout, &fixture.account.name, attempt);
+    assert_eq!(run(default).status.code(), Some(49));
+    assert!(!state.try_exists().unwrap());
+    let permitted =
+        command::bootstrap_with_controller_ancestor(&layout, &fixture.account.name, attempt);
+    assert_eq!(run(permitted).status.code(), Some(0));
+    let info = fs::symlink_metadata(state).unwrap();
+    assert_eq!(
+        (info.uid(), info.gid(), info.mode() & 0o7777),
+        (0, 0, 0o700)
     );
 }
 
