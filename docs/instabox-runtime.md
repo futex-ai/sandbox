@@ -1,8 +1,6 @@
 # InstaBox Runtime Contract
 
 Status: These parts are not built yet:
-[the workload boundary, the desktop disable, runtime access, the `Paused` state of a one-shot machine that InstaBox suspends for low host memory, and processes](../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes),
-[files](../plans/instabox-adapter.md#milestone-9-files),
 [terminals](../plans/instabox-adapter.md#milestone-10-terminals),
 [image preparation](../plans/instabox-adapter.md#milestone-11-image-preparation),
 [port ingress and its token store](../plans/instabox-adapter.md#milestone-12-port-ingress),

@@ -486,19 +486,31 @@ workspace.
 
 Depends on: 3, 5, 15
 
-- [ ] Implement the bootstrap, the workload account, the desktop refusal, and
+- [x] Implement the bootstrap, the workload account, the desktop refusal, and
       the access gate, with the desktop disable of decision 11 and the
       one-shot pause rule of decision 9.
-- [ ] Implement collected and streaming processes and read-only exec over the
-      shared supervisor.
-- [ ] Run the process probes on the fake server.
+      Branch: `calummoore/instabox-runtime-base-ip5a`.
+- [x] Implement collected and streaming processes and read-only exec over the
+      shared supervisor. Branch: `calummoore/instabox-runtime-base-ip5a`.
+- [x] Run the process probes on the fake server.
+      Branch: `calummoore/instabox-runtime-base-ip5a`.
+
+Milestone completed after the lane orchestrator checked the code. Evidence:
+`.context/instabox-adapter/reports/milestone-8-orchestrator-check.md` in the
+runtime-base workspace.
 
 ## Milestone 9: Files
 
 Depends on: 8
 
-- [ ] Implement bounded reads and atomic writes through the shared helpers.
-- [ ] Run the file probe on the fake server.
+- [x] Implement bounded reads and atomic writes through the shared helpers.
+      Branch: `calummoore/instabox-runtime-base-ip5a`.
+- [x] Run the file probe on the fake server.
+      Branch: `calummoore/instabox-runtime-base-ip5a`.
+
+Milestone completed after the lane orchestrator checked the code. Evidence:
+`.context/instabox-adapter/reports/milestone-9-orchestrator-check.md` in the
+runtime-base workspace.
 
 ## Milestone 10: Terminals
 

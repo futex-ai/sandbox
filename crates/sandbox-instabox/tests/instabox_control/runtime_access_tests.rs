@@ -149,6 +149,23 @@ async fn one_shot_memory_pressure_suspend_is_paused_in_inspection_and_inventory_
 }
 
 #[tokio::test]
+async fn one_shot_suspending_for_memory_pressure_refuses_exec_as_paused() {
+    let fixture = Fixture::start().await;
+    fixture.put_machine(one_shot("suspending"));
+    logs(
+        &fixture,
+        MACHINE_ID,
+        &[logged(
+            MACHINE_ID,
+            "suspend",
+            "running",
+            Some("memory_pressure"),
+        )],
+    );
+    refuses(&fixture, SandboxState::Paused).await;
+}
+
+#[tokio::test]
 async fn stopped_or_non_waking_one_shot_fails_without_exec() {
     for (state, trigger) in [
         ("suspended", Some("spend_cap")),
@@ -189,6 +206,7 @@ async fn missing_or_failed_operation_log_does_not_prove_a_wake_on_use_suspend() 
 async fn latest_exact_succeeded_suspend_must_prove_the_wake() {
     for latest in [
         logged(MACHINE_ID, "stop", "succeeded", Some("memory_pressure")),
+        logged(MACHINE_ID, "suspend", "running", Some("memory_pressure")),
         logged(MACHINE_ID, "suspend", "failed", Some("memory_pressure")),
         logged(
             "m_aaaaaaaaaaaaaaaaaaaaaaaaaa",

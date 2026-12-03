@@ -11,10 +11,52 @@ use super::{
 };
 
 #[tokio::test]
+async fn one_shot_memory_pressure_suspend_is_paused_during_progress_and_failed_on_failure() {
+    let fixture = Fixture::start().await;
+    fixture.put_machine(one_shot("suspending"));
+    let backend = fixture.backend();
+    for (operation_state, expected) in [
+        ("running", SandboxState::Paused),
+        ("queued", SandboxState::Paused),
+        ("succeeded", SandboxState::Paused),
+        ("failed", SandboxState::Failed),
+    ] {
+        logs(
+            &fixture,
+            MACHINE_ID,
+            &[logged(
+                MACHINE_ID,
+                "suspend",
+                operation_state,
+                Some("memory_pressure"),
+            )],
+        );
+        let inspected = backend
+            .inspect_sandbox(ProviderRef::new(MACHINE_ID))
+            .await
+            .unwrap();
+        assert_eq!(
+            inspected.state, expected,
+            "inspection for {operation_state}"
+        );
+        let inventory = backend
+            .list_managed_sandboxes("fixture-deployment".to_owned())
+            .await
+            .unwrap();
+        assert_eq!(inventory.len(), 1);
+        assert_eq!(
+            inventory[0].state, expected,
+            "inventory for {operation_state}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn one_shot_resuming_is_creating_only_after_last_request_wake_and_previous_host_suspend() {
-    for (trigger, expected) in [
-        ("request", SandboxState::Creating),
-        ("wake", SandboxState::Failed),
+    for (suspend_state, trigger, expected) in [
+        ("succeeded", "request", SandboxState::Creating),
+        ("succeeded", "wake", SandboxState::Failed),
+        ("running", "request", SandboxState::Failed),
     ] {
         let fixture = Fixture::start().await;
         fixture.put_machine(one_shot("resuming"));
@@ -22,7 +64,12 @@ async fn one_shot_resuming_is_creating_only_after_last_request_wake_and_previous
             &fixture,
             MACHINE_ID,
             &[
-                logged(MACHINE_ID, "suspend", "succeeded", Some("memory_pressure")),
+                logged(
+                    MACHINE_ID,
+                    "suspend",
+                    suspend_state,
+                    Some("memory_pressure"),
+                ),
                 logged(MACHINE_ID, "resume", "running", Some(trigger)),
             ],
         );
@@ -58,7 +105,7 @@ async fn one_shot_recovery_reports_paused_during_a_wake_on_use_suspend() {
     logs(
         &fixture,
         id,
-        &[logged(id, "suspend", "succeeded", Some("memory_pressure"))],
+        &[logged(id, "suspend", "running", Some("memory_pressure"))],
     );
     assert_eq!(
         backend

@@ -15,7 +15,7 @@ pub(super) enum Wake {
     /// The operation log has no evidence of wake-on-use.
     #[default]
     No,
-    /// The provider suspended the machine and wakes it on use.
+    /// The provider queued, started, or completed a suspend that wakes on use.
     Suspended,
     /// Machine use already triggered a provider resume.
     Resuming,
@@ -51,20 +51,28 @@ pub(super) async fn read(
             && latest.trigger == Some(OperationTrigger::Request)
             && earlier
                 .last()
-                .is_some_and(|prior| wakes(prior, &machine.id, lifetime))
+                .is_some_and(|prior| wakes(prior, machine, lifetime))
         {
             return Wake::Resuming;
         }
-    } else if wakes(latest, &machine.id, lifetime) {
+    } else if wakes(latest, machine, lifetime) {
         return Wake::Suspended;
     }
     Wake::No
 }
 
-fn wakes(entry: &LoggedOperation, machine: &str, lifetime: Option<SandboxLifetime>) -> bool {
-    entry.machine_id == machine
+fn wakes(entry: &LoggedOperation, machine: &Machine, lifetime: Option<SandboxLifetime>) -> bool {
+    let valid_state = matches!(
+        (machine.state, entry.state),
+        (_, OperationState::Succeeded)
+            | (
+                MachineState::Suspending,
+                OperationState::Queued | OperationState::Running
+            )
+    );
+    entry.machine_id == machine.id
         && entry.kind == LoggedOperationKind::Suspend
-        && entry.state == OperationState::Succeeded
+        && valid_state
         && match entry.trigger {
             Some(OperationTrigger::MemoryPressure) => lifetime.is_some(),
             Some(OperationTrigger::Idle) => lifetime == Some(SandboxLifetime::IdleAutoPause),
