@@ -1,6 +1,7 @@
 //! Exec and operation log fixtures with exact command and bundle dispatch.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+use sandbox_runtime_assets::trusted_runtime::exit_codes;
 use serde_json::{Value, json};
 use url::Url;
 
@@ -96,6 +97,20 @@ fn runtime(
     let [.., last] = words.as_slice() else {
         return error(400, "bad_request");
     };
+    if let Some((attempt, digest)) = loader_identity(&words)
+        && state
+            .attempts
+            .get(attempt)
+            .and_then(|process| process.digest.as_deref())
+            != Some(digest)
+    {
+        state.actions.push("loader-refused");
+        return if stream {
+            runtime_frames::attach_exit(exit_codes::FAILED)
+        } else {
+            finished(exit_codes::FAILED)
+        };
+    }
     match words.as_slice() {
         [.., attempt, _, "supervise", "detached"] if !stream => {
             assert_eq!(state.attempts[*attempt].manifest["operation"], "process");
@@ -141,6 +156,20 @@ fn runtime(
         _ => return error(400, "bad_request"),
     }
     finished(0)
+}
+
+fn loader_identity<'a>(words: &[&'a str]) -> Option<(&'a str, &'a str)> {
+    match words {
+        [.., attempt, digest, "attach" | "supervise" | "assemble", _]
+        | [
+            ..,
+            attempt,
+            digest,
+            "ack" | "assemble" | "clean" | "read" | "reconcile" | "reconcile-resolved" | "release"
+            | "terminate" | "write",
+        ] => Some((attempt, digest)),
+        _ => None,
+    }
 }
 
 pub(super) fn exit(code: i32) -> Value {

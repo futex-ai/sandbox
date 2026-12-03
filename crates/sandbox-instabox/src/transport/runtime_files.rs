@@ -11,7 +11,7 @@ use crate::error::{Error, Result};
 
 use super::{
     http::ReqwestInstaboxHttpTransport,
-    runtime::{bounded_body, runtime_error},
+    runtime_response::{bounded_body, file_error},
     runtime_route::StagedFile,
 };
 
@@ -70,11 +70,12 @@ impl fmt::Debug for FileWritten {
 impl ReqwestInstaboxHttpTransport {
     pub(super) async fn upload_file(&self, request: StagedUpload) -> Result<()> {
         let size = request.bytes.len();
-        if !(1..=request.target.upload_limit()).contains(&size) {
+        let target = request.target.view();
+        if !(1..=target.upload_limit()).contains(&size) {
             return Err(Error::InvalidRequest);
         }
         let expected_digest = digest(&request.bytes);
-        let (route, path) = request.target.upload_route();
+        let (route, path) = target.upload_route();
         let response = self
             .runtime_request(Method::PUT, &route, request.timeout)?
             .header(header::CONTENT_TYPE, RAW_CONTENT_TYPE)
@@ -85,7 +86,7 @@ impl ReqwestInstaboxHttpTransport {
             return Err(Error::DeliveryAmbiguous);
         };
         if !matches!(response.status().as_u16(), 200 | 201) {
-            return Err(runtime_error(response, Error::Unavailable).await);
+            return Err(file_error(response).await);
         }
         let bytes = bounded_body(response, UPLOAD_REPLY_LIMIT).await?;
         let Ok(written) = serde_json::from_slice::<FileWritten>(&bytes) else {
@@ -106,7 +107,7 @@ impl ReqwestInstaboxHttpTransport {
         if !(1..=CHUNK_BYTES).contains(&size) {
             return Err(Error::InvalidRequest);
         }
-        let (route, path) = request.target.download_route()?;
+        let (route, path) = request.target.view().download_route()?;
         let response = self
             .runtime_request(Method::GET, &route, request.timeout)?
             .header(header::ACCEPT, RAW_CONTENT_TYPE)
@@ -116,7 +117,7 @@ impl ReqwestInstaboxHttpTransport {
             return Err(Error::Unavailable);
         };
         if response.status() != 200 {
-            return Err(runtime_error(response, Error::Unavailable).await);
+            return Err(file_error(response).await);
         }
         let observed_path = response.headers().get("x-instabox-file-path");
         let observed_size = response

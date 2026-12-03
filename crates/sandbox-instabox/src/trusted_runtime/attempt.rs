@@ -12,7 +12,6 @@ use tokio::time::{Instant, timeout, timeout_at};
 use uuid::Uuid;
 
 use crate::{
-    InstaboxSandboxBackend,
     error::{Error, Result},
     runtime::exec::ExecResult,
     transport::{
@@ -261,20 +260,6 @@ impl Attempt {
             command,
             timeout,
         }
-    }
-}
-
-/// Maps preparation failures for file and process calls.
-#[track_caller]
-pub(crate) fn preparation_error(
-    backend: &InstaboxSandboxBackend,
-    error: StepError,
-) -> sandbox_interface::Error {
-    match error {
-        StepError::Refused(_) | StepError::Failed(Error::InvalidRequest) => {
-            sandbox_interface::Error::internal_with(error, "InstaBox runtime preparation")
-        }
-        StepError::Expired | StepError::Failed(_) => backend.runtime_unavailable(),
     }
 }
 

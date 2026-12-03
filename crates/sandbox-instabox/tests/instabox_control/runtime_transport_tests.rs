@@ -12,6 +12,7 @@ use sandbox_instabox::{
     },
 };
 use sandbox_interface::{Error, SandboxProcesses};
+use serde_json::json;
 use tokio::sync::Notify;
 
 use super::{
@@ -23,9 +24,30 @@ use super::{
     },
 };
 
-const EXEC: &str = "/v1/machines/m_abcdefghijklmnopqrstuvwxyz/exec";
+pub(super) const EXEC: &str = "/v1/machines/m_abcdefghijklmnopqrstuvwxyz/exec";
 
-fn trusted_request(machine: &str) -> RuntimeRequest {
+#[tokio::test]
+async fn undocumented_or_missing_exec_refusal_evidence_stays_ambiguous() {
+    for reply in [
+        Reply::json(403, json!({})),
+        provider_error(409, "operation_conflict", true, None, None),
+        provider_error(429, "unknown", true, None, None),
+        provider_error(503, "host_unavailable", true, None, None),
+    ] {
+        let fixture = Fixture::start().await;
+        fixture.reply_once("POST", EXEC, reply);
+        let result = fixture
+            .transport(Default::default())
+            .exec(trusted_request(MACHINE_ID), 1024)
+            .await;
+        assert!(
+            matches!(result, Err(InstaboxAdapterError::DeliveryAmbiguous)),
+            "{result:?}"
+        );
+    }
+}
+
+pub(super) fn trusted_request(machine: &str) -> RuntimeRequest {
     RuntimeRequest {
         route: RuntimeRoute::Exec(machine.to_owned()),
         command: ExecCommand::new(

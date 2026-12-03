@@ -8,7 +8,8 @@ use tokio::time::Instant;
 
 use crate::{
     InstaboxSandboxBackend,
-    trusted_runtime::attempt::{Attempt, preparation_error},
+    backend::access_gate::AccessPolicy,
+    trusted_runtime::{attempt::Attempt, budget::preparation_error},
 };
 
 pub(super) const FILE_BUDGET: Duration = Duration::from_secs(300);
@@ -19,7 +20,10 @@ pub(super) async fn prepare(
     manifest: impl FnOnce() -> Manifest,
     deadline: Instant,
 ) -> Result<Attempt> {
-    let Some(access) = backend.open_runtime(provider_ref, deadline).await? else {
+    let Some(access) = backend
+        .open_runtime(provider_ref, deadline, AccessPolicy::WakeOnUse)
+        .await?
+    else {
         return Err(backend.runtime_unavailable());
     };
     let Some(transport) = backend.runtime.clone() else {

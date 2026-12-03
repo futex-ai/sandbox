@@ -157,6 +157,57 @@ def child_lock():
         os.close(fd)
 
 
+def verified_group_leader(pid, start, pidfd):
+    fields = process_stat(pid)
+    if fields[19].decode('ascii') != start or list(map(int, fields[2:4])) != [pid, pid]:
+        raise ValueError()
+    with open(f'/proc/self/fdinfo/{pidfd}', encoding='ascii') as info:
+        # A pidfd for a reaped leader reports -1, even if its numeric PID is reused.
+        if not any(line.split() == ['Pid:', str(pid)] for line in info):
+            raise ValueError()
+
+
+def group_member_start(pid, leader):
+    fields = process_stat(pid)
+    if fields[0] not in (b'Z', b'X', b'x') and list(map(int, fields[2:4])) == [leader, leader]:
+        return fields[19]
+    return None
+
+
+def signal_group_members(leader, start, leader_fd):
+    verified_group_leader(leader, start, leader_fd)
+    signaled = set()
+    while True:
+        previous = len(signaled)
+        for entry in os.listdir('/proc'):
+            if not entry.isdecimal() or int(entry) == leader:
+                continue
+            pid = int(entry)
+            try:
+                member_start = group_member_start(pid, leader)
+                if member_start is None or (pid, member_start) in signaled:
+                    continue
+                member_fd = os.pidfd_open(pid, 0)
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            try:
+                try:
+                    if group_member_start(pid, leader) != member_start:
+                        continue
+                except (FileNotFoundError, ProcessLookupError):
+                    continue
+                verified_group_leader(leader, start, leader_fd)
+                with contextlib.suppress(ProcessLookupError):
+                    signal.pidfd_send_signal(member_fd, signal.SIGKILL)
+                signaled.add((pid, member_start))
+            finally:
+                os.close(member_fd)
+        if len(signaled) == previous:
+            break
+    with contextlib.suppress(ProcessLookupError):
+        signal.pidfd_send_signal(leader_fd, signal.SIGKILL)
+
+
 def terminate_group():
     """Return whether the supervisor can still finish on this boot."""
     with child_lock():
@@ -187,7 +238,7 @@ def terminate_group():
             if (fields[19].decode('ascii') != identity['start']
                     or (can_finish and int(fields[1]) != supervisor)):
                 raise ValueError()
-            os.killpg(pid, signal.SIGKILL)
+            signal_group_members(pid, identity['start'], pidfd)
             return can_finish
         finally:
             os.close(pidfd)

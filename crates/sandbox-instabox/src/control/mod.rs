@@ -1,7 +1,7 @@
 //! Typed InstaBox control requests and response data.
 
 pub mod account;
-mod acknowledgment;
+pub(crate) mod acknowledgment;
 pub mod api;
 pub mod client;
 pub mod creation;

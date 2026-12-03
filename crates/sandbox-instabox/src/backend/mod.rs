@@ -1,6 +1,6 @@
 //! Backend composition over the InstaBox control client.
 
-mod access_gate;
+pub(crate) mod access_gate;
 mod capacity;
 pub(super) mod configured;
 mod files;

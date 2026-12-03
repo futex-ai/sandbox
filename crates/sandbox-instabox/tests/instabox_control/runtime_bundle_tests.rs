@@ -1,15 +1,26 @@
 //! Inline and staged process bundles delivered through the public process API.
 
+use std::time::Duration;
+
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures_util::StreamExt;
+use sandbox_instabox::transport::{
+    runtime::{ExecCommand, InstaboxRuntimeTransport, RuntimeRequest},
+    runtime_route::RuntimeRoute,
+};
 use sandbox_interface::{
     BackendStreamProcessRequest, Error, PROCESS_RUN_MAX_ARGV_BYTES, ProcessStreamEvent,
     ProcessStreamOutcome, SandboxProcesses,
 };
+use sandbox_runtime_assets::trusted_runtime::{
+    attach, command, exit_codes,
+    layout::{LayoutParameters, RuntimeLayout},
+};
+use serde_json::Value;
 
 use super::{
     runtime_process_tests::request,
-    support::{file_state::UploadFault, fixture::Fixture, wire::ReplyHold},
+    support::{file_state::UploadFault, fixture::Fixture, state::MACHINE_ID, wire::ReplyHold},
 };
 
 const STDIN_LIMIT: usize = 1024 * 1024;
@@ -141,4 +152,78 @@ fn assert_abandoned(fixture: &Fixture) {
         assert_eq!(state.actions, ["bootstrap", "abandon"]);
         assert_eq!(state.active_attempts(), 0);
     });
+}
+
+#[tokio::test]
+async fn fake_loader_rejects_wrong_bundle_digest_for_inline_and_staged_attempts() {
+    let layout = RuntimeLayout::new(LayoutParameters {
+        controller: "user",
+        controller_home: "/data/home",
+        staging_root: "/data/home/.sandbox-instabox",
+        state_root: "/data/.sandbox-instabox",
+        workspace: "/workspace",
+        terminal_schema: "test-terminal-v1",
+        terminal_process_name: "test-terminal",
+        write_temp_prefix: ".test-write-",
+    })
+    .unwrap();
+    let wrong = "0".repeat(64);
+    for process in [request(), escaped_argv_at_the_contract_limit()] {
+        let fixture = Fixture::start().await;
+        let prepared = fixture.backend().stream_process(process).await.unwrap();
+        let captured = fixture.captured();
+        let bytes = if let Some(upload) = captured.iter().find(|row| row.method == "PUT") {
+            upload.raw_body.clone()
+        } else {
+            STANDARD
+                .decode(captured[1].body["stdin"].as_str().unwrap())
+                .unwrap()
+        };
+        let bundle: Value = serde_json::from_slice(&bytes).unwrap();
+        let attempt = bundle["attempt"].as_str().unwrap();
+        let exec = |cmd| RuntimeRequest {
+            route: RuntimeRoute::Exec(MACHINE_ID.to_owned()),
+            command: ExecCommand::new(cmd, None).unwrap(),
+            timeout: Duration::from_secs(5),
+        };
+        let transport = fixture.transport(Default::default());
+        let terminate = exec(command::loader(&layout, attempt, &wrong, "terminate", None));
+        let reply = transport.exec(terminate, 1024).await.unwrap();
+        let result: Value = serde_json::from_slice(&reply).unwrap();
+        assert_eq!(result["exitCode"], exit_codes::FAILED);
+
+        let streaming =
+            exec(attach::command(&layout, attempt, &wrong, 0, Duration::from_secs(2)).unwrap());
+        let body = transport
+            .stream(streaming)
+            .await
+            .unwrap()
+            .collect::<Vec<_>>()
+            .await;
+        let body = body
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+            .concat();
+        let text = std::str::from_utf8(&body).unwrap();
+        let data = text
+            .strip_prefix("event: exit\ndata: ")
+            .unwrap()
+            .strip_suffix("\n\n")
+            .unwrap();
+        let result: Value = serde_json::from_str(data).unwrap();
+        assert_eq!(result["exitCode"], exit_codes::FAILED);
+        assert_eq!(
+            fixture.runtime(|state| state.actions.clone()),
+            ["bootstrap", "loader-refused", "loader-refused"]
+        );
+
+        let events = prepared.collect::<Vec<_>>().await;
+        assert_eq!(
+            events.last(),
+            Some(&ProcessStreamEvent::Outcome(
+                ProcessStreamOutcome::Completed
+            ))
+        );
+    }
 }

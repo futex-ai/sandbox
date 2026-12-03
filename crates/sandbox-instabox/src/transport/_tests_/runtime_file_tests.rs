@@ -21,15 +21,16 @@ fn file_transport_debug_omits_native_paths_identity_bytes_and_digests() {
         expected_bytes: upload.bytes.len(),
         timeout: upload.timeout,
     };
+    let view = upload.target.view();
     let reply = FileWritten {
-        path: upload.target.native_path(),
+        path: view.native_path(),
         size: upload.bytes.len(),
         sha256: "private file digest".to_owned(),
         created: true,
     };
     for debug in [
-        format!("{upload:?} {download:?} {reply:?}"),
-        format!("{upload:#?} {download:#?} {reply:#?}"),
+        format!("{upload:?} {download:?} {reply:?} {view:?}"),
+        format!("{upload:#?} {download:#?} {reply:#?} {view:#?}"),
     ] {
         for secret in [
             MACHINE,

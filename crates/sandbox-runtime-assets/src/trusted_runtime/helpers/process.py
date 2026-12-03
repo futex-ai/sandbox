@@ -5,11 +5,15 @@ PROCESS_CHUNK = 16 * 1024
 DETACHED_SHORT_READ_DELAY = 0.005
 
 
+def enter_workload_directory(directory):
+    handoff()
+    os.chdir(directory)
+
+
 def supervise(send=emit, ready=None, short_read_delay=0):
     write_at(state_fd, 'claimed', attempt.encode('ascii'))
     until = time.monotonic() + manifest['timeout_ms'] / 1000
     child = None
-    finished = False
     try:
         boot_id = process_boot_id()
         pid = os.getpid()
@@ -30,11 +34,12 @@ def supervise(send=emit, ready=None, short_read_delay=0):
         with child_lock():
             if marker('cancel'):
                 return
+            directory = manifest['cwd'] or bundle['workspace']
             child = subprocess.Popen([manifest['command'], *manifest['args']],
-                                     cwd=manifest['cwd'] or bundle['workspace'], env=environment,
+                                     env=environment,
                                      stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, close_fds=True, start_new_session=True,
-                                     preexec_fn=handoff)
+                                     preexec_fn=partial(enter_workload_directory, directory))
             identity = {'attempt': attempt, 'pid': child.pid, 'start': child_identity(child.pid),
                         'supervisor': os.getpid(), 'supervisor_start': child_identity(os.getpid()),
                         'boot_id': boot_id}
@@ -46,7 +51,6 @@ def supervise(send=emit, ready=None, short_read_delay=0):
             selector.register(pipe, selectors.EVENT_READ, channel)
         while selector.get_map():
             if marker('cancel') or time.monotonic() >= until:
-                terminate_group()
                 raise TimeoutError()
             short_read = False
             for key, _ in selector.select(min(0.1, max(0, until - time.monotonic()))):
@@ -72,16 +76,22 @@ def supervise(send=emit, ready=None, short_read_delay=0):
         with child_lock():
             code = child.wait(timeout=1)
             publish('ended')
-        finished = True
         send('exited', exit_code=code if code >= 0 else -code, exited=code >= 0)
         send('success')
         wait_marker('ack', until)
     finally:
         try:
-            if child is not None and not finished:
-                terminate_group()
-                with child_lock():
-                    child.wait(timeout=1)
+            if child is not None and child.returncode is None:
+                # This supervisor owns the unreaped child and reserves its group number until wait.
+                try:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(child.pid, signal.SIGKILL)
+                finally:
+                    with contextlib.ExitStack() as held:
+                        # Coordinate reaping with external cleanup even after a record-write failure.
+                        with contextlib.suppress(OSError, ValueError):
+                            held.enter_context(child_lock())
+                        child.wait(timeout=1)
         finally:
             publish('finished')
 

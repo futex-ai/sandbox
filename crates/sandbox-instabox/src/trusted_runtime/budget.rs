@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use crate::InstaboxSandboxBackend;
 use crate::error::{Error, Result};
 
 /// A trusted runtime step either completed, expired, or failed.
@@ -40,13 +41,31 @@ impl Budget {
 
     /// Resolves a result at the deadline while preserving proof of a pre-start refusal.
     pub(crate) fn classify<T>(self, result: Result<T>) -> StepResult<T> {
-        if let Err(Error::ExecRefused) = result {
-            return Err(StepError::Failed(Error::ExecRefused));
+        if let Err(error @ Error::ExecRefused(_)) = result {
+            return Err(StepError::Failed(error));
         }
         self.remaining()?;
         match result {
             Ok(value) => Ok(value),
             Err(error) => Err(StepError::Failed(error)),
         }
+    }
+}
+
+/// Maps preparation failures for file and process calls.
+#[track_caller]
+pub(crate) fn preparation_error(
+    backend: &InstaboxSandboxBackend,
+    error: StepError,
+) -> sandbox_interface::Error {
+    let internal = match &error {
+        StepError::Refused(_) | StepError::Failed(Error::InvalidRequest) => true,
+        StepError::Failed(Error::ExecRefused(cause)) => matches!(**cause, Error::InvalidRequest),
+        _ => false,
+    };
+    if internal {
+        sandbox_interface::Error::internal_with(error, "InstaBox runtime preparation")
+    } else {
+        backend.runtime_unavailable()
     }
 }

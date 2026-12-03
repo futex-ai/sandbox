@@ -14,11 +14,7 @@ use crate::{
     },
 };
 
-use super::{
-    acknowledgment,
-    client::ReqwestInstaboxControlApi,
-    payload::{self, InstaboxProviderError},
-};
+use super::{acknowledgment, client::ReqwestInstaboxControlApi, payload};
 
 /// Provider snapshot identity and status.
 #[derive(Clone, Deserialize, Eq, PartialEq)]
@@ -101,13 +97,10 @@ pub(super) async fn create(
 }
 
 fn capture_rejection(status: u16, body: &[u8]) -> Error {
-    let Some(error) = InstaboxProviderError::from_envelope(body) else {
-        return Error::DeliveryAmbiguous;
-    };
-    match (status, error.code.as_str()) {
-        (400..=404, _) | (409, "machine_not_running") => acknowledgment::mutation_status(status),
-        (429, "quota_exceeded") => Error::AccountQuotaExceeded,
-        _ => Error::DeliveryAmbiguous,
+    match acknowledgment::confirmed_mutation_rejection(status, body) {
+        Some(Error::MachineNotRunning) => acknowledgment::mutation_status(status),
+        Some(error) => error,
+        None => Error::DeliveryAmbiguous,
     }
 }
 

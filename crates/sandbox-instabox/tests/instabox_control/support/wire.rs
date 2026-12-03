@@ -61,6 +61,10 @@ pub(crate) enum Body {
         bytes: Vec<u8>,
         hold: ReplyHold,
     },
+    HeadHeld {
+        bytes: Vec<u8>,
+        hold: ReplyHold,
+    },
     /// Content sent in HTTP chunks without a declared length.
     Chunked(Vec<Vec<u8>>),
     /// Chunked replies with barriers that coordinate separate requests.
@@ -137,6 +141,10 @@ pub(super) async fn read(
 }
 
 pub(super) async fn write(stream: &mut (impl AsyncWrite + Unpin), reply: Reply) -> io::Result<()> {
+    if let Body::HeadHeld { hold, .. } = &reply.body {
+        hold.received.notify_one();
+        hold.resume.notified().await;
+    }
     let mut head = format!("HTTP/1.1 {} Fixture\r\nConnection: close\r\n", reply.status);
     if !reply
         .headers
@@ -146,7 +154,7 @@ pub(super) async fn write(stream: &mut (impl AsyncWrite + Unpin), reply: Reply) 
         head.push_str("Content-Type: application/json\r\n");
     }
     match &reply.body {
-        Body::Fixed(bytes) | Body::Held { bytes, .. } => {
+        Body::Fixed(bytes) | Body::Held { bytes, .. } | Body::HeadHeld { bytes, .. } => {
             write!(head, "Content-Length: {}\r\n", bytes.len()).unwrap();
         }
         Body::Chunked(_) | Body::Streaming { .. } => {
@@ -164,7 +172,7 @@ pub(super) async fn write(stream: &mut (impl AsyncWrite + Unpin), reply: Reply) 
     head.push_str("\r\n");
     stream.write_all(head.as_bytes()).await?;
     match reply.body {
-        Body::Fixed(body) => stream.write_all(&body).await?,
+        Body::Fixed(body) | Body::HeadHeld { bytes: body, .. } => stream.write_all(&body).await?,
         Body::Held { bytes, hold } => {
             stream.flush().await?;
             hold.received.notify_one();

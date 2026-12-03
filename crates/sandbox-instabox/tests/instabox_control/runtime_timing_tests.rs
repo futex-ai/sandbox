@@ -11,10 +11,10 @@ use super::{
     support::{fixture::Fixture, runtime_frames::WORKLOAD_PID, runtime_state::Fault},
 };
 
-struct ManualClock(JoinHandle<()>);
+pub(super) struct ManualClock(JoinHandle<()>);
 
 impl ManualClock {
-    fn pause() -> Self {
+    pub(super) fn pause() -> Self {
         tokio::time::pause();
         Self(tokio::spawn(async {
             loop {

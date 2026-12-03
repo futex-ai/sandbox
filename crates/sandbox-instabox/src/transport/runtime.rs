@@ -9,7 +9,6 @@ use std::{
 
 use async_trait::async_trait;
 use futures_core::Stream;
-use futures_util::StreamExt;
 use reqwest::{Method, RequestBuilder, header};
 use serde::Serialize;
 
@@ -21,6 +20,7 @@ use crate::{
 use super::{
     http::ReqwestInstaboxHttpTransport,
     runtime_files::{ChunkDownload, StagedUpload},
+    runtime_response::{bounded_body, byte_stream, exec_error},
     runtime_route::RuntimeRoute,
 };
 
@@ -32,7 +32,6 @@ pub const MAX_STDIN_BYTES: usize = 1024 * 1024;
 pub const MAX_EXEC_TIMEOUT: Duration = Duration::from_secs(600);
 const MAX_REQUEST_TIMEOUT: Duration = Duration::from_secs(610);
 const MAX_REPLY_BYTES: usize = 1024 * 1024;
-const ERROR_REPLY_BYTES: usize = 64 * 1024;
 const SSE: &str = "text/event-stream";
 
 /// An adapter-generated shell command and optional exact UTF-8 input.
@@ -149,7 +148,7 @@ impl ReqwestInstaboxHttpTransport {
             return Err(Error::InvalidRequest);
         }
         Ok(self
-            .client
+            .runtime_client
             .request(method, format!("{}{path}", self.origin))
             .timeout(timeout)
             .header("X-API-Key", self.api_key.clone())
@@ -182,6 +181,8 @@ impl ReqwestInstaboxHttpTransport {
             .body(body);
         if sse {
             builder = builder.header(header::ACCEPT, SSE);
+        } else {
+            builder = builder.header("X-Instabox-Exec-Keepalive", "1");
         }
         let Ok(response) = builder.send().await else {
             return Err(Error::DeliveryAmbiguous);
@@ -189,7 +190,7 @@ impl ReqwestInstaboxHttpTransport {
         if response.status() == 200 {
             Ok(response)
         } else {
-            Err(runtime_error(response, Error::ExecRefused).await)
+            Err(exec_error(response).await)
         }
     }
 }
@@ -201,7 +202,11 @@ impl InstaboxRuntimeTransport for ReqwestInstaboxHttpTransport {
             return Err(Error::InvalidRequest);
         }
         let response = self.runtime_response(request, false).await?;
-        bounded_body(response, response_limit).await
+        let bytes = bounded_body(response, response_limit).await?;
+        if InstaboxProviderError::from_envelope(&bytes).is_some() {
+            return Err(Error::DeliveryAmbiguous);
+        }
+        Ok(bytes)
     }
 
     async fn stream(&self, request: RuntimeRequest) -> Result<InstaboxByteStream> {
@@ -215,11 +220,7 @@ impl InstaboxRuntimeTransport for ReqwestInstaboxHttpTransport {
         if !is_sse {
             return Err(Error::InvalidResponse);
         }
-        let bytes = response.bytes_stream().map(|item| match item {
-            Ok(bytes) => Ok(bytes.to_vec()),
-            Err(_) => Err(Error::DeliveryAmbiguous),
-        });
-        Ok(InstaboxByteStream::new(Box::pin(bytes)))
+        Ok(byte_stream(response))
     }
 
     async fn upload(&self, request: StagedUpload) -> Result<()> {
@@ -228,43 +229,5 @@ impl InstaboxRuntimeTransport for ReqwestInstaboxHttpTransport {
 
     async fn download(&self, request: ChunkDownload) -> Result<Vec<u8>> {
         self.download_chunk(request).await
-    }
-}
-
-pub(super) async fn runtime_error(response: reqwest::Response, pre_start: Error) -> Error {
-    match response.status().as_u16() {
-        400 => Error::InvalidRequest,
-        401 | 403 => Error::Unauthorized,
-        404 => Error::NotFound,
-        status @ (409 | 429) => {
-            let error = bounded_body(response, ERROR_REPLY_BYTES)
-                .await
-                .ok()
-                .and_then(|bytes| InstaboxProviderError::from_envelope(&bytes));
-            match (status, error.as_ref().map(|error| error.code.as_str())) {
-                (409, Some("machine_not_running")) | (429, Some("quota_exceeded")) => pre_start,
-                _ => Error::DeliveryAmbiguous,
-            }
-        }
-        _ => Error::DeliveryAmbiguous,
-    }
-}
-
-pub(super) async fn bounded_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>> {
-    if response
-        .content_length()
-        .is_some_and(|length| length > limit as u64)
-    {
-        return Err(Error::DeliveryAmbiguous);
-    }
-    let mut body = Vec::new();
-    loop {
-        match response.chunk().await {
-            Ok(Some(chunk)) if chunk.len() <= limit.saturating_sub(body.len()) => {
-                body.extend_from_slice(&chunk);
-            }
-            Ok(None) => return Ok(body),
-            Ok(Some(_)) | Err(_) => return Err(Error::DeliveryAmbiguous),
-        }
     }
 }

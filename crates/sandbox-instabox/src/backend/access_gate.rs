@@ -13,29 +13,41 @@ pub(crate) struct RuntimeAccess {
     pub(crate) controller: String,
 }
 
+/// Whether runtime access may wake a machine that the provider suspended.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum AccessPolicy {
+    /// Use an already ready machine.
+    ReadyOnly,
+    /// Also use a suspended machine with confirmed wake-on-use evidence.
+    WakeOnUse,
+}
+
 impl InstaboxSandboxBackend {
     /// Checks runtime availability without changing the machine's lifetime.
     pub(crate) async fn open_runtime(
         &self,
         provider_ref: &ProviderRef,
         deadline: Instant,
+        policy: AccessPolicy,
     ) -> Result<Option<RuntimeAccess>> {
         if Instant::now() >= deadline {
             return Ok(None);
         }
-        let result = timeout_at(deadline, self.check_runtime(provider_ref.as_str())).await;
+        let result = timeout_at(deadline, self.check_runtime(provider_ref.as_str(), policy)).await;
         match result {
             Ok(result) if Instant::now() < deadline => result.map(Some),
             _ => Ok(None),
         }
     }
 
-    async fn check_runtime(&self, id: &str) -> Result<RuntimeAccess> {
+    async fn check_runtime(&self, id: &str, policy: AccessPolicy) -> Result<RuntimeAccess> {
         let machine = self.read_machine(id).await?;
         let lifetime = identity::lifetime(&machine.metadata);
-        let wake = wake::read(self.control.as_ref(), &machine, lifetime, true).await;
+        let allow_wake = policy == AccessPolicy::WakeOnUse;
+        let wake = wake::read(self.control.as_ref(), &machine, lifetime, allow_wake).await;
         let state = mapping::sandbox_state_with_wake(&machine, lifetime, wake);
-        let wakes = state == SandboxState::Paused
+        let wakes = allow_wake
+            && state == SandboxState::Paused
             && machine.state == MachineState::Suspended
             && wake == wake::Wake::Suspended;
         if state != SandboxState::Ready && !wakes {

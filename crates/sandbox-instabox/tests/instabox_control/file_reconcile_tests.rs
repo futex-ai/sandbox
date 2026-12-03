@@ -1,6 +1,6 @@
 //! Trusted file reconciliation results exercised through the TLS fake.
 
-use sandbox_interface::{Error, FILE_TRANSFER_MAX_BYTES, SandboxFiles};
+use sandbox_interface::{Error, FILE_TRANSFER_MAX_BYTES, ResourceKind, SandboxFiles};
 use sandbox_runtime_assets::trusted_runtime::exit_codes;
 
 use super::{file_tests::write, support::fixture::Fixture};
@@ -146,8 +146,15 @@ async fn failed_cleanup_does_not_hide_a_definitive_writer_rejection() {
 }
 
 #[tokio::test]
-async fn provider_refusal_before_writer_start_is_retryable_even_when_cleanup_is_refused() {
-    for refusal in [(409, "machine_not_running"), (429, "quota_exceeded")] {
+async fn provider_refusal_before_writer_start_keeps_its_error_even_when_cleanup_is_refused() {
+    for refusal in [
+        (400, "bad_request"),
+        (401, "revoked_key"),
+        (403, "missing_scope"),
+        (404, "not_found"),
+        (409, "machine_not_running"),
+        (429, "quota_exceeded"),
+    ] {
         let fixture = Fixture::start().await;
         fixture.runtime(|state| {
             state.files.write_refusal = Some(refusal);
@@ -158,7 +165,17 @@ async fn provider_refusal_before_writer_start_is_retryable_even_when_cleanup_is_
             .write_file(write(b"contents".to_vec()))
             .await;
         assert!(
-            matches!(result, Err(Error::BackendUnavailable { .. })),
+            matches!(
+                (refusal.0, &result),
+                (400, Err(Error::Internal(_)))
+                    | (
+                        404,
+                        Err(Error::NotFound {
+                            resource: ResourceKind::Sandbox
+                        })
+                    )
+                    | (401 | 403 | 409 | 429, Err(Error::BackendUnavailable { .. }))
+            ),
             "{refusal:?}: {result:?}"
         );
         fixture.runtime(|state| {

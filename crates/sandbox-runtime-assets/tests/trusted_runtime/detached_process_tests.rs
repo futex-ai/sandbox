@@ -244,6 +244,29 @@ fn terminate_stops_the_surviving_workload_and_allows_cleanup_after_supervisor_lo
 }
 
 #[test]
+fn terminate_signals_each_surviving_group_member_by_pidfd_after_supervisor_loss() {
+    let fixture = Fixture::new();
+    let attempt = fixture.attempt(process(
+        &fixture,
+        "import os, pathlib, signal\nif not (pid := os.fork()): signal.pause()\n\
+         pathlib.Path('member.tmp').write_text(str(pid))\nos.rename('member.tmp', 'member')\nsignal.pause()",
+    ));
+    launch(&attempt);
+    assert_eq!(attempt.run("release").status.code(), Some(0));
+    let result = root_python(include_str!("orphaned_process.py"))
+        .arg(LOADER)
+        .args(attempt.loader_args("terminate"))
+        .arg(fixture.destination("member"))
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+#[test]
 fn terminate_succeeds_without_killing_a_matching_pid_from_another_boot() {
     let fixture = Fixture::new();
     let attempt = fixture.attempt(process(&fixture, "pass"));

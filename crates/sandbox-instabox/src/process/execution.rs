@@ -9,9 +9,10 @@ use tokio::time::Instant;
 
 use crate::{
     InstaboxSandboxBackend,
+    backend::access_gate::AccessPolicy,
     trusted_runtime::{
-        attempt::{Attempt, preparation_error},
-        budget::StepError,
+        attempt::Attempt,
+        budget::{StepError, preparation_error},
     },
 };
 
@@ -41,8 +42,12 @@ pub(crate) async fn stream(
     let deadline = origin
         .checked_add(request.deadline)
         .ok_or_else(|| Error::internal_message("InstaBox process deadline overflow"))?;
+    let policy = match mode {
+        ProcessMode::ReadOnly => AccessPolicy::ReadyOnly,
+        ProcessMode::Collected | ProcessMode::Streaming => AccessPolicy::WakeOnUse,
+    };
     let Some(access) = backend
-        .open_runtime(&request.sandbox_provider_ref, deadline)
+        .open_runtime(&request.sandbox_provider_ref, deadline, policy)
         .await?
     else {
         return Ok(expired());

@@ -17,7 +17,7 @@ use super::{
     },
 };
 
-const LOGS_PATH: &str = "/v1/machines/m_abcdefghijklmnopqrstuvwxyz/logs?tail=1";
+pub(super) const LOGS_PATH: &str = "/v1/machines/m_abcdefghijklmnopqrstuvwxyz/logs?tail=1";
 
 pub(super) fn logged(id: &str, kind: &str, state: &str, trigger: Option<&str>) -> Value {
     let mut event = operation("op_fixture", id, kind, state);

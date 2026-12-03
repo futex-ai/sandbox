@@ -1,7 +1,9 @@
 //! Verified payload assembly and atomic commit-or-revoke replacement.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use sandbox_interface::{BackendWriteFileRequest, Error, FILE_TRANSFER_MAX_BYTES, Result};
+use sandbox_interface::{
+    BackendWriteFileRequest, Error, FILE_TRANSFER_MAX_BYTES, ResourceKind, Result,
+};
 use sandbox_runtime_assets::trusted_runtime::{
     exit_codes,
     manifest::Manifest,
@@ -70,14 +72,24 @@ async fn replace(
         resolved_cleanup(attempt).await;
         return Err(unavailable);
     }
-    let written = attempt.run_prepared(writer).await;
+    let written = match attempt.run_prepared(writer).await {
+        Err(StepError::Failed(error::Error::ExecRefused(cause))) => {
+            resolved_cleanup(attempt).await;
+            return Err(match *cause {
+                error::Error::NotFound => Error::NotFound {
+                    resource: ResourceKind::Sandbox,
+                },
+                error::Error::InvalidRequest => {
+                    Error::internal_with(*cause, "InstaBox writer exec")
+                }
+                _ => unavailable,
+            });
+        }
+        result => result,
+    };
     if written.as_ref().is_ok_and(ExecResult::succeeded) {
         let _ = attempt.cleanup("clean").await;
         return Ok(());
-    }
-    if matches!(written, Err(StepError::Failed(error::Error::ExecRefused))) {
-        resolved_cleanup(attempt).await;
-        return Err(unavailable);
     }
     if let Some(code) = precommit(written) {
         return if resolved_cleanup(attempt).await {

@@ -14,6 +14,17 @@ use super::{
 
 pub(crate) const WORKLOAD_PID: u32 = 2001;
 
+pub(super) fn attach_exit(code: i32) -> Reply {
+    reply(
+        vec![segment(
+            event("exit", runtime_routes::exit(code)),
+            None,
+            None,
+        )],
+        false,
+    )
+}
+
 pub(super) fn attach(state: &mut RuntimeState, attempt: &str, offset: u64) -> Reply {
     let process = state.attempts.get_mut(attempt).unwrap();
     assert_eq!(offset, process.offset);

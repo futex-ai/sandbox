@@ -2,6 +2,7 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
+use sandbox_runtime_assets::trusted_runtime::staged::digest;
 use serde_json::Value;
 use tokio::sync::Notify;
 
@@ -32,6 +33,7 @@ pub(crate) enum Fault {
 #[derive(Default)]
 pub(super) struct Process {
     pub(super) manifest: Value,
+    pub(super) digest: Option<String>,
     pub(super) released: Arc<Notify>,
     pub(super) ack: Arc<Notify>,
     pub(super) remaining: Vec<u8>,
@@ -90,6 +92,7 @@ impl RuntimeState {
         let prepared = self.attempts.get_mut(attempt).unwrap();
         assert!(prepared.manifest.is_null());
         prepared.manifest = manifest.clone();
+        prepared.digest = Some(digest(bytes));
         self.manifests.push(manifest);
     }
 

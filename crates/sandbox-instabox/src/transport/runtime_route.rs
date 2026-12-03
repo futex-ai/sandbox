@@ -76,32 +76,71 @@ impl StagedFile {
         })
     }
 
-    pub(super) fn native_path(&self) -> String {
-        let directory = format!("{STAGING_ROOT}/{}", self.attempt);
-        match self.kind {
-            StagedFileKind::Chunk(index) => format!("{directory}/chunk-{index}"),
-            StagedFileKind::Bundle => format!("{directory}/bundle.json"),
+    /// Gives an injected transport the same checked file address as the HTTPS transport.
+    #[must_use]
+    pub fn view(&self) -> StagedFileView<'_> {
+        StagedFileView(self)
+    }
+}
+
+/// Read-only address of a file in a private staging attempt.
+#[derive(Debug)]
+pub struct StagedFileView<'a>(&'a StagedFile);
+
+impl StagedFileView<'_> {
+    /// Exact provider machine ID.
+    #[must_use]
+    pub fn machine(&self) -> &str {
+        &self.0.machine
+    }
+
+    /// Validated attempt ID.
+    #[must_use]
+    pub fn attempt(&self) -> &str {
+        &self.0.attempt
+    }
+
+    /// Base name of the bundle or chunk.
+    #[must_use]
+    pub fn file_name(&self) -> String {
+        match self.0.kind {
+            StagedFileKind::Chunk(index) => format!("chunk-{index}"),
+            StagedFileKind::Bundle => "bundle.json".to_owned(),
         }
     }
 
-    pub(super) fn upload_limit(&self) -> usize {
-        match self.kind {
+    /// Exact native path to use for the transfer.
+    #[must_use]
+    pub fn native_path(&self) -> String {
+        format!("{STAGING_ROOT}/{}/{}", self.attempt(), self.file_name())
+    }
+
+    /// Maximum raw upload size for this file.
+    #[must_use]
+    pub fn upload_limit(&self) -> usize {
+        match self.0.kind {
             StagedFileKind::Chunk(_) => CHUNK_BYTES,
             StagedFileKind::Bundle => 2 * 1024 * 1024,
         }
     }
 
-    pub(super) fn upload_route(&self) -> (String, String) {
+    /// Returns the upload route with private mode and the exact expected reply path.
+    #[must_use]
+    pub fn upload_route(&self) -> (String, String) {
         let path = self.native_path();
         let query = form_urlencoded::Serializer::new(String::new())
             .append_pair("path", &path)
             .append_pair("mode", "0600")
             .finish();
-        (format!("/v1/machines/{}/files?{query}", self.machine), path)
+        (
+            format!("/v1/machines/{}/files?{query}", self.machine()),
+            path,
+        )
     }
 
-    pub(super) fn download_route(&self) -> Result<(String, String)> {
-        if matches!(self.kind, StagedFileKind::Bundle) {
+    /// Returns the chunk download route and the exact expected reply path.
+    pub fn download_route(&self) -> Result<(String, String)> {
+        if matches!(self.0.kind, StagedFileKind::Bundle) {
             return Err(Error::InvalidRequest);
         }
         let path = self.native_path();
@@ -109,7 +148,7 @@ impl StagedFile {
             .append_pair("path", &path)
             .finish();
         Ok((
-            format!("/v1/machines/{}/files/content?{query}", self.machine),
+            format!("/v1/machines/{}/files/content?{query}", self.machine()),
             path,
         ))
     }

@@ -91,7 +91,9 @@ InstaBox reason for each.
   `suspend` with the trigger `memory_pressure`, or with the trigger `idle` on
   an `IdleAutoPause` machine. InstaBox wakes such a machine when the call uses
   it. In every other state, the call returns `SandboxStateConflict` and sends
-  no runtime request. The adapter never sends `wake` or `resume` by itself.
+  no runtime request. A read-only exec accepts only a ready machine, so it
+  never wakes a suspended one. The adapter never sends `wake` or `resume` by
+  itself.
 - Inspection, inventory, and recovery report a one-shot machine that InstaBox
   suspended for low host memory as `Paused`, and as `Creating` while a call
   wakes it. They report a one-shot machine that InstaBox suspended or stopped
@@ -105,9 +107,12 @@ InstaBox reason for each.
   before any runtime request. The
   [workload boundary](../../docs/instabox-runtime.md#workload-boundary) gives
   the rules.
-- One exec prepares each process and file call. It runs the shared bootstrap,
-  writes the private request bundle from stdin, and runs the InstaBox boundary
-  helper. The helper refuses work while the built-in desktop runs: display
+- One exec prepares each process and file call. It runs the shared bootstrap
+  and the InstaBox boundary helper. A private request bundle whose base64 fits
+  the 1 MiB stdin limit of InstaBox exec travels on the stdin of that exec. A
+  larger bundle travels in one verified `PUT /v1/machines/{id}/files` into
+  private staging after that exec. The helper refuses work while the built-in
+  desktop runs: display
   `:1` has an X socket, a server listens on loopback port 5901, or a
   `tigervncserver@` unit is active. It does not stop a running desktop. Then
   it holds display `:1` with root-owned X lock files and masks the
@@ -157,9 +162,12 @@ validated conventions value. The origin defaults to `https://api.instabox.sh`.
 `with_api_origin` selects another validated HTTPS origin, such as a local fake
 server in tests. An invalid value returns `InstaboxAdapterError::InvalidRequest`.
 
-- `InstaboxSandboxBackend::new(config)` builds the production HTTPS client. The
-  backend uses it for the control API and for the runtime routes: exec, SSE
-  exec, and the private file routes.
+- `InstaboxSandboxBackend::new(config)` builds the production HTTPS transport.
+  The backend uses it for the control API and for the runtime routes: exec, SSE
+  exec, and the private file routes. Runtime requests use a separate client
+  with the same HTTPS, origin, and redirect rules. That client has no control
+  read timeout, so a quiet helper can use its whole request budget. A
+  non-streaming exec asks InstaBox for keepalive bytes while it waits.
 - `InstaboxSandboxBackend::with_runtime_transport(config, control, runtime)`
   takes an injected `Arc<dyn InstaboxControlApi>` and an injected
   `Arc<dyn InstaboxRuntimeTransport>`. `ReqwestInstaboxHttpTransport`
@@ -299,7 +307,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/backend/wake.rs` reads the newest operations of a machine to prove a suspend that wakes on use.
 - `src/backend/processes.rs` and `src/process/` run collected, streaming, and read-only processes over the detached supervisor, with SSE framing, output bounds, and cleanup.
 - `src/backend/files.rs` and `src/files/` check file requests and run bounded reads and atomic writes with inline or chunked payloads.
-- `src/trusted_runtime/` builds the checked layout of each login user, prepares each attempt with one bootstrap exec, and owns bounded attempt cleanup.
+- `src/trusted_runtime/` builds the checked layout of each login user, prepares each attempt with one bootstrap exec and, for a large bundle, one staged upload, and owns bounded attempt cleanup.
 - `src/trusted_runtime/helpers/boundary.py` refuses a running desktop, disables the desktop, and checks the workload's access to the login profiles and credentials.
 - `src/runtime/` decodes the exec result and keeps only sizes and exit facts in `Debug` output.
 - `src/control/api.rs` defines the typed, injectable control boundary, `InstaboxControlApi`.
