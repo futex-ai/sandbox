@@ -57,6 +57,15 @@ async fn create_spec_refusals_use_plan_facts_in_order() {
             expected: TRIAL,
         },
         Case {
+            name: "always-on denial with no allowedSpecs still gives the one-shot refusal",
+            status: 403,
+            request: request(ONE_SHOT, Some("2vcpu-4096mib"), false),
+            account: Reply::json(200, json!({"alwaysOnAllowed": false})),
+            snapshot: None,
+            idle_timeout: 1800,
+            expected: TRIAL,
+        },
+        Case {
             name: "an unlocked snapshot allows a different selected size",
             status: 400,
             request: request(ONE_SHOT, Some("4vcpu-8192mib"), true),

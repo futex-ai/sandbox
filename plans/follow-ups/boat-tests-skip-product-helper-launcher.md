@@ -33,7 +33,7 @@
 - **Background:**
   - `docs/boat-runtime.md:157-158` requires that the terminal supervisor
     "starts as root with an empty inherited environment and isolated
-    interpreter startup". `crates/sandbox-boat/README.md:205-206` says: "Every
+    interpreter startup". `crates/sandbox-boat/README.md:212-213` says: "Every
     helper uses isolated Python with site startup disabled." `env -i` clears
     the environment, `-I` ignores `PYTHON*` variables and the script
     directory, and `-S` skips site startup.

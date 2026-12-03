@@ -15,6 +15,7 @@ const OPERATION: OperationId =
 const OTHER_SNAPSHOT: &str = "4a04b74989eeacad5aed90ce-11111111111111111111111111111111";
 const OWN_SNAPSHOT: &str = "4a04b74989eeacad5aed90ce-0123456789abcdef0123456789abcdef";
 const COLLISION: &str = "9550e70a7c3619220570a6ed-0123456789abcdef0123456789abcdef";
+const OTHER_SOURCE: &str = "bx_33333333";
 
 #[tokio::test]
 async fn snapshot_recovery_waits_for_its_operation_name() {
@@ -77,11 +78,41 @@ async fn snapshot_recovery_waits_for_its_operation_name() {
 }
 
 #[tokio::test]
+async fn snapshot_inventory_separates_sources_with_a_shared_correlation() {
+    let fixture = Fixture::start().await;
+    {
+        let mut state = fixture.state.lock().unwrap();
+        for (source, name) in [
+            (CAPTURE_SOURCE, OWN_SNAPSHOT),
+            (OTHER_SOURCE, OTHER_SNAPSHOT),
+        ] {
+            state.snapshots.insert(
+                name.to_owned(),
+                json!({"name": name, "status": "ready", "sourceSandboxId": source}),
+            );
+        }
+    }
+    let from_capture_source = fixture
+        .backend
+        .snapshot_inventory(ProviderRef::new(CAPTURE_SOURCE), CORRELATION.to_owned())
+        .await;
+    let from_other_source = fixture
+        .backend
+        .snapshot_inventory(ProviderRef::new(OTHER_SOURCE), CORRELATION.to_owned())
+        .await;
+    assert!(
+        matches!(from_capture_source, Ok(ref inventory) if inventory.snapshots == [ProviderRef::new(OWN_SNAPSHOT)])
+            && matches!(from_other_source, Ok(ref inventory) if inventory.snapshots == [ProviderRef::new(OTHER_SNAPSHOT)]),
+        "capture source: {from_capture_source:?}, other source: {from_other_source:?}"
+    );
+}
+
+#[tokio::test]
 async fn existing_name_wrong_source_and_failed_save_preserve_identity_without_post() {
     let fixture = Fixture::start().await;
     fixture.state.lock().unwrap().snapshots.insert(
         COLLISION.to_owned(),
-        json!({"name":COLLISION,"status":"ready","sourceSandboxId":"bx_33333333"}),
+        json!({"name":COLLISION,"status":"ready","sourceSandboxId":OTHER_SOURCE}),
     );
     let mut request = requests::snapshot("collision");
     request.operation_id = OPERATION;
@@ -97,16 +128,13 @@ async fn existing_name_wrong_source_and_failed_save_preserve_identity_without_po
             .unwrap(),
         BackendSnapshotRecovery::ReconciliationRequired
     );
-    assert!(matches!(
-        fixture
-            .backend
-            .snapshot_inventory(
-                request.source_provider_ref.clone(),
-                request.correlation_name.clone()
-            )
-            .await,
-        Err(Error::SnapshotReconciliationRequired { .. })
-    ));
+    let wrong_source_inventory = fixture
+        .backend
+        .snapshot_inventory(
+            request.source_provider_ref.clone(),
+            request.correlation_name.clone(),
+        )
+        .await;
     fixture
         .state
         .lock()
@@ -150,16 +178,16 @@ async fn existing_name_wrong_source_and_failed_save_preserve_identity_without_po
         Err(Error::SnapshotReconciliationRequired { .. })
     ));
     assert_eq!(fixture.captured().len(), calls_before_create);
-    assert_eq!(
-        fixture
-            .backend
-            .recover_snapshot_create(before)
-            .await
-            .unwrap(),
-        BackendSnapshotRecovery::Recovered(BackendSnapshot {
-            provider_ref: ProviderRef::new(COLLISION),
-            state: SnapshotState::Failed,
-        })
+    let recovered = fixture.backend.recover_snapshot_create(before).await;
+    let recovery_reads = fixture.captured().len() - calls_before_create;
+    assert!(
+        matches!(wrong_source_inventory, Ok(ref inventory) if inventory.snapshots.is_empty())
+            && matches!(
+                recovered,
+                Ok(BackendSnapshotRecovery::ReconciliationRequired)
+            )
+            && recovery_reads == 0,
+        "wrong-source inventory: {wrong_source_inventory:?}, recovery with nonempty before: {recovered:?}, {recovery_reads} recovery requests"
     );
     assert_eq!(
         fixture

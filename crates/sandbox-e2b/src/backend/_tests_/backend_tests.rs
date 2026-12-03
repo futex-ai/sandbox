@@ -1,6 +1,12 @@
 //! Mocked E2B backend behavior and reconciliation tests.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use sandbox_interface::{
     BackendCreateSandboxRequest, BackendCreateSnapshotRequest, BackendSnapshotCreateOutcome,
@@ -78,9 +84,10 @@ async fn ambiguous_sandbox_create_recovers_by_exact_metadata() {
 }
 
 #[tokio::test]
-async fn snapshot_create_and_owned_recovery_reconnect_source() {
+async fn snapshot_recovery_keeps_source_paused_when_candidate_is_in_before() {
     let source = ProviderRef::new("source");
-    let access = access("source");
+    let reconnects = Arc::new(AtomicUsize::new(0));
+    let counted_reconnects = reconnects.clone();
     let control = Unimock::new((
         E2bControlApiMock::create_snapshot
             .next_call(matching!(
@@ -91,16 +98,16 @@ async fn snapshot_create_and_owned_recovery_reconnect_source() {
                 snapshot_id: "snapshot-created".to_owned(),
             })),
         E2bControlApiMock::connect_sandbox
-            .next_call(matching!("source"))
-            .returns(Ok(access.clone())),
+            .each_call(matching!("source"))
+            .answers_arc(Arc::new(move |_, _| {
+                counted_reconnects.fetch_add(1, Ordering::Relaxed);
+                Ok(access("source"))
+            })),
         E2bControlApiMock::list_snapshots
             .next_call(matching!("source", Exact(OPERATION_NAME)))
             .returns(Ok(vec![ControlSnapshot {
                 snapshot_id: "snapshot-created".to_owned(),
             }])),
-        E2bControlApiMock::connect_sandbox
-            .next_call(matching!("source"))
-            .returns(Ok(access)),
     ));
     let backend = backend(control, Unimock::new(()));
     let mut request = snapshot_request(source);
@@ -110,6 +117,7 @@ async fn snapshot_create_and_owned_recovery_reconnect_source() {
         .create_snapshot(request.clone())
         .await
         .expect("snapshot create");
+    assert_eq!(reconnects.load(Ordering::Relaxed), 1);
     let recovered = backend
         .recover_snapshot_create(request)
         .await
@@ -120,11 +128,8 @@ async fn snapshot_create_and_owned_recovery_reconnect_source() {
         BackendSnapshotCreateOutcome::Created(snapshot)
             if snapshot.provider_ref.as_str() == "snapshot-created"
     ));
-    assert!(matches!(
-        recovered,
-        BackendSnapshotRecovery::Recovered(snapshot)
-            if snapshot.provider_ref.as_str() == "snapshot-created"
-    ));
+    assert_eq!(recovered, BackendSnapshotRecovery::ReconciliationRequired);
+    assert_eq!(reconnects.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]

@@ -54,7 +54,7 @@
     `live-boat` feature (`crates/sandbox-boat/tests/live_boat.rs:3`), and each
     live test is `#[ignore]`. The gate compiles the target, because its
     Clippy and test steps use `--all-features` (`xtask/src/check.rs:35-47`).
-    Only the live command at `crates/sandbox-boat/README.md:357-365`, with
+    Only the live command at `crates/sandbox-boat/README.md:364-372`, with
     `BOAT_API_KEY`, runs it, and that run costs money.
 - **Problem:** `LiveCase::recover_sandbox_create` waits for `Ready` before it
   returns the recovered sandbox. When that wait fails, the shared probe still

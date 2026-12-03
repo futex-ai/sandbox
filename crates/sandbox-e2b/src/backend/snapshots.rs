@@ -75,10 +75,12 @@ pub(super) async fn recover(
     match (candidates.next(), candidates.next()) {
         (None, _) => Ok(BackendSnapshotRecovery::InProgress),
         (Some(candidate), None) => {
+            let snapshot = mapping::ready_snapshot(candidate.snapshot_id);
+            if request.before.snapshots.contains(&snapshot.provider_ref) {
+                return Ok(BackendSnapshotRecovery::ReconciliationRequired);
+            }
             reconnect_source(backend, &request.source_provider_ref).await;
-            Ok(BackendSnapshotRecovery::Recovered(mapping::ready_snapshot(
-                candidate.snapshot_id,
-            )))
+            Ok(BackendSnapshotRecovery::Recovered(snapshot))
         }
         (Some(_), Some(_)) => Ok(BackendSnapshotRecovery::ReconciliationRequired),
     }
@@ -113,7 +115,10 @@ pub(super) async fn inspect(
             .control
             .get_snapshot(
                 request.source_provider_ref.as_str(),
-                SnapshotNameFilter::CorrelationPrefix(&prefix),
+                SnapshotNameFilter::Inspection {
+                    correlation_prefix: &prefix,
+                    legacy_alias: &request.correlation_name,
+                },
                 request.provider_ref.as_str(),
             )
             .await,

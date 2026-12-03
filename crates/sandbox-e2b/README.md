@@ -94,6 +94,7 @@ uses the non-mutating detail response; paused one-shot sandboxes are not resumed
 and their original timeout is never extended. Because detail does not return a
 private-traffic token, one-shot port ingress fails safely. Create and recover
 validate the same profile and network-policy rules before any control request.
+
 Snapshot creation and recovery require a nonempty source sandbox and
 correlation name before an authenticated request. Bounded, cursor-safe snapshot
 inventory rejects an empty or dot-segment identity as provider unavailability;
@@ -102,10 +103,18 @@ create with such an unusable identity remains delivery-ambiguous. Snapshot
 inspection also rejects a response whose ID differs from the requested ID.
 Each capture gives its snapshot an alias derived from the correlation name and
 the operation ID. Inventory returns the snapshots of the source whose alias has
-the form of the correlation. Snapshot capture keeps its source paused while
-recovery finds no snapshot with the alias of its operation, or more than one.
-The adapter reconnects the source only after create returns one completed
-snapshot or recovery proves exactly one snapshot with that alias.
+the form of the correlation. Recovery adopts exactly one snapshot with the
+alias of its operation that the `before` inventory does not list. When
+recovery finds no such snapshot, more than one, or one that `before` lists,
+the source stays paused. The adapter reconnects the source only after create
+returns one completed snapshot or recovery adopts one.
+
+Earlier adapter versions used the correlation name itself as the alias.
+Inspection also accepts a snapshot of the source with that alias. Recovery
+looks only for the alias of its own operation, so a capture that an earlier
+version dispatched stays in progress after an upgrade, and its source stays
+paused. Finish each capture before you upgrade the adapter.
+
 Terminal identities combine an E2B PID with the consumer terminal ID; start
 and inventory responses reject PID zero before exposing a process. Reads
 verify both identity values,

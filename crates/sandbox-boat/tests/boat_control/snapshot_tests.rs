@@ -9,6 +9,7 @@ use sandbox_interface::{
     BackendSnapshotRecovery, Error, OperationId, ProviderRef, SandboxLifecycle, SandboxSnapshots,
     SnapshotState,
 };
+use serde_json::json;
 use uuid::Uuid;
 
 use super::support::{
@@ -143,6 +144,39 @@ async fn saving_is_pending_ready_is_recovered_and_restore_keeps_disposable_setti
             .unwrap()
             .sandboxes
             .contains_key(CAPTURE_SOURCE)
+    );
+}
+
+#[tokio::test]
+async fn inspection_accepts_a_legacy_name_for_the_recorded_source() {
+    let fixture = Fixture::start().await;
+    let name = "legacy-capture";
+    fixture.state.lock().unwrap().snapshots.insert(
+        name.to_owned(),
+        json!({"name": name, "status": "ready", "sourceSandboxId": CAPTURE_SOURCE}),
+    );
+    let mut request = BackendInspectSnapshotRequest {
+        provider_ref: ProviderRef::new(name),
+        source_provider_ref: ProviderRef::new(CAPTURE_SOURCE),
+        correlation_name: name.to_owned(),
+    };
+    let result = fixture.backend.inspect_snapshot(request.clone()).await;
+    assert!(
+        matches!(result, Ok(ref snapshot) if snapshot.provider_ref.as_str() == name
+        && snapshot.state == SnapshotState::Ready),
+        "{result:?}"
+    );
+
+    request.source_provider_ref = ProviderRef::new("bx_33333333");
+    let result = fixture.backend.inspect_snapshot(request).await;
+    assert!(
+        matches!(
+            result,
+            Err(Error::SnapshotReconciliationRequired {
+                retained_sandbox: None
+            })
+        ),
+        "{result:?}"
     );
 }
 

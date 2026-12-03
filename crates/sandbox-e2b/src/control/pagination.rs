@@ -54,10 +54,16 @@ pub(super) async fn list_snapshots(
     sandbox_id: &str,
     filter: SnapshotNameFilter<'_>,
 ) -> Result<Vec<ControlSnapshot>> {
-    let name = match filter {
-        SnapshotNameFilter::Exact(name) | SnapshotNameFilter::CorrelationPrefix(name) => name,
+    let valid_filter = match filter {
+        SnapshotNameFilter::Exact(name) | SnapshotNameFilter::CorrelationPrefix(name) => {
+            !name.is_empty()
+        }
+        SnapshotNameFilter::Inspection {
+            correlation_prefix,
+            legacy_alias,
+        } => !correlation_prefix.is_empty() && !legacy_alias.is_empty(),
     };
-    if sandbox_id.is_empty() || name.is_empty() {
+    if sandbox_id.is_empty() || !valid_filter {
         return Err(Error::InvalidRequest);
     }
     let mut pagination = Pagination::default();
@@ -124,14 +130,20 @@ fn snapshot_has_name(snapshot: &SnapshotInfoBody, filter: SnapshotNameFilter<'_>
         let alias = leaf.split_once(':').map_or(leaf, |(alias, _)| alias);
         match filter {
             SnapshotNameFilter::Exact(expected) => alias == expected,
-            SnapshotNameFilter::CorrelationPrefix(prefix) => {
-                alias.strip_prefix(prefix).is_some_and(|operation| {
-                    operation.len() == 32
-                        && operation
-                            .bytes()
-                            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-                })
-            }
+            SnapshotNameFilter::CorrelationPrefix(prefix) => matches_correlation(alias, prefix),
+            SnapshotNameFilter::Inspection {
+                correlation_prefix,
+                legacy_alias,
+            } => alias == legacy_alias || matches_correlation(alias, correlation_prefix),
         }
+    })
+}
+
+fn matches_correlation(alias: &str, prefix: &str) -> bool {
+    alias.strip_prefix(prefix).is_some_and(|operation| {
+        operation.len() == 32
+            && operation
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     })
 }

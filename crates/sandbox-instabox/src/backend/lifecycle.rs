@@ -1,10 +1,13 @@
 //! Sandbox lifecycle, recover-only identity checks, and managed inventory.
 
+use std::time::Duration;
+
 use async_trait::async_trait;
 use sandbox_interface::{
     BackendCreateSandboxRequest, BackendManagedSandbox, BackendSandbox, Error, ProviderRef,
     ResourceKind, Result, SandboxConsumer, SandboxLifecycle, SandboxLifetime, SandboxState,
 };
+use tokio::time::timeout;
 
 use crate::{
     control::machine::{Machine, MachineMetadata},
@@ -17,6 +20,8 @@ use super::{
     identity::{self, CreateIdentity, CreateSize},
     mapping, spec_refusal, validation,
 };
+
+const MANAGED_INVENTORY_BUDGET: Duration = Duration::from_secs(60);
 
 #[async_trait]
 impl SandboxLifecycle for InstaboxSandboxBackend {
@@ -77,20 +82,25 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
         &self,
         deployment_id: String,
     ) -> Result<Vec<BackendManagedSandbox>> {
-        validation::deployment_id(&deployment_id)?;
-        let machines = self
-            .list_by_label(identity::DEPLOYMENT, deployment_id.clone())
-            .await?;
-        let mut rows = Vec::new();
-        for machine in machines
-            .into_iter()
-            .filter(|machine| machine.metadata.get(identity::DEPLOYMENT) == Some(&deployment_id))
-        {
-            let lifetime = identity::lifetime(&machine.metadata);
-            let state = self.observed_state(&machine, lifetime).await?;
-            rows.push(managed(machine, lifetime, state));
+        let inventory = async {
+            validation::deployment_id(&deployment_id)?;
+            let machines = self
+                .list_by_label(identity::DEPLOYMENT, deployment_id.clone())
+                .await?;
+            let mut rows = Vec::new();
+            for machine in machines.into_iter().filter(|machine| {
+                machine.metadata.get(identity::DEPLOYMENT) == Some(&deployment_id)
+            }) {
+                let lifetime = identity::lifetime(&machine.metadata);
+                let state = self.observed_state(&machine, lifetime).await?;
+                rows.push(managed(machine, lifetime, state));
+            }
+            Ok(rows)
+        };
+        match timeout(MANAGED_INVENTORY_BUDGET, inventory).await {
+            Ok(result) => result,
+            Err(_) => Err(mapping::backend_unavailable(self.config.backend_id())),
         }
-        Ok(rows)
     }
 
     async fn inspect_sandbox(&self, provider_ref: ProviderRef) -> Result<BackendSandbox> {
@@ -239,3 +249,7 @@ fn managed(
         lifetime,
     }
 }
+
+#[cfg(test)]
+#[path = "_tests_/inventory_budget_tests.rs"]
+mod inventory_budget_tests;

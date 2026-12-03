@@ -82,10 +82,10 @@ InstaBox reason for each.
   gives the rules.
 - On a one-shot sandbox, pause returns `BackendUnavailable` before any
   mutation. Resume on a one-shot sandbox only reads the machine. Inspection
-  reports a one-shot machine that InstaBox suspended for low host memory as
-  `Paused`, because the next use wakes it, as
-  [Suspend And Resume](../../docs/instabox-runtime.md#suspend-and-resume)
-  says.
+  reports a one-shot machine as `Paused` when InstaBox suspended it for low
+  host memory or for idleness, the suspend triggers `memory_pressure` and
+  `idle`, because the next use wakes it. See
+  [Suspend And Resume](../../docs/instabox-runtime.md#suspend-and-resume).
 - A saved snapshot takes the correlation name as its InstaBox name and an
   operation marker as its `description`. Recovery reads the full snapshot
   list and adopts one snapshot with that name, source, and marker. A capture
@@ -137,8 +137,10 @@ limit, except the snapshot list. The snapshot list reply has its own limit,
 22,000 list rows of 382 bytes, the size of a row with only the required
 InstaBox snapshot fields. Longer names, descriptions, and optional fields lower
 that count. A larger list gives retryable `BackendUnavailable`. Each control
-request has a 60-second limit. `Debug` output of the configuration hides the
-API key, the backend ID, and the profile names.
+request has a 60-second limit. Managed inventory, with its machine list and
+its suspend-trigger reads, completes within one 60-second budget, and the end
+of the budget gives retryable `BackendUnavailable`. `Debug` output of the
+configuration hides the API key, the backend ID, and the profile names.
 
 ### API Key
 

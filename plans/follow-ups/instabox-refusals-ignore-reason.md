@@ -93,7 +93,7 @@
   - No live InstaBox test exists yet. The `live-instabox` feature
     (`crates/sandbox-instabox/Cargo.toml:9`) compiles the live tests. Each
     live test is also `#[ignore]` and reads `INSTABOX_API_KEY`
-    (`crates/sandbox-instabox/README.md:222-223`).
+    (`crates/sandbox-instabox/README.md:224-225`).
 - **Problem:** Nobody has seen the daily-cap refusal, so its code is
   unknown. The adapter gives `RateLimited` for it only when the code is
   `rate_limited` (`control/refusal.rs:28`). With `concurrency_limit` it
@@ -152,6 +152,11 @@
     the `documentation` skill, so the first change that edits its body
     splits it into linked pages. B and C change only its status line, and A
     changes its refusal table.
+  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: it replaces
+    two passages of the same section of `docs/instabox-adapter.md`, the
+    idle-timeout entry and the `403` status rule, so it also edits the body
+    and splits the doc. The first change that lands splits it, and the other
+    updates its citations.
 - **Recommendation:** B, which the user chose on 3 December 2026. Only B
   checks the code against InstaBox before the adapter depends on a value
   outside the documented `reason` list. If the user does not approve the

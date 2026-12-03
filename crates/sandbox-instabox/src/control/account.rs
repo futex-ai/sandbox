@@ -58,13 +58,6 @@ pub struct AccountPlan {
 }
 
 impl AccountDetails {
-    /// Selects the specifications of the account billed by the configured key.
-    pub(super) fn billed_specs(self) -> Result<Vec<AllowedMachineSpec>> {
-        self.billed_plan()?
-            .allowed_specs
-            .ok_or(Error::InvalidResponse)
-    }
-
     /// Selects the plan facts of the account billed by the configured key.
     ///
     /// The top-level plan facts describe `org`: the personal org, or the workspace

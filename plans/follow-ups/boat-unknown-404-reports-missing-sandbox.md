@@ -40,7 +40,7 @@
     passes `None`, at `mapping.rs:42-44`. The same default is on
     `origin/main`.
   - The helper has 20 calls under `crates/sandbox-boat/src/backend/`:
-    - `snapshots.rs` lines 25, 49, 69, 93, and 179.
+    - `snapshots.rs` lines 25, 49, 69, 93, and 180.
     - `configured.rs` line 31, and `capacity.rs` lines 12 and 24.
     - `ingress.rs` line 79, `resumable_stop.rs` lines 50 and 84, and
       `resumable.rs` line 70.
@@ -107,7 +107,7 @@
         `GET /saved-snapshots?namePrefix=` of inventory, passes `Snapshot`, so
         it would pass "nothing" under B too.
       - The call sees no 404: `snapshots.rs:69` maps a local
-        `SnapshotCaptureDisabled`. `snapshots.rs:179` and
+        `SnapshotCaptureDisabled`. `snapshots.rs:180` and
         `resumable_stop.rs:84` handle the 404 before the call. `mapping.rs:25`
         serves the create, which turns every reply that is not 202 into a
         typed refusal or `DeliveryAmbiguous`

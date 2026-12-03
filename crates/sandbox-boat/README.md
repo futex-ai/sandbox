@@ -161,11 +161,18 @@ prepared caller-owned source. One-shot adapter creates cannot be captured. A
 nonempty `before` inventory or an existing derived name blocks capture with
 `SnapshotReconciliationRequired`, so capture never replaces a saved snapshot.
 Inventory finds the saved snapshots of a correlation by name prefix and
-requires the requested source. Recovery reads only the name of its own
-operation and checks the source. `saving` remains pending. Only `ready`
-confirms a successful capture. A known failed capture retains its name and
-`Failed` state so cleanup can delete it. The caller retains ownership of the
-source.
+returns only those of the requested source. Recovery requires reconciliation
+when the `before` inventory is not empty. Otherwise it reads only the name of
+its own operation and checks the source. `saving` remains pending. Only
+`ready` confirms a successful capture. A known failed capture retains its name
+and `Failed` state so cleanup can delete it. The caller retains ownership of
+the source.
+
+Earlier adapter versions saved each snapshot under the correlation name
+itself. Inspection also accepts such a name when the snapshot belongs to the
+requested source. Recovery looks only for the derived name, so a capture that
+an earlier version dispatched stays in progress after an upgrade. Finish each
+capture before you upgrade the adapter.
 
 Sandbox deletion derives `X-Ascii-Confirm-Delete` from its own target ID.
 Each scoped DELETE includes that exact ID, including repeated requests until a

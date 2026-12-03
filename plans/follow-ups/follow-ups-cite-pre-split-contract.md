@@ -231,6 +231,10 @@
     `plans/follow-ups/control-http-debug-prints-token-bytes.md`, and
     `plans/follow-ups/control-client-extends-one-shot-deadline.md`: this
     item refreshes their fields. Their own work does not wait for it.
+  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: the same
+    cause. Its doc edits and splits move lines that other items cite. Its
+    option A updates those citations in the same change and stores no doc
+    line count, as option A here asks.
 - **Recommendation:** A. It corrects the six items in this repository with
   a mechanical edit. B best protects new items, but the owner of
   `futex-ai/skills` decides it.

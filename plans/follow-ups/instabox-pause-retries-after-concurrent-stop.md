@@ -101,6 +101,11 @@
   too. `mapping::sandbox_state` reports a one-shot machine without its
   lifetime evidence as `Failed`, and the first-read decision of C runs it
   again (`backend/resumable.rs:49`, `:77`).
+  `plans/follow-ups/instabox-suspend-trigger-reads-lack-budget.md`
+  gives the other paths that read a suspend trigger a call budget, as pause
+  and resume have here. C runs its first-read decision again only after a
+  `409` conflict on a dispatch, which a one-shot machine never reaches, so
+  the two changes do not conflict.
 - **Recommendation:** C. It also covers the conflict without an operation
   ID, and it puts each mutation decision after a fresh read.
 - **Action:** fix after merge, apply C, because the defect needs a stop that

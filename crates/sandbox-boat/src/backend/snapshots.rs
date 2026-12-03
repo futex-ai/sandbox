@@ -27,13 +27,13 @@ pub(super) async fn inventory(
         backend.config.backend_id(),
         Some(ResourceKind::Snapshot),
     )?;
-    let mut snapshots = Vec::new();
-    for row in rows {
-        if matches_correlation(&row.name, &prefix) {
-            ensure_source(&row, &source)?;
-            snapshots.push(ProviderRef::new(row.name));
-        }
-    }
+    let snapshots = rows
+        .into_iter()
+        .filter(|row| {
+            row.source_sandbox_id == source.as_str() && matches_correlation(&row.name, &prefix)
+        })
+        .map(|row| ProviderRef::new(row.name))
+        .collect();
     Ok(BackendSnapshotInventory { snapshots })
 }
 
@@ -103,6 +103,9 @@ pub(super) async fn recover(
     request: BackendCreateSnapshotRequest,
 ) -> Result<BackendSnapshotRecovery> {
     validate(&request.source_provider_ref, &request.correlation_name)?;
+    if !request.before.snapshots.is_empty() {
+        return Ok(BackendSnapshotRecovery::ReconciliationRequired);
+    }
     let Some(snapshot) = read(backend, &operation_name(&request)).await? else {
         return Ok(BackendSnapshotRecovery::InProgress);
     };
@@ -122,17 +125,15 @@ pub(super) async fn inspect(
     request: BackendInspectSnapshotRequest,
 ) -> Result<BackendSnapshot> {
     validate(&request.source_provider_ref, &request.correlation_name)?;
-    if !matches_correlation(
-        request.provider_ref.as_str(),
-        &correlation_prefix(&request.correlation_name),
-    ) {
+    let name = request.provider_ref.as_str();
+    if name != request.correlation_name
+        && !matches_correlation(name, &correlation_prefix(&request.correlation_name))
+    {
         return Err(reconciliation());
     }
-    let snapshot = read(backend, request.provider_ref.as_str())
-        .await?
-        .ok_or(Error::NotFound {
-            resource: ResourceKind::Snapshot,
-        })?;
+    let snapshot = read(backend, name).await?.ok_or(Error::NotFound {
+        resource: ResourceKind::Snapshot,
+    })?;
     ensure_source(&snapshot, &request.source_provider_ref)?;
     Ok(mapping::snapshot(snapshot))
 }

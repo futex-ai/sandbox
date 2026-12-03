@@ -113,6 +113,13 @@ pub enum SnapshotNameFilter<'a> {
     Exact(&'a str),
     /// A correlation hash and hyphen. Each alias must end in 32 lowercase hexadecimal digits.
     CorrelationPrefix(&'a str),
+    /// Both saved alias formats for exact snapshot inspection.
+    Inspection {
+        /// Correlation hash and hyphen for operation-derived aliases.
+        correlation_prefix: &'a str,
+        /// Exact correlation name used by earlier captures.
+        legacy_alias: &'a str,
+    },
 }
 
 #[derive(Serialize)]

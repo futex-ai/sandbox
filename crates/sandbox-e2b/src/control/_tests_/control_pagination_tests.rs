@@ -6,8 +6,8 @@ use std::{
 };
 
 use sandbox_interface::{
-    BackendCreateSnapshotRequest, BackendSnapshot, BackendSnapshotRecovery, OperationId,
-    ProviderRef, SandboxSnapshots, SnapshotId, SnapshotState,
+    BackendCreateSnapshotRequest, BackendInspectSnapshotRequest, BackendSnapshot,
+    BackendSnapshotRecovery, OperationId, ProviderRef, SandboxSnapshots, SnapshotId, SnapshotState,
 };
 use unimock::{MockFn, Unimock, matching};
 use uuid::Uuid;
@@ -116,6 +116,33 @@ async fn snapshot_inventory_and_lookup_consume_every_cursor_page() {
 }
 
 #[tokio::test]
+async fn snapshot_inspection_lookup_accepts_the_exact_legacy_alias_version() {
+    let response = r#"[
+        {"snapshotID":"team/shared-capture:other","names":["team/shared-capture:other"]},
+        {"snapshotID":"team/shared-capture:old","names":["team/shared-capture:old"]}
+    ]"#;
+    let (client, requests) = recording_client(vec![page(response, None)]);
+    let target = ProviderRef::new("team/shared-capture:old");
+    let result = snapshot_backend(client)
+        .inspect_snapshot(BackendInspectSnapshotRequest {
+            provider_ref: target.clone(),
+            source_provider_ref: ProviderRef::new("source"),
+            correlation_name: "shared-capture".to_owned(),
+        })
+        .await;
+    assert!(
+        matches!(result, Ok(ref snapshot) if snapshot.provider_ref == target
+        && snapshot.state == SnapshotState::Ready),
+        "{result:?}"
+    );
+    assert_eq!(requests.lock().unwrap().len(), 1);
+    assert_eq!(
+        query_value(&requests, 0, "sandboxID").as_deref(),
+        Some("source")
+    );
+}
+
+#[tokio::test]
 async fn snapshot_recovery_waits_for_its_operation_alias_before_reconnecting() {
     let other_snapshots = r#"[
         {"snapshotID":"team/shared-capture:old","names":["team/shared-capture:old"]},
@@ -136,23 +163,7 @@ async fn snapshot_recovery_waits_for_its_operation_alias_before_reconnecting() {
             None,
         ),
     ]);
-    let config = E2bAdapterConfig::new(
-        "e2b-fixture",
-        "https://api.e2b.app",
-        "fixture-key",
-        HashMap::from([(
-            "general".to_owned(),
-            E2bProfile {
-                template: "base".to_owned(),
-                allow_public_egress: false,
-                denied_destinations: vec!["203.0.113.10/32".to_owned()],
-            },
-        )]),
-        600,
-    )
-    .unwrap();
-    let backend =
-        E2bSandboxBackend::with_transports(config, Arc::new(client), Arc::new(Unimock::new(())));
+    let backend = snapshot_backend(client);
     let request = BackendCreateSnapshotRequest {
         snapshot_id: SnapshotId::new(),
         operation_id: OperationId::from_uuid(Uuid::from_u128(
@@ -218,6 +229,25 @@ async fn snapshot_inventory_rejects_unusable_provider_identities() {
             Err(E2bAdapterError::Unavailable)
         ));
     }
+}
+
+fn snapshot_backend(client: ReqwestE2bControlApi) -> E2bSandboxBackend {
+    let config = E2bAdapterConfig::new(
+        "e2b-fixture",
+        "https://api.e2b.app",
+        "fixture-key",
+        HashMap::from([(
+            "general".to_owned(),
+            E2bProfile {
+                template: "base".to_owned(),
+                allow_public_egress: false,
+                denied_destinations: vec!["203.0.113.10/32".to_owned()],
+            },
+        )]),
+        600,
+    )
+    .unwrap();
+    E2bSandboxBackend::with_transports(config, Arc::new(client), Arc::new(Unimock::new(())))
 }
 
 fn recording_client(responses: Vec<HttpResponse>) -> (ReqwestE2bControlApi, RecordedRequests) {

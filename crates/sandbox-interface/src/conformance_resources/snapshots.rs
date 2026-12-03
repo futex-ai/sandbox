@@ -4,7 +4,8 @@ use std::mem;
 
 use crate::{
     BackendCreateSnapshotRequest, BackendSnapshot, BackendSnapshotCreateOutcome,
-    BackendSnapshotRecovery, Error, ProviderRef, Result, SandboxSnapshots, SnapshotState,
+    BackendSnapshotInventory, BackendSnapshotRecovery, Error, ProviderRef, Result,
+    SandboxSnapshots, SnapshotState,
 };
 
 use super::{RECOVERY_INTERVAL, RECOVERY_WAITS, ledger::ConformanceResources};
@@ -19,7 +20,7 @@ impl<'a> ConformanceResources<'a> {
         self.pending_snapshots.push((snapshots, request.clone()));
         let (created, create_error) = match snapshots.create_snapshot(request.clone()).await {
             Ok(BackendSnapshotCreateOutcome::Created(snapshot)) => {
-                self.track_snapshot(snapshots, &snapshot.provider_ref);
+                self.track_snapshot(snapshots, &request.before, &snapshot.provider_ref)?;
                 (Some(snapshot), None)
             }
             Ok(BackendSnapshotCreateOutcome::Refused(refusal)) => {
@@ -35,7 +36,7 @@ impl<'a> ConformanceResources<'a> {
         loop {
             match snapshots.recover_snapshot_create(request.clone()).await? {
                 BackendSnapshotRecovery::Recovered(recovered) => {
-                    self.track_snapshot(snapshots, &recovered.provider_ref);
+                    self.track_snapshot(snapshots, &request.before, &recovered.provider_ref)?;
                     self.pending_snapshots
                         .retain(|(_, pending)| pending != &request);
                     if created
@@ -73,9 +74,14 @@ impl<'a> ConformanceResources<'a> {
     /// Attempts final recovery for each capture that still awaits an identity.
     pub(super) async fn recover_pending_snapshots(&mut self, first_error: &mut Option<Error>) {
         for (snapshots, request) in mem::take(&mut self.pending_snapshots) {
+            let before = request.before.clone();
             match snapshots.recover_snapshot_create(request).await {
                 Ok(BackendSnapshotRecovery::Recovered(snapshot)) => {
-                    self.track_snapshot(snapshots, &snapshot.provider_ref);
+                    if let Err(error) =
+                        self.track_snapshot(snapshots, &before, &snapshot.provider_ref)
+                    {
+                        first_error.get_or_insert(error);
+                    }
                 }
                 Ok(BackendSnapshotRecovery::InProgress)
                 | Ok(BackendSnapshotRecovery::ReconciliationRequired) => {
@@ -88,7 +94,15 @@ impl<'a> ConformanceResources<'a> {
         }
     }
 
-    fn track_snapshot(&mut self, capability: &'a dyn SandboxSnapshots, provider_ref: &ProviderRef) {
+    fn track_snapshot(
+        &mut self,
+        capability: &'a dyn SandboxSnapshots,
+        before: &BackendSnapshotInventory,
+        provider_ref: &ProviderRef,
+    ) -> Result<()> {
+        if before.snapshots.contains(provider_ref) {
+            return Err(snapshot_reconciliation_required());
+        }
         if !self
             .snapshots
             .iter()
@@ -96,6 +110,7 @@ impl<'a> ConformanceResources<'a> {
         {
             self.snapshots.push((capability, provider_ref.clone()));
         }
+        Ok(())
     }
 }
 

@@ -115,6 +115,10 @@
     is in `sandbox-runtime-assets`, and E2B already depends on that crate
     (`crates/sandbox-e2b/Cargo.toml:12`). E2B does not run that stop today.
     One stop for both adapters would live in that crate.
+  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: the same
+    paragraph of `docs/e2b-adapter.md`. That item replaces the two recovery
+    sentences at lines 425-428, which end on the line where the scrub text
+    at lines 428-430 starts. The edits do not conflict.
 - **Recommendation:** C. It removes the self-match by process identity, with
   no new rejection, and it matches the tested Boat stop.
 - **Action:** fix after merge, apply C, because the case needs an image

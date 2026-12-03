@@ -23,6 +23,13 @@ jobs:
           rustup toolchain install 1.95.0 --profile minimal --component clippy,rustfmt
           rustup default 1.95.0
 
+      - name: Identify runner image for Cargo cache
+        id: cargo_cache_image
+        run: |
+          . /etc/os-release
+          glibc_version=$(getconf GNU_LIBC_VERSION)
+          printf 'abi=%s-%s-glibc-%s\n' "$ID" "$VERSION_ID" "${glibc_version#glibc }" >> "$GITHUB_OUTPUT"
+
       - name: Cache Cargo
         uses: actions/cache@v4
         with:
@@ -30,9 +37,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml', 'xtask/Cargo.toml') }}
+          key: cargo-${{ runner.os }}-${{ steps.cargo_cache_image.outputs.abi }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml', 'xtask/Cargo.toml') }}
           restore-keys: |
-            cargo-${{ runner.os }}-
+            cargo-${{ runner.os }}-${{ steps.cargo_cache_image.outputs.abi }}-${{ hashFiles('rust-toolchain.toml') }}-
 
       - name: Cargo metadata
         run: cargo metadata --locked --format-version 1 --no-deps

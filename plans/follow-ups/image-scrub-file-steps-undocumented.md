@@ -142,6 +142,11 @@
     option C adds a rule under "Preparation Safety" in
     `docs/sandbox-image-contract.md`, where option B here adds rules. Make
     the doc changes of both items in one branch.
+  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: the same
+    paragraph of `docs/e2b-adapter.md`, lines 418-443. That item replaces
+    the two recovery sentences at lines 425-428, directly before the scrub
+    text that this item changes at lines 428-442. The edits do not
+    conflict.
 - **Recommendation:** B. The image contract already holds the other shared
   scrub rules, and one statement there binds both adapters with no doc
   split.

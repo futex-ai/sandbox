@@ -36,7 +36,7 @@
     (`images.rs:48`).
 - **Background:**
   - `docs/boat-runtime.md:216-217` says: "Every image command is validated
-    before provider access." `crates/sandbox-boat/README.md:251-252` says
+    before provider access." `crates/sandbox-boat/README.md:258-259` says
     that `prepare_image` validates every staged file and command before
     provider access.
   - `ImagePhaseRequest::new` (`image_phase.rs:52-88`) validates each image

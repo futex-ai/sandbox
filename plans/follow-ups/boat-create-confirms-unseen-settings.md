@@ -152,6 +152,10 @@
     resource-amount rule next to "The selected provider size.". The changes
     do not conflict, and the first one that makes the doc longer than its
     250-line target splits it.
+  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: it replaces
+    the snapshot paragraph of `docs/boat-adapter.md` at lines 221-226 and
+    makes the doc longer than its 250-line target. The first change that
+    lands splits it. The edits do not conflict.
 - **Recommendation:** B. Every setting that the adapter promises then has a
   response that shows it, as the rule for image sources already requires.
 - **Action:** ask the user, because each option adds a new failure after

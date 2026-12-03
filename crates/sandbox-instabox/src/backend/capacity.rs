@@ -23,7 +23,10 @@ const MIB_PRICE: u64 = 2_197_265_625;
 #[async_trait]
 impl SandboxAccountCapacity for InstaboxSandboxBackend {
     async fn account_capacity(&self) -> Result<Vec<SandboxSizeOffer>> {
-        let result = self.control.allowed_specs().await.and_then(offers);
+        let result = self.control.account_plan().await.and_then(|plan| {
+            let specs = plan.allowed_specs.ok_or(Error::InvalidResponse)?;
+            offers(specs)
+        });
         mapping::control_result(result, self.config.backend_id(), None)
     }
 }

@@ -209,10 +209,11 @@ returns `Error::SnapshotCaptureRefused`, keeps no pending request, and never
 calls recovery for that request.
 Recovery waits one second after each pending result, for at most 60 waits, so
 asynchronous providers receive a real completion window without a burst of
-polling. Every returned resource is tracked before later work begins. Cleanup
-attempts every tracked terminal, snapshot, and sandbox even when an earlier
-cleanup action fails, while preserving the original operation error when one
-already exists.
+polling. Every returned resource is tracked before later work begins, except a
+snapshot that the `before` inventory lists: the probe never tracks or deletes
+it, and returns `Error::SnapshotReconciliationRequired`. Cleanup attempts every
+tracked terminal, snapshot, and sandbox even when an earlier cleanup action
+fails, while preserving the original operation error when one already exists.
 Retained-source diagnostics are optional, but are checked against the known
 source when present. Providers with the complete supported set run the main harness alongside
 provider-specific transport and failure tests. Other providers call

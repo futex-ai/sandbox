@@ -91,7 +91,7 @@
 - **Wider fix:** D, because one helper classifies the rows for both callers.
 - **Previous examples:** E2B returns retryable unavailability for an
   unusable ID on every row of its page before it filters snapshots by name
-  (`crates/sandbox-e2b/src/control/pagination.rs:76-79`). That is the rule of
+  (`crates/sandbox-e2b/src/control/pagination.rs:82-85`). That is the rule of
   option B, but E2B reads source-scoped pages, so its check meets no row of
   another source. InstaBox lists the whole workspace, so D limits the check
   to the rows with the name.
@@ -100,6 +100,10 @@
   row that does not decode, a same-name row with a bad ID, and a row without
   a readable name. Today one bad unrelated row also gives a
   `BackendUnavailable` that no retry clears.
+  `plans/follow-ups/recovery-of-earlier-snapshots-unguarded.md`
+  changes, under its option B, the recovered result that the same recovery
+  function builds at `crates/sandbox-instabox/src/backend/snapshots.rs:113`.
+  The changes do not conflict.
 - **Recommendation:** D. It checks only the rows that the transport rule
   covers, and it adds no new rejection.
 - **Action:** fix after merge, apply D, because the cases need a malformed or

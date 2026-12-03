@@ -139,6 +139,12 @@ async fn e2b_adapter_satisfies_the_shared_conformance_harness() {
                                     SnapshotNameFilter::CorrelationPrefix(prefix) => {
                                         name.starts_with(prefix)
                                     }
+                                    SnapshotNameFilter::Inspection {
+                                        correlation_prefix,
+                                        legacy_alias,
+                                    } => {
+                                        name == legacy_alias || name.starts_with(correlation_prefix)
+                                    }
                                 }
                         })
                         .map(|(_, snapshot_id)| ControlSnapshot {
