@@ -1,13 +1,11 @@
 # sandbox-instabox
 
 Status: These parts are not built yet:
-[the typed refusal of a create with `spec_not_allowed`, the snapshot operation marker, and the snapshot list limit](../../plans/instabox-adapter.md#milestone-17-instabox-control-fixes),
+[the snapshot operation marker and the snapshot list limit](../../plans/instabox-adapter.md#milestone-17-instabox-control-fixes),
 [the workload boundary, the desktop disable, and processes](../../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes), [files](../../plans/instabox-adapter.md#milestone-9-files),
 [terminals](../../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../../plans/instabox-adapter.md#milestone-11-image-preparation),
 [port ingress](../../plans/instabox-adapter.md#milestone-12-port-ingress), [screens and the complete harness](../../plans/instabox-adapter.md#milestone-13-screens),
 and [the live tests](../../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
-Today a create refused with `spec_not_allowed` is delivery-ambiguous, so a
-Free account's refusal of a one-shot create is not yet a typed refusal.
 
 `sandbox-instabox` is the InstaBox adapter for the `sandbox-interface`
 capabilities: lifecycle, resumable lifecycle, saved snapshots, image
@@ -224,6 +222,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/error.rs` defines the adapter error that the crate exports as `InstaboxAdapterError`.
 - `src/backend/lifecycle.rs` implements create, recover-only reconciliation, inspection, managed inventory, and destroy.
 - `src/backend/validation.rs` validates each create request and selects its size before dispatch.
+- `src/backend/spec_refusal.rs` classifies a create refused with `spec_not_allowed` from the account plan and the snapshot, with the status rule as the fallback.
 - `src/backend/resumable.rs` implements pause and resume.
 - `src/backend/snapshots.rs` implements snapshot inventory, capture, recovery, inspection, and deletion.
 - `src/backend/capacity.rs` reports the account sizes with exact hourly prices.

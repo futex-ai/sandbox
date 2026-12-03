@@ -11,9 +11,6 @@ use sandbox_interface::{
 use super::payload::InstaboxProviderError;
 
 /// Classifies refusals shared by create and resume.
-///
-/// A create with `spec_not_allowed` remains delivery-ambiguous until the
-/// adapter can classify it from the account and snapshot facts.
 pub(super) fn start_refusal(
     status: u16,
     error: &InstaboxProviderError,

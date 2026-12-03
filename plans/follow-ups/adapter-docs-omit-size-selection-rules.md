@@ -62,11 +62,10 @@
   only in each protocol doc or also in a shared rule.
 - **Wider fix:** B, because a shared rule makes each new adapter doc state
   its size selections.
-- **Previous examples:** `plans/follow-ups/instabox-size-selection-unspecified.md`
-  is the same gap in `docs/instabox-adapter.md`.
+- **Previous examples:** `docs/instabox-adapter.md` had the same gap. Its
+  Size Selection section and a Remaining Gaps row now state which selections
+  an InstaBox create accepts and what each other selection returns.
 - **Related:**
-  - `plans/follow-ups/instabox-size-selection-unspecified.md` holds the
-    InstaBox case; one docs change can carry all three adapters.
   - `plans/follow-ups/docs-miss-decisions-in-force.md` owns the split of
     `docs/e2b-adapter.md`, which has 493 lines, past the 250-line target of
     the `documentation` skill. The first change that lands splits it.

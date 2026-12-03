@@ -20,5 +20,6 @@ mod snapshot_capture_tests;
 mod snapshot_probe_tests;
 mod snapshot_recovery_tests;
 mod snapshot_refusal_tests;
+mod spec_refusal_tests;
 mod support;
 mod transport_tests;

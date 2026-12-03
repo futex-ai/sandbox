@@ -43,6 +43,12 @@ pub enum Error {
         /// Provider-neutral refusal and any supplied retry timing.
         refusal: SandboxStartRefusal,
     },
+    /// The provider definitively refused the create with `spec_not_allowed`.
+    #[error("[sandbox_instabox/error] create specification refused with status {status}")]
+    SpecNotAllowed {
+        /// The provider's documented create-refusal status, 400 or 403.
+        status: u16,
+    },
     /// The provider definitively refused snapshot capture before making a snapshot.
     #[error("[sandbox_instabox/error] snapshot capture refused: {0}")]
     SnapshotCaptureRefused(#[source] SnapshotCaptureRefusal),

@@ -7,4 +7,5 @@ mod lifecycle;
 mod mapping;
 mod resumable;
 mod snapshots;
+mod spec_refusal;
 mod validation;

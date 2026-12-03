@@ -17,6 +17,7 @@ use crate::{
 use super::{
     acknowledgment,
     client::ReqwestInstaboxControlApi,
+    machine::MachineSpec,
     payload::{self, InstaboxProviderError},
     refusal,
 };
@@ -33,6 +34,10 @@ pub struct Snapshot {
     pub source_machine_id: String,
     /// State of the capture.
     pub status: SnapshotStatus,
+    /// CPU and memory used when a create supplies no size, when available.
+    pub default_spec: Option<MachineSpec>,
+    /// Whether creates from the snapshot must use the default CPU and memory.
+    pub size_locked: Option<bool>,
 }
 
 impl fmt::Debug for Snapshot {

@@ -8,7 +8,11 @@ use sandbox_interface::{
     SandboxStartRetry, TemporaryStartRefusalReason,
 };
 
-use super::support::{fixture::Fixture, requests::create_request, state::provider_error};
+use super::support::{
+    fixture::Fixture,
+    requests::{CREATE_NAME_PATH, RECOVERY_LIST_PATH, create_request},
+    state::provider_error,
+};
 
 #[tokio::test]
 async fn capacity_and_start_limit_codes_keep_their_typed_reasons() {
@@ -157,7 +161,7 @@ async fn payment_status_distinguishes_credit_exhaustion_from_other_billing_refus
 }
 
 #[tokio::test]
-async fn template_codes_refuse_and_create_spec_codes_stay_recoverable() {
+async fn template_and_definitive_spec_create_refusals_are_typed() {
     let fixture = Fixture::empty().await;
     let backend = fixture.backend();
     let plan = SandboxStartRefusal::PlanSize {
@@ -166,7 +170,7 @@ async fn template_codes_refuse_and_create_spec_codes_stay_recoverable() {
     let mut mismatches = Vec::new();
     for (code, seconds, expected) in [
         ("template_job_only", None, plan.clone()),
-        ("template_not_allowed", None, plan),
+        ("template_not_allowed", None, plan.clone()),
         (
             "template_limit",
             Some(21),
@@ -209,7 +213,7 @@ async fn template_codes_refuse_and_create_spec_codes_stay_recoverable() {
             .collect::<Vec<_>>(),
         [("POST", "/v1/machines"); 4]
     );
-    for status in [400, 403, 409] {
+    for status in [400, 403] {
         let code = "spec_not_allowed";
         let before = fixture.captured().len();
         fixture.reply_once(
@@ -217,21 +221,48 @@ async fn template_codes_refuse_and_create_spec_codes_stay_recoverable() {
             "/v1/machines",
             provider_error(status, code, false, None, None),
         );
-        let request = create_request();
-        let failed = backend.create_sandbox(request.clone()).await;
-        assert!(
-            matches!(failed, Err(Error::BackendUnavailable { ref backend_id }) if backend_id == "fixture-backend"),
-            "{code}: {failed:?}"
-        );
-        let recovered = backend.recover_sandbox_create(request).await;
-        assert!(matches!(recovered, Ok(None)), "{code}: {recovered:?}");
+        let result = backend.create_sandbox(create_request()).await;
         let captured = fixture.captured();
-        let methods = captured[before..]
+        let calls = captured[before..]
             .iter()
-            .map(|row| row.method.as_str())
+            .map(|row| (row.method.as_str(), row.path.as_str()))
             .collect::<Vec<_>>();
-        assert_eq!(methods, ["POST", "GET", "GET"], "{code}");
+        if !matches!(&result, Err(Error::SandboxStartRefused { backend_id, refusal })
+            if backend_id == "fixture-backend" && refusal == &plan)
+            || calls != [("POST", "/v1/machines"), ("GET", "/v1/me")]
+        {
+            mismatches.push(format!("{status} {code}: expected {plan:?} after one account read, got {result:?} with {calls:?}"));
+        }
     }
+
+    let before = fixture.captured().len();
+    fixture.reply_once(
+        "POST",
+        "/v1/machines",
+        provider_error(409, "spec_not_allowed", false, None, None),
+    );
+    let request = create_request();
+    let failed = backend.create_sandbox(request.clone()).await;
+    assert!(
+        matches!(failed, Err(Error::BackendUnavailable { ref backend_id }) if backend_id == "fixture-backend"),
+        "409 spec_not_allowed: {failed:?}"
+    );
+    let recovered = backend.recover_sandbox_create(request).await;
+    assert!(
+        matches!(recovered, Ok(None)),
+        "409 spec_not_allowed: {recovered:?}"
+    );
+    assert_eq!(
+        fixture.captured()[before..]
+            .iter()
+            .map(|row| (row.method.as_str(), row.path.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("POST", "/v1/machines"),
+            ("GET", RECOVERY_LIST_PATH),
+            ("GET", CREATE_NAME_PATH)
+        ]
+    );
     assert_eq!(fixture.machine_count(), 0);
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }

@@ -12,7 +12,7 @@ use super::support::{
     fixture::Fixture,
     requests::{CREATED_ID, OPERATION_KEY, create_request},
     snapshots::snapshot,
-    state::{MACHINE_ID, SNAPSHOT_ID, operation},
+    state::{MACHINE_ID, SNAPSHOT_ID, operation, provider_error},
     wire::Reply,
 };
 
@@ -123,12 +123,25 @@ async fn accepted_create_operation_always_reports_creating() {
         );
         assert_created(backend.create_sandbox(create_request()).await);
     }
+    assert_eq!(
+        fixture
+            .captured()
+            .iter()
+            .map(|row| (row.method.as_str(), row.path.as_str()))
+            .collect::<Vec<_>>(),
+        [("POST", "/v1/machines"); 3]
+    );
 }
 
 #[tokio::test]
 async fn create_without_valid_acceptance_stays_uncertain() {
     let fixture = Fixture::empty().await;
     let backend = fixture.backend();
+    let mut failed_spec = operation("op_create", CREATED_ID, "create", "failed");
+    failed_spec["error"] = json!({
+        "code": "spec_not_allowed", "message": "fixture spec refusal",
+        "requestId": "fixture", "retryable": false, "operationId": null,
+    });
     for reply in [
         Reply::json(
             200,
@@ -144,6 +157,9 @@ async fn create_without_valid_acceptance_stays_uncertain() {
             operation("op_create", "../invalid", "create", "queued"),
         ),
         Reply::json(202, json!({"id": "op_create"})),
+        Reply::json(202, failed_spec),
+        Reply::json(403, json!({"code": "spec_not_allowed"})),
+        provider_error(429, "spec_not_allowed", false, None, None),
     ] {
         fixture.reply_once("POST", "/v1/machines", reply);
         let result = backend.create_sandbox(create_request()).await;
@@ -152,7 +168,14 @@ async fn create_without_valid_acceptance_stays_uncertain() {
             "{result:?}"
         );
     }
-    assert_eq!(fixture.captured().len(), 5);
+    assert_eq!(
+        fixture
+            .captured()
+            .iter()
+            .map(|row| (row.method.as_str(), row.path.as_str()))
+            .collect::<Vec<_>>(),
+        [("POST", "/v1/machines"); 8]
+    );
 }
 
 fn idle_body() -> Value {

@@ -15,7 +15,7 @@ use crate::{
 use super::{
     configured::InstaboxSandboxBackend,
     identity::{self, CreateIdentity, CreateSize},
-    mapping, validation,
+    mapping, spec_refusal, validation,
 };
 
 #[async_trait]
@@ -25,13 +25,18 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
             Ok(request) => request,
             Err(source) => return Err(create_not_sent(source)),
         };
-        let result = self.control.create_machine(request).await;
-        if matches!(result, Err(AdapterError::InvalidRequest)) {
-            return Err(create_not_sent(Error::internal_with(
-                AdapterError::InvalidRequest,
-                "InstaBox create",
-            )));
-        }
+        let result = match self.control.create_machine(request.clone()).await {
+            Err(AdapterError::SpecNotAllowed { status }) => Err(AdapterError::StartRefused {
+                refusal: spec_refusal::classify(self, &request, status).await,
+            }),
+            Err(AdapterError::InvalidRequest) => {
+                return Err(create_not_sent(Error::internal_with(
+                    AdapterError::InvalidRequest,
+                    "InstaBox create",
+                )));
+            }
+            result => result,
+        };
         let operation = mapping::control_result(
             result,
             self.config.backend_id(),

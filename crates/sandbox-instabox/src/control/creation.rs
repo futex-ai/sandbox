@@ -119,11 +119,17 @@ pub(super) async fn create(
 ) -> Result<Operation> {
     let response = client.transport.send(request.http_request()?).await?;
     if response.status != 202 {
-        if let Some(error) = InstaboxProviderError::from_envelope(&response.body)
-            && let Some(refusal) =
+        if let Some(error) = InstaboxProviderError::from_envelope(&response.body) {
+            if matches!(response.status, 400 | 403) && error.code == "spec_not_allowed" {
+                return Err(Error::SpecNotAllowed {
+                    status: response.status,
+                });
+            }
+            if let Some(refusal) =
                 refusal::start_refusal(response.status, &error, response.retry_after.as_deref())
-        {
-            return Err(Error::StartRefused { refusal });
+            {
+                return Err(Error::StartRefused { refusal });
+            }
         }
         return Err(Error::DeliveryAmbiguous);
     }

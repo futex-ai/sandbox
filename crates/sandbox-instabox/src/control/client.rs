@@ -17,7 +17,7 @@ use crate::{
 };
 
 use super::{
-    account::{AccountDetails, AllowedMachineSpec},
+    account::{AccountDetails, AccountPlan, AllowedMachineSpec},
     acknowledgment,
     api::InstaboxControlApi,
     creation::{self, CreateMachineRequest},
@@ -119,5 +119,10 @@ impl InstaboxControlApi for ReqwestInstaboxControlApi {
     async fn allowed_specs(&self) -> Result<Vec<AllowedMachineSpec>> {
         let details: AccountDetails = self.read(InstaboxRoute::Me).await?;
         details.billed_specs()
+    }
+
+    async fn account_plan(&self) -> Result<AccountPlan> {
+        let details: AccountDetails = self.read(InstaboxRoute::Me).await?;
+        details.billed_plan()
     }
 }

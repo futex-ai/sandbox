@@ -118,7 +118,6 @@
   `documentation` skill, so the first change that edits its body splits it
   into linked pages. A and C change its Saved Snapshots section, and their
   effort grades leave the split out. These items also change that doc:
-  `plans/follow-ups/instabox-size-selection-unspecified.md`,
   `plans/follow-ups/instabox-refusals-ignore-reason.md`,
   `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`, and
   `plans/follow-ups/instabox-large-snapshot-inventory.md`.

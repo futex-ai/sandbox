@@ -155,7 +155,6 @@
     the `documentation` skill, so the first change that edits its body
     splits it into linked pages. B and C change only its status line, and A
     changes its refusal table. These items also change that doc:
-    `plans/follow-ups/instabox-size-selection-unspecified.md`,
     `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`,
     `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`,
     and `plans/follow-ups/instabox-large-snapshot-inventory.md`.

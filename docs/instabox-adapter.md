@@ -1,10 +1,9 @@
 # InstaBox Adapter Contract
 
 Status: These parts are not built yet:
-[the typed refusal of a create with `spec_not_allowed`, the one-shot lifetime evidence, the snapshot operation marker, and the snapshot list limit](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes),
+[the one-shot lifetime evidence, the snapshot operation marker, and the snapshot list limit](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes),
 [the complete conformance harness](../plans/instabox-adapter.md#milestone-13-screens),
 and [the live tests and the typed refusal of the daily start cap](../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
-Today a create refused with `spec_not_allowed` is delivery-ambiguous.
 
 The InstaBox adapter implements lifecycle, resumable lifecycle, saved
 snapshots, image preparation, processes, files, terminals, port ingress,

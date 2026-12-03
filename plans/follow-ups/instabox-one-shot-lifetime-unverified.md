@@ -132,7 +132,6 @@
   `documentation` skill, so the first change that edits its body splits it
   into linked pages. E changes that doc, and its effort grade leaves the
   split out. These items also change that doc:
-  `plans/follow-ups/instabox-size-selection-unspecified.md`,
   `plans/follow-ups/instabox-refusals-ignore-reason.md`,
   `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`,
   and `plans/follow-ups/instabox-large-snapshot-inventory.md`.
