@@ -81,7 +81,7 @@
     total, because `terminal_stop_supervisors` sets one deadline for all
     pidfds (`terminal_control.py:176`, `:182-184`).
   - The conformance cleanup counts every close error except `NotFound` as a
-    failure (`crates/sandbox-interface/src/conformance_resources/ledger.rs:187-198`).
+    failure (`crates/sandbox-interface/src/conformance_resources/ledger.rs:130-141`).
   - No test relies on the close wait to time out. The real-UID close tests
     that expect exit 49 cover identity conflicts.
 - **Problem:** After a close, the supervisor exits only after the final

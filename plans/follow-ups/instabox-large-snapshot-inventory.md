@@ -21,7 +21,7 @@
   - **Correlation name:** the opaque name that the caller records before a
     capture. The adapter sends it as the InstaBox snapshot name.
   - **Reference caller:** `create_snapshot` in
-    `crates/sandbox-interface/src/conformance_resources/ledger.rs:114-166`,
+    `crates/sandbox-interface/src/conformance_resources/snapshots.rs:14-71`,
     the shared caller that the conformance probes use.
 - **Background:** InstaBox snapshots have no labels, and
   `GET /v1/snapshots` has no filter and no pages. It returns the snapshots
@@ -34,8 +34,8 @@
   retryable `BackendUnavailable`. The InstaBox OpenAPI document of
   1 December 2026 (`https://instabox.sh/docs/api-reference/openapi.yaml`)
   lets an account have no snapshot limit (`maxSnapshots: 0`). The reference
-  caller runs recovery after every capture result, also after `Created`
-  (`ledger.rs:129-131`).
+  caller runs recovery after every capture result except `Refused`, also
+  after `Created` (`conformance_resources/snapshots.rs:34-36`).
 - **Problem:** A reply with 4,000 records that hold the required fields of
   the OpenAPI `Snapshot` schema used 1,526,905 bytes, about 382 bytes a row.
   So a workspace with about 2,700 snapshots of that size passes the bound,
@@ -90,7 +90,7 @@
 - **Wider fix:** C, because only a provider filter makes the reply size
   independent of the workspace size.
 - **Previous examples:** E2B reads snapshots in source-scoped pages and
-  checks every page (`crates/sandbox-e2b/src/control/pagination.rs:51`). The
+  checks every page (`crates/sandbox-e2b/src/control/pagination.rs:52`). The
   InstaBox machine inventory reads at most 100 pages of 100 machines
   (`crates/sandbox-instabox/src/control/inventory.rs:17-18`).
 - **Related:**
@@ -98,9 +98,11 @@
     the rows of the same list are checked; under B, the filter must keep its
     rules for a row with a bad ID or status.
   - `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`
-    and `plans/follow-ups/snapshot-recovery-trusts-absence-from-before.md`
-    change the recovery check that this list feeds; under A, neither waits
-    for this item.
+    changes the recovery check that this list feeds; under A, it does not
+    wait for this item. `docs/sandbox-image-contract.md` requires that check
+    to prove that the operation created the snapshot. Boat and E2B now prove
+    it with a provider snapshot name derived from the correlation name and
+    the operation ID.
   - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md` lists
     the causes of `BackendUnavailable`. A list over the bound is such a
     cause, one that no retry clears, and E changes that result.

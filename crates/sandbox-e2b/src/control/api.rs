@@ -8,7 +8,7 @@ use crate::error::Result;
 
 use super::{
     ControlCreateSandbox, ControlSandbox, ControlSandboxAccess, ControlSandboxReadAccess,
-    ControlSnapshot, SandboxMetadata,
+    ControlSnapshot, SandboxMetadata, SnapshotNameFilter,
 };
 
 /// Typed E2B sandbox and snapshot control-plane operations.
@@ -46,14 +46,17 @@ pub trait E2bControlApi: Send + Sync {
     /// Creates one persistent snapshot with a nonempty recovery name and a
     /// route-safe returned provider identity.
     async fn create_snapshot(&self, sandbox_id: &str, name: &str) -> Result<ControlSnapshot>;
-    /// Lists route-safe snapshots for one nonempty source sandbox and
-    /// correlation name.
-    async fn list_snapshots(&self, sandbox_id: &str, name: &str) -> Result<Vec<ControlSnapshot>>;
-    /// Inspects the exact requested snapshot within source-and-name inventory.
+    /// Lists route-safe snapshots for one source sandbox and alias filter.
+    async fn list_snapshots(
+        &self,
+        sandbox_id: &str,
+        filter: SnapshotNameFilter<'_>,
+    ) -> Result<Vec<ControlSnapshot>>;
+    /// Inspects the exact requested snapshot within source-and-alias inventory.
     async fn get_snapshot(
         &self,
         sandbox_id: &str,
-        name: &str,
+        filter: SnapshotNameFilter<'_>,
         snapshot_id: &str,
     ) -> Result<ControlSnapshot>;
     /// Idempotently deletes one snapshot.

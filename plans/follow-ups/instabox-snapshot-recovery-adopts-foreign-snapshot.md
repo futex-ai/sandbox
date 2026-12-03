@@ -36,7 +36,7 @@
   correlation name and the requested `sourceMachineId`. InstaBox snapshots
   have no labels. The shared request documents the correlation name as an
   "Opaque provider correlation name derived from the operation ID"
-  (`crates/sandbox-interface/src/backend.rs:95`), but the adapter cannot
+  (`crates/sandbox-interface/src/backend.rs:96`), but the adapter cannot
   check that derivation, and a person or another caller can choose the same
   name.
 - **Problem:** A same-name snapshot from the same source that appears after
@@ -60,7 +60,7 @@
     `description` to `CreateSnapshotRequest` and `Snapshot`, and
     `/v1/snapshots/{id}` has only `GET` and `DELETE`, so no route changes it
     later. Recovery requires the exact marker. Inventory and inspection get
-    no operation ID (`crates/sandbox-interface/src/backend.rs:77-99`), so
+    no operation ID (`crates/sandbox-interface/src/backend.rs:78-100`), so
     they can only require that a marker is present. A row with an unusable
     ID stays retryable unavailability, and a valid row without the marker is
     an identity conflict. Cost: the fake server must accept the field, the
@@ -88,20 +88,22 @@
     and the dispatch.
   - Handling only a received duplicate reply: a lost reply still reaches
     recovery, and the reference caller, `create_snapshot` in
-    `crates/sandbox-interface/src/conformance_resources/ledger.rs:114-166`,
-    recovers after every create result.
+    `crates/sandbox-interface/src/conformance_resources/snapshots.rs:14-71`,
+    recovers after every create result except `Refused`.
   - Comparing `createdAt` with the time in the UUIDv7 operation ID: the gap
     comes after the ID exists, and the clocks differ.
   - A second POST with the same key during recovery: recovery must never
     send a second create (`docs/sandbox-contract.md:186-196`).
-- **Wider fix:** D, because Boat and E2B share the rule that permits the
-  adoption, and only a shared rule covers each adapter.
-- **Previous examples:** Boat reads the name before it saves
-  (`crates/sandbox-boat/src/backend/snapshots.rs:37-41`), but its recovery
-  still adopts a same-name snapshot (`:94-114`).
-- **Related:** `plans/follow-ups/snapshot-recovery-trusts-absence-from-before.md`
-  holds the shared rule of option D for Boat and E2B, so one answer to
-  option D settles both items. `plans/follow-ups/instabox-snapshot-list-malformed-id.md`
+- **Wider fix:** D, because only a shared rule covers each adapter.
+- **Previous examples:** Boat and E2B recovery also adopted a snapshot
+  because it was absent from the `before` inventory.
+  `docs/sandbox-image-contract.md` now requires recovery to prove that the
+  operation created the snapshot. Boat and E2B now prove it with a provider
+  snapshot name derived from the correlation name and the operation ID,
+  which is the approach of option C. Their recovery reads only the name of
+  its own operation (`crates/sandbox-boat/src/backend/snapshots.rs:101-118`,
+  `crates/sandbox-e2b/src/backend/snapshots.rs:59-85`).
+- **Related:** `plans/follow-ups/instabox-snapshot-list-malformed-id.md`
   changes the same recovery check: a row with an unusable ID is retryable,
   and a valid row that fails identity is a conflict.
   `plans/follow-ups/instabox-large-snapshot-inventory.md` changes how

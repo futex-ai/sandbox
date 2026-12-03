@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use unimock::Unimock;
 
-use crate::{E2bAdapterError, E2bControlApi};
+use crate::{E2bAdapterError, E2bControlApi, SnapshotNameFilter::Exact};
 
 use super::ReqwestE2bControlApi;
 
@@ -41,7 +41,7 @@ async fn empty_snapshot_scope_fails_before_transport() {
     for (sandbox_id, correlation_name) in [("", "operation"), ("sandbox", "")] {
         assert!(matches!(
             client_without_transport()
-                .list_snapshots(sandbox_id, correlation_name)
+                .list_snapshots(sandbox_id, Exact(correlation_name))
                 .await,
             Err(E2bAdapterError::InvalidRequest)
         ));

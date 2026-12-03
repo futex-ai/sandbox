@@ -106,6 +106,15 @@ pub struct ControlSnapshot {
     pub snapshot_id: String,
 }
 
+/// Alias selection applied to source-scoped snapshot inventory.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SnapshotNameFilter<'a> {
+    /// One exact provider alias, without its namespace or version tag.
+    Exact(&'a str),
+    /// A correlation hash and hyphen. Each alias must end in 32 lowercase hexadecimal digits.
+    CorrelationPrefix(&'a str),
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct CreateSandboxBody {

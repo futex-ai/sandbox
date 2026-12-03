@@ -9,7 +9,7 @@
   (`capture_rejection`), `docs/instabox-adapter.md:174` (the refusal table),
   `crates/sandbox-interface/src/start_refusal.rs:57-58`
   (`AccountConcurrencyLimit`), and the snapshot path of
-  `crates/sandbox-interface/src/conformance_resources/ledger.rs:114-166`.
+  `crates/sandbox-interface/src/conformance_resources/snapshots.rs:14-71`.
 - **Reason:** The recommended fix adds a shared refusal type and waits for
   the open decision on InstaBox refusal codes with two meanings.
 
@@ -34,11 +34,12 @@
 - **Problem:** A create refused for the stored-data limit is reported as a
   concurrency limit (`refusal.rs:34-36`). A snapshot capture refused with
   `429 quota_exceeded` now gives `Error::Internal` with the adapter cause
-  `AccountQuotaExceeded` (`control/snapshots.rs:103-112`), but the shared
-  snapshot create outcome has no refusal result. So the reference caller,
-  which runs recovery after every capture result
-  (`conformance_resources/ledger.rs:114-166`), still waits out its recovery
-  budget for a capture that InstaBox refused.
+  `AccountQuotaExceeded` (`control/snapshots.rs:103-112`). The shared
+  snapshot create outcome has a refusal result,
+  `BackendSnapshotCreateOutcome::Refused`, but InstaBox does not return it
+  yet. So the reference caller, which runs recovery after every capture
+  result except `Refused` (`conformance_resources/snapshots.rs:14-71`),
+  still waits out its recovery budget for a capture that InstaBox refused.
 - **Impact if no action:** A client can tell the user to wait for a free
   slot when the disk allowance blocks the create. A refused capture keeps the
   reference caller in recovery until its budget ends.
@@ -107,9 +108,10 @@
   a refusal, so that item must list this cause.
   `plans/follow-ups/instabox-refusals-ignore-reason.md` asks for a shared
   abuse-lock refusal reason, which can join the same interface change.
-  `plans/follow-ups/snapshot-recovery-trusts-absence-from-before.md`
-  changes the same step of `docs/sandbox-image-contract.md` and the same
-  ledger path; neither waits for the other.
+  `docs/sandbox-image-contract.md` also requires snapshot recovery to prove
+  that the operation created the snapshot. Boat and E2B now prove it with a
+  provider snapshot name derived from the correlation name and the
+  operation ID.
   `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`
   needs the duplicate-name `409 operation_conflict` of a capture to stay
   delivery-ambiguous, so the capture refusal of B must not cover it.

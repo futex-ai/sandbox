@@ -5,11 +5,12 @@ use sandbox_interface::{
     BackendSnapshotCreateOutcome, BackendSnapshotInventory, BackendSnapshotRecovery, Error,
     ProviderRef, ResourceKind, Result, SandboxConsumer,
 };
+use sha2::{Digest, Sha256};
 
 use crate::{
     control::types::{BoatSaveSnapshot, BoatSavedSnapshot, BoatSavedSnapshotStatus},
     error::Error as AdapterError,
-    transport::request::{valid_sandbox_id, valid_snapshot_name},
+    transport::request::valid_sandbox_id,
 };
 
 use super::{configured::BoatSandboxBackend, identity, mapping};
@@ -17,16 +18,23 @@ use super::{configured::BoatSandboxBackend, identity, mapping};
 pub(super) async fn inventory(
     backend: &BoatSandboxBackend,
     source: ProviderRef,
-    name: String,
+    correlation_name: String,
 ) -> Result<BackendSnapshotInventory> {
-    validate(&source, &name)?;
-    let Some(snapshot) = read(backend, &name).await? else {
-        return Ok(BackendSnapshotInventory::default());
-    };
-    ensure_source(&snapshot, &source)?;
-    Ok(BackendSnapshotInventory {
-        snapshots: vec![ProviderRef::new(snapshot.name)],
-    })
+    validate(&source, &correlation_name)?;
+    let prefix = correlation_prefix(&correlation_name);
+    let rows = mapping::control_result(
+        backend.control.list_snapshots(&prefix).await,
+        backend.config.backend_id(),
+        Some(ResourceKind::Snapshot),
+    )?;
+    let mut snapshots = Vec::new();
+    for row in rows {
+        if matches_correlation(&row.name, &prefix) {
+            ensure_source(&row, &source)?;
+            snapshots.push(ProviderRef::new(row.name));
+        }
+    }
+    Ok(BackendSnapshotInventory { snapshots })
 }
 
 pub(super) async fn create(
@@ -34,9 +42,8 @@ pub(super) async fn create(
     request: BackendCreateSnapshotRequest,
 ) -> Result<BackendSnapshotCreateOutcome> {
     validate(&request.source_provider_ref, &request.correlation_name)?;
-    if !request.before.snapshots.is_empty()
-        || read(backend, &request.correlation_name).await?.is_some()
-    {
+    let name = operation_name(&request);
+    if !request.before.snapshots.is_empty() || read(backend, &name).await?.is_some() {
         return Err(reconciliation());
     }
     let source = mapping::control_result(
@@ -69,7 +76,7 @@ pub(super) async fn create(
         .control
         .save_snapshot(BoatSaveSnapshot {
             sandbox_id: request.source_provider_ref.as_str().to_owned(),
-            name: request.correlation_name,
+            name,
         })
         .await;
     match result {
@@ -96,10 +103,7 @@ pub(super) async fn recover(
     request: BackendCreateSnapshotRequest,
 ) -> Result<BackendSnapshotRecovery> {
     validate(&request.source_provider_ref, &request.correlation_name)?;
-    if !request.before.snapshots.is_empty() {
-        return Ok(BackendSnapshotRecovery::ReconciliationRequired);
-    }
-    let Some(snapshot) = read(backend, &request.correlation_name).await? else {
+    let Some(snapshot) = read(backend, &operation_name(&request)).await? else {
         return Ok(BackendSnapshotRecovery::InProgress);
     };
     if snapshot.source_sandbox_id != request.source_provider_ref.as_str() {
@@ -118,7 +122,10 @@ pub(super) async fn inspect(
     request: BackendInspectSnapshotRequest,
 ) -> Result<BackendSnapshot> {
     validate(&request.source_provider_ref, &request.correlation_name)?;
-    if request.provider_ref.as_str() != request.correlation_name {
+    if !matches_correlation(
+        request.provider_ref.as_str(),
+        &correlation_prefix(&request.correlation_name),
+    ) {
         return Err(reconciliation());
     }
     let snapshot = read(backend, request.provider_ref.as_str())
@@ -130,13 +137,39 @@ pub(super) async fn inspect(
     Ok(mapping::snapshot(snapshot))
 }
 
-fn validate(source: &ProviderRef, name: &str) -> Result<()> {
-    if !valid_sandbox_id(source.as_str()) || !valid_snapshot_name(name) {
+fn validate(source: &ProviderRef, correlation_name: &str) -> Result<()> {
+    if !valid_sandbox_id(source.as_str()) || correlation_name.is_empty() {
         return Err(Error::internal_message(
             "Boat snapshot source or correlation is invalid",
         ));
     }
     Ok(())
+}
+
+fn correlation_prefix(correlation_name: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let digest = Sha256::digest(correlation_name.as_bytes());
+    let mut prefix = String::with_capacity(25);
+    for &byte in &digest[..12] {
+        prefix.push(char::from(HEX[usize::from(byte >> 4)]));
+        prefix.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    prefix.push('-');
+    prefix
+}
+
+fn operation_name(request: &BackendCreateSnapshotRequest) -> String {
+    let prefix = correlation_prefix(&request.correlation_name);
+    format!("{prefix}{}", request.operation_id.as_uuid().simple())
+}
+
+fn matches_correlation(name: &str, prefix: &str) -> bool {
+    name.strip_prefix(prefix).is_some_and(|operation| {
+        operation.len() == 32
+            && operation
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    })
 }
 
 async fn read(backend: &BoatSandboxBackend, name: &str) -> Result<Option<BoatSavedSnapshot>> {

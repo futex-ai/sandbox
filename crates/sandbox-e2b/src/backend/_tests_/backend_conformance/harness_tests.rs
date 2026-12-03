@@ -13,7 +13,7 @@ use unimock::{MockFn, Unimock, matching};
 
 use crate::{
     ControlSandbox, ControlSandboxReadAccess, ControlSandboxState, ControlSnapshot,
-    E2bControlApiMock, SandboxMetadata, backend::configured::E2bSandboxBackend,
+    E2bControlApiMock, SandboxMetadata, SnapshotNameFilter, backend::configured::E2bSandboxBackend,
 };
 
 use super::super::backend_conformance_process;
@@ -127,17 +127,24 @@ async fn e2b_adapter_satisfies_the_shared_conformance_harness() {
             .each_call(matching!(_, _))
             .answers_arc({
                 let created_snapshots = created_snapshots.clone();
-                Arc::new(move |_, sandbox_id, correlation_name| {
+                Arc::new(move |_, sandbox_id, filter| {
                     Ok(created_snapshots
                         .lock()
                         .expect("created snapshot lock")
-                        .get(&(sandbox_id.to_owned(), correlation_name.to_owned()))
-                        .map(|snapshot_id| {
-                            vec![ControlSnapshot {
-                                snapshot_id: snapshot_id.clone(),
-                            }]
+                        .iter()
+                        .filter(|((source, name), _)| {
+                            source == sandbox_id
+                                && match filter {
+                                    SnapshotNameFilter::Exact(expected) => name == expected,
+                                    SnapshotNameFilter::CorrelationPrefix(prefix) => {
+                                        name.starts_with(prefix)
+                                    }
+                                }
                         })
-                        .unwrap_or_default())
+                        .map(|(_, snapshot_id)| ControlSnapshot {
+                            snapshot_id: snapshot_id.clone(),
+                        })
+                        .collect())
                 })
             }),
         E2bControlApiMock::create_snapshot

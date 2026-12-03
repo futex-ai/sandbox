@@ -99,6 +99,10 @@ impl BoatControlApi for ReqwestBoatControlApi {
         snapshots::get(self, name).await
     }
 
+    async fn list_snapshots(&self, name_prefix: &str) -> Result<Vec<BoatSavedSnapshot>> {
+        snapshots::list(self, name_prefix).await
+    }
+
     async fn save_snapshot(&self, request: BoatSaveSnapshot) -> Result<BoatSavedSnapshot> {
         snapshots::save(self, request).await
     }

@@ -28,9 +28,11 @@ impl LiveCase {
             .backend
             .snapshot_inventory(source.clone(), correlation_name.clone())
             .await
-            .stage("inspect snapshot name before capture")?;
+            .stage("inspect snapshot inventory before capture")?;
         if !before.snapshots.is_empty() {
-            return Err(io::Error::other("Boat live snapshot name already exists"));
+            return Err(io::Error::other(
+                "Boat live snapshot correlation already exists",
+            ));
         }
         let request = BackendCreateSnapshotRequest {
             snapshot_id: SnapshotId::new(),
@@ -87,13 +89,20 @@ impl LiveCase {
             Ok(snapshot) => capture.provider_ref = Some(snapshot.provider_ref),
             Err(error) => {
                 eprintln!("Boat snapshot cleanup recovery: {error}");
-                match self.backend.inspect_snapshot(capture.inspection()).await {
+                let Some(provider_ref) = capture.find_pending(&self.backend).await? else {
+                    return Ok(());
+                };
+                match self
+                    .backend
+                    .inspect_snapshot(capture.inspection(provider_ref))
+                    .await
+                {
                     Ok(snapshot) => capture.provider_ref = Some(snapshot.provider_ref),
                     Err(Error::NotFound {
                         resource: ResourceKind::Snapshot,
                     }) => {
                         eprintln!(
-                            "Boat snapshot {}: GET 404 after recovery",
+                            "Boat snapshot correlation {}: GET 404 after recovery",
                             capture.request.correlation_name
                         );
                     }
@@ -117,7 +126,11 @@ impl LiveCase {
             .delete_snapshot(snapshot.clone())
             .await
             .stage("delete saved snapshot");
-        let proof = match self.backend.inspect_snapshot(capture.inspection()).await {
+        let proof = match self
+            .backend
+            .inspect_snapshot(capture.inspection(snapshot.clone()))
+            .await
+        {
             Err(Error::NotFound {
                 resource: ResourceKind::Snapshot,
             }) => {
@@ -134,9 +147,35 @@ impl LiveCase {
 }
 
 impl SnapshotCapture {
-    fn inspection(&self) -> BackendInspectSnapshotRequest {
+    async fn find_pending(
+        &self,
+        snapshots: &dyn SandboxSnapshots,
+    ) -> LiveResult<Option<ProviderRef>> {
+        let inventory = snapshots
+            .snapshot_inventory(
+                self.request.source_provider_ref.clone(),
+                self.request.correlation_name.clone(),
+            )
+            .await
+            .stage("list pending saved snapshots")?;
+        let suffix = format!("-{}", self.request.operation_id.as_uuid().simple());
+        let mut candidates = inventory
+            .snapshots
+            .into_iter()
+            .filter(|reference| reference.as_str().ends_with(&suffix));
+        let candidate = candidates.next();
+        if candidates.next().is_some() {
+            return Err(Error::SnapshotReconciliationRequired {
+                retained_sandbox: None,
+            })
+            .stage("list pending saved snapshots");
+        }
+        Ok(candidate)
+    }
+
+    fn inspection(&self, provider_ref: ProviderRef) -> BackendInspectSnapshotRequest {
         BackendInspectSnapshotRequest {
-            provider_ref: ProviderRef::new(self.request.correlation_name.clone()),
+            provider_ref,
             source_provider_ref: self.request.source_provider_ref.clone(),
             correlation_name: self.request.correlation_name.clone(),
         }

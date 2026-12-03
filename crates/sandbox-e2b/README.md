@@ -100,9 +100,12 @@ inventory rejects an empty or dot-segment identity as provider unavailability;
 an accepted snapshot
 create with such an unusable identity remains delivery-ambiguous. Snapshot
 inspection also rejects a response whose ID differs from the requested ID.
-Snapshot capture keeps its source paused while recovery finds no new snapshot
-or more than one candidate. The adapter reconnects the source only after create
-returns one completed snapshot or recovery proves exactly one new candidate.
+Each capture gives its snapshot an alias derived from the correlation name and
+the operation ID. Inventory returns the snapshots of the source whose alias has
+the form of the correlation. Snapshot capture keeps its source paused while
+recovery finds no snapshot with the alias of its operation, or more than one.
+The adapter reconnects the source only after create returns one completed
+snapshot or recovery proves exactly one snapshot with that alias.
 Terminal identities combine an E2B PID with the consumer terminal ID; start
 and inventory responses reject PID zero before exposing a process. Reads
 verify both identity values,

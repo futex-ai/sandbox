@@ -560,9 +560,10 @@ Depends on: 15
       capture refusal of decision 16, and the interface doc comments of
       decision 9. Keep E2B and Boat compiling with their current mappings.
       Branch: `calummoore/instabox-shared-types-and-control-fixes-hp8m`.
-- [ ] Apply the proof-of-creation rule of decision 14 to Boat and E2B
+- [x] Apply the proof-of-creation rule of decision 14 to Boat and E2B
       snapshot recovery, and delete
       `plans/follow-ups/snapshot-recovery-trusts-absence-from-before.md`.
+      Branch: `calummoore/instabox-shared-types-and-control-fixes-hp8m`.
 - [ ] Pin CI to `ubuntu-22.04` (decision 19), see the gate pass there, and
       delete `plans/follow-ups/ci-python-newer-than-test-minimum.md`.
       Branch: `calummoore/instabox-shared-types-and-control-fixes-hp8m`.

@@ -13,10 +13,12 @@ use uuid::Uuid;
 
 use crate::{
     ControlSandbox, ControlSandboxAccess, ControlSandboxState, ControlSnapshot, E2bAdapterConfig,
-    E2bAdapterError, E2bControlApiMock, E2bProfile,
+    E2bAdapterError, E2bControlApiMock, E2bProfile, SnapshotNameFilter::Exact,
 };
 
 use super::configured::E2bSandboxBackend;
+
+const OPERATION_NAME: &str = "849acbcc163935d31e8d3675-0123456789abcdef0123456789abcdef";
 
 #[tokio::test]
 async fn ambiguous_sandbox_create_recovers_by_exact_metadata() {
@@ -76,12 +78,15 @@ async fn ambiguous_sandbox_create_recovers_by_exact_metadata() {
 }
 
 #[tokio::test]
-async fn snapshot_create_reconnects_source_and_recovery_diffs_inventory() {
+async fn snapshot_create_and_owned_recovery_reconnect_source() {
     let source = ProviderRef::new("source");
     let access = access("source");
     let control = Unimock::new((
         E2bControlApiMock::create_snapshot
-            .next_call(matching!("source", "sandbox-operation"))
+            .next_call(matching!(
+                "source",
+                "849acbcc163935d31e8d3675-0123456789abcdef0123456789abcdef"
+            ))
             .returns(Ok(ControlSnapshot {
                 snapshot_id: "snapshot-created".to_owned(),
             })),
@@ -89,27 +94,22 @@ async fn snapshot_create_reconnects_source_and_recovery_diffs_inventory() {
             .next_call(matching!("source"))
             .returns(Ok(access.clone())),
         E2bControlApiMock::list_snapshots
-            .next_call(matching!("source", "sandbox-operation"))
-            .returns(Ok(vec![
-                ControlSnapshot {
-                    snapshot_id: "snapshot-before".to_owned(),
-                },
-                ControlSnapshot {
-                    snapshot_id: "snapshot-new".to_owned(),
-                },
-            ])),
+            .next_call(matching!("source", Exact(OPERATION_NAME)))
+            .returns(Ok(vec![ControlSnapshot {
+                snapshot_id: "snapshot-created".to_owned(),
+            }])),
         E2bControlApiMock::connect_sandbox
             .next_call(matching!("source"))
             .returns(Ok(access)),
     ));
     let backend = backend(control, Unimock::new(()));
     let mut request = snapshot_request(source);
+    request.before.snapshots = vec![ProviderRef::new("snapshot-created")];
 
     let created = backend
         .create_snapshot(request.clone())
         .await
         .expect("snapshot create");
-    request.before.snapshots = vec![ProviderRef::new("snapshot-before")];
     let recovered = backend
         .recover_snapshot_create(request)
         .await
@@ -123,7 +123,7 @@ async fn snapshot_create_reconnects_source_and_recovery_diffs_inventory() {
     assert!(matches!(
         recovered,
         BackendSnapshotRecovery::Recovered(snapshot)
-            if snapshot.provider_ref.as_str() == "snapshot-new"
+            if snapshot.provider_ref.as_str() == "snapshot-created"
     ));
 }
 
@@ -131,10 +131,10 @@ async fn snapshot_create_reconnects_source_and_recovery_diffs_inventory() {
 async fn snapshot_recovery_keeps_the_source_paused_without_one_candidate() {
     let control = Unimock::new((
         E2bControlApiMock::list_snapshots
-            .next_call(matching!(_, _))
+            .next_call(matching!("source", Exact(OPERATION_NAME)))
             .returns(Ok(Vec::new())),
         E2bControlApiMock::list_snapshots
-            .next_call(matching!(_, _))
+            .next_call(matching!("source", Exact(OPERATION_NAME)))
             .returns(Ok(vec![
                 ControlSnapshot {
                     snapshot_id: "one".to_owned(),
@@ -276,7 +276,9 @@ fn sandbox_request(snapshot_provider_ref: Option<ProviderRef>) -> BackendCreateS
 fn snapshot_request(source_provider_ref: ProviderRef) -> BackendCreateSnapshotRequest {
     BackendCreateSnapshotRequest {
         snapshot_id: SnapshotId::new(),
-        operation_id: OperationId::new(),
+        operation_id: OperationId::from_uuid(Uuid::from_u128(
+            0x01234567_89ab_cdef_0123_456789abcdef,
+        )),
         source_provider_ref,
         correlation_name: "sandbox-operation".to_owned(),
         before: BackendSnapshotInventory::default(),

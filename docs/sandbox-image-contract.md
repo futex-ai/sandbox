@@ -1,8 +1,7 @@
 # Sandbox Snapshots And Image Preparation
 
-Status: These parts are not built yet:
-[the proof of creation in Boat and E2B snapshot recovery](../plans/instabox-adapter.md#milestone-16-shared-refusal-types-and-the-snapshot-rule),
-and [the proof of creation and the typed capture refusal in InstaBox](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes).
+Status: [The proof of creation and the typed capture refusal in InstaBox](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes)
+are not built yet.
 
 These requirements apply to saved snapshots and image preparation. They are
 part of the [sandbox contract](sandbox-contract.md).

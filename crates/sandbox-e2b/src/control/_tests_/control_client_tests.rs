@@ -11,6 +11,7 @@ use unimock::{MockFn, Unimock, matching};
 use crate::{
     ControlCreateSandbox, E2bAdapterConfig, E2bAdapterError, E2bControlApi, E2bProfile,
     SandboxMetadata,
+    SnapshotNameFilter::Exact,
     control::{ControlSandboxAccess, ControlSandboxState},
 };
 
@@ -78,11 +79,11 @@ async fn snapshots_are_filtered_by_opaque_name_and_exact_id() {
     ]);
 
     let filtered = client
-        .list_snapshots("source", "sandbox-operation")
+        .list_snapshots("source", Exact("sandbox-operation"))
         .await
         .expect("filtered list");
     let exact = client
-        .get_snapshot("source", "out-of-band", "team/other:one")
+        .get_snapshot("source", Exact("out-of-band"), "team/other:one")
         .await
         .expect("exact snapshot");
 

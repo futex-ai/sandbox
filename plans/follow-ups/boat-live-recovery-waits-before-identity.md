@@ -8,8 +8,8 @@
   finding 304. Its finding check moved it outside the scope of that fix
   round.
 - **Location:** `crates/sandbox-boat/tests/live_boat/sandboxes.rs:172-185`,
-  `crates/sandbox-interface/src/conformance_resources/ledger.rs:58-111`,
-  `crates/sandbox-interface/src/conformance_resources/ledger.rs:238-252`,
+  `crates/sandbox-interface/src/conformance_resources/ledger.rs:56-109`,
+  `crates/sandbox-interface/src/conformance_resources/ledger.rs:164-178`,
   `crates/sandbox-interface/src/conformance_resources/readiness.rs:19-44`.
 - **Reason:** The round 2 review covered only the fix commit `f38453e`, and
   `LiveCase::recover_sandbox_create` is unchanged since commit `618d7f6`, so
@@ -31,9 +31,9 @@
 - **Background:**
   - The shared probe flow records the recovered identity before it waits for
     `Ready`. `create_sandbox_without_wait` puts the request on the pending
-    list (`ledger.rs:63`) and calls `recover_sandbox_create`
-    (`ledger.rs:82`). On success, it tracks the sandbox and removes the
-    request from the pending list (`ledger.rs:83-86`). `create_sandbox` then
+    list (`ledger.rs:61`) and calls `recover_sandbox_create`
+    (`ledger.rs:80`). On success, it tracks the sandbox and removes the
+    request from the pending list (`ledger.rs:81-84`). `create_sandbox` then
     waits for `Ready` through the injected sleeper, for at most 60 seconds
     (`readiness.rs:19-44`). Commit `f38453e` added this order.
   - The live terminal and screen probes pass `LiveCase` as the lifecycle
@@ -43,9 +43,9 @@
     sandbox in its own ledger. It then calls `wait_ready`, which polls for at
     most 60 seconds (`WAIT_BUDGET` at `sandboxes.rs:16`,
     `sandboxes.rs:226-251`), before it returns the sandbox.
-  - If that wait fails, the `?` at `ledger.rs:82` returns the error while the
+  - If that wait fails, the `?` at `ledger.rs:80` returns the error while the
     request is still pending. Cleanup then calls `recover_sandbox_create`
-    again for each pending request (`ledger.rs:238-252`). `LiveCase` waits up
+    again for each pending request (`ledger.rs:164-178`). `LiveCase` waits up
     to 60 seconds again before the probe can track and delete the sandbox.
   - The standalone live scenarios call `LiveCase::create_ready`
     (`sandboxes.rs:63-86`). It recovers with `recover_only` and waits itself,
@@ -54,7 +54,7 @@
     `live-boat` feature (`crates/sandbox-boat/tests/live_boat.rs:3`), and each
     live test is `#[ignore]`. The gate compiles the target, because its
     Clippy and test steps use `--all-features` (`xtask/src/check.rs:35-47`).
-    Only the live command at `crates/sandbox-boat/README.md:345-351`, with
+    Only the live command at `crates/sandbox-boat/README.md:357-365`, with
     `BOAT_API_KEY`, runs it, and that run costs money.
 - **Problem:** `LiveCase::recover_sandbox_create` waits for `Ready` before it
   returns the recovered sandbox. When that wait fails, the shared probe still
