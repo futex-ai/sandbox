@@ -9,6 +9,7 @@ use tokio::{runtime::Handle, sync::OwnedSemaphorePermit, time::Instant};
 
 use crate::{
     error::{Error, Result},
+    reply,
     transport::{dispatch::ExecDispatch, exec::ExecUser},
     trusted_runtime::{
         exit_codes,
@@ -204,8 +205,8 @@ impl FileCommands {
         if output.exit_code != 0 || !output.no_diagnostics() {
             return Err(Error::InvalidExecReply);
         }
-        match serde_json::from_str::<FileReply>(&output.stdout) {
-            Ok(reply)
+        match reply::decode::<FileReply>(output.stdout.as_bytes()) {
+            Some(reply)
                 if reply.attempt == attempt.id
                     && reply.action == step.action()
                     && (step == FileStep::Read || reply.output.is_empty()) =>

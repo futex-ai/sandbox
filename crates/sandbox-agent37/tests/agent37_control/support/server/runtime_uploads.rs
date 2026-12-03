@@ -21,4 +21,10 @@ impl FakeServer {
     pub(crate) fn uploaded_bundles(&self) -> Vec<Value> {
         self.state.lock().unwrap().runtime.uploaded_bundles.clone()
     }
+
+    /// Waits for at least this many staged bundles to finish uploading.
+    pub(crate) async fn wait_uploaded_bundles(&self, count: usize) {
+        self.wait_for(|state| state.runtime.uploaded_bundles.len() >= count)
+            .await;
+    }
 }

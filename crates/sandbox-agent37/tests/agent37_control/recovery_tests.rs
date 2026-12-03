@@ -18,6 +18,10 @@ async fn ambiguous_create_replies_recover_without_a_second_post() {
         Reply::error(400, "invalid_request"),
         Reply::error(401, "invalid_api_key"),
         Reply::error(403, "ip_not_allowed"),
+        Reply::json(
+            402,
+            json!([{"code": "insufficient_balance", "message": "/private-error-path"}]),
+        ),
         Reply::error(409, "try_again"),
         Reply::error(502, "provisioning_failed"),
         Reply::error(503, "try_again"),

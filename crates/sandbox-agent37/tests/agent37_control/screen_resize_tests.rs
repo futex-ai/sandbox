@@ -120,6 +120,48 @@ async fn screens_resize_returns_proof_while_cleanup_reply_is_held() {
 }
 
 #[tokio::test]
+async fn screens_resize_holds_supervisor_slots_until_cleanup_budget_expires() {
+    manual_time(async {
+        let fixture = screen_fixture().await;
+        let reference = fixture.running().await;
+        let held_cleanup = Reply::json(
+            200,
+            json!({"exit_code": 0, "stdout": "", "stderr": "", "truncated": false}),
+        )
+        .after(Some(Arc::new(Notify::new())));
+        for _ in 0..8 {
+            fixture
+                .server
+                .runtime_fault(Action::Abandon, Fault::After(held_cleanup.clone()));
+            assert_eq!(
+                resize(&fixture, &reference, None).await.unwrap(),
+                viewport()
+            );
+        }
+        fixture.server.wait_action(Action::Abandon, 8).await;
+
+        let clock = async {
+            fixture.server.wait_uploaded_bundles(9).await;
+            for step in 1..20 {
+                advance(Duration::from_millis(100)).await;
+                let launches = fixture
+                    .server
+                    .runtime_calls()
+                    .into_iter()
+                    .filter(|&action| action == Action::Launch)
+                    .count();
+                assert_eq!(launches, 8, "launches at {} ms of cleanup", step * 100);
+            }
+            advance(Duration::from_millis(101)).await;
+            fixture.server.wait_action(Action::Launch, 9).await;
+        };
+        let (result, ()) = tokio::join!(resize(&fixture, &reference, None), clock);
+        assert_eq!(result.unwrap(), viewport());
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn screens_resize_reports_unavailable_for_proven_failures() {
     let fixture = screen_fixture().await;
     let reference = fixture.running().await;

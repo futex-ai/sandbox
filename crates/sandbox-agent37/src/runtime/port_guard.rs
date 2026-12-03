@@ -3,6 +3,7 @@
 use tokio::time::Instant;
 
 use crate::{
+    backend::Agent37SandboxBackend,
     error::{Error, Result},
     runtime_conventions::Agent37RuntimeConventions,
     transport::exec::{ExecClient, ExecTarget, ExecUser},
@@ -10,11 +11,15 @@ use crate::{
 
 use super::{bootstrap, command};
 
-const PORT_GUARD: &str = concat!(
-    include_str!("helpers/accounts.py"),
-    include_str!("helpers/listeners.py"),
-    include_str!("helpers/port_guard.py")
-);
+impl Agent37SandboxBackend {
+    /// Joined source for the port ingress listener guard.
+    #[doc(hidden)]
+    pub const PORT_GUARD_SOURCE: &str = concat!(
+        include_str!("helpers/accounts.py"),
+        include_str!("helpers/listeners.py"),
+        include_str!("helpers/port_guard.py")
+    );
+}
 
 const PORT_REFUSED: i32 = 65;
 
@@ -37,7 +42,7 @@ pub(crate) async fn check_port(
     deadline: Instant,
 ) -> Result<CheckedPort> {
     let command = command::python(
-        PORT_GUARD,
+        Agent37SandboxBackend::PORT_GUARD_SOURCE,
         &[
             conventions.controller_account(),
             conventions.workload_account(),

@@ -144,6 +144,10 @@ async fn inspect_binds_identity_and_destroy_checks_target_confirmation() {
             "template identity instead of an instance ID",
             Reply::json(200, json!({"name": INSTANCE_ID, "deleted": true})),
         ),
+        (
+            "positional deletion reply",
+            Reply::json(200, json!([INSTANCE_ID, null, true])),
+        ),
         ("non-completion status", Reply::error(202, "try_again")),
     ] {
         fixture.server.reply(reply);

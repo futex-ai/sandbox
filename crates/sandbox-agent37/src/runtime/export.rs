@@ -5,6 +5,7 @@ use tokio::time::Instant;
 
 use crate::{
     error::{Error, Result},
+    reply,
     transport::exec::ExecUser,
     trusted_runtime::staged::ReadResult,
 };
@@ -23,10 +24,9 @@ impl Attempt {
         maximum: usize,
         deadline: Instant,
     ) -> Result<BackendFileContent> {
-        if !header.trim_start().starts_with('{') {
-            return Err(Error::InvalidExecReply);
-        }
-        let Ok(export) = ReadResult::decode(header.as_bytes(), &self.id, offset, maximum) else {
+        let Some(export) = reply::decode_with(header.as_bytes(), |body| {
+            ReadResult::decode(body, &self.id, offset, maximum)
+        }) else {
             return Err(Error::InvalidExecReply);
         };
         let mut bytes = Vec::with_capacity(export.selected_bytes());

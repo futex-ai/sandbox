@@ -2,17 +2,14 @@
 
 use std::process::{Command, Output};
 
+use sandbox_agent37::Agent37SandboxBackend;
+
 use super::{
     helper_sources::LOADER,
     terminal_fixture::{PREFIX, SUPERVISE, TerminalFixture},
 };
 
 const FIXTURE: &str = include_str!("port_guard_fixture.py");
-const GUARD: &str = concat!(
-    include_str!("../../src/runtime/helpers/accounts.py"),
-    include_str!("../../src/runtime/helpers/listeners.py"),
-    include_str!("../../src/runtime/helpers/port_guard.py")
-);
 
 #[test]
 fn port_guard_accepts_empty_and_workload_owned_tcp_ports() {
@@ -94,7 +91,7 @@ fn probe_command(name: &str) -> Command {
         "-c",
         FIXTURE,
         name,
-        GUARD,
+        Agent37SandboxBackend::PORT_GUARD_SOURCE,
     ]);
     command
 }

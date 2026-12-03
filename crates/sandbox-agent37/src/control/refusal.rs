@@ -11,6 +11,7 @@ use serde::{Deserialize, de::IgnoredAny};
 
 use crate::{
     error::Error,
+    reply,
     transport::{Plane, Response},
 };
 
@@ -65,7 +66,7 @@ enum Payload {
 
 /// Reads the error code from the envelope accepted on the selected plane.
 pub(crate) fn code(plane: Plane, body: &[u8]) -> Option<Code> {
-    let envelope: Envelope = serde_json::from_slice(body).ok()?;
+    let envelope: Envelope = reply::decode(body)?;
     match (plane, envelope.error) {
         (_, Payload::Object { code, .. }) | (Plane::Exec, Payload::Flat(code)) => Some(code),
         (Plane::Control, Payload::Flat(_)) => None,

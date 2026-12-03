@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 use crate::{
     error::{Error, Result},
+    reply,
     transport::exec::HelperOutput,
 };
 
@@ -37,7 +38,7 @@ pub(super) fn decode(
     if output.exit_code != 0 || !output.no_diagnostics() {
         return Err(Error::InvalidExecReply);
     }
-    let Ok(reply) = serde_json::from_str::<Reply>(&output.stdout) else {
+    let Some(reply) = reply::decode::<Reply>(output.stdout.as_bytes()) else {
         return Err(Error::InvalidExecReply);
     };
     if reply.offset != offset || reply.data.len() > maximum.div_ceil(3) * 4 {

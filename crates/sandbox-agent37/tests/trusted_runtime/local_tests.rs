@@ -11,12 +11,9 @@ const FIXTURE: &str = concat!(
     include_str!("runtime_fixture.py")
 );
 const ACCOUNTS: &str = include_str!("../../src/runtime/helpers/accounts.py");
-const MOUNTS: &str = include_str!("../../src/runtime/helpers/mounts.py");
 const CONTROLLER: &str = include_str!("../../src/runtime/helpers/controller.py");
-const PREFLIGHT: &str = include_str!("../../src/runtime/helpers/preflight.py");
 const LISTENERS: &str = include_str!("../../src/runtime/helpers/listeners.py");
 const WATCHDOG: &str = include_str!("../../src/runtime/helpers/watchdog.py");
-const CHECKS: &str = include_str!("../../src/runtime/helpers/bootstrap_checks.py");
 const CHUNK: &str = include_str!("../../src/runtime/helpers/chunk.py");
 const SPOOL: &str = include_str!("../../src/runtime/helpers/spool.py");
 const SUPERVISOR: &str = include_str!("../../src/runtime/helpers/supervisor.py");
@@ -56,12 +53,11 @@ fn probe(name: &str) {
             name,
             controller,
             ACCOUNTS,
-            MOUNTS,
             CONTROLLER,
-            PREFLIGHT,
+            Agent37SandboxBackend::BOOTSTRAP_PREFLIGHT_SOURCE,
             LISTENERS,
             WATCHDOG,
-            CHECKS,
+            Agent37SandboxBackend::BOOTSTRAP_CHECKS_SOURCE,
             CHUNK,
             SPOOL,
             SUPERVISOR,
