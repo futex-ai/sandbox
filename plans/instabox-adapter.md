@@ -598,38 +598,65 @@ Fix the three High defects once, in the shared helpers.
 
 Depends on: 1
 
-- [ ] Add `crates/sandbox-instabox` to the workspace with the `live-instabox`
-      feature.
-- [ ] Add the configuration, the conventions value, the HTTPS control client,
-      the error map, and the redacted `Debug` forms.
-- [ ] Add the local TLS fake server for tests.
-- [ ] Add the adapter to `cargo xtask smoke-test`.
+- [x] Add `crates/sandbox-instabox` to the workspace with the `live-instabox`
+      feature. Branch: `calummoore/instabox-control-plane-5t45`.
+- [x] Add the configuration, the conventions value, the HTTPS control client,
+      the error map, and the redacted `Debug` forms. Branch:
+      `calummoore/instabox-control-plane-5t45`.
+- [x] Add the local TLS fake server for tests. Branch:
+      `calummoore/instabox-control-plane-5t45`.
+- [x] Add the adapter to `cargo xtask smoke-test`. Branch:
+      `calummoore/instabox-control-plane-5t45`.
+
+Milestone completed after the lane orchestrator checked the code. Evidence:
+`.context/instabox-adapter/reports/milestone-4.md` in the control-plane
+workspace.
 
 ## Milestone 5: Lifecycle and account capacity
 
 Depends on: 4
 
-- [ ] Implement create, recovery, inspection, managed inventory, and destroy
-      for `IdleAutoPause` and one-shot sandboxes.
-- [ ] Map start refusals. The two ambiguous codes wait for item 10.
-- [ ] Reject `Allowlist` before dispatch, unless item 8 says otherwise.
-- [ ] Implement account capacity.
-- [ ] Run the lifecycle and one-shot probes on the fake server.
+- [x] Implement create, recovery, inspection, managed inventory, and destroy
+      for `IdleAutoPause` and one-shot sandboxes. Branch:
+      `calummoore/instabox-control-plane-5t45`.
+- [ ] Map start refusals. The two ambiguous codes wait for item 10. Branch:
+      `calummoore/instabox-control-plane-5t45`.
+- [x] Reject `Allowlist` before dispatch, unless item 8 says otherwise.
+      Branch: `calummoore/instabox-control-plane-5t45`.
+- [x] Implement account capacity. Branch:
+      `calummoore/instabox-control-plane-5t45`.
+- [x] Run the lifecycle and one-shot probes on the fake server. Branch:
+      `calummoore/instabox-control-plane-5t45`.
+
+Evidence: `.context/instabox-adapter/reports/milestone-5.md` in the
+control-plane workspace.
 
 ## Milestone 6: Resumable lifecycle
 
 Depends on: 5
 
-- [ ] Implement pause and resume.
-- [ ] Run the resumable probe on the fake server.
+- [x] Implement pause and resume. Branch:
+      `calummoore/instabox-control-plane-5t45`.
+- [x] Run the resumable probe on the fake server. Branch:
+      `calummoore/instabox-control-plane-5t45`.
+
+Milestone completed after the lane orchestrator checked the code. Evidence:
+`.context/instabox-adapter/reports/milestones-6-7.md` in the control-plane
+workspace.
 
 ## Milestone 7: Snapshots
 
 Depends on: 5
 
-- [ ] Implement snapshot inventory, create, recovery, inspection, and delete,
-      and create from a snapshot.
-- [ ] Run the snapshot probe on the fake server.
+- [x] Implement snapshot inventory, create, recovery, inspection, and delete,
+      and create from a snapshot. Branch:
+      `calummoore/instabox-control-plane-5t45`.
+- [x] Run the snapshot probe on the fake server. Branch:
+      `calummoore/instabox-control-plane-5t45`.
+
+Milestone completed after the lane orchestrator checked the code. Evidence:
+`.context/instabox-adapter/reports/milestones-6-7.md` in the control-plane
+workspace.
 
 ## Milestone 8: Runtime base and processes
 

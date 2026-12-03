@@ -141,6 +141,14 @@
     response shows the policy. Under option B here, the network mode is one
     more safety setting that needs evidence, as option C there reads it.
     Answer the two items together.
+  - `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`: the same
+    cause in the InstaBox adapter. A one-shot create trusts lifetime
+    settings that no provider reply shows. Neither item waits for the other.
+  - `plans/follow-ups/adapter-docs-omit-size-selection-rules.md`: the same
+    Boat create list in `docs/boat-adapter.md:60-69`. That item adds the
+    resource-amount rule next to "The selected provider size.". The changes
+    do not conflict, and the first one that makes the doc longer than its
+    250-line target splits it.
 - **Recommendation:** B. Every setting that the adapter promises then has a
   response that shows it, as the rule for image sources already requires.
 - **Action:** ask the user, because each option adds a new failure after

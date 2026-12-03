@@ -353,6 +353,9 @@
     this item adds the decision to the docs, that item can cite it there.
     No other follow-up item copies that decision. That item does not wait for
     this one.
+  - `plans/follow-ups/adapter-docs-omit-size-selection-rules.md`: its option
+    A changes `docs/e2b-adapter.md:193-196`. The first change that lands
+    splits it.
 - **Recommendation:** A, because only the deleted plans hold these reasons
   now, and the `documentation` skill puts each decision in force next to its
   requirement. C best protects the docs.

@@ -1,9 +1,13 @@
-//! Credential-free interface, E2B, and Boat construction smoke test.
+//! Credential-free interface, E2B, Boat, and InstaBox construction smoke test.
 
 use std::{collections::HashMap, sync::Arc};
 
 use sandbox_boat::{BoatAdapterConfig, BoatProfile, BoatSandboxBackend};
 use sandbox_e2b::{E2bAdapterConfig, E2bProfile, E2bSandboxBackend};
+use sandbox_instabox::{
+    InstaboxAdapterConfig, InstaboxProfile, InstaboxRuntimeConventions, InstaboxSandboxBackend,
+    InstaboxSize,
+};
 use sandbox_interface::{
     SandboxAccountCapacity, SandboxFiles, SandboxId, SandboxImagePreparation, SandboxLifecycle,
     SandboxPortIngress, SandboxProcesses, SandboxResumableLifecycle, SandboxScreens,
@@ -14,7 +18,8 @@ use crate::error::{Error, Result};
 
 pub(crate) fn run() -> Result<()> {
     construct("https://api.e2b.app", "placeholder-api-key")?;
-    construct_boat()
+    construct_boat()?;
+    construct_instabox()
 }
 
 fn construct_boat() -> Result<()> {
@@ -45,6 +50,35 @@ fn construct_boat() -> Result<()> {
     let _files: Arc<dyn SandboxFiles> = backend.clone();
     let _capacity: Arc<dyn SandboxAccountCapacity> = backend;
     Ok(())
+}
+
+fn construct_instabox() -> Result<()> {
+    let backend = InstaboxRuntimeConventions::new("placeholder-template")
+        .and_then(|conventions| {
+            let profile = InstaboxProfile {
+                size: InstaboxSize::new(4, 8192)?,
+                allow_public_egress: true,
+                denied_destinations: Vec::new(),
+            };
+            InstaboxAdapterConfig::new(
+                "instabox",
+                "placeholder-api-key",
+                [("general".to_owned(), profile)].into(),
+                conventions,
+            )
+        })
+        .and_then(InstaboxSandboxBackend::new);
+    match backend {
+        Ok(backend) => {
+            let backend = Arc::new(backend);
+            let _lifecycle: Arc<dyn SandboxLifecycle> = backend.clone();
+            let _resumable: Arc<dyn SandboxResumableLifecycle> = backend.clone();
+            let _snapshots: Arc<dyn SandboxSnapshots> = backend.clone();
+            let _capacity: Arc<dyn SandboxAccountCapacity> = backend;
+            Ok(())
+        }
+        Err(source) => Err(Error::SmokeInstaboxConfig { source }),
+    }
 }
 
 fn construct(api_base: &str, api_key: &str) -> Result<()> {
