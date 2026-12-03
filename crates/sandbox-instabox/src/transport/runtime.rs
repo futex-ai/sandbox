@@ -10,7 +10,7 @@ use std::{
 use async_trait::async_trait;
 use futures_core::Stream;
 use futures_util::StreamExt;
-use reqwest::header;
+use reqwest::{Method, RequestBuilder, header};
 use serde::Serialize;
 
 use crate::{
@@ -18,7 +18,11 @@ use crate::{
     error::{Error, Result},
 };
 
-use super::{http::ReqwestInstaboxHttpTransport, runtime_route::RuntimeRoute};
+use super::{
+    http::ReqwestInstaboxHttpTransport,
+    runtime_files::{ChunkDownload, ChunkUpload},
+    runtime_route::RuntimeRoute,
+};
 
 /// Maximum UTF-8 bytes of command text in one exec.
 pub const MAX_COMMAND_BYTES: usize = 64 * 1024;
@@ -128,18 +132,40 @@ pub trait InstaboxRuntimeTransport: Send + Sync {
     async fn exec(&self, request: RuntimeRequest, response_limit: usize) -> Result<Vec<u8>>;
     /// Sends one exec and opens its SSE byte stream.
     async fn stream(&self, request: RuntimeRequest) -> Result<InstaboxByteStream>;
+    /// Uploads one private staging chunk and verifies the acknowledgment.
+    async fn upload(&self, request: ChunkUpload) -> Result<()>;
+    /// Downloads one private staging chunk of exactly the declared size.
+    async fn download(&self, request: ChunkDownload) -> Result<Vec<u8>>;
 }
 
 impl ReqwestInstaboxHttpTransport {
+    pub(super) fn runtime_request(
+        &self,
+        method: Method,
+        path: &str,
+        timeout: Duration,
+    ) -> Result<RequestBuilder> {
+        if timeout.is_zero() || timeout > MAX_REQUEST_TIMEOUT {
+            return Err(Error::InvalidRequest);
+        }
+        Ok(self
+            .client
+            .request(method, format!("{}{path}", self.origin))
+            .timeout(timeout)
+            .header("X-API-Key", self.api_key.clone())
+            .header(
+                header::USER_AGENT,
+                concat!("sandbox-instabox/", env!("CARGO_PKG_VERSION")),
+            ))
+    }
+
     async fn runtime_response(
         &self,
         request: RuntimeRequest,
         sse: bool,
     ) -> Result<reqwest::Response> {
-        if request.timeout.is_zero() || request.timeout > MAX_REQUEST_TIMEOUT {
-            return Err(Error::InvalidRequest);
-        }
         let path = request.route.path()?;
+        let builder = self.runtime_request(Method::POST, &path, request.timeout)?;
         let body = ExecBody {
             cmd: request.command.cmd(),
             stdin: request.command.stdin(),
@@ -151,15 +177,7 @@ impl ReqwestInstaboxHttpTransport {
         let Ok(body) = serde_json::to_vec(&body) else {
             return Err(Error::InvalidRequest);
         };
-        let mut builder = self
-            .client
-            .post(format!("{}{path}", self.origin))
-            .timeout(request.timeout)
-            .header("X-API-Key", self.api_key.clone())
-            .header(
-                header::USER_AGENT,
-                concat!("sandbox-instabox/", env!("CARGO_PKG_VERSION")),
-            )
+        let mut builder = builder
             .header(header::CONTENT_TYPE, "application/json")
             .body(body);
         if sse {
@@ -168,22 +186,10 @@ impl ReqwestInstaboxHttpTransport {
         let Ok(response) = builder.send().await else {
             return Err(Error::DeliveryAmbiguous);
         };
-        match response.status().as_u16() {
-            200 => Ok(response),
-            400 => Err(Error::InvalidRequest),
-            401 | 403 => Err(Error::Unauthorized),
-            404 => Err(Error::NotFound),
-            status @ (409 | 429) => {
-                let bytes = bounded_body(response, ERROR_REPLY_BYTES).await?;
-                let error = InstaboxProviderError::from_envelope(&bytes);
-                match (status, error.as_ref().map(|error| error.code.as_str())) {
-                    (409, Some("machine_not_running")) | (429, Some("quota_exceeded")) => {
-                        Err(Error::Unavailable)
-                    }
-                    _ => Err(Error::DeliveryAmbiguous),
-                }
-            }
-            _ => Err(Error::DeliveryAmbiguous),
+        if response.status() == 200 {
+            Ok(response)
+        } else {
+            Err(runtime_error(response).await)
         }
     }
 }
@@ -215,9 +221,38 @@ impl InstaboxRuntimeTransport for ReqwestInstaboxHttpTransport {
         });
         Ok(InstaboxByteStream::new(Box::pin(bytes)))
     }
+
+    async fn upload(&self, request: ChunkUpload) -> Result<()> {
+        self.upload_chunk(request).await
+    }
+
+    async fn download(&self, request: ChunkDownload) -> Result<Vec<u8>> {
+        self.download_chunk(request).await
+    }
 }
 
-async fn bounded_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>> {
+pub(super) async fn runtime_error(response: reqwest::Response) -> Error {
+    match response.status().as_u16() {
+        400 => Error::InvalidRequest,
+        401 | 403 => Error::Unauthorized,
+        404 => Error::NotFound,
+        status @ (409 | 429) => {
+            let error = bounded_body(response, ERROR_REPLY_BYTES)
+                .await
+                .ok()
+                .and_then(|bytes| InstaboxProviderError::from_envelope(&bytes));
+            match (status, error.as_ref().map(|error| error.code.as_str())) {
+                (409, Some("machine_not_running")) | (429, Some("quota_exceeded")) => {
+                    Error::Unavailable
+                }
+                _ => Error::DeliveryAmbiguous,
+            }
+        }
+        _ => Error::DeliveryAmbiguous,
+    }
+}
+
+pub(super) async fn bounded_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>> {
     if response
         .content_length()
         .is_some_and(|length| length > limit as u64)

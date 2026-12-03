@@ -12,6 +12,7 @@ use tokio::time::{Instant, timeout, timeout_at};
 use uuid::Uuid;
 
 use crate::{
+    InstaboxSandboxBackend,
     error::{Error, Result},
     runtime::exec::ExecResult,
     transport::{
@@ -19,7 +20,8 @@ use crate::{
             ExecCommand, InstaboxByteStream, InstaboxRuntimeTransport, MAX_EXEC_TIMEOUT,
             RuntimeRequest,
         },
-        runtime_route::RuntimeRoute,
+        runtime_files::{ChunkDownload, ChunkUpload},
+        runtime_route::{RuntimeRoute, StagedChunk},
     },
 };
 
@@ -103,8 +105,10 @@ impl Attempt {
 
     /// Launches the supervisor and waits for detached readiness.
     pub(crate) async fn supervise(&self) -> StepResult<ExecResult> {
-        let request = self
-            .prepare_helper(|layout| command::detached_supervise(layout, &self.id, &self.digest))?;
+        let request = self.prepare_helper(
+            |layout| command::detached_supervise(layout, &self.id, &self.digest),
+            None,
+        )?;
         self.run_prepared(request).await
     }
 
@@ -133,7 +137,53 @@ impl Attempt {
 
     /// Builds a bounded control request before transfer of cleanup ownership.
     pub(crate) fn prepare_action(&self, action: &str) -> StepResult<RuntimeRequest> {
-        self.prepare_helper(|layout| command::loader(layout, &self.id, &self.digest, action, None))
+        self.prepare_helper(
+            |layout| command::loader(layout, &self.id, &self.digest, action, None),
+            None,
+        )
+    }
+
+    /// Sends base64 on stdin to the single trusted file assembly command.
+    pub(crate) async fn assemble_inline(&self, stdin: String) -> StepResult<ExecResult> {
+        let request = self.prepare_helper(
+            |layout| command::assemble_inline(layout, &self.id, &self.digest),
+            Some(stdin),
+        )?;
+        self.run_prepared(request).await
+    }
+
+    /// Sends one bounded chunk to native staging.
+    pub(crate) async fn upload_chunk(&self, index: usize, bytes: Vec<u8>) -> StepResult<()> {
+        let target = self.classify(StagedChunk::new(&self.machine, &self.id, index))?;
+        let timeout = self.budget.remaining()?;
+        let result = self
+            .transport
+            .upload(ChunkUpload {
+                target,
+                bytes,
+                timeout,
+            })
+            .await;
+        self.classify(result)
+    }
+
+    /// Reads exactly the declared bytes for one trusted export chunk.
+    pub(crate) async fn download_chunk(
+        &self,
+        index: usize,
+        expected_bytes: usize,
+    ) -> StepResult<Vec<u8>> {
+        let target = self.classify(StagedChunk::new(&self.machine, &self.id, index))?;
+        let timeout = self.budget.remaining()?;
+        let result = self
+            .transport
+            .download(ChunkDownload {
+                target,
+                expected_bytes,
+                timeout,
+            })
+            .await;
+        self.classify(result)
     }
 
     /// Dispatches a prepared helper and checks the absolute deadline on return.
@@ -152,11 +202,12 @@ impl Attempt {
     fn prepare_helper(
         &self,
         build: impl FnOnce(&RuntimeLayout<'_>) -> String,
+        stdin: Option<String>,
     ) -> StepResult<RuntimeRequest> {
         let layout = self.budget.classify(checked_layout(&self.controller))?;
         let command = self
             .budget
-            .classify(ExecCommand::new(build(&layout), None))?;
+            .classify(ExecCommand::new(build(&layout), stdin))?;
         let remaining = self.budget.remaining()?.min(HELPER_TIMEOUT);
         Ok(self.request(command, remaining))
     }
@@ -191,6 +242,20 @@ impl Attempt {
             command,
             timeout,
         }
+    }
+}
+
+/// Maps preparation failures for file and process calls.
+#[track_caller]
+pub(crate) fn preparation_error(
+    backend: &InstaboxSandboxBackend,
+    error: StepError,
+) -> sandbox_interface::Error {
+    match error {
+        StepError::Refused(_) | StepError::Failed(Error::InvalidRequest) => {
+            sandbox_interface::Error::internal_with(error, "InstaBox runtime preparation")
+        }
+        StepError::Expired | StepError::Failed(_) => backend.runtime_unavailable(),
     }
 }
 

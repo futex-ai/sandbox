@@ -175,7 +175,10 @@ async fn oversized_encoded_bundle_fails_before_any_exec_or_abandon() {
     let fixture = Fixture::start().await;
     let mut request = request();
     request.args = vec!["\u{1}".repeat(128 * 1024 - request.command.len())];
-    assert!(fixture.backend().stream_process(request).await.is_err());
+    assert!(matches!(
+        fixture.backend().stream_process(request).await,
+        Err(Error::Internal(_))
+    ));
     assert!(
         fixture
             .captured()
@@ -188,7 +191,10 @@ async fn oversized_encoded_bundle_fails_before_any_exec_or_abandon() {
 async fn boundary_refusal_abandons_the_attempt_before_any_caller_work() {
     let fixture = Fixture::start().await;
     fixture.runtime(|state| state.boundary_exit = 60);
-    assert!(fixture.backend().stream_process(request()).await.is_err());
+    assert!(matches!(
+        fixture.backend().stream_process(request()).await,
+        Err(Error::Internal(_))
+    ));
     assert_eq!(
         fixture.runtime(|state| state.actions.clone()),
         ["bootstrap", "abandon"]

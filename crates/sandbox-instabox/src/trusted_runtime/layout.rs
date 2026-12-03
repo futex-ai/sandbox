@@ -6,6 +6,8 @@ use sandbox_runtime_assets::trusted_runtime::layout::{
 
 /// Provider login home that the bootstrap makes private.
 pub(crate) const HOME: &str = "/data/home";
+/// Private controller directory used for native file transfer.
+pub(crate) const STAGING_ROOT: &str = "/data/home/.sandbox-instabox";
 /// Persistent root state, outside the snapshot's root-disk file view.
 pub(crate) const STATE: &str = "/data/.sandbox-instabox";
 
@@ -14,7 +16,7 @@ pub(crate) fn layout(controller: &str) -> Result<RuntimeLayout<'_>, LayoutError>
     RuntimeLayout::new(LayoutParameters {
         controller,
         controller_home: HOME,
-        staging_root: "/data/home/.sandbox-instabox",
+        staging_root: STAGING_ROOT,
         state_root: STATE,
         workspace: "/workspace",
         terminal_schema: "sandbox-instabox-terminal-identity-v1",

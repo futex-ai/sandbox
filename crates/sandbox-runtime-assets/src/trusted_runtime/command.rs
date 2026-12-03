@@ -76,6 +76,11 @@ pub fn detached_supervise(layout: &RuntimeLayout<'_>, attempt: &str, digest: &st
     loader(layout, attempt, digest, "supervise", Some("detached"))
 }
 
+/// Assembles a manifest-verified file payload from base64 on stdin.
+pub fn assemble_inline(layout: &RuntimeLayout<'_>, attempt: &str, digest: &str) -> String {
+    loader(layout, attempt, digest, "assemble", Some("stdin"))
+}
+
 /// Puts the exact supervisor action and its tag in the final two argv positions.
 pub fn terminal_launch(
     layout: &RuntimeLayout<'_>,

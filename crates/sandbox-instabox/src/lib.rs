@@ -6,6 +6,7 @@ mod backend;
 mod config;
 pub mod control;
 mod error;
+mod files;
 mod process;
 mod runtime;
 mod runtime_conventions;

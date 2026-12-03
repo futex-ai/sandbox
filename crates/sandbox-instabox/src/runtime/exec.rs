@@ -31,15 +31,20 @@ impl ExecResult {
         }
     }
 
-    /// Checks the helper took a normal exit without unexpected output.
-    pub(crate) fn quiet_exit(&self) -> bool {
-        !self.timed_out
+    /// Returns helper stdout only for a normal exit with no stderr or lost output.
+    pub(crate) fn normal_stdout(&self) -> Option<&str> {
+        let normal = !self.timed_out
             && !self.truncated
             && self.signal.is_none()
             && !self.invalid_utf8
             && !self.oom_killed
-            && self.stdout.is_empty()
-            && self.stderr.is_empty()
+            && self.stderr.is_empty();
+        normal.then_some(self.stdout.as_str())
+    }
+
+    /// Checks the helper took a normal exit without unexpected output.
+    pub(crate) fn quiet_exit(&self) -> bool {
+        self.normal_stdout() == Some("")
     }
 
     /// Accepts an empty, successful helper exit.

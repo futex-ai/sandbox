@@ -1,5 +1,8 @@
 //! Local fake InstaBox account served over verified TLS.
 
+mod file_actions;
+mod file_routes;
+pub(crate) mod file_state;
 pub(crate) mod fixture;
 mod machines;
 pub(crate) mod requests;

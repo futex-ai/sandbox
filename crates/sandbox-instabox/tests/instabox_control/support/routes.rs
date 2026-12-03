@@ -4,7 +4,7 @@ use serde_json::json;
 use url::Url;
 
 use super::{
-    machines, resumable, runtime_routes, snapshots,
+    file_routes, machines, resumable, runtime_routes, snapshots,
     state::{State, error},
     wire::{CapturedRequest, Reply},
 };
@@ -48,10 +48,15 @@ fn dispatch(state: &mut State, request: &CapturedRequest) -> Reply {
         ),
         ("GET", _) if path.starts_with("/v1/machines/") => {
             let target = &path["/v1/machines/".len()..];
-            match target.strip_suffix("/logs") {
-                Some(id) => runtime_routes::logs(state, id, &url),
-                None => machines::get(state, target),
+            match target.split_once('/') {
+                Some((id, "logs")) => runtime_routes::logs(state, id, &url),
+                Some((id, "files/content")) => file_routes::download(state, request, id, &url),
+                _ => machines::get(state, target),
             }
+        }
+        ("PUT", _) if path.starts_with("/v1/machines/") && path.ends_with("/files") => {
+            let id = &path["/v1/machines/".len()..path.len() - "/files".len()];
+            file_routes::upload(state, request, id, &url)
         }
         ("DELETE", _) if path.starts_with("/v1/machines/") => {
             machines::delete(state, request, &path["/v1/machines/".len()..])

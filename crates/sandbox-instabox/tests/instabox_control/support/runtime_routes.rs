@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use url::Url;
 
 use super::{
-    runtime_frames,
+    file_actions, runtime_frames,
     runtime_state::{Process, RuntimeState},
     state::{State, error},
     wire::{CapturedRequest, Reply},
@@ -56,13 +56,18 @@ pub(super) fn exec(state: &mut State, request: &CapturedRequest, id: &str) -> Re
     let Some(command) = request.body["cmd"].as_str() else {
         return error(400, "bad_request");
     };
-    runtime(&mut state.runtime, request, command)
+    runtime(&mut state.runtime, request, id, command)
 }
 
-fn runtime(state: &mut RuntimeState, request: &CapturedRequest, command: &str) -> Reply {
+fn runtime(
+    state: &mut RuntimeState,
+    request: &CapturedRequest,
+    machine: &str,
+    command: &str,
+) -> Reply {
     let words = command.split_whitespace().collect::<Vec<_>>();
-    if let Some(stdin) = request.body["stdin"].as_str() {
-        assert!(command.contains(" boundary_entry "));
+    if command.contains(" boundary_entry ") {
+        let stdin = request.body["stdin"].as_str().unwrap();
         let decoded = STANDARD.decode(stdin).unwrap();
         let bundle: Value = serde_json::from_slice(&decoded).unwrap();
         let attempt = bundle["attempt"].as_str().unwrap();
@@ -122,6 +127,10 @@ fn runtime(state: &mut RuntimeState, request: &CapturedRequest, command: &str) -
             state.actions.push("abandon");
             state.cleaned.notify_one();
         }
+        _ if !stream => {
+            return file_actions::handle(state, request, machine, &words)
+                .unwrap_or_else(|| error(400, "bad_request"));
+        }
         _ => return error(400, "bad_request"),
     }
     finished(0)
@@ -131,6 +140,6 @@ pub(super) fn exit(code: i32) -> Value {
     json!({"stdout": "", "stderr": "", "exitCode": code, "timedOut": false, "truncated": false})
 }
 
-fn finished(code: i32) -> Reply {
+pub(super) fn finished(code: i32) -> Reply {
     Reply::json(200, exit(code))
 }

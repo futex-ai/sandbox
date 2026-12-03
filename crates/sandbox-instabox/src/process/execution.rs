@@ -9,8 +9,10 @@ use tokio::time::Instant;
 
 use crate::{
     InstaboxSandboxBackend,
-    error::Error as AdapterError,
-    trusted_runtime::{attempt::Attempt, budget::StepError},
+    trusted_runtime::{
+        attempt::{Attempt, preparation_error},
+        budget::StepError,
+    },
 };
 
 use super::{
@@ -73,10 +75,7 @@ pub(crate) async fn stream(
     {
         Ok(attempt) => attempt,
         Err(StepError::Expired) => return Ok(expired()),
-        Err(error @ (StepError::Refused(_) | StepError::Failed(AdapterError::InvalidRequest))) => {
-            return Err(Error::internal_with(error, "InstaBox runtime preparation"));
-        }
-        Err(StepError::Failed(_)) => return Err(backend.runtime_unavailable()),
+        Err(error) => return Err(preparation_error(backend, error)),
     };
     Ok(stream::events(attempt, settings))
 }

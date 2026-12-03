@@ -75,6 +75,7 @@ fn construct_instabox() -> Result<()> {
             let _resumable: Arc<dyn SandboxResumableLifecycle> = backend.clone();
             let _snapshots: Arc<dyn SandboxSnapshots> = backend.clone();
             let _processes: Arc<dyn SandboxProcesses> = backend.clone();
+            let _files: Arc<dyn SandboxFiles> = backend.clone();
             let _capacity: Arc<dyn SandboxAccountCapacity> = backend;
             Ok(())
         }

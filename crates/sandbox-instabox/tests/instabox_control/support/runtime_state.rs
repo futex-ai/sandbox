@@ -5,6 +5,8 @@ use std::{collections::BTreeMap, sync::Arc};
 use serde_json::Value;
 use tokio::sync::Notify;
 
+use super::file_state::FileState;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum Fault {
     #[default]
@@ -35,6 +37,8 @@ pub(super) struct Process {
     pub(super) ack: Arc<Notify>,
     pub(super) remaining: Vec<u8>,
     pub(super) offset: u64,
+    pub(super) chunks: BTreeMap<usize, Vec<u8>>,
+    pub(super) payload: Option<Vec<u8>>,
 }
 
 pub(crate) struct RuntimeState {
@@ -42,6 +46,7 @@ pub(crate) struct RuntimeState {
     pub(super) attempts: BTreeMap<String, Process>,
     pub(crate) manifests: Vec<Value>,
     pub(crate) actions: Vec<&'static str>,
+    pub(crate) files: FileState,
     pub(crate) offsets: Vec<u64>,
     pub(crate) stdout: Vec<u8>,
     pub(crate) stderr: Vec<u8>,
@@ -65,6 +70,7 @@ impl Default for RuntimeState {
             attempts: BTreeMap::new(),
             manifests: Vec::new(),
             actions: Vec::new(),
+            files: FileState::default(),
             offsets: Vec::new(),
             stdout: b"stdout".to_vec(),
             stderr: b"stderr".to_vec(),
@@ -80,5 +86,12 @@ impl Default for RuntimeState {
             ping: Arc::new(Notify::new()),
             ping_sent: Arc::new(Notify::new()),
         }
+    }
+}
+
+impl RuntimeState {
+    /// Counts retained bundles, chunks, and assembled payloads by attempt.
+    pub(crate) fn active_attempts(&self) -> usize {
+        self.attempts.len()
     }
 }

@@ -45,7 +45,9 @@ def terminal_arguments(action, argument):
     return {'input_cutoff': time.monotonic() + budget_ms / 1000}
 
 
-def process_arguments(action, argument, event_log_limit):
+def action_arguments(action, argument, event_log_limit):
+    if action == 'assemble' and argument == 'stdin':
+        return {'assemble_stdin': True}
     if action == 'supervise' and argument == 'detached':
         return {'detached': True}
     if action == 'attach':
@@ -86,7 +88,7 @@ def load(staging_root, state, controller, attempt, digest, action, argument=None
         raise ValueError()
     if len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
         raise ValueError()
-    arguments = process_arguments(action, argument, event_log_limit)
+    arguments = action_arguments(action, argument, event_log_limit)
     account = pwd.getpwnam(controller)
     stage = open_path(staging_root + '/' + attempt)
     state_fd = open_path(state + '/' + attempt)
@@ -116,7 +118,7 @@ def load(staging_root, state, controller, attempt, digest, action, argument=None
                          '<trusted-' + name + '>', 'exec'), namespace)
         namespace['terminal_dispatch']()
     else:
-        namespace['dispatch']()
+        namespace['dispatch'](**arguments)
 
 
 if __name__ == '__main__':
