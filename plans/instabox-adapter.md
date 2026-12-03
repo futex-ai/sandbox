@@ -532,9 +532,12 @@ Depends on: 15
       `plans/follow-ups/snapshot-recovery-trusts-absence-from-before.md`.
 - [ ] Pin CI to `ubuntu-22.04` (decision 19), see the gate pass there, and
       delete `plans/follow-ups/ci-python-newer-than-test-minimum.md`.
-- [ ] Run the Boat desktop live check, record the result in
+- [x] Run the Boat desktop live check, record the result in
       `docs/boat-runtime.md`, and resolve
       `plans/follow-ups/boat-desktop-start-reaches-running-workloads.md`.
+      The primary orchestrator ran it on 3 December 2026. Boat has no defect:
+      its display requires X authorization, and Sunshine requires
+      credentials. Evidence: `.context/instabox/boat-live/`.
 
 ## Milestone 17: InstaBox control fixes
 

@@ -237,4 +237,9 @@ resize runs under the trusted supervisor. It accepts only the three proven
 outcomes that the
 [E2B contract](e2b-adapter.md#files-processes-terminals-and-screens) defines.
 Boat's built-in desktop runs as the controller account, so the adapter does not
-use it.
+use it. The workload must not reach that desktop without a credential. Boat
+meets this rule: its display is a root X server that requires X
+authorization, and its Sunshine stream server answers its control API only
+with credentials and pairs a client only with a PIN from that API. The
+workload cannot read the controller home, which holds the Sunshine key and
+pairing state. A Boat image that changes these settings breaks this rule.
