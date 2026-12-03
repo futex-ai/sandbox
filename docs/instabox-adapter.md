@@ -35,8 +35,10 @@ the `X-API-Key` header, and the key stays outside the sandbox. Credentialed
 requests never follow redirects. The adapter bounds response bodies, process
 output, and operation time. See the [API introduction](https://instabox.sh/docs/api-reference/introduction.md).
 
-The adapter maps an InstaBox error by its `code`, `retryable`, `reason`, and
-`retryAfterSeconds` fields. It never copies `message`, because the message can
+InstaBox error codes decide each handled result, as
+[Account Capacity And Refusals](#account-capacity-and-refusals),
+[Saved Snapshots](#saved-snapshots), [Pause And Resume](#pause-and-resume),
+and [Destruction And Conformance](#destruction-and-conformance) say. It never copies `message`, because the message can
 echo names, IDs, and network entries. `Debug` output and errors never show the
 key, a private-port token, a signed upload URL, or an SSH token.
 
@@ -45,7 +47,9 @@ capabilities. It has no key kinds and no mapping from key scope to capability.
 Machine and operation reads need `machines:read`, and machine deletes need
 `machines:delete`. Creates, suspends, resumes, commands, file reads and
 writes, and port publishes need `machines:write`. Snapshot reads, saves, and
-deletes need `images:read`, `images:write`, and `images:delete`. The key
+deletes need `images:read`, `images:write`, and `images:delete`. Snapshot
+capture also needs `machines:read`, because capture refuses a browser-session
+source before dispatch, and only a machine read shows the consumer class. The key
 reaches only its own workspace, and account capacity works with any scope.
 See [API keys](https://instabox.sh/docs/security/api-keys.md).
 
@@ -74,10 +78,14 @@ Every valid create sends one `POST /v1/machines` with these settings:
 - The lifetime settings that [Lifetimes](#lifetimes) gives.
 
 Recovery only reads. It lists machines by their labels and reads the machine
-by its name. It adopts exactly one machine whose labels match the recorded
-request. An empty result stays in progress, and conflicting or multiple
-candidates fail closed. Managed inventory lists only machines with the
-deployment label of the configuration.
+by its name. It adopts exactly one machine that has the derived name, the
+labels of the recorded request, `vault: false`, and no network policy. The
+machine must report the requested snapshot, or no snapshot for a template
+create. It must also report the size that the create sent: the selected size,
+or for a profile size the size in its `sandbox.size` label, which both reads
+must show. An empty result stays in progress, and conflicting or multiple
+candidates fail closed. Managed inventory lists only machines whose
+deployment label equals the deployment ID that the caller gives.
 
 With `failFast`, InstaBox refuses a create at once when no host has room, and
 it creates nothing. When an accepted create fails before placement, InstaBox
@@ -185,6 +193,12 @@ exactly one snapshot with that name and the requested `sourceMachineId`. A
 snapshot with that name and another source fails closed. `pending` stays in
 progress, and only `ready` confirms success. A `failed` snapshot returns its
 identity with `Failed` state, so that cleanup can delete it.
+
+A capture reply that proves that InstaBox made no snapshot gives a typed
+error: `400` to `404`, `409 machine_not_running`, and `429 quota_exceeded`,
+each with an error envelope. A `404` gives `NotFound` for the source sandbox.
+Every other reply, the duplicate-name `409 operation_conflict` included, and
+every transport failure is delivery-ambiguous, and recovery reads run.
 
 Capture accepts any source that InstaBox accepts. A save of a running machine
 is live and does not pause the source. InstaBox refuses a save of a suspended

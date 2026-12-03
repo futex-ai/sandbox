@@ -15,7 +15,7 @@ application -> sandbox-interface <- sandbox-e2b / sandbox-boat / sandbox-instabo
 | [`sandbox-interface`](crates/sandbox-interface/README.md) | Stable IDs, data types, errors, service and capability traits, mocks, and supported capability conformance probes. |
 | [`sandbox-e2b`](crates/sandbox-e2b/README.md) | The first concrete backend, implemented with E2B control and envd APIs. |
 | [`sandbox-boat`](crates/sandbox-boat/README.md) | Boat lifecycle, resumable lifecycle, saved snapshots, image preparation, processes, files, terminals, port ingress, screens, and account capacity over verified HTTPS. |
-| [`sandbox-instabox`](crates/sandbox-instabox/README.md) | The InstaBox adapter. It has no code yet. The [InstaBox adapter contract](docs/instabox-adapter.md) states its requirements. |
+| [`sandbox-instabox`](crates/sandbox-instabox/README.md) | The InstaBox adapter over the InstaBox control API. The [InstaBox adapter contract](docs/instabox-adapter.md) states its requirements. |
 | [`sandbox-runtime-assets`](crates/sandbox-runtime-assets/README.md) | Internal trusted file-writer and reconciliation assets shared by adapters. |
 | [`xtask`](xtask/README.md) | Repeatable formatting, linting, test, smoke, file-length, and review commands. |
 
@@ -62,6 +62,7 @@ Trusted helpers perform final descriptor-bound file operations. Managed inventor
 returns recognized metadata and leaves missing or malformed values unknown.
 Creates can select a provider size or minimum vCPU, memory, and disk amounts.
 Absent selection keeps existing profile behavior. E2B rejects explicit sizing.
+InstaBox rejects every resource-amount selection.
 Optional account capacity reports eligible sizes and exact hourly prices.
 It reserves no capacity. The create result decides whether a start succeeded.
 Typed start refusals distinguish temporary, plan-size, billing, and trial
@@ -171,7 +172,7 @@ mode, and syncs the file and directory before success. Attempts with no possible
 live writer discard their resolved fence, while uncertain writers keep it. The
 interactive shell runs as an explicitly configured non-root account.
 
-The `sandbox-instabox` crate has no code yet. The
+The
 [InstaBox adapter contract](docs/instabox-adapter.md) states its requirements
 for the same ten capabilities that Boat implements. Under that contract,
 InstaBox one-shot lifetimes accept 60 to 86,400 seconds on paid plans. Caller

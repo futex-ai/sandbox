@@ -400,8 +400,9 @@ Transport and configuration:
   port routing domain (default `instabox.tech`), the idle timeout (300 to
   1800 seconds in whole minutes), the template and its optional version, the
   terminal tag prefix, the screen-helper path, and the image process names.
-- Errors map by `code`, `retryable`, `reason`, and `retryAfterSeconds`. The
-  adapter never copies `message`, because it can echo names and IDs. `Debug`
+- The error decoder keeps `code`, `retryable`, `reason`,
+  `retryAfterSeconds`, and `operationId`, and error codes decide each handled
+  result. The adapter never copies `message`, because it can echo names and IDs. `Debug`
   redacts the key, `ibp_` tokens, signed upload URLs, and SSH tokens.
 - Every exec sends `noHistory: true`, so InstaBox keeps no command text or
   output.
