@@ -117,11 +117,16 @@ and in `.context/instabox/brainstorm.md`, `options-check.md`, and
   bootstrap that finds the desktop running refuses and does not stop it. A
   one-time live check shows that `start` and `install` then fail. Rejected:
   A, document only; C, a template without the desktop; E, a kernel fence;
-  F, a workload namespace, which stays the wider fix.
+  F, a workload namespace, which stays the wider fix. The live check of 3 December
+  2026 showed the block: a root-owned `/tmp/.X1-lock` that names PID 1 and a
+  root-owned `/tmp/.X11-unix/X1` make the API `start` fail, and `install`
+  does not undo them.
 - **12. Snapshot recovery proof: A.** Capture sends
   `description: "sandbox-operation:<snapshot operation ID>"`, and recovery
   requires that marker. If a live run shows that InstaBox drops
   `description`, use option C, a name derived from the operation.
+  The live check of 3 December 2026 showed that InstaBox stores
+  `description` and returns it in the read and the list.
   Item: `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`.
 - **13. One-shot deadline evidence: G.** A one-shot machine is `Ready` only
   with a `deleteAt` no later than `createdAt` plus the maximum lifetime,
