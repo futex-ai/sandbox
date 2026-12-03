@@ -63,6 +63,9 @@ pub enum Error {
     /// The operation used its absolute time budget.
     #[error("[sandbox_agent37/runtime] operation deadline expired")]
     DeadlineExpired,
+    /// The sandbox reached its one-shot lifetime limit.
+    #[error("[sandbox_agent37/runtime] one-shot lifetime expired")]
+    OneShotExpired,
     /// The command may have started and its result could not be recovered by name.
     #[error("[sandbox_agent37/exec] uncertain command delivery")]
     ExecAmbiguous,

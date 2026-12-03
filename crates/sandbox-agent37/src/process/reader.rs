@@ -82,40 +82,41 @@ impl Reader {
             .as_ref()
             .map_or(self.released, |resize| resize.dispatch.may_have_sent());
         let completed = outcome == ProcessStreamOutcome::Completed;
-        if completed && self.settings.resize.is_some() {
-            let permit = self.permit.take();
-            let _cleanup = tokio::spawn(async move {
-                let _permit = permit;
-                attempt.abandon().await;
-            });
-        } else if !released {
-            attempt.abandon().await;
+        let settled = if !released || completed || self.ack_confirmed {
+            true
+        } else if self.framing.ended && !self.ack_opened {
+            session.acknowledge_cleanup().await.is_ok()
+        } else if !self.framing.ended
+            && self.framing.pid.is_some()
+            && self.settings.resize.is_none()
+        {
+            session.terminate().await.is_ok()
         } else {
-            let settled = if completed || self.ack_confirmed {
-                true
-            } else if self.framing.ended && !self.ack_opened {
-                session.acknowledge_cleanup().await.is_ok()
-            } else if !self.framing.ended
-                && self.framing.pid.is_some()
-                && self.settings.resize.is_none()
+            false
+        };
+        let permit = self.permit.take();
+        let deadline = self.settings.deadline + DROP_GRACE;
+        let cleanup = async move {
+            let mut attempt = attempt;
+            if !settled
+                || (attempt.try_abandon().await.is_err()
+                    && session.supervisor_may_remain_after_refusal())
             {
-                session.terminate().await.is_ok()
-            } else {
-                false
-            };
-            if settled {
-                attempt.abandon().await;
-            } else {
-                let mut attempt = attempt;
                 attempt.delegate_cleanup();
-                if let Some(permit) = self.permit.take() {
-                    let deadline = self.settings.deadline + DROP_GRACE;
+                if let Some(permit) = permit {
                     let _release = tokio::spawn(async move {
+                        // The session keeps the instance limits available to later calls.
+                        let _session = session;
                         let _permit = permit;
                         sleep_until(deadline).await;
                     });
                 }
             }
+        };
+        if completed && self.settings.resize.is_some() {
+            let _cleanup = tokio::spawn(cleanup);
+        } else {
+            cleanup.await;
         }
         Terminal {
             outcome,
@@ -248,10 +249,7 @@ impl Reader {
 
     fn failure(&self, error: Error) -> ProcessStreamOutcome {
         match error {
-            Error::DeadlineExpired
-            | Error::RuntimeStateConflict {
-                state: sandbox_interface::SandboxState::Destroying,
-            } => self.expired(false),
+            Error::DeadlineExpired | Error::OneShotExpired => self.expired(false),
             _ => ProcessStreamOutcome::TransportFailure,
         }
     }

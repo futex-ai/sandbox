@@ -152,6 +152,7 @@ impl TerminalAccess<'_> {
                 | AdapterError::NotFound
                 | AdapterError::Unauthorized
                 | AdapterError::RuntimeStateConflict { .. }
+                | AdapterError::OneShotExpired
                 | AdapterError::RuntimeDefaultAccount
                 | AdapterError::RuntimeAccountPrivileges
                 | AdapterError::RuntimeListener

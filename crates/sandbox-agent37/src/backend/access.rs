@@ -2,7 +2,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use sandbox_interface::{Error, ProviderRef, Result, SandboxLifetime, SandboxState};
+use sandbox_interface::{Error, ProviderRef, Result, SandboxState};
 use tokio::time::{Instant, sleep_until, timeout_at};
 
 use crate::{
@@ -11,7 +11,7 @@ use crate::{
     transport::{InstanceId, exec::ExecTarget},
 };
 
-use super::{Agent37SandboxBackend, mapping};
+use super::{Agent37SandboxBackend, mapping::RuntimeStateCheck};
 
 pub(super) struct Access {
     pub(super) target: Arc<ExecTarget>,
@@ -83,35 +83,12 @@ impl Agent37SandboxBackend {
         deadline: Instant,
         kind: AccessKind,
     ) -> Result<Access> {
-        let keys = self.metadata_keys();
+        let state_check =
+            RuntimeStateCheck::new(self.config.runtime_conventions().metadata_key_prefix());
         loop {
             let row = self.result(self.control.inspect(&id).await)?;
-            let metadata = row.metadata.as_ref();
-            let lifetime = keys.lifetime(metadata);
-            let conflict = keys.text(metadata, "settings").is_none()
-                || keys.text(metadata, "network") != Some("open")
-                || keys.settings_conflict(&row)?;
-            let state = self.result(mapping::state(
-                &row,
-                lifetime,
-                self.clock.as_ref(),
-                conflict,
-            ))?;
-            let one_shot = match lifetime {
-                Some(SandboxLifetime::OneShot { max_lifetime }) => {
-                    let end = row
-                        .created
-                        .checked_add(max_lifetime.as_secs())
-                        .ok_or_else(|| self.failure(AdapterError::Unavailable))?;
-                    Some(end)
-                }
-                Some(SandboxLifetime::IdleAutoPause) => None,
-                None => {
-                    return Err(Error::SandboxStateConflict {
-                        state: SandboxState::Failed,
-                    });
-                }
-            };
+            let (state, one_shot) = self.result(state_check.classify(&row, self.clock.as_ref()))?;
+            let state = state.sandbox_state();
             if kind == AccessKind::Image && one_shot.is_some() && state != SandboxState::Destroying
             {
                 return Err(Error::SandboxStateConflict {
@@ -134,9 +111,7 @@ impl Agent37SandboxBackend {
             let deadline = if let Some(end) = one_shot {
                 let now = self.clock.unix_seconds();
                 if now >= end {
-                    return Err(Error::SandboxStateConflict {
-                        state: SandboxState::Destroying,
-                    });
+                    return Err(self.failure(AdapterError::OneShotExpired));
                 }
                 let remaining = Duration::from_secs(end - now);
                 deadline.min(Instant::now().checked_add(remaining).unwrap_or(deadline))
@@ -149,6 +124,7 @@ impl Agent37SandboxBackend {
                     self.clock.clone(),
                     one_shot,
                     allow_wake,
+                    state_check,
                 ))?),
                 workspace: row.settings.mount_path,
                 deadline,

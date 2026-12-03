@@ -210,18 +210,26 @@ impl Attempt {
     }
 
     pub(crate) async fn abandon(mut self) {
+        let _ = self.try_abandon().await;
+    }
+
+    /// Attempts to remove private staging and confirms the helper completed.
+    pub(crate) async fn try_abandon(&mut self) -> Result<()> {
         self.armed = false;
-        if let Ok(layout) = self.supervisor_layout.checked() {
-            let command = pinned::abandon(&layout, &self.id);
-            let _ = self
-                .exec
-                .run(
-                    &self.target,
-                    &command,
-                    ExecUser::Root,
-                    Instant::now() + CLEANUP_BUDGET,
-                )
-                .await;
+        let command = pinned::abandon(&self.layout()?, &self.id);
+        let output = self
+            .exec
+            .run(
+                &self.target,
+                &command,
+                ExecUser::Root,
+                Instant::now() + CLEANUP_BUDGET,
+            )
+            .await?;
+        if output.empty_success() {
+            Ok(())
+        } else {
+            Err(Error::InvalidExecReply)
         }
     }
 }

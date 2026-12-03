@@ -17,6 +17,7 @@ mod inventory_tests;
 mod power_timeout_tests;
 mod process_access_tests;
 mod process_tests;
+mod process_wake_tests;
 mod recovery_config_tests;
 mod recovery_tests;
 mod refusal_tests;

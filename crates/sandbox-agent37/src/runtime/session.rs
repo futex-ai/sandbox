@@ -31,6 +31,7 @@ pub(crate) struct Session {
     target: Arc<ExecTarget>,
     pub(crate) id: String,
     launch: String,
+    launch_dispatch: ExecDispatch,
     release: String,
     ack: String,
     terminate: String,
@@ -51,6 +52,7 @@ impl Session {
             target: attempt.target.clone(),
             id: attempt.id.clone(),
             launch: loader("supervise"),
+            launch_dispatch: ExecDispatch::default(),
             release: loader("release"),
             ack: loader("ack"),
             terminate: loader("terminate"),
@@ -85,7 +87,14 @@ impl Session {
             ],
             false,
         );
-        self.exec.start(&self.target, &launch, deadline).await
+        self.exec
+            .start(&self.target, &launch, deadline, Some(&self.launch_dispatch))
+            .await
+    }
+
+    /// A refused cleanup can leave a supervisor that started or may have started.
+    pub(crate) fn supervisor_may_remain_after_refusal(&self) -> bool {
+        self.launch_dispatch.may_have_sent() && self.target.wake_refused()
     }
 
     pub(crate) async fn poll(&self, offset: u64, deadline: Instant) -> Result<Poll> {
