@@ -4,8 +4,8 @@
 - **Kind:** Needs decision.
 - **Added:** 2026-12-01, from the branch
   `calummoore/instabox-control-plane-5t45`, review finding 12.
-- **Location:** `crates/sandbox-instabox/src/control/snapshots.rs:114-117`
-  (`list`), `crates/sandbox-instabox/src/backend/snapshots.rs:142-153`
+- **Location:** `crates/sandbox-instabox/src/control/snapshots.rs:122-125`
+  (`list`), `crates/sandbox-instabox/src/backend/snapshots.rs:145-156`
   (`snapshots_by_name`), `crates/sandbox-instabox/src/transport/settings.rs:7`,
   `:12-21`, and `:42` (`MAX_RESPONSE_BYTES`, the public
   `InstaboxHttpSettings`, and its check),
@@ -106,18 +106,12 @@
   - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md` lists
     the causes of `BackendUnavailable`. A list over the bound is such a
     cause, one that no retry clears, and E changes that result.
-  - `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md` changes the
-    same file, `control/snapshots.rs`, for the other side of the
-    `maxSnapshots` limit.
   - `docs/instabox-adapter.md` has 310 lines, past the 250-line target of
     the `documentation` skill, so the first change that edits its body
     splits it into linked pages. D changes that doc, and its effort grade
     leaves the split out. These items also change that doc:
     `plans/follow-ups/instabox-size-selection-unspecified.md`,
-    `plans/follow-ups/instabox-restore-failure-result.md`,
-    `plans/follow-ups/instabox-failed-resume-loses-retry-timing.md`,
     `plans/follow-ups/instabox-refusals-ignore-reason.md`,
-    `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md`,
     `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`, and
     `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`.
 - **Recommendation:** A, with the supported-size sentence of D in the crate

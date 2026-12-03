@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use chrono::{TimeZone, Utc};
 use sandbox_interface::{
-    BillingRefusalReason, Error, SandboxLifecycle, SandboxStartRefusal, SandboxStartRetry,
-    TemporaryStartRefusalReason,
+    BillingRefusalReason, Error, PlanSizeRefusalReason, SandboxLifecycle, SandboxStartRefusal,
+    SandboxStartRetry, TemporaryStartRefusalReason,
 };
 
 use super::support::{fixture::Fixture, requests::create_request, state::provider_error};
@@ -43,7 +43,7 @@ async fn capacity_and_start_limit_codes_keep_their_typed_reasons() {
         (
             429,
             "quota_exceeded",
-            TemporaryStartRefusalReason::AccountConcurrencyLimit,
+            TemporaryStartRefusalReason::UnspecifiedAccountQuota,
         ),
     ] {
         let mut reply = provider_error(status, code, true, Some(12), None);
@@ -157,17 +157,60 @@ async fn payment_status_distinguishes_credit_exhaustion_from_other_billing_refus
 }
 
 #[tokio::test]
-async fn interim_template_and_spec_codes_enter_read_only_recovery_with_no_candidate() {
+async fn template_codes_refuse_and_create_spec_codes_stay_recoverable() {
     let fixture = Fixture::empty().await;
     let backend = fixture.backend();
-    for (status, code) in [
-        (403, "template_job_only"),
-        (403, "template_limit"),
-        (400, "spec_not_allowed"),
-        (403, "spec_not_allowed"),
-        (409, "spec_not_allowed"),
-        (403, "template_not_allowed"),
+    let plan = SandboxStartRefusal::PlanSize {
+        reason: PlanSizeRefusalReason::PlanRequired,
+    };
+    let mut mismatches = Vec::new();
+    for (code, seconds, expected) in [
+        ("template_job_only", None, plan.clone()),
+        ("template_not_allowed", None, plan),
+        (
+            "template_limit",
+            Some(21),
+            SandboxStartRefusal::Temporary {
+                reason: TemporaryStartRefusalReason::TemplateLimit,
+                retry: SandboxStartRetry {
+                    retry_after: Some(Duration::from_secs(21)),
+                    next_start_at: None,
+                },
+            },
+        ),
+        (
+            "template_limit",
+            None,
+            SandboxStartRefusal::Temporary {
+                reason: TemporaryStartRefusalReason::TemplateLimit,
+                retry: SandboxStartRetry::default(),
+            },
+        ),
     ] {
+        fixture.reply_once(
+            "POST",
+            "/v1/machines",
+            provider_error(403, code, false, seconds, None),
+        );
+        let result = backend.create_sandbox(create_request()).await;
+        if !matches!(&result, Err(Error::SandboxStartRefused { backend_id, refusal })
+            if backend_id == "fixture-backend" && refusal == &expected)
+        {
+            mismatches.push(format!(
+                "{code} with delay {seconds:?}: expected {expected:?}, got {result:?}"
+            ));
+        }
+    }
+    assert_eq!(
+        fixture
+            .captured()
+            .iter()
+            .map(|row| (row.method.as_str(), row.path.as_str()))
+            .collect::<Vec<_>>(),
+        [("POST", "/v1/machines"); 4]
+    );
+    for status in [400, 403, 409] {
+        let code = "spec_not_allowed";
         let before = fixture.captured().len();
         fixture.reply_once(
             "POST",
@@ -190,6 +233,7 @@ async fn interim_template_and_spec_codes_enter_read_only_recovery_with_no_candid
         assert_eq!(methods, ["POST", "GET", "GET"], "{code}");
     }
     assert_eq!(fixture.machine_count(), 0);
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }
 
 async fn assert_refusal(backend: &dyn SandboxLifecycle, expected: SandboxStartRefusal) {

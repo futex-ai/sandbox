@@ -1,8 +1,11 @@
 //! Snapshot capture classifies documented refusals from provider error envelopes.
 
+use std::time::Duration;
+
 use sandbox_instabox::InstaboxAdapterError;
 use sandbox_interface::{
-    BackendSnapshotCreateOutcome, Error, ResourceKind, Result, SandboxSnapshots,
+    BackendSnapshotCreateOutcome, Error, ResourceKind, Result, SandboxSnapshots, SandboxStartRetry,
+    SnapshotCaptureRefusal, TemporaryStartRefusalReason,
 };
 use serde_json::json;
 
@@ -16,20 +19,19 @@ enum Expected {
     InvalidRequest,
     Unauthorized,
     MissingSource,
-    AccountQuotaExceeded,
+    QuotaRefused(SandboxStartRetry),
     DeliveryAmbiguous,
 }
 
 #[tokio::test]
 async fn snapshot_capture_reports_only_confirmed_refusals_as_typed_errors() {
-    for (status, code, expected) in [
+    let other_replies = [
         (400, Some("bad_request"), Expected::InvalidRequest),
         (401, Some("invalid_key"), Expected::Unauthorized),
         (402, Some("credit_exhausted"), Expected::InvalidRequest),
         (403, Some("missing_scope"), Expected::Unauthorized),
         (404, Some("not_found"), Expected::MissingSource),
         (409, Some("machine_not_running"), Expected::InvalidRequest),
-        (429, Some("quota_exceeded"), Expected::AccountQuotaExceeded),
         (409, Some("operation_conflict"), Expected::DeliveryAmbiguous),
         (
             409,
@@ -39,8 +41,9 @@ async fn snapshot_capture_reports_only_confirmed_refusals_as_typed_errors() {
         (429, Some("rate_limited"), Expected::DeliveryAmbiguous),
         (503, Some("host_unavailable"), Expected::DeliveryAmbiguous),
         (403, None, Expected::DeliveryAmbiguous),
-    ] {
-        let fixture = Fixture::start().await;
+        (429, None, Expected::DeliveryAmbiguous),
+    ]
+    .map(|(status, code, expected)| {
         let reply = match code {
             Some(code) => provider_error(
                 status,
@@ -51,12 +54,41 @@ async fn snapshot_capture_reports_only_confirmed_refusals_as_typed_errors() {
             ),
             None => Reply::json(status, json!({"message": "fixture rejection"})),
         };
+        (status, code, reply, expected)
+    });
+    let quota_replies = [
+        (Some(12), Some("17"), Some(12)),
+        (None, Some("17"), Some(17)),
+        (None, None, None),
+    ]
+    .map(|(body, header, expected_delay)| {
+        let mut reply = provider_error(429, "quota_exceeded", true, body, None);
+        if let Some(header) = header {
+            reply
+                .headers
+                .push(("Retry-After".to_owned(), header.to_owned()));
+        }
+        (
+            429,
+            Some("quota_exceeded"),
+            reply,
+            Expected::QuotaRefused(SandboxStartRetry {
+                retry_after: expected_delay.map(Duration::from_secs),
+                next_start_at: None,
+            }),
+        )
+    });
+
+    let mut mismatches = Vec::new();
+    for (status, code, reply, expected) in other_replies.into_iter().chain(quota_replies) {
+        let fixture = Fixture::start().await;
         fixture.reply_once("POST", SNAPSHOT_CREATE_PATH, reply);
         let result = fixture.backend().create_snapshot(snapshot_request()).await;
-        assert!(
-            matches_outcome(&result, &expected),
-            "{status} {code:?}: expected {expected:?}, got {result:?}"
-        );
+        if !matches_outcome(&result, &expected) {
+            mismatches.push(format!(
+                "{status} {code:?}: expected {expected:?}, got {result:?}"
+            ));
+        }
         assert!(!format!("{result:?}").contains("fixture rejection"));
         assert_eq!(
             fixture
@@ -69,6 +101,7 @@ async fn snapshot_capture_reports_only_confirmed_refusals_as_typed_errors() {
         );
         assert_eq!(fixture.snapshot_count(), 0, "{status} {code:?}");
     }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }
 
 fn matches_outcome(result: &Result<BackendSnapshotCreateOutcome>, expected: &Expected) -> bool {
@@ -87,9 +120,12 @@ fn matches_outcome(result: &Result<BackendSnapshotCreateOutcome>, expected: &Exp
                 resource: ResourceKind::Sandbox
             })
         ),
-        Expected::AccountQuotaExceeded => matches!(
-            adapter_error,
-            Some(InstaboxAdapterError::AccountQuotaExceeded)
+        Expected::QuotaRefused(expected) => matches!(
+            result,
+            Ok(BackendSnapshotCreateOutcome::Refused(SnapshotCaptureRefusal {
+                reason: TemporaryStartRefusalReason::UnspecifiedAccountQuota,
+                retry,
+            })) if retry == expected
         ),
         Expected::DeliveryAmbiguous => {
             matches!(result, Ok(BackendSnapshotCreateOutcome::DeliveryAmbiguous))

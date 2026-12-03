@@ -4,13 +4,13 @@
 - **Kind:** Fix after merge.
 - **Added:** 2026-12-01, from the branch
   `calummoore/instabox-control-plane-5t45`, review finding 14.
-- **Location:** `crates/sandbox-instabox/src/control/transition.rs:72-107`
+- **Location:** `crates/sandbox-instabox/src/control/transition.rs:71-106`
   (`dispatch`), `crates/sandbox-instabox/src/control/polling.rs:20-35`
   (`wait_for_conflict`), `crates/sandbox-instabox/src/backend/resumable.rs:39-98`
   (`pause` and `resume`), and the tests
   `transition_conflict_waits_for_terminal_then_sends_one_fresh_post` and
   `a_second_transition_conflict_does_not_dispatch_again` in
-  `crates/sandbox-instabox/tests/instabox_control/resumable_error_tests.rs:103-201`.
+  `crates/sandbox-instabox/tests/instabox_control/resumable_conflict_tests.rs:12-110`.
 - **Reason:** The defect needs a stop that starts between the read and the
   suspend, and a fresh pause call already reports the settled state.
 
@@ -28,9 +28,10 @@
   `POST /v1/machines/{id}/resume` only when it is suspended (`:76-96`). For a
   `409 operation_conflict` that names an operation, the control client's
   `dispatch` waits until that operation ends and then sends the same
-  transition once more (`control/transition.rs:89-96`,
+  transition once more (`control/transition.rs:88-95`,
   `control/polling.rs:20-35`). For a resume, `resume_refusal` then maps
-  `machine_cooldown` and the shared start refusals (`:97-102`). Every other
+  `machine_cooldown` and the shared start refusals
+  (`control/transition.rs:96-101`). Every other
   non-`202` reply goes through `acknowledgment::mutation_status`, which maps
   `409` to `InvalidRequest`, and the backend reports that as
   `Error::Internal`.
@@ -88,17 +89,16 @@
   test `transition_conflict_waits_for_terminal_then_sends_one_fresh_post`
   uses a create that leaves the machine in the same state, so it does not
   reach this case.
-- **Related:** `plans/follow-ups/instabox-restore-failure-result.md`: its
-  option C sends a `start` after a failed restore, and that `start` should
-  use the fresh state check of C.
-  `plans/follow-ups/instabox-failed-resume-loses-retry-timing.md` changes
-  `completed` in `control/transition.rs`; C must keep the cooldown, the
-  start-refusal, and the `restore_failed` mappings on each dispatch.
-  `plans/follow-ups/instabox-refusals-ignore-reason.md` changes
-  `resume_refusal` in the same file, and
-  `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md` changes the
-  `start_refusal` mapping that resume uses; C must keep both on each
-  dispatch. Option D of `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`
+- **Related:** A refused resume and a failed resume operation already map
+  through `crates/sandbox-instabox/src/control/refusal.rs`.
+  `machine_cooldown` gives `RateLimited`, or `AbuseLock` with an `abuse_`
+  reason, and the shared start refusals apply too. A failed operation with
+  `restore_failed` gives a state conflict with the `Failed` state, and the
+  adapter sends no `start` after it (`control/transition.rs:108-123`). C
+  must keep these mappings on each dispatch.
+  `plans/follow-ups/instabox-refusals-ignore-reason.md` changes the
+  `start_refusal` mapping that resume also uses, so C must keep that change
+  too. Option D of `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`
   changes `mapping::sandbox_state`, which the first-read decision of C runs
   again (`backend/resumable.rs:52`, `:78`).
 - **Recommendation:** C. It also covers the conflict without an operation

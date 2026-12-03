@@ -7,7 +7,7 @@
   `calummoore/e2b-confirm-resize-cleanup-and-ci-time-7p51`, PR #17, a
   problem outside the scope that the finding check of review finding 1
   found.
-- **Location:** `crates/sandbox-interface/src/error.rs:287`.
+- **Location:** `crates/sandbox-interface/src/error.rs:290`.
 - **Reason:** The branch that found it did not change
   `crates/sandbox-interface/src/error.rs`, and the comment covers every
   adapter, not only resize.
@@ -17,7 +17,7 @@
     `crates/sandbox-interface/src/error.rs`. It carries only the configured
     backend ID.
 - **Background:**
-  - The doc comment at `crates/sandbox-interface/src/error.rs:287` has one
+  - The doc comment at `crates/sandbox-interface/src/error.rs:290` has one
     sentence: "The provider reports that its control plane is temporarily
     unavailable."
   - No protocol doc defines the variant in general. The doc comment is its
@@ -36,6 +36,10 @@
     returns it when screen ensure fails.
   - `crates/sandbox-e2b/src/backend/read_only_exec.rs` returns it when a
     read-only command ends without a normal exit.
+  - InstaBox returns it for a resume operation that fails with an error code
+    that the adapter does not map. The adapter first maps `restore_failed`
+    to a state conflict and each refusal code to a typed start refusal
+    (`crates/sandbox-instabox/src/control/transition.rs:108-123`).
 - **Problem:** The doc comment names only a temporary control-plane outage.
   Adapters also return the variant for a local deadline, a proven helper
   failure, and process transport errors.
@@ -92,18 +96,12 @@
     command with a NUL byte, which is an error in the caller's input. Its
     option A adds a typed variant to `Error`, as options B and C here do. If
     the user chooses both, give the new variants one naming scheme.
-  - `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md`: its
-    options A and F return `BackendUnavailable` for an InstaBox refusal,
-    which option A here must name.
   - `plans/follow-ups/instabox-large-snapshot-inventory.md`: an InstaBox
     snapshot list over the reply bound gives a `BackendUnavailable` that no
     retry clears. Its option E changes that result.
   - `plans/follow-ups/instabox-snapshot-list-malformed-id.md`: its option D
     adds three InstaBox causes of `BackendUnavailable` for bad snapshot
     rows.
-  - `plans/follow-ups/instabox-failed-resume-loses-retry-timing.md`: its
-    option B keeps `BackendUnavailable` for a failed InstaBox resume
-    operation, one more cause.
 - **Recommendation:** A. It aligns the shared definition with the behaviour
   in force, and it changes no result. C best protects callers, but it
   changes results on `origin/main`.

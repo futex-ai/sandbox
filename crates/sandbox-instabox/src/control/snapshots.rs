@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use sandbox_interface::OperationId;
+use sandbox_interface::{OperationId, SnapshotCaptureRefusal, TemporaryStartRefusalReason};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -18,6 +18,7 @@ use super::{
     acknowledgment,
     client::ReqwestInstaboxControlApi,
     payload::{self, InstaboxProviderError},
+    refusal,
 };
 
 /// Provider snapshot identity and status.
@@ -92,7 +93,11 @@ pub(super) async fn create(
         Err(_) => return Err(Error::DeliveryAmbiguous),
     };
     if !matches!(reply.status, 201 | 202) {
-        return Err(capture_rejection(reply.status, &reply.body));
+        return Err(capture_rejection(
+            reply.status,
+            &reply.body,
+            reply.retry_after.as_deref(),
+        ));
     }
     match payload::decode(&reply.body) {
         Ok(snapshot) => Ok(snapshot),
@@ -100,13 +105,16 @@ pub(super) async fn create(
     }
 }
 
-fn capture_rejection(status: u16, body: &[u8]) -> Error {
+fn capture_rejection(status: u16, body: &[u8], header: Option<&str>) -> Error {
     let Some(error) = InstaboxProviderError::from_envelope(body) else {
         return Error::DeliveryAmbiguous;
     };
     match (status, error.code.as_str()) {
         (400..=404, _) | (409, "machine_not_running") => acknowledgment::mutation_status(status),
-        (429, "quota_exceeded") => Error::AccountQuotaExceeded,
+        (429, "quota_exceeded") => Error::SnapshotCaptureRefused(SnapshotCaptureRefusal {
+            reason: TemporaryStartRefusalReason::UnspecifiedAccountQuota,
+            retry: refusal::retry_timing(&error, header),
+        }),
         _ => Error::DeliveryAmbiguous,
     }
 }

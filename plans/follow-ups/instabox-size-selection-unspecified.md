@@ -43,9 +43,9 @@
   snapshot gets the size of its source, and InstaBox refuses another size
   with `spec_not_allowed` (`:191-194`). A well-formed name that the account
   does not offer is sent, and InstaBox refuses it with `spec_not_allowed`.
-  Until the open decision on the InstaBox refusal codes `spec_not_allowed`,
-  `template_not_allowed`, `template_job_only`, and `template_limit` is
-  answered, the adapter treats that refusal as delivery-ambiguous.
+  The refusal rules of `docs/instabox-adapter.md` require the adapter to
+  classify a create refused with `spec_not_allowed` from the account facts.
+  Until the adapter does that, it treats that refusal as delivery-ambiguous.
 - **Screenshot:** The rendered InstaBox adapter contract showed the Creation
   And Recovery bullet "The configured template and the selected size, or the
   selected snapshot." in a box. The bullet names no size rule.
@@ -92,10 +92,6 @@
 - **Previous examples:** `plans/follow-ups/adapter-docs-omit-size-selection-rules.md`
   records the same gap in the E2B and Boat protocol docs.
 - **Related:**
-  - `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md` describes
-    the open decision on the four refusal codes, which decides the
-    `spec_not_allowed` result. C links to the refusal table, so this item
-    does not wait for that decision.
   - `plans/follow-ups/adapter-docs-omit-size-selection-rules.md` holds the
     same gap in the E2B and Boat docs.
   - `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`
@@ -104,10 +100,7 @@
     the `documentation` skill, so the first change that edits its body
     splits it into linked pages. The effort grades leave that split out.
     These items also change that doc:
-    `plans/follow-ups/instabox-restore-failure-result.md`,
-    `plans/follow-ups/instabox-failed-resume-loses-retry-timing.md`,
     `plans/follow-ups/instabox-refusals-ignore-reason.md`,
-    `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md`,
     `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`,
     `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`,
     and `plans/follow-ups/instabox-large-snapshot-inventory.md`.

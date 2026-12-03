@@ -1,7 +1,7 @@
 # Sandbox Snapshots And Image Preparation
 
-Status: [The proof of creation and the typed capture refusal in InstaBox](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes)
-are not built yet.
+Status: [The proof of creation in InstaBox](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes)
+is not built yet.
 
 These requirements apply to saved snapshots and image preparation. They are
 part of the [sandbox contract](sandbox-contract.md).

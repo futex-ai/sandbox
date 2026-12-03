@@ -4,9 +4,9 @@
 - **Kind:** Needs decision.
 - **Added:** 2026-12-01, from the branch
   `calummoore/instabox-control-plane-5t45`, review finding 1.
-- **Location:** `crates/sandbox-instabox/src/backend/snapshots.rs:84-106`
-  (`recover_snapshot_create`), `:142-152` (`snapshots_by_name`), `:162-164`
-  (`matches_identity`), `crates/sandbox-instabox/src/control/snapshots.rs:68-112`
+- **Location:** `crates/sandbox-instabox/src/backend/snapshots.rs:87-109`
+  (`recover_snapshot_create`), `:145-155` (`snapshots_by_name`), `:165-167`
+  (`matches_identity`), `crates/sandbox-instabox/src/control/snapshots.rs:69-120`
   (`create` and `capture_rejection`), `docs/instabox-adapter.md:179-196`
   (Saved Snapshots).
 - **Reason:** Each fix adds an identity rule that the InstaBox protocol doc
@@ -27,11 +27,12 @@
   snapshot operation ID. InstaBox snapshot names are unique in a workspace,
   and the API check of 1 December 2026 showed that a duplicate name gets
   `409 operation_conflict` with `retryable: false`. The adapter gives a
-  typed error only for a reply that proves that InstaBox made no snapshot:
-  `400` to `404`, `409 machine_not_running`, and `429 quota_exceeded`, each
-  with an error envelope. It treats every other reply, the duplicate-name
+  typed result only for a reply that proves that InstaBox made no snapshot,
+  each with an error envelope: a typed error for `400` to `404` and
+  `409 machine_not_running`, and the typed capture refusal for
+  `429 quota_exceeded`. It treats every other reply, the duplicate-name
   `409 operation_conflict` included, and every transport failure as
-  delivery-ambiguous (`control/snapshots.rs:89-112`). Recovery then reads the
+  delivery-ambiguous (`control/snapshots.rs:90-120`). Recovery then reads the
   full `GET /v1/snapshots` list and adopts the one snapshot with the
   correlation name and the requested `sourceMachineId`. InstaBox snapshots
   have no labels. The shared request documents the correlation name as an
@@ -110,18 +111,15 @@
   recovery reads the list; the `description` marker of A has no length
   limit in the OpenAPI document, and under the recommended option of that
   item neither item waits for the other.
-  `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md` adds a typed
-  capture refusal to the shared contract; it must keep the duplicate-name
-  `409 operation_conflict` delivery-ambiguous until this item is answered.
+  The shared typed capture refusal exists now, and InstaBox gives it only
+  for a `429 quota_exceeded` capture reply, so the duplicate-name
+  `409 operation_conflict` stays delivery-ambiguous.
   `docs/instabox-adapter.md` has 310 lines, past the 250-line target of the
   `documentation` skill, so the first change that edits its body splits it
   into linked pages. A and C change its Saved Snapshots section, and their
   effort grades leave the split out. These items also change that doc:
   `plans/follow-ups/instabox-size-selection-unspecified.md`,
-  `plans/follow-ups/instabox-restore-failure-result.md`,
-  `plans/follow-ups/instabox-failed-resume-loses-retry-timing.md`,
   `plans/follow-ups/instabox-refusals-ignore-reason.md`,
-  `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md`,
   `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`, and
   `plans/follow-ups/instabox-large-snapshot-inventory.md`.
 - **Recommendation:** A. It copies the operation fence of the machine path

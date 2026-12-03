@@ -133,10 +133,7 @@
   into linked pages. E changes that doc, and its effort grade leaves the
   split out. These items also change that doc:
   `plans/follow-ups/instabox-size-selection-unspecified.md`,
-  `plans/follow-ups/instabox-restore-failure-result.md`,
-  `plans/follow-ups/instabox-failed-resume-loses-retry-timing.md`,
   `plans/follow-ups/instabox-refusals-ignore-reason.md`,
-  `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md`,
   `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`,
   and `plans/follow-ups/instabox-large-snapshot-inventory.md`.
 - **Recommendation:** G. F fails closed in recovery, as Boat does for a TTL

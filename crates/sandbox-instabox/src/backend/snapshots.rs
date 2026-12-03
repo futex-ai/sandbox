@@ -73,6 +73,9 @@ impl SandboxSnapshots for InstaboxSandboxBackend {
             Ok(_) | Err(AdapterError::DeliveryAmbiguous) => {
                 Ok(BackendSnapshotCreateOutcome::DeliveryAmbiguous)
             }
+            Err(AdapterError::SnapshotCaptureRefused(refusal)) => {
+                Ok(BackendSnapshotCreateOutcome::Refused(refusal))
+            }
             Err(error) => mapping::control_result(
                 Err(error),
                 self.config.backend_id(),

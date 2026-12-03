@@ -12,6 +12,7 @@ mod pause_settlement_tests;
 mod recovery_size_tests;
 mod recovery_tests;
 mod refusal_tests;
+mod resumable_conflict_tests;
 mod resumable_error_tests;
 mod resumable_tests;
 mod routes_tests;

@@ -1,13 +1,13 @@
 # sandbox-instabox
 
 Status: These parts are not built yet:
-[the typed refusals for `spec_not_allowed`, the template codes, and `quota_exceeded`, the snapshot operation marker, and the snapshot list limit](../../plans/instabox-adapter.md#milestone-17-instabox-control-fixes),
+[the typed refusal of a create with `spec_not_allowed`, the snapshot operation marker, and the snapshot list limit](../../plans/instabox-adapter.md#milestone-17-instabox-control-fixes),
 [the workload boundary, the desktop disable, and processes](../../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes), [files](../../plans/instabox-adapter.md#milestone-9-files),
 [terminals](../../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../../plans/instabox-adapter.md#milestone-11-image-preparation),
 [port ingress](../../plans/instabox-adapter.md#milestone-12-port-ingress), [screens and the complete harness](../../plans/instabox-adapter.md#milestone-13-screens),
 and [the live tests](../../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
-Today `spec_not_allowed` and the three template codes are delivery-ambiguous,
-so a Free account's refusal of a one-shot create is not yet a typed refusal.
+Today a create refused with `spec_not_allowed` is delivery-ambiguous, so a
+Free account's refusal of a one-shot create is not yet a typed refusal.
 
 `sandbox-instabox` is the InstaBox adapter for the `sandbox-interface`
 capabilities: lifecycle, resumable lifecycle, saved snapshots, image
@@ -76,11 +76,19 @@ InstaBox reason for each.
 - Pause is an InstaBox suspend, and resume is an InstaBox resume. A resume can
   boot the machine fresh with its files. Pause waits up to 120 seconds for the
   suspend. Resume waits up to 180 seconds for a ready machine.
+- A refused resume returns `Error::SandboxStartRefused`, also when its
+  accepted operation fails with a refusal code. A resume operation that fails
+  with `restore_failed` returns `SandboxStateConflict` with the `Failed`
+  state. [Suspend And Resume](../../docs/instabox-runtime.md#suspend-and-resume)
+  gives the rules.
 - On a one-shot sandbox, pause returns `BackendUnavailable` before any
   mutation. Resume on a one-shot sandbox only reads the machine.
 - A saved snapshot takes the correlation name as its InstaBox name and an
   operation marker as its `description`. Recovery reads the full snapshot
-  list and adopts one snapshot with that name, source, and marker.
+  list and adopts one snapshot with that name, source, and marker. A
+  `429 quota_exceeded` capture reply returns
+  `BackendSnapshotCreateOutcome::Refused`, so the caller ends the request
+  without recovery.
 - Destroy sends `X-Confirm-Delete` with the exact machine ID. It waits up to
   120 seconds for the delete operation to succeed or for a `404`.
 - Caller work runs as a restricted non-root workload account under trusted
@@ -221,7 +229,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/backend/capacity.rs` reports the account sizes with exact hourly prices.
 - `src/control/api.rs` defines the typed, injectable control boundary, `InstaboxControlApi`.
 - `src/control/client.rs` implements that boundary over the HTTP transport as `ReqwestInstaboxControlApi`.
-- `src/control/refusal.rs` maps create refusal codes to shared refusal types and reads their retry timing.
+- `src/control/refusal.rs` maps create and resume refusals, also the error of a failed resume operation, to shared refusal types and reads their retry timing.
 - `src/transport/http.rs` enforces HTTPS, the redacted key, no redirects, and the response bound.
 - `src/transport/request.rs` validates routes and derives the delete confirmation.
 - `tests/instabox_control/mod.rs` runs the HTTP contracts and the shared probes.
