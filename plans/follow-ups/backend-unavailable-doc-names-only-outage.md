@@ -40,6 +40,10 @@
     that the adapter does not map. The adapter first maps `restore_failed`
     to a state conflict and each refusal code to a typed start refusal
     (`crates/sandbox-instabox/src/control/transition.rs:108-123`).
+  - InstaBox also returns it when the snapshot list is larger than its own
+    reply limit, `InstaboxHttpSettings::max_snapshot_list_response_bytes`, 8
+    MiB by default (`crates/sandbox-instabox/src/transport/http.rs:147-153`).
+    No retry clears that cause while the list stays that large.
 - **Problem:** The doc comment names only a temporary control-plane outage.
   Adapters also return the variant for a local deadline, a proven helper
   failure, and process transport errors.
@@ -96,9 +100,6 @@
     command with a NUL byte, which is an error in the caller's input. Its
     option A adds a typed variant to `Error`, as options B and C here do. If
     the user chooses both, give the new variants one naming scheme.
-  - `plans/follow-ups/instabox-large-snapshot-inventory.md`: an InstaBox
-    snapshot list over the reply bound gives a `BackendUnavailable` that no
-    retry clears. Its option E changes that result.
   - `plans/follow-ups/instabox-snapshot-list-malformed-id.md`: its option D
     adds three InstaBox causes of `BackendUnavailable` for bad snapshot
     rows.

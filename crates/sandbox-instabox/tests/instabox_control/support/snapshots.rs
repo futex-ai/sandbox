@@ -9,7 +9,14 @@ use super::{
 };
 
 pub(crate) const SNAPSHOT_CREATE_PATH: &str = "/v1/machines/m_abcdefghijklmnopqrstuvwxyz/snapshots";
+pub(crate) const SNAPSHOT_LIST_PATH: &str = "/v1/snapshots";
+pub(crate) const SNAPSHOT_PATH: &str = "/v1/snapshots/sn_abcdefghijklmnopqrstuvwxyz";
 pub(crate) const CAPTURED_SNAPSHOT_ID: &str = "sn_aaaaaaaaaaaaaaaaaaaaaaaaab";
+pub(crate) const SNAPSHOT_OPERATION_MARKER: &str =
+    "sandbox-operation:019b0000-0000-7000-8000-000000000007";
+pub(crate) const OTHER_SNAPSHOT_OPERATION_MARKER: &str =
+    "sandbox-operation:019b0000-0000-7000-8000-000000000008";
+pub(crate) const INVALID_SNAPSHOT_OPERATION_MARKER: &str = "sandbox-operation:not-an-operation-id";
 
 /// Makes a snapshot with the provider's required wire fields.
 pub(crate) fn snapshot(id: &str, name: &str, source: &str, status: &str) -> Value {
@@ -26,6 +33,21 @@ pub(crate) fn snapshot(id: &str, name: &str, source: &str, status: &str) -> Valu
     })
 }
 
+/// Makes a snapshot with the description supplied at capture, if any.
+pub(crate) fn snapshot_with_description(
+    id: &str,
+    name: &str,
+    source: &str,
+    status: &str,
+    description: Option<&str>,
+) -> Value {
+    let mut row = snapshot(id, name, source, status);
+    if let Some(description) = description {
+        row["description"] = json!(description);
+    }
+    row
+}
+
 pub(super) fn create(state: &mut State, request: &CapturedRequest, source: &str) -> Reply {
     let Some(machine) = state.machines.get(source) else {
         return error(404, "not_found");
@@ -33,7 +55,12 @@ pub(super) fn create(state: &mut State, request: &CapturedRequest, source: &str)
     let Some(name) = request.body["name"].as_str() else {
         return error(400, "bad_request");
     };
-    if request.body != json!({"name": name})
+    let description = request.body["description"].as_str();
+    let mut expected_body = json!({"name": name});
+    if let Some(description) = description {
+        expected_body["description"] = json!(description);
+    }
+    if request.body != expected_body
         || request
             .headers
             .get("idempotency-key")
@@ -50,7 +77,7 @@ pub(super) fn create(state: &mut State, request: &CapturedRequest, source: &str)
         _ => return error(409, "machine_not_running"),
     };
     let id = state.allocate_snapshot();
-    let reply = snapshot(&id, name, source, initial);
+    let reply = snapshot_with_description(&id, name, source, initial, description);
     let mut saved = reply.clone();
     let completion = if initial == "pending" {
         state.snapshot_completion.take().unwrap_or("ready")

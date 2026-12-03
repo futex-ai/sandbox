@@ -11,7 +11,7 @@ use crate::{
 };
 
 use super::{
-    request::{InstaboxHttpMethod, InstaboxHttpRequest},
+    request::{InstaboxHttpMethod, InstaboxHttpRequest, InstaboxRoute},
     settings::InstaboxHttpSettings,
 };
 
@@ -144,7 +144,13 @@ impl InstaboxHttpTransport for ReqwestInstaboxHttpTransport {
             .get(header::RETRY_AFTER)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = bounded_body(response, self.settings.max_response_bytes, ambiguous).await?;
+        let limit = match (request.method, request.route) {
+            (InstaboxHttpMethod::Get, InstaboxRoute::Snapshots) => {
+                self.settings.max_snapshot_list_response_bytes
+            }
+            _ => self.settings.max_response_bytes,
+        };
+        let body = bounded_body(response, limit, ambiguous).await?;
         Ok(InstaboxHttpResponse {
             status,
             body,

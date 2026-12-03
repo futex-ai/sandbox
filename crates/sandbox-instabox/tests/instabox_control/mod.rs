@@ -17,6 +17,7 @@ mod resumable_error_tests;
 mod resumable_tests;
 mod routes_tests;
 mod snapshot_capture_tests;
+mod snapshot_list_limit_tests;
 mod snapshot_probe_tests;
 mod snapshot_recovery_tests;
 mod snapshot_refusal_tests;

@@ -22,6 +22,8 @@ use super::{
     refusal,
 };
 
+const OPERATION_MARKER_PREFIX: &str = "sandbox-operation:";
+
 /// Provider snapshot identity and status.
 #[derive(Clone, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +32,8 @@ pub struct Snapshot {
     pub id: String,
     /// Correlation name used during capture.
     pub name: String,
+    /// Description stored during capture, when supplied.
+    pub description: Option<String>,
     /// Provider ID of the machine that was captured.
     pub source_machine_id: String,
     /// State of the capture.
@@ -38,6 +42,21 @@ pub struct Snapshot {
     pub default_spec: Option<MachineSpec>,
     /// Whether creates from the snapshot must use the default CPU and memory.
     pub size_locked: Option<bool>,
+}
+
+impl Snapshot {
+    /// Checks for an operation marker during inventory or inspection.
+    pub(crate) fn has_operation_marker(&self) -> bool {
+        self.description
+            .as_deref()
+            .and_then(|description| description.strip_prefix(OPERATION_MARKER_PREFIX))
+            .is_some_and(|value| value.parse::<OperationId>().is_ok())
+    }
+
+    /// Checks for the exact marker sent with this operation.
+    pub(crate) fn has_operation_marker_for(&self, operation_id: OperationId) -> bool {
+        self.description.as_deref() == Some(operation_marker(operation_id).as_str())
+    }
 }
 
 impl fmt::Debug for Snapshot {
@@ -69,6 +88,11 @@ struct SnapshotList {
 #[derive(Serialize)]
 struct CreateBody<'a> {
     name: &'a str,
+    description: String,
+}
+
+fn operation_marker(operation_id: OperationId) -> String {
+    format!("{OPERATION_MARKER_PREFIX}{operation_id}")
 }
 
 pub(super) async fn create(
@@ -80,7 +104,11 @@ pub(super) async fn create(
     if !valid_machine_id(source) || !valid_snapshot_name(name) {
         return Err(Error::InvalidRequest);
     }
-    let Ok(body) = serde_json::to_vec(&CreateBody { name }) else {
+    let body = CreateBody {
+        name,
+        description: operation_marker(operation_id),
+    };
+    let Ok(body) = serde_json::to_vec(&body) else {
         return Err(Error::InvalidRequest);
     };
     let result = client

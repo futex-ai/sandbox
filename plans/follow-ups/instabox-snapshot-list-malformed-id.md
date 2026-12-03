@@ -34,7 +34,12 @@
   ID still decodes, because `id` is a `String`. After the name filter,
   inventory and recovery call `matches_identity`, which checks both that the
   snapshot ID is usable (`valid_snapshot_id`) and that the source machine
-  matches.
+  matches. Recovery also requires the exact operation marker of its capture
+  in `description`, and inventory and inspection require a marker of the
+  form `sandbox-operation:<operation ID>`
+  (`crates/sandbox-instabox/src/backend/snapshots.rs:30`, `:106`, `:136`). A
+  valid same-name row that fails the source or the marker check is an
+  identity conflict, and a fix must keep that result.
 - **Problem:** Two cases. A same-name row with an unusable ID takes the path
   of a row from the wrong source: inventory returns
   `SnapshotReconciliationRequired`, and recovery returns
@@ -79,7 +84,10 @@
     and the create check must keep its ID test. Effort: Small.
 - **Left out:** Skipping a bad same-name row can hide a second candidate or
   make the inventory look empty. Skipping a row whose name cannot be read
-  can hide the snapshot under recovery.
+  can hide the snapshot under recovery. A provider `name` filter on
+  `GET /v1/snapshots` would return only the same-name rows, but InstaBox has
+  none. On 3 December 2026 the user chose to ask InstaBox for one, and D is
+  needed until InstaBox adds it.
 - **Wider fix:** D, because one helper classifies the rows for both callers.
 - **Previous examples:** E2B returns retryable unavailability for an
   unusable ID on every row of its page before it filters snapshots by name
@@ -87,15 +95,10 @@
   option B, but E2B reads source-scoped pages, so its check meets no row of
   another source. InstaBox lists the whole workspace, so D limits the check
   to the rows with the name.
-- **Related:** `plans/follow-ups/instabox-snapshot-recovery-adopts-foreign-snapshot.md`
-  changes the same recovery check. Keep the order: a row with an unusable ID
-  is retryable, and a valid row that fails identity is a conflict.
-  `plans/follow-ups/instabox-large-snapshot-inventory.md` changes how the
-  same list is read; a streaming read must keep these row rules.
-  `plans/follow-ups/backend-unavailable-doc-names-only-outage.md` lists the
-  causes of `BackendUnavailable`. D adds three causes: a same-name row that
-  does not decode, a same-name row with a bad ID, and a row without a
-  readable name. Today one bad unrelated row also gives a
+- **Related:** `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`
+  lists the causes of `BackendUnavailable`. D adds three causes: a same-name
+  row that does not decode, a same-name row with a bad ID, and a row without
+  a readable name. Today one bad unrelated row also gives a
   `BackendUnavailable` that no retry clears.
 - **Recommendation:** D. It checks only the rows that the transport rule
   covers, and it adds no new rejection.

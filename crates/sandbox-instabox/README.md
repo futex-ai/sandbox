@@ -1,7 +1,6 @@
 # sandbox-instabox
 
 Status: These parts are not built yet:
-[the snapshot operation marker and the snapshot list limit](../../plans/instabox-adapter.md#milestone-17-instabox-control-fixes),
 [the workload boundary, the desktop disable, and processes](../../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes), [files](../../plans/instabox-adapter.md#milestone-9-files),
 [terminals](../../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../../plans/instabox-adapter.md#milestone-11-image-preparation),
 [port ingress](../../plans/instabox-adapter.md#milestone-12-port-ingress), [screens and the complete harness](../../plans/instabox-adapter.md#milestone-13-screens),
@@ -83,7 +82,10 @@ InstaBox reason for each.
   mutation. Resume on a one-shot sandbox only reads the machine.
 - A saved snapshot takes the correlation name as its InstaBox name and an
   operation marker as its `description`. Recovery reads the full snapshot
-  list and adopts one snapshot with that name, source, and marker. A
+  list and adopts one snapshot with that name, source, and marker. A capture
+  reply without that exact marker is delivery-ambiguous. Inventory and
+  inspection return `SnapshotReconciliationRequired` for a same-name snapshot
+  without a marker of the form `sandbox-operation:<operation ID>`. A
   `429 quota_exceeded` capture reply returns
   `BackendSnapshotCreateOutcome::Refused`, so the caller ends the request
   without recovery.
@@ -123,10 +125,12 @@ server in tests. An invalid value returns `InstaboxAdapterError::InvalidRequest`
 
 Construction sends no provider request. The HTTPS client sends the key in the
 `X-API-Key` header. It follows no redirect. Each control response has a 1 MiB
-limit, except the snapshot list. The snapshot list reply has its own validated
-limit, 8 MiB by default. That default holds about 22,000 list rows of 382
-bytes, the size of a row with only the required InstaBox snapshot fields.
-Longer names, descriptions, and optional fields lower that count. Each control
+limit, except the snapshot list. The snapshot list reply has its own limit,
+`InstaboxHttpSettings::max_snapshot_list_response_bytes`. It accepts 1 byte to
+8 MiB (8,388,608 bytes), and its default is 8 MiB. That default holds about
+22,000 list rows of 382 bytes, the size of a row with only the required
+InstaBox snapshot fields. Longer names, descriptions, and optional fields lower
+that count. A larger list gives retryable `BackendUnavailable`. Each control
 request has a 60-second limit. `Debug` output of the configuration hides the
 API key, the backend ID, and the profile names.
 
