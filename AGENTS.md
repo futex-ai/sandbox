@@ -1,14 +1,16 @@
 # A guide for agents
 
 This repository is a standalone Rust workspace with a provider-neutral
-contract for remote development sandboxes and two provider adapters.
+contract for remote development sandboxes and three provider adapters.
 `crates/sandbox-interface` holds the IDs, data types, errors, service and
 backend traits, mocks, and the backend conformance harness.
 `crates/sandbox-e2b` implements the contract with the E2B control and envd
-APIs. `crates/sandbox-boat` implements the contract with the Boat API. The
+APIs. `crates/sandbox-boat` implements the contract with the Boat API.
+`crates/sandbox-instabox` implements the contract with the InstaBox API. The
 `cargo xtask` task runner is under `xtask/`. The protocol docs are in
 `docs/`: `sandbox-contract.md` for the shared contract, `e2b-adapter.md`,
-`boat-adapter.md`, and `boat-runtime.md` for the adapter guarantees, and
+`boat-adapter.md`, `boat-runtime.md`, `instabox-adapter.md`, and
+`instabox-runtime.md` for the adapter guarantees, and
 `process-diagnostics.md` for process data and diagnostics. The repository
 has no `docs/protocol/` directory.
 
@@ -58,8 +60,8 @@ skill at that moment instead of guessing the rule.
   `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`,
   and `cargo xtask rust-file-length-lint`
 - Smoke test: `cargo xtask smoke-test`. It constructs the interface types and
-  the E2B and Boat adapters with placeholder credentials. It sends no
-  provider request.
+  the E2B, Boat, and InstaBox adapters with placeholder credentials. It sends
+  no provider request.
 - Complete gate: `cargo xtask check`. A local run stops at the first failed
   step. CI runs the same steps. The gate runs these steps in this order:
   1. The locked `cargo metadata` check
@@ -95,14 +97,18 @@ skill at that moment instead of guessing the rule.
   An example is a streaming process path that skips a check of the collected
   path.
 - Provider calls in default tests: unit tests, integration tests,
-  `cargo xtask check`, and CI never contact E2B or Boat or need provider
-  credentials. Each live E2B test must have both the `live-e2b` feature gate
-  and `#[ignore]`. Each live Boat test must have both the `live-boat`
-  feature gate and `#[ignore]`. Live tests can cost money.
+  `cargo xtask check`, and CI never contact E2B, Boat, or InstaBox or need
+  provider credentials. Each live E2B test must have both the `live-e2b`
+  feature gate and `#[ignore]`. Each live Boat test must have both the
+  `live-boat` feature gate and `#[ignore]`. Each live InstaBox test must have
+  both the `live-instabox` feature gate and `#[ignore]`. Live tests can cost
+  money.
 - Recovery and identity fencing: recovery after a sandbox or snapshot create
   with ambiguous delivery, and the identity checks of sandboxes, snapshots,
   and terminals. `docs/sandbox-contract.md`, `docs/e2b-adapter.md`,
-  `docs/boat-adapter.md`, and `docs/boat-runtime.md` state the requirements.
+  `docs/boat-adapter.md`, `docs/boat-runtime.md`,
+  `docs/instabox-adapter.md`, and `docs/instabox-runtime.md` state the
+  requirements.
 - Secret exposure: API keys, access tokens, and the contents of commands,
   environment entries, paths, file writes, and process output in logs,
   `Debug` formatting, and error text. `docs/process-diagnostics.md` says
@@ -115,16 +121,20 @@ skill at that moment instead of guessing the rule.
   validated `E2bRuntimeConventions` values or neutral defaults. The Boat
   routing domain, ingress `localhost` default, idle timeout, terminal tag
   prefix, screen-helper path, and image process names come from the
-  validated Boat conventions value or neutral defaults. A change must not
+  validated Boat conventions value or neutral defaults. The InstaBox routing
+  domain, idle timeout, template, terminal tag prefix, screen-helper path,
+  and image process names come from the validated
+  `InstaboxRuntimeConventions` value or neutral defaults. A change must not
   hard-code the values of one deployment.
 - Stale source paths: references to files, crates, or commands that exist
   only in Juno or in the AI shared-library repository. The Provenance
   section of `README.md` names both source commits.
 - Unintended dependencies: a new external crate, and any break of the
-  dependency directions `application -> sandbox-interface <- sandbox-e2b`
-  and `application -> sandbox-interface <- sandbox-boat`. Only a
-  composition root depends on an adapter crate, `sandbox-e2b` or
-  `sandbox-boat`.
+  dependency directions `application -> sandbox-interface <- sandbox-e2b`,
+  `application -> sandbox-interface <- sandbox-boat`, and
+  `application -> sandbox-interface <- sandbox-instabox`. Only a
+  composition root depends on an adapter crate, `sandbox-e2b`,
+  `sandbox-boat`, or `sandbox-instabox`.
 
 ## Status
 

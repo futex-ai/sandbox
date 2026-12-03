@@ -21,7 +21,9 @@ say. It adds no egress allowlist, as decision 8 says.
 Contract owners:
 
 - [Sandbox contract](../docs/sandbox-contract.md) and the pages that it links.
-- The InstaBox adapter doc, `docs/instabox-adapter.md`, new in Milestone 1.
+- The [InstaBox adapter contract](../docs/instabox-adapter.md), new in
+  Milestone 1, and the [InstaBox runtime contract](../docs/instabox-runtime.md),
+  new in Milestone 15.
 - The InstaBox crate README, `crates/sandbox-instabox/README.md`, new in
   Milestone 1.
 - The [runtime assets README](../crates/sandbox-runtime-assets/README.md).
@@ -240,8 +242,9 @@ Lifecycle:
 Resumable lifecycle and snapshots:
 
 - Pause is `suspend`. Resume is `resume`. A resume with
-  `processesPreserved: false` still succeeds. `restore_failed` and
-  `machine_cooldown` map to typed errors with retry timing.
+  `processesPreserved: false` still succeeds. `machine_cooldown` maps to
+  a typed start refusal with its retry timing, and `restore_failed` maps to a
+  `Failed` state conflict, as decision 20 says.
 - Snapshot names derive from the correlation value. Recovery filters the
   full list by name and `sourceMachineId`. `pending` stays in progress,
   `ready` completes, and `failed` returns its identity for cleanup. A live
@@ -312,9 +315,38 @@ Calls of 1 December 2026 on questions from Milestone 1:
   manual suspend refuses runtime calls. Item 9 decides the one-shot case.
 - The template and its version live in the conventions value, not in each
   profile, as the transport section above says.
-- `docs/instabox-adapter.md` stays one page of about 300 lines, because the
-  task lists only that doc file. A split into an adapter page and a runtime
-  page, as Boat has, needs Cal's approval of a new doc file.
+- `docs/instabox-adapter.md` was one page until decision 22 of 3 December
+  2026 split its runtime sections into `docs/instabox-runtime.md`.
+
+Calls of 3 December 2026 on questions from Milestone 15, made by the
+orchestrator. Each follows the shared contract or a decision in force:
+
+- The account-quota reason of decision 16 is a temporary refusal that keeps
+  supplied retry timing and invents none, because InstaBox marks
+  `quota_exceeded` retryable. The template-limit refusal of decision 10 is a
+  temporary refusal with its own reason and no invented timing, because the
+  limit clears when machines of that template are deleted. A typed capture
+  refusal keeps supplied retry timing.
+- A port-ingress call that finds another call's publish lease waits for it
+  within its own call budget, then reads the stored record. A lease lasts 30
+  seconds. A call that cannot get the record in its budget returns retryable
+  `BackendUnavailable`.
+- A machine read does not show why InstaBox suspended it. The adapter reads
+  the machine's last operation and uses its `trigger`. Only `memory_pressure`
+  and `idle` count as a suspend that wakes on use. An unknown or unreadable
+  trigger counts as a suspend that does not wake, so a one-shot machine is
+  `Failed`.
+- The lifetime evidence of decision 13 applies in every state. A one-shot
+  machine without it is `Failed`, also when it is suspended or running, and
+  every runtime call refuses it with a typed state error.
+- A resume refused with `spec_not_allowed` has no requested size, so it gives
+  `PlanSize { PlanRequired }` without a read.
+- Milestone 14 tries to confirm the code of the daily start cap
+  (`extra_starts_daily_cap`). If the live run cannot reach the cap without
+  extra cost, the result goes to a follow-up item, and the adapter keeps the
+  code mapping of decision 18.
+- The screen template of Milestone 13 must not use display `:1`, which the
+  desktop disable of decision 11 holds.
 
 Tests and docs:
 
@@ -513,12 +545,12 @@ Depends on: none
 
 State the requirements of decisions 6 to 23 before code.
 
-- [ ] Split the runtime sections of `docs/instabox-adapter.md` into a new
+- [x] Split the runtime sections of `docs/instabox-adapter.md` into a new
       `docs/instabox-runtime.md` (decision 22).
-- [ ] State decisions 6, 7, 8, 11, 12, 13, 15, 17, 20, and 21 in the InstaBox
+- [x] State decisions 6, 7, 8, 11, 12, 13, 15, 17, 20, and 21 in the InstaBox
       docs, and remove the status-line entries that they settle.
-- [ ] State decisions 9, 10, 14, 16, and 18 in the shared contract docs.
-- [ ] Name InstaBox in `AGENTS.md` (decision 23).
+- [x] State decisions 9, 10, 14, 16, and 18 in the shared contract docs.
+- [x] Name InstaBox in `AGENTS.md` (decision 23).
 
 ## Milestone 16: Shared refusal types and the snapshot rule
 

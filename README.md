@@ -173,15 +173,16 @@ live writer discard their resolved fence, while uncertain writers keep it. The
 interactive shell runs as an explicitly configured non-root account.
 
 The
-[InstaBox adapter contract](docs/instabox-adapter.md) states its requirements
+[InstaBox adapter contract](docs/instabox-adapter.md) and the
+[InstaBox runtime contract](docs/instabox-runtime.md) state its requirements
 for the same ten capabilities that Boat implements. Under that contract,
 InstaBox one-shot lifetimes accept 60 to 86,400 seconds on paid plans. Caller
 work runs as a restricted workload account, because the InstaBox login user
 has passwordless sudo. InstaBox port ingress returns a
 `__Host-instabox_port_auth` cookie credential. The
 [remaining InstaBox gaps](docs/instabox-adapter.md#remaining-gaps) are the
-egress allowlist, a pause that is sure to keep memory, and one-shot port
-ingress.
+egress allowlist, size selection by resource amounts, a pause that is sure to
+keep memory, and one-shot port ingress.
 
 ## Developer Setup
 
@@ -205,11 +206,12 @@ cargo xtask rust-file-length-lint --all
 cargo xtask smoke-test
 ```
 
-None of these commands contacts Boat or E2B. Boat integration tests use a local
-TLS fake server with the production HTTPS client. GitHub Actions runs the same deterministic
-checks without provider secrets. Without `--all`, the file-length command
-checks branch, staged, unstaged, and untracked Rust files; `cargo xtask check`
-and the explicit `--all` form audit the complete workspace.
+None of these commands contacts Boat, E2B, or InstaBox. Boat and InstaBox
+integration tests use a local TLS fake server with the production HTTPS
+client. GitHub Actions runs the same deterministic checks without provider
+secrets. Without `--all`, the file-length command checks branch, staged,
+unstaged, and untracked Rust files. `cargo xtask check` and the explicit
+`--all` form audit the complete workspace.
 
 ## Optional Live E2B Tests
 
@@ -288,5 +290,8 @@ copy application orchestration or provider template infrastructure.
   sensitive process data from metadata-only diagnostics.
 - [`docs/instabox-adapter.md`](docs/instabox-adapter.md) defines the InstaBox
   adapter contract.
+- [`docs/instabox-runtime.md`](docs/instabox-runtime.md) defines InstaBox's
+  workload boundary and its suspend, process, file, terminal, port-ingress,
+  image, and screen requirements.
 - [`docs/juno-adoption.md`](docs/juno-adoption.md) describes the separate
   consumer cutover.

@@ -1,5 +1,8 @@
 # Sandbox Capability Conformance
 
+Status: [The stop of recovery on a typed capture refusal](../plans/instabox-adapter.md#milestone-16-shared-refusal-types-and-the-snapshot-rule)
+is not built yet.
+
 Each provider runs the probes for its supported capabilities alongside its
 transport and edge-case tests. Unsupported capabilities are not prerequisites.
 The probes preserve the requirements of the
@@ -62,8 +65,9 @@ through recover-only polling. They never redispatch creation. Pending recovery
 waits one second before its next poll, with no more than 60 waits.
 After recovery, all sandbox-creating probes except the lifecycle and one-shot
 lifetime probes wait up to 60 seconds for `Ready`.
-Definitive start or unsupported-size refusals stop recovery for that request.
-They leave no resource or pending cleanup obligation for the refused start.
+Definitive start refusals, unsupported-size refusals, and typed capture
+refusals stop recovery for that request. They leave no resource or pending
+cleanup obligation for the refused start or capture.
 
 Each returned terminal, snapshot, or sandbox is recorded before later work can
 fail. Final cleanup attempts every tracked resource in dependency order and

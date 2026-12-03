@@ -1,5 +1,9 @@
 # Sandbox Contract
 
+Status: [The typed reasons for a template limit, an account quota with an unspecified limit, and a provider abuse lock](../plans/instabox-adapter.md#milestone-16-shared-refusal-types-and-the-snapshot-rule)
+and [their InstaBox mapping](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes)
+are not built yet.
+
 This contract defines the boundary between a trusted consumer and a sandbox
 provider. Application persistence and orchestration remain with the consumer.
 
@@ -82,13 +86,35 @@ restrictions also remain typed provider refusals. A refusal must not look like
 a queued start or a successful create. An uncertain mutation remains subject
 to recover-only handling.
 
+These provider refusals have their own typed reasons:
+
+- A template limit: the provider limits the number of sandboxes from the
+  template of the start, and that limit is reached.
+- An account quota with an unspecified limit: the provider says that an
+  account quota blocks the start, but not which quota. This reason stays
+  distinct from the account concurrency limit.
+- A provider abuse lock: the provider locked the sandbox after an automatic
+  abuse check.
+
+The account quota and abuse lock refusals keep the supplied retry timing. Each
+of these refusals gets its own reason instead of a delivery-ambiguous result
+or the nearest existing reason, so that the consumer learns the true cause. An
+account quota does not use the account concurrency reason, because a consumer
+must tell a running limit from a count or storage limit. An abuse lock does
+not use the rate-limit reason, because the lock is a security signal about the
+workload. A snapshot capture that the provider refuses for such a quota gives
+a typed capture refusal with the same reason, as the
+[snapshot contract](sandbox-image-contract.md#snapshot-identity-and-sources)
+says.
+
 ## Sandbox Lifetimes
 
 Both service and backend create requests carry one of two lifetime policies:
 
 - `IdleAutoPause` is the default for resumable interactive sandboxes.
-- `OneShot { max_lifetime }` never pauses or resumes. It runs until explicit
-  destruction or the original provider deadline ends the sandbox.
+- `OneShot { max_lifetime }` runs until explicit destruction or the original
+  provider deadline ends the sandbox. An adapter never pauses, resumes, or
+  wakes it.
 
 Shared one-shot validation requires a positive, whole-second duration that the
 provider request can represent. There is no shared one-hour maximum.
@@ -99,8 +125,10 @@ typed refusal when that allowance is determined by the provider.
 E2B retains its maximum of 3,600 seconds. Boat accepts six-hour one-shot work
 on an eligible paid account. Boat's paid maximum is 30 days. Its two-hour trial
 restriction remains a typed provider refusal. The
-[E2B](e2b-adapter.md#sandbox-lifetimes) and
-[Boat](boat-adapter.md#lifetimes) contracts define their provider behavior.
+[E2B](e2b-adapter.md#sandbox-lifetimes),
+[Boat](boat-adapter.md#lifetimes), and
+[InstaBox](instabox-adapter.md#lifetimes) contracts define their provider
+behavior.
 
 Adapters preserve the lifetime kind and one-shot maximum in recovery metadata.
 Managed inventory returns a lifetime only when that metadata is complete and
@@ -110,6 +138,15 @@ Access to a running one-shot sandbox must use a non-mutating path. Resume,
 connect, pause, process execution, and other access must not extend its original
 deadline. A stopped one-shot sandbox must not resume. Consumers should destroy
 completed work explicitly instead of waiting for the provider deadline.
+
+A provider can suspend a one-shot sandbox for host reasons, such as low host
+memory. The provider can wake it on the next use only when its processes and
+its original deadline stay. Each adapter contract says what access does then.
+The contract permits this wake instead of a refusal of every call, because the
+deadline stays and the processes survive. A refusal would also fail each open
+stream at its next reconnect. This rule is in the shared contract, not in one
+adapter contract, so that it defines a suspend by the provider once for every
+adapter.
 
 ## Network Policies
 

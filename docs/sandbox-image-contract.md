@@ -1,5 +1,9 @@
 # Sandbox Snapshots And Image Preparation
 
+Status: These parts are not built yet:
+[the proof of creation in Boat and E2B snapshot recovery, and the typed capture refusal](../plans/instabox-adapter.md#milestone-16-shared-refusal-types-and-the-snapshot-rule),
+and [both in InstaBox](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes).
+
 These requirements apply to saved snapshots and image preparation. They are
 part of the [sandbox contract](sandbox-contract.md).
 
@@ -11,6 +15,20 @@ Snapshot requests follow the source and correlation validation in the
 Snapshot creation and recovery remain separate operations. Inventory and
 inspection validate usable provider identities. Inspection must return the
 exact requested identity. Deletion is idempotent.
+
+Snapshot recovery adopts a candidate only when it proves that this operation
+created it. The proof is a marker that the provider stores with the snapshot
+at creation, or a provider name derived from the operation. Absence from the
+inventory that the caller read before dispatch is not proof. Another request
+or a person can make a snapshot with the same name and source after that read.
+Each adapter proves creation itself. A rule that each caller choose a unique
+correlation name is not enough, because it cannot stop a person or another
+caller.
+
+A capture can end in a typed capture refusal. It proves that the provider made
+no snapshot, and it carries a typed reason, such as the account quota reason
+of the [start results](sandbox-contract.md#capacity-and-start-results). The
+caller ends that request without recovery.
 
 Snapshot capture accepts a caller-supplied source provider reference. The
 source need not have been created through this adapter. The provider must
@@ -27,7 +45,8 @@ Image construction is a caller-persisted state machine:
    persist the returned measured size. Preparation never allocates, snapshots,
    or destroys a provider resource.
 3. Inventory the source-and-correlation pair, persist the complete snapshot
-   request and dispatch intent, and dispatch snapshot creation once.
+   request and dispatch intent, and dispatch snapshot creation once. A typed
+   capture refusal ends the request without recovery.
 4. Use only snapshot-create recovery for an uncertain, in-progress, or resumed
    dispatch. Zero candidates remain in progress; multiple candidates require
    reconciliation. If snapshot capture pauses the source, both outcomes keep it

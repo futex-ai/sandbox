@@ -1,13 +1,13 @@
 # sandbox-instabox
 
 Status: These parts are not built yet:
-[the typed refusal of `spec_not_allowed` and `template_not_allowed`](../../plans/instabox-adapter.md#milestone-5-lifecycle-and-account-capacity),
-[the workload boundary and processes](../../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes), [files](../../plans/instabox-adapter.md#milestone-9-files),
+[the typed refusals for `spec_not_allowed`, the template codes, and `quota_exceeded`, the snapshot operation marker, and the snapshot list limit](../../plans/instabox-adapter.md#milestone-17-instabox-control-fixes),
+[the workload boundary, the desktop disable, and processes](../../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes), [files](../../plans/instabox-adapter.md#milestone-9-files),
 [terminals](../../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../../plans/instabox-adapter.md#milestone-11-image-preparation),
 [port ingress](../../plans/instabox-adapter.md#milestone-12-port-ingress), [screens and the complete harness](../../plans/instabox-adapter.md#milestone-13-screens),
 and [the live tests](../../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
-Today both refusal codes are delivery-ambiguous, so a Free account's refusal
-of a one-shot create is not yet a typed refusal.
+Today `spec_not_allowed` and the three template codes are delivery-ambiguous,
+so a Free account's refusal of a one-shot create is not yet a typed refusal.
 
 `sandbox-instabox` is the InstaBox adapter for the `sandbox-interface`
 capabilities: lifecycle, resumable lifecycle, saved snapshots, image
@@ -43,11 +43,13 @@ The trusted helpers that run inside a sandbox come from
 `SandboxResumableLifecycle`, `SandboxSnapshots`, and `SandboxAccountCapacity`.
 Composition roots share one backend with `Arc` and give each service only the
 capability objects that it needs. The
-[InstaBox adapter contract](../../docs/instabox-adapter.md) states every
+[InstaBox adapter contract](../../docs/instabox-adapter.md) and the
+[InstaBox runtime contract](../../docs/instabox-runtime.md) state every
 requirement that the code must meet. The crate does not offer an egress
-allowlist, a pause that is sure to keep memory, or port ingress on a one-shot
-sandbox. The [remaining gaps](../../docs/instabox-adapter.md#remaining-gaps)
-give the InstaBox reason for each.
+allowlist, size selection by resource amounts, a pause that is sure to keep
+memory, or port ingress on a one-shot sandbox. The
+[remaining gaps](../../docs/instabox-adapter.md#remaining-gaps) give the
+InstaBox reason for each.
 
 ### Behaviour At The Boundary
 
@@ -65,14 +67,9 @@ give the InstaBox reason for each.
   [Lifetimes](../../docs/instabox-adapter.md#lifetimes) gives the result of a
   Free account's refusal. `IdleAutoPause` machines use the configured idle
   timeout.
-- A profile names an `InstaboxSize` of vCPUs and MiB of memory. Its provider
-  size name is `<vcpus>vcpu-<memMiB>mib`, for example `4vcpu-8192mib`.
-  Account capacity reports these names, and
-  `SandboxSizeSelection::ProviderSize` accepts them. A selection of resource
-  amounts fails with `UnsupportedSizeSelection` before provider access.
-- A create from the template sends the selected size. Without a selection, it
-  sends the profile size. A create from a snapshot sends a size only for an
-  explicit selection.
+- A profile names an `InstaboxSize` of vCPUs and MiB of memory.
+  [Size Selection](../../docs/instabox-adapter.md#size-selection) gives the
+  provider size name and the result of each size selection.
 - The adapter supports `Open` egress only. It rejects `Allowlist` before
   provider access. Configuration rejects a profile that does not allow public
   egress or that has deny rules.
@@ -81,15 +78,18 @@ give the InstaBox reason for each.
   suspend. Resume waits up to 180 seconds for a ready machine.
 - On a one-shot sandbox, pause returns `BackendUnavailable` before any
   mutation. Resume on a one-shot sandbox only reads the machine.
-- A saved snapshot takes the correlation name as its InstaBox name. Recovery
-  reads the full snapshot list and adopts one snapshot with that name and
-  source.
+- A saved snapshot takes the correlation name as its InstaBox name and an
+  operation marker as its `description`. Recovery reads the full snapshot
+  list and adopts one snapshot with that name, source, and marker.
 - Destroy sends `X-Confirm-Delete` with the exact machine ID. It waits up to
   120 seconds for the delete operation to succeed or for a `404`.
 - Caller work runs as a restricted non-root workload account under trusted
-  helpers, because the InstaBox login user has passwordless sudo.
-- A runtime call fails while the built-in desktop runs or a VNC server listens
-  on loopback. Never start the built-in desktop on a sandbox of this adapter.
+  helpers, because the InstaBox login user has passwordless sudo. The
+  [workload boundary](../../docs/instabox-runtime.md#workload-boundary) gives
+  the rules.
+- A runtime call disables the built-in desktop first. It fails while the
+  desktop runs or a VNC server listens on loopback. Never start the built-in
+  desktop on a sandbox of this adapter.
 - Port ingress returns a `__Host-instabox_port_auth` cookie credential for a
   private port. It refuses one-shot sandboxes.
 - Account capacity reads `allowedSpecs` from `GET /v1/me`. It leaves out sizes
@@ -117,8 +117,12 @@ server in tests. An invalid value returns `InstaboxAdapterError::InvalidRequest`
 
 Construction sends no provider request. The HTTPS client sends the key in the
 `X-API-Key` header. It follows no redirect. Each control response has a 1 MiB
-limit. Each control request has a 60-second limit. `Debug` output of the
-configuration hides the API key, the backend ID, and the profile names.
+limit, except the snapshot list. The snapshot list reply has its own validated
+limit, 8 MiB by default. That default holds about 22,000 list rows of 382
+bytes, the size of a row with only the required InstaBox snapshot fields.
+Longer names, descriptions, and optional fields lower that count. Each control
+request has a 60-second limit. `Debug` output of the configuration hides the
+API key, the backend ID, and the profile names.
 
 ### API Key
 
@@ -226,6 +230,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 ### Related Docs
 
 - [InstaBox adapter contract](../../docs/instabox-adapter.md).
+- [InstaBox runtime contract](../../docs/instabox-runtime.md).
 - [Shared sandbox contract](../../docs/sandbox-contract.md).
 - [Processes](../../docs/sandbox-process-contract.md).
 - [File safety](../../docs/sandbox-file-safety.md).
