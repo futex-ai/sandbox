@@ -1,7 +1,14 @@
 //! Image conformance snapshot-recovery regressions.
 
-use std::time::Duration;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
+use chrono::{TimeZone, Utc};
 use unimock::{MockFn, Unimock, matching};
 use uuid::Uuid;
 
@@ -9,11 +16,72 @@ use crate::{
     BackendCreateSnapshotRequest, BackendPreparedImage, BackendSandbox, BackendSnapshot,
     BackendSnapshotCreateOutcome, BackendSnapshotInventory, BackendSnapshotRecovery, Error,
     OperationId, ProviderRef, RetainedSandboxRef, SandboxImagePreparationMock,
-    SandboxLifecycleMock, SandboxSnapshotsMock, SandboxState, SnapshotId, SnapshotState,
+    SandboxLifecycleMock, SandboxSnapshotsMock, SandboxStartRetry, SandboxState,
+    SnapshotCaptureRefusal, SnapshotId, SnapshotState, TemporaryStartRefusalReason,
+    conformance_resources::{ConformanceResources, RecoverySleeperMock},
 };
 
 use super::exercise;
-use crate::conformance_resources::{ConformanceResources, RecoverySleeperMock};
+
+#[tokio::test]
+async fn refused_snapshot_keeps_retry_timing_and_never_recovers() {
+    let creates = Arc::new(AtomicUsize::new(0));
+    let recoveries = Arc::new(AtomicUsize::new(0));
+    let backend = Unimock::new((
+        SandboxSnapshotsMock::create_snapshot
+            .some_call(matching!(_))
+            .answers_arc({
+                let creates = creates.clone();
+                Arc::new(move |_, _| {
+                    creates.fetch_add(1, Ordering::Relaxed);
+                    Ok(BackendSnapshotCreateOutcome::Refused(
+                        SnapshotCaptureRefusal {
+                            reason: TemporaryStartRefusalReason::UnspecifiedAccountQuota,
+                            retry: SandboxStartRetry {
+                                retry_after: Some(Duration::from_secs(17)),
+                                next_start_at: Some(
+                                    Utc.with_ymd_and_hms(2026, 12, 3, 12, 0, 17).unwrap(),
+                                ),
+                            },
+                        },
+                    ))
+                })
+            }),
+        SandboxSnapshotsMock::recover_snapshot_create
+            .each_call(matching!(_))
+            .answers_arc({
+                let recoveries = recoveries.clone();
+                Arc::new(move |_, _| {
+                    recoveries.fetch_add(1, Ordering::Relaxed);
+                    Ok(BackendSnapshotRecovery::ReconciliationRequired)
+                })
+            })
+            .at_least_times(0),
+    ))
+    .no_verify_in_drop();
+    let sleeper = Unimock::new(());
+    let mut resources = ConformanceResources::new(&sleeper);
+
+    let outcome = resources
+        .create_snapshot(&backend, snapshot_request())
+        .await;
+    let cleanup = resources.cleanup().await;
+
+    assert!(
+        matches!(
+            &outcome,
+            Err(Error::SnapshotCaptureRefused(SnapshotCaptureRefusal {
+                reason: TemporaryStartRefusalReason::UnspecifiedAccountQuota,
+                retry,
+            })) if retry.retry_after == Some(Duration::from_secs(17))
+                && retry.next_start_at == Some(Utc.with_ymd_and_hms(2026, 12, 3, 12, 0, 17).unwrap())
+        ),
+        "expected the typed capture refusal, got {outcome:?}"
+    );
+    assert_eq!(creates.load(Ordering::Relaxed), 1);
+    assert_eq!(recoveries.load(Ordering::Relaxed), 0);
+    cleanup.expect("a refused capture has no resource to clean");
+}
 
 #[tokio::test]
 async fn in_progress_snapshot_recovers_and_optional_diagnostics_cleanup() {

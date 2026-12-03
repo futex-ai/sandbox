@@ -85,11 +85,16 @@ the typed local cause in `source`. The caller can correct that request and start
 again without recovery. Adapters must not return it after possible dispatch.
 A named local create error can be returned directly or through this typed cause.
 Creation also carries `SandboxLifetime`. `IdleAutoPause` is the default for
-resumable interactive sessions. `OneShot { max_lifetime }` never pauses or
-resumes. Shared validation accepts positive whole seconds representable by
-`u32`, including six hours. Each adapter also validates its provider maximum
-before create or recovery accesses the provider. E2B retains 3,600 seconds.
-The consumer destroys completed work. The provider timeout is the fallback.
+resumable interactive sessions. `OneShot { max_lifetime }` ends at explicit
+destruction or at its original provider deadline. An adapter never pauses,
+resumes, or wakes a one-shot sandbox. A provider may suspend one for host
+reasons and wake it on use only when its processes and its original deadline
+stay. The [lifetime rules](../../docs/sandbox-contract.md#sandbox-lifetimes)
+state the requirements. Shared validation accepts positive whole seconds
+representable by `u32`, including six hours. Each adapter also validates its
+provider maximum before create or recovery accesses the provider. E2B retains
+3,600 seconds. The consumer destroys completed work. The provider deadline is
+the fallback.
 Managed inventory reports `Some(lifetime)` only for complete valid metadata and
 leaves older or malformed resources unknown.
 
@@ -111,10 +116,15 @@ E2B does not implement it. Capacity is advisory and reserves no machine.
 
 Only create decides whether a start succeeded. `Error::SandboxStartRefused`
 contains `SandboxStartRefusal`: `Temporary`, `PlanSize`, `Billing`, or
-`TrialAutoStopRequired`. Temporary refusals retain their typed reason and
-`SandboxStartRetry`, with independent optional `retry_after` and UTC
-`next_start_at` fields. A refusal proves that this start did not run or queue.
-It must never represent ambiguous delivery. No retry delay is invented.
+`TrialAutoStopRequired`. Temporary refusals retain their typed
+`TemporaryStartRefusalReason` and `SandboxStartRetry`, with independent
+optional `retry_after` and UTC `next_start_at` fields. `TemplateLimit` means
+that the provider reached its sandbox count limit for the selected template.
+`UnspecifiedAccountQuota` means that an account quota blocks the start, but
+the provider does not say which quota. `AbuseLock` means that the provider
+locked the sandbox after an automatic abuse check. A refusal proves that this
+start did not run or queue. It must never represent ambiguous delivery. No
+retry delay is invented.
 Direct process and stateless read-only execution requests require a non-empty
 command, at most 128 KiB across the command and arguments, and a deadline no
 longer than 300 seconds. Each direct-process stream and the combined stateless
@@ -194,6 +204,9 @@ curl startup configuration before any other option, allows one exact domain,
 and verifies that another domain cannot return an application response.
 Every sandbox create and both snapshot probes retain the exact request and use
 bounded recover-only polling, including after an immediate create result.
+A typed capture refusal stops a snapshot probe before recovery: the probe
+returns `Error::SnapshotCaptureRefused`, keeps no pending request, and never
+calls recovery for that request.
 Recovery waits one second after each pending result, for at most 60 waits, so
 asynchronous providers receive a real completion window without a burst of
 polling. Every returned resource is tracked before later work begins. Cleanup
@@ -210,6 +223,7 @@ caller-owned sandbox reference. `exercise_snapshots` receives only
 `SandboxSnapshots` plus a caller-owned capture-enabled source. It creates,
 recovers, inspects, and deletes its snapshots without destroying the source.
 It tracks a known failed capture for cleanup, then rejects its non-ready state.
+It also stops on a typed capture refusal.
 `exercise_network_allowlist` receives lifecycle and process capabilities.
 Domain-capable adapters should also run that probe.
 
@@ -242,12 +256,19 @@ create intent before calling `create_sandbox`, uses only
 `recover_sandbox_create` after possible dispatch, persists the recovered
 source, and calls `prepare_image` once. After persisting its measured size, the
 caller records one snapshot request and dispatches it once; every retry uses
-`recover_snapshot_create` with that same request. A provider that pauses the
-source for capture must keep it paused while recovery finds zero or multiple
-candidates and resume it only after exactly one completed candidate is proven.
-Only after the completed snapshot and size are durable may the caller destroy
-the source. This division keeps eventual-consistency gaps from allocating
-another source, replaying build scripts, or dispatching another snapshot.
+`recover_snapshot_create` with that same request. A
+`BackendSnapshotCreateOutcome::Refused` outcome ends the request instead. Its
+`SnapshotCaptureRefusal` holds a `TemporaryStartRefusalReason` and the
+provider's `SandboxStartRetry`. The refusal proves that the provider made no
+snapshot for the request, so the caller calls no recovery. A provider that
+pauses the source for capture must keep it paused while recovery finds zero or
+multiple candidates and resume it only after exactly one completed candidate
+is proven. Only after the completed snapshot and size are durable may the
+caller destroy the source. This division keeps eventual-consistency gaps from
+allocating another source, replaying build scripts, or dispatching another
+snapshot. The
+[durable image phases](../../docs/sandbox-image-contract.md#durable-image-phases)
+state the requirements.
 
 Replacement-file failures are safe to retry only after the backend confirms
 that the remote writer was revoked. `FileWriteUnconfirmed` means the caller
@@ -304,6 +325,8 @@ cargo clippy -p sandbox-interface --all-targets --all-features -- -D warnings
 - `src/lifetime.rs` — typed lifetime policies and one-shot validation.
 - `src/capacity.rs` — typed size requests, resources, and exact prices.
 - `src/start_refusal.rs` — definitive start refusals and provider retry timing.
+- `src/snapshot_capture_refusal.rs` — definitive capture refusals that prove
+  the provider made no snapshot.
 - `src/backend_images.rs` — caller-owned image preparation phase types.
 - `src/service.rs` — trusted consumer lifecycle boundary.
 - `src/backend_files.rs` and `src/process_run.rs` — bounded file/process data.

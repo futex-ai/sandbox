@@ -70,6 +70,11 @@
     (`terminal_pty.py:174-179`) before its own call to `os.pidfd_open`
     (`:105`).
   - Python 3.8 reached its end of life in October 2024.
+  - The real-account tests of `sandbox-runtime-assets` run the helpers with
+    the host `/usr/bin/python3`. CI runs the gate on `ubuntu-22.04`, whose
+    `/usr/bin/python3` is 3.10, the test minimum of
+    `crates/sandbox-runtime-assets/README.md:144`. So the gate never runs a
+    helper on a Python older than 3.9, and it cannot find this problem.
 - **Problem:** On an image whose `/usr/bin/python3` is older than 3.9, a
   process, an image phase, or a terminal fails only after caller code has
   started. The README says that an incompatible image fails before caller
@@ -112,10 +117,6 @@
   documented test minimum. Commit `e463cdb` fixed it with `ctypes` calls.
   That case concerned the test host, not the sandbox image.
 - **Related:**
-  - `plans/follow-ups/ci-python-newer-than-test-minimum.md`: the same kind of
-    cause, a Python that is older than the code needs. That item covers the
-    Python of the test host, and this item covers the Python of the sandbox
-    image. The fixes stay separate. Neither item waits for the other.
   - `plans/follow-ups/trusted-helpers-lack-one-directory-api.md`: the same
     file, `bootstrap.py`. Its option C changes how bootstrap creates its
     directories, and option A here adds a version check at the start of

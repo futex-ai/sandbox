@@ -54,6 +54,10 @@ impl LiveCase {
             .stage("create saved snapshot")?
         {
             BackendSnapshotCreateOutcome::Created(snapshot) => snapshot,
+            BackendSnapshotCreateOutcome::Refused(refusal) => {
+                self.snapshot = None;
+                return Err(Error::SnapshotCaptureRefused(refusal)).stage("create saved snapshot");
+            }
             BackendSnapshotCreateOutcome::InProgress
             | BackendSnapshotCreateOutcome::DeliveryAmbiguous => {
                 recover_only(&self.backend, &request, Duration::from_secs(300)).await?

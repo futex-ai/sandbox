@@ -2,7 +2,8 @@
 
 use crate::{
     OperationId, ProviderRef, ResourceOwner, SandboxConsumer, SandboxId, SandboxLifetime,
-    SandboxNetworkPolicy, SandboxSizeSelection, SandboxState, SnapshotId, SnapshotState,
+    SandboxNetworkPolicy, SandboxSizeSelection, SandboxState, SnapshotCaptureRefusal, SnapshotId,
+    SnapshotState,
 };
 
 /// Provider request to create a sandbox.
@@ -110,6 +111,10 @@ pub enum BackendSnapshotCreateOutcome {
     InProgress,
     /// Transport outcome is ambiguous and requires inventory reconciliation.
     DeliveryAmbiguous,
+    /// The provider definitively refused the capture and made no snapshot.
+    ///
+    /// The caller ends the request without recovery.
+    Refused(SnapshotCaptureRefusal),
 }
 
 /// At-most-once reconciliation result after ambiguous snapshot delivery.

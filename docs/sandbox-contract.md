@@ -1,8 +1,7 @@
 # Sandbox Contract
 
-Status: [The typed reasons for a template limit, an account quota with an unspecified limit, and a provider abuse lock](../plans/instabox-adapter.md#milestone-16-shared-refusal-types-and-the-snapshot-rule)
-and [their InstaBox mapping](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes)
-are not built yet.
+Status: [The InstaBox mapping of the typed reasons for a template limit, an account quota with an unspecified limit, and a provider abuse lock](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes)
+is not built yet.
 
 This contract defines the boundary between a trusted consumer and a sandbox
 provider. Application persistence and orchestration remain with the consumer.

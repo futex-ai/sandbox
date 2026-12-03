@@ -5,7 +5,7 @@ use std::io;
 use sandbox_e2b::{E2bAdapterConfig, E2bSandboxBackend};
 use sandbox_interface::{
     BackendCreateSnapshotRequest, BackendInputRequest, BackendSnapshotCreateOutcome,
-    BackendTerminal, OperationId, ProviderRef, ResourceOwner, SandboxResumableLifecycle,
+    BackendTerminal, Error, OperationId, ProviderRef, ResourceOwner, SandboxResumableLifecycle,
     SandboxSnapshots, SandboxTerminals, SnapshotId,
 };
 
@@ -150,6 +150,10 @@ async fn snapshot(
     resources.snapshot_request = Some(request.clone());
     let snapshot = match backend.create_snapshot(request.clone()).await? {
         BackendSnapshotCreateOutcome::Created(snapshot) => snapshot.provider_ref,
+        BackendSnapshotCreateOutcome::Refused(refusal) => {
+            resources.snapshot_request = None;
+            return Err(Error::SnapshotCaptureRefused(refusal).into());
+        }
         BackendSnapshotCreateOutcome::InProgress
         | BackendSnapshotCreateOutcome::DeliveryAmbiguous => {
             recover_snapshot(backend, request).await?
