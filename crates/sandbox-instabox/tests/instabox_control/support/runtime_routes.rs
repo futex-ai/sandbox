@@ -7,7 +7,7 @@ use url::Url;
 use super::{
     file_actions, runtime_frames,
     runtime_state::{Process, RuntimeState},
-    state::{State, error},
+    state::{State, error, provider_error},
     wire::{CapturedRequest, Reply},
 };
 
@@ -67,20 +67,25 @@ fn runtime(
 ) -> Reply {
     let words = command.split_whitespace().collect::<Vec<_>>();
     if command.contains(" boundary_entry ") {
-        let stdin = request.body["stdin"].as_str().unwrap();
-        let decoded = STANDARD.decode(stdin).unwrap();
-        let bundle: Value = serde_json::from_slice(&decoded).unwrap();
-        let attempt = bundle["attempt"].as_str().unwrap();
-        assert!(command.contains(&format!("/{attempt}/bundle.json")));
-        let manifest = bundle["manifest"].clone();
-        state.manifests.push(manifest.clone());
-        state.attempts.insert(
-            attempt.to_owned(),
-            Process {
-                manifest,
-                ..Default::default()
-            },
+        let (bootstrap, _) = command
+            .split_once(" controller-ancestor < /dev/null && ")
+            .unwrap();
+        let attempt = bootstrap
+            .split_whitespace()
+            .last()
+            .unwrap()
+            .trim_matches('\'');
+        assert_eq!(attempt.len(), 32);
+        assert!(
+            state
+                .attempts
+                .insert(attempt.to_owned(), Process::default())
+                .is_none()
         );
+        if let Some(stdin) = request.body["stdin"].as_str() {
+            assert!(command.contains(&format!("/{attempt}/bundle.json")));
+            state.record_bundle(attempt, &STANDARD.decode(stdin).unwrap());
+        }
         state.actions.push("bootstrap");
         return finished(state.boundary_exit);
     }
@@ -93,7 +98,7 @@ fn runtime(
     };
     match words.as_slice() {
         [.., attempt, _, "supervise", "detached"] if !stream => {
-            assert!(state.attempts.contains_key(*attempt));
+            assert_eq!(state.attempts[*attempt].manifest["operation"], "process");
             state.actions.push("supervise");
         }
         [.., attempt, _, "attach", argument] if stream => {
@@ -107,7 +112,6 @@ fn runtime(
         [.., attempt, _, "release"] if !stream => {
             state.actions.push("release");
             state.attempts[*attempt].released.notify_one();
-            state.released.notify_one();
         }
         [.., attempt, _, "ack"] if !stream => {
             state.actions.push("ack");
@@ -118,8 +122,11 @@ fn runtime(
             state.terminated.notify_one();
         }
         [.., attempt, _, "clean"] if !stream => {
-            state.attempts.remove(*attempt);
             state.actions.push("clean");
+            if let Some((status, code)) = state.files.cleanup_refusal {
+                return provider_error(status, code, true, None, None);
+            }
+            state.attempts.remove(*attempt);
             state.cleaned.notify_one();
         }
         _ if !stream && last.len() == 32 && last.bytes().all(|byte| byte.is_ascii_hexdigit()) => {

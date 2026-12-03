@@ -35,15 +35,6 @@ pub(super) fn attach(state: &mut RuntimeState, attempt: &str, offset: u64) -> Re
         process.offset += hello.len() as u64;
     }
     let after_release = first.then(|| process.released.clone());
-    if fault == Fault::Pings {
-        segments.push(segment(Vec::new(), after_release, None));
-        segments.push(segment(
-            b": ping\n\n".to_vec(),
-            Some(state.ping.clone()),
-            Some(state.ping_sent.clone()),
-        ));
-        return reply(segments, true);
-    }
     if fault == Fault::Error {
         segments.push(segment(
             event("error", json!({"error": {"code": "host_unavailable"}})),

@@ -221,7 +221,26 @@ fn drained_unfinished_log_reports_lost_when_the_supervisor_is_gone() {
     let (bytes, frame) = frames(&attempt, 0, read_log(&attempt, 0, BUDGET).output().unwrap());
     assert!(!bytes.is_empty());
     assert!(matches!(frame, Frame::Lost));
+    assert!(attempt.run("terminate").status.success());
     assert!(attempt.run("clean").status.success());
+}
+
+#[test]
+fn terminate_stops_the_surviving_workload_and_allows_cleanup_after_supervisor_loss() {
+    let fixture = Fixture::new();
+    let attempt = fixture.attempt(process(&fixture, "import signal; signal.pause()"));
+    launch(&attempt);
+    assert!(attempt.run("release").status.success());
+    let result = root_python(include_str!("orphaned_process.py"))
+        .arg(LOADER)
+        .args(attempt.loader_args("terminate"))
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
 }
 
 #[test]

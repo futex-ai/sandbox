@@ -28,6 +28,21 @@ pub(super) fn request() -> BackendStreamProcessRequest {
     }
 }
 
+fn process_manifest(request: &BackendStreamProcessRequest) -> Value {
+    json!({
+        "operation": "process",
+        "command": request.command,
+        "args": request.args,
+        "cwd": request.cwd,
+        "envs": request.envs,
+        "timeout_ms": request.deadline.as_millis(),
+    })
+}
+
+fn assert_manifests(fixture: &Fixture, expected: &[Value]) {
+    fixture.runtime(|state| assert_eq!(state.manifests, expected));
+}
+
 #[tokio::test]
 async fn exercise_processes_passes_on_the_local_tls_fake() {
     let fixture = Fixture::start().await;
@@ -109,14 +124,7 @@ async fn streaming_reports_the_workload_pid_and_exact_binary_channels_before_exi
 async fn bootstrap_sends_one_bounded_command_and_keeps_caller_data_on_stdin() {
     let fixture = Fixture::start().await;
     let request = request();
-    let manifest = json!({
-        "operation": "process",
-        "command": request.command,
-        "args": request.args,
-        "cwd": request.cwd,
-        "envs": request.envs,
-        "timeout_ms": 60000,
-    });
+    let manifest = process_manifest(&request);
     let events = fixture
         .backend()
         .stream_process(request)
@@ -156,6 +164,7 @@ async fn bootstrap_sends_one_bounded_command_and_keeps_caller_data_on_stdin() {
     let bytes = STANDARD.decode(stdin).unwrap();
     let bundle: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(bundle["manifest"], manifest);
+    assert_manifests(&fixture, &[manifest]);
     for request in requests {
         let command = request.body["cmd"].as_str().unwrap();
         assert!(command.len() <= 65_536);
@@ -168,23 +177,6 @@ async fn bootstrap_sends_one_bounded_command_and_keeps_caller_data_on_stdin() {
         assert!(request.body.get("cwd").is_none());
         assert!(request.body.get("envs").is_none());
     }
-}
-
-#[tokio::test]
-async fn oversized_encoded_bundle_fails_before_any_exec_or_abandon() {
-    let fixture = Fixture::start().await;
-    let mut request = request();
-    request.args = vec!["\u{1}".repeat(128 * 1024 - request.command.len())];
-    assert!(matches!(
-        fixture.backend().stream_process(request).await,
-        Err(Error::Internal(_))
-    ));
-    assert!(
-        fixture
-            .captured()
-            .iter()
-            .all(|request| !request.path.ends_with("/exec"))
-    );
 }
 
 #[tokio::test]
@@ -237,6 +229,7 @@ async fn collected_uses_sse_and_stateless_preserves_combined_channel_order() {
     });
     let backend = fixture.backend();
     let request = request();
+    let collected_manifest = process_manifest(&request);
     let collected = backend
         .run_process(BackendRunProcessRequest {
             sandbox_provider_ref: request.sandbox_provider_ref,
@@ -259,9 +252,9 @@ async fn collected_uses_sse_and_stateless_preserves_combined_channel_order() {
     });
     let read_only = |output_limit| BackendReadOnlyExecRequest {
         sandbox_provider_ref: ProviderRef::new(MACHINE_ID),
-        cwd: "/workspace".to_owned(),
+        cwd: "/workspace/read-only".to_owned(),
         executable: "/bin/echo".to_owned(),
-        args: Vec::new(),
+        args: vec!["read-only argument".to_owned()],
         output_limit,
         timeout: Duration::from_secs(30),
     };
@@ -272,4 +265,20 @@ async fn collected_uses_sse_and_stateless_preserves_combined_channel_order() {
         backend.read_only_exec(read_only(5)).await,
         Err(Error::ReadOnlyOutputTooLarge)
     ));
+    let read_only_manifest = json!({
+        "operation": "process",
+        "command": "/bin/echo",
+        "args": ["read-only argument"],
+        "cwd": "/workspace/read-only",
+        "envs": {},
+        "timeout_ms": 30000,
+    });
+    assert_manifests(
+        &fixture,
+        &[
+            collected_manifest,
+            read_only_manifest.clone(),
+            read_only_manifest,
+        ],
+    );
 }

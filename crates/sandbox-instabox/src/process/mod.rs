@@ -14,3 +14,11 @@ mod wait;
 #[cfg(test)]
 #[path = "_tests_/drop_tests.rs"]
 mod drop_tests;
+
+#[cfg(test)]
+#[path = "_tests_/timing_support.rs"]
+mod timing_support;
+
+#[cfg(test)]
+#[path = "_tests_/timing_tests.rs"]
+mod timing_tests;

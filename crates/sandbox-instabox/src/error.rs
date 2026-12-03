@@ -28,6 +28,9 @@ pub enum Error {
     /// A provider read or deletion is unavailable.
     #[error("[sandbox_instabox/error] provider is unavailable")]
     Unavailable,
+    /// The provider refused the exec before a command could start.
+    #[error("[sandbox_instabox/error] exec refused before start")]
+    ExecRefused,
     /// A mutation has an uncertain outcome.
     #[error("[sandbox_instabox/error] mutation delivery is ambiguous")]
     DeliveryAmbiguous,

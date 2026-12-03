@@ -13,7 +13,7 @@ use super::{
     wire::{Body, CapturedRequest, Reply},
 };
 
-fn chunk(path: &str) -> (&str, usize) {
+fn staging_file(path: &str) -> (&str, &str) {
     let (attempt, name) = path
         .strip_prefix("/data/home/.sandbox-instabox/")
         .unwrap()
@@ -21,8 +21,11 @@ fn chunk(path: &str) -> (&str, usize) {
         .unwrap();
     assert_eq!(attempt.len(), 32);
     assert!(attempt.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    let index = name.strip_prefix("chunk-").unwrap().parse().unwrap();
-    (attempt, index)
+    (attempt, name)
+}
+
+fn chunk_index(name: &str) -> usize {
+    name.strip_prefix("chunk-").unwrap().parse().unwrap()
 }
 
 pub(super) fn upload(state: &mut State, request: &CapturedRequest, id: &str, url: &Url) -> Reply {
@@ -34,15 +37,24 @@ pub(super) fn upload(state: &mut State, request: &CapturedRequest, id: &str, url
     assert_eq!(query["mode"], "0600");
     assert_eq!(request.headers["content-type"], "application/octet-stream");
     let path = query["path"].as_ref();
-    let (attempt, index) = chunk(path);
+    let (attempt, name) = staging_file(path);
     let data = &request.raw_body;
     assert!((1..=CHUNK_BYTES).contains(&data.len()));
     let fault = state.runtime.files.upload_fault;
     if matches!(fault, Some(UploadFault::Refused)) {
         return provider_error(429, "quota_exceeded", true, None, None);
     }
-    let attempt = state.runtime.attempts.get_mut(attempt).unwrap();
-    assert!(attempt.chunks.insert(index, data.clone()).is_none());
+    if name == "bundle.json" {
+        state.runtime.record_bundle(attempt, data);
+    } else {
+        let attempt = state.runtime.attempts.get_mut(attempt).unwrap();
+        assert!(
+            attempt
+                .chunks
+                .insert(chunk_index(name), data.clone())
+                .is_none()
+        );
+    }
     let mut written = json!({
         "path": path, "size": data.len(), "sha256": digest(data), "mode":"0600", "created": true,
     });
@@ -53,7 +65,7 @@ pub(super) fn upload(state: &mut State, request: &CapturedRequest, id: &str, url
         Some(UploadFault::Created) => written["created"] = json!(false),
         _ => (),
     }
-    Reply::json(201, written)
+    Reply::json(201, written).held(state.runtime.files.upload_hold.take())
 }
 
 pub(super) fn download(state: &mut State, request: &CapturedRequest, id: &str, url: &Url) -> Reply {
@@ -64,8 +76,8 @@ pub(super) fn download(state: &mut State, request: &CapturedRequest, id: &str, u
     assert_eq!(query.len(), 1);
     assert!(!request.headers.contains_key("range"));
     let path = query["path"].as_ref();
-    let (attempt, index) = chunk(path);
-    let mut bytes = state.runtime.attempts[attempt].chunks[&index].clone();
+    let (attempt, name) = staging_file(path);
+    let mut bytes = state.runtime.attempts[attempt].chunks[&chunk_index(name)].clone();
     let fault = state.runtime.files.download_fault;
     let resolved = if matches!(fault, Some(DownloadFault::Path)) {
         format!("{path}-other")
@@ -114,4 +126,5 @@ pub(super) fn download(state: &mut State, request: &CapturedRequest, id: &str, u
         ],
         body,
     }
+    .held(state.runtime.files.download_hold.take())
 }

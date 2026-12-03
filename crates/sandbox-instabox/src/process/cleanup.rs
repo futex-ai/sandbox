@@ -9,6 +9,7 @@ use super::reader::{Reader, Terminal};
 impl Reader {
     pub(super) async fn run(mut self) -> Terminal {
         let outcome = self.read().await;
+        self.release = None;
         if self.launch.armed() {
             self.launch.cleanup().await;
         } else {
@@ -20,7 +21,7 @@ impl Reader {
         }
     }
 
-    async fn cleanup_released(&self, outcome: ProcessStreamOutcome) {
+    async fn cleanup_released(&mut self, outcome: ProcessStreamOutcome) {
         let observed = *self.observed.borrow();
         if self.consumer.is_closed() && observed.pid.is_none() {
             return;

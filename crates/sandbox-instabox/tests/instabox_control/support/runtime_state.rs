@@ -26,7 +26,6 @@ pub(crate) enum Fault {
     HoldAfterPid,
     HoldBeforeRelease,
     Silent,
-    Pings,
     HoldAfterExit,
 }
 
@@ -55,12 +54,9 @@ pub(crate) struct RuntimeState {
     pub(crate) boundary_exit: i32,
     pub(crate) fault: Fault,
     pub(crate) opened: Arc<Notify>,
-    pub(crate) released: Arc<Notify>,
     pub(crate) ended: Arc<Notify>,
     pub(crate) terminated: Arc<Notify>,
     pub(crate) cleaned: Arc<Notify>,
-    pub(crate) ping: Arc<Notify>,
-    pub(crate) ping_sent: Arc<Notify>,
 }
 
 impl Default for RuntimeState {
@@ -79,17 +75,24 @@ impl Default for RuntimeState {
             boundary_exit: 0,
             fault: Fault::None,
             opened: Arc::new(Notify::new()),
-            released: Arc::new(Notify::new()),
             ended: Arc::new(Notify::new()),
             terminated: Arc::new(Notify::new()),
             cleaned: Arc::new(Notify::new()),
-            ping: Arc::new(Notify::new()),
-            ping_sent: Arc::new(Notify::new()),
         }
     }
 }
 
 impl RuntimeState {
+    pub(super) fn record_bundle(&mut self, attempt: &str, bytes: &[u8]) {
+        let bundle: Value = serde_json::from_slice(bytes).unwrap();
+        assert_eq!(bundle["attempt"], attempt);
+        let manifest = bundle["manifest"].clone();
+        let prepared = self.attempts.get_mut(attempt).unwrap();
+        assert!(prepared.manifest.is_null());
+        prepared.manifest = manifest.clone();
+        self.manifests.push(manifest);
+    }
+
     /// Counts retained bundles, chunks, and assembled payloads by attempt.
     pub(crate) fn active_attempts(&self) -> usize {
         self.attempts.len()

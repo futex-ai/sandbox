@@ -10,16 +10,21 @@ use std::{
 use sandbox_interface::ProcessStreamOutcome;
 use tokio::time::Instant;
 
-use crate::trusted_runtime::budget::{StepError, StepResult};
+use crate::{
+    runtime::exec::ExecResult,
+    trusted_runtime::budget::{StepError, StepResult},
+};
 
 use super::reader::Reader;
 
-/// Unpolled release must not run during a consumer-drop discovery grace.
+pub(super) type Release = Pin<Box<dyn Future<Output = StepResult<ExecResult>> + Send>>;
+
+/// A provider step can run concurrently with release or require its reply.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Boundary {
     /// Provider reads can discover a late child after release.
     Provider,
-    /// The first release poll can permit caller code to start.
+    /// Completion requires a release reply even after all provider output arrived.
     Release,
 }
 
@@ -29,7 +34,6 @@ impl Reader {
         mut future: Pin<&mut (dyn Future<Output = StepResult<T>> + Send)>,
         boundary: Boundary,
     ) -> std::result::Result<T, ProcessStreamOutcome> {
-        let mut polled = false;
         loop {
             if self.dropped.is_some() && self.observed.borrow().pid.is_some() {
                 return Err(ProcessStreamOutcome::TransportFailure);
@@ -43,7 +47,7 @@ impl Reader {
             tokio::select! {
                 biased;
                 _ = self.consumer.closed(), if self.dropped.is_none() => {
-                    if self.launch.armed() || !self.polled || (boundary == Boundary::Release && !polled) {
+                    if self.launch.armed() {
                         return Err(ProcessStreamOutcome::TransportFailure);
                     }
                     self.dropped = Some((Instant::now() + Duration::from_secs(3)).min(self.settings.deadline));
@@ -55,16 +59,32 @@ impl Reader {
                     if Instant::now() >= cutoff {
                         return Poll::Ready(Err(expired));
                     }
-                    if boundary == Boundary::Release && !polled && self.consumer.is_closed() {
-                        return Poll::Ready(Err(ProcessStreamOutcome::TransportFailure));
+                    if let Some(release) = &mut self.release {
+                        if self.launch.armed() {
+                            if self.consumer.is_closed() {
+                                return Poll::Ready(Err(ProcessStreamOutcome::TransportFailure));
+                            }
+                            self.launch.disarm();
+                        }
+                        match release.as_mut().poll(cx) {
+                            Poll::Ready(result) => {
+                                self.release = None;
+                                if self.dropped.is_none() && !self.consumer.is_closed() {
+                                    match result {
+                                        Ok(output) if output.succeeded() => (),
+                                        Ok(_) => return Poll::Ready(Err(ProcessStreamOutcome::TransportFailure)),
+                                        Err(error) => return Poll::Ready(Err(step_failure(error, absolute_expired))),
+                                    }
+                                }
+                            }
+                            Poll::Pending if boundary == Boundary::Release => return Poll::Pending,
+                            Poll::Pending => (),
+                        }
                     }
-                    polled = true;
-                    self.polled = true;
                     self.launch.opening();
                     future.as_mut().poll(cx).map(|result| match result {
                         Ok(value) => Ok(value),
-                        Err(StepError::Expired) => Err(absolute_expired),
-                        Err(StepError::Failed(_) | StepError::Refused(_)) => Err(ProcessStreamOutcome::TransportFailure),
+                        Err(error) => Err(step_failure(error, absolute_expired)),
                     })
                 }) => {
                     return value;
@@ -81,5 +101,15 @@ impl Reader {
         } else {
             ProcessStreamOutcome::DeadlineExpired
         }
+    }
+}
+
+pub(super) fn step_failure(
+    error: StepError,
+    expired: ProcessStreamOutcome,
+) -> ProcessStreamOutcome {
+    match error {
+        StepError::Expired => expired,
+        StepError::Failed(_) | StepError::Refused(_) => ProcessStreamOutcome::TransportFailure,
     }
 }

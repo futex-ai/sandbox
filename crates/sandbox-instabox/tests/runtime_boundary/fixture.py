@@ -1,9 +1,11 @@
 """Run the production boundary as root with a real workload UID."""
 
+import ipaddress
 import os
 import pathlib
 import pwd
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -74,12 +76,12 @@ def exercise(base, source, controller_name, scenario):
         name = ('@' if scenario == 'abstract-socket' else '') + str(xfile)
         unix.write_text(unix_header + 'ffff: 00000002 00000000 00010000 0001 01 42 ' + name + '\n')
         code = 60
-    elif scenario == 'tcp':
-        tcp.write_text(tcp_header + ' 0: 0100007F:170D 00000000:0000 0A\n')
-        code = 61
-    elif scenario == 'tcp6':
-        tcp6.write_text(tcp_header + ' 0: 00000000000000000000000001000000:170D 0:0000 0A\n')
-        code = 61
+    elif scenario.startswith('tcp-'):
+        address = ipaddress.ip_address(scenario.removeprefix('tcp-'))
+        table = tcp if address.version == 4 else tcp6
+        local = ''.join(f'{word:08X}' for (word,) in struct.iter_unpack('=I', address.packed))
+        table.write_text(tcp_header + f' 0: {local}:170D {"0" * len(local)}:0000 0A\n')
+        code = 0 if scenario == 'tcp-192.0.2.1' else 61
     elif scenario == 'unit':
         file(base / 'running')
         code = 62
@@ -130,7 +132,7 @@ def exercise(base, source, controller_name, scenario):
     assert (reply.returncode, reply.stdout, reply.stderr) == (code, b'', b''), (
         scenario, code, reply.returncode, reply.stdout, reply.stderr
     )
-    if scenario in ('unix-socket', 'abstract-socket', 'tcp', 'tcp6', 'unit'):
+    if code in (60, 61, 62):
         assert not xlock.exists() and not xfile.exists()
         calls = base / 'calls'
         assert not calls.exists() or all(

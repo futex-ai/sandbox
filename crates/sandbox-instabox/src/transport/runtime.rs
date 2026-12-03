@@ -20,7 +20,7 @@ use crate::{
 
 use super::{
     http::ReqwestInstaboxHttpTransport,
-    runtime_files::{ChunkDownload, ChunkUpload},
+    runtime_files::{ChunkDownload, StagedUpload},
     runtime_route::RuntimeRoute,
 };
 
@@ -132,8 +132,8 @@ pub trait InstaboxRuntimeTransport: Send + Sync {
     async fn exec(&self, request: RuntimeRequest, response_limit: usize) -> Result<Vec<u8>>;
     /// Sends one exec and opens its SSE byte stream.
     async fn stream(&self, request: RuntimeRequest) -> Result<InstaboxByteStream>;
-    /// Uploads one private staging chunk and verifies the acknowledgment.
-    async fn upload(&self, request: ChunkUpload) -> Result<()>;
+    /// Uploads one private staging file and verifies the acknowledgment.
+    async fn upload(&self, request: StagedUpload) -> Result<()>;
     /// Downloads one private staging chunk of exactly the declared size.
     async fn download(&self, request: ChunkDownload) -> Result<Vec<u8>>;
 }
@@ -189,7 +189,7 @@ impl ReqwestInstaboxHttpTransport {
         if response.status() == 200 {
             Ok(response)
         } else {
-            Err(runtime_error(response).await)
+            Err(runtime_error(response, Error::ExecRefused).await)
         }
     }
 }
@@ -222,8 +222,8 @@ impl InstaboxRuntimeTransport for ReqwestInstaboxHttpTransport {
         Ok(InstaboxByteStream::new(Box::pin(bytes)))
     }
 
-    async fn upload(&self, request: ChunkUpload) -> Result<()> {
-        self.upload_chunk(request).await
+    async fn upload(&self, request: StagedUpload) -> Result<()> {
+        self.upload_file(request).await
     }
 
     async fn download(&self, request: ChunkDownload) -> Result<Vec<u8>> {
@@ -231,7 +231,7 @@ impl InstaboxRuntimeTransport for ReqwestInstaboxHttpTransport {
     }
 }
 
-pub(super) async fn runtime_error(response: reqwest::Response) -> Error {
+pub(super) async fn runtime_error(response: reqwest::Response, pre_start: Error) -> Error {
     match response.status().as_u16() {
         400 => Error::InvalidRequest,
         401 | 403 => Error::Unauthorized,
@@ -242,9 +242,7 @@ pub(super) async fn runtime_error(response: reqwest::Response) -> Error {
                 .ok()
                 .and_then(|bytes| InstaboxProviderError::from_envelope(&bytes));
             match (status, error.as_ref().map(|error| error.code.as_str())) {
-                (409, Some("machine_not_running")) | (429, Some("quota_exceeded")) => {
-                    Error::Unavailable
-                }
+                (409, Some("machine_not_running")) | (429, Some("quota_exceeded")) => pre_start,
                 _ => Error::DeliveryAmbiguous,
             }
         }

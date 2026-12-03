@@ -34,16 +34,40 @@ impl Reply {
             body: Body::Fixed(serde_json::to_vec(&body).unwrap()),
         }
     }
+
+    pub(super) fn held(mut self, hold: Option<ReplyHold>) -> Self {
+        if let Some(hold) = hold {
+            let Body::Fixed(bytes) = self.body else {
+                panic!("only a fixed reply can be held");
+            };
+            self.body = Body::Held { bytes, hold };
+        }
+        self
+    }
+}
+
+/// Holds a fixed reply after the server has received and handled the request.
+#[derive(Clone, Default)]
+pub(crate) struct ReplyHold {
+    pub(crate) received: Arc<Notify>,
+    pub(crate) resume: Arc<Notify>,
 }
 
 /// Framing and delivery of a response body.
 pub(crate) enum Body {
     /// Complete content with a known length.
     Fixed(Vec<u8>),
+    Held {
+        bytes: Vec<u8>,
+        hold: ReplyHold,
+    },
     /// Content sent in HTTP chunks without a declared length.
     Chunked(Vec<Vec<u8>>),
     /// Chunked replies with barriers that coordinate separate requests.
-    Streaming { segments: Vec<Segment>, stall: bool },
+    Streaming {
+        segments: Vec<Segment>,
+        stall: bool,
+    },
     /// Content stops before the declared length.
     Incomplete {
         declared_length: usize,
@@ -122,7 +146,9 @@ pub(super) async fn write(stream: &mut (impl AsyncWrite + Unpin), reply: Reply) 
         head.push_str("Content-Type: application/json\r\n");
     }
     match &reply.body {
-        Body::Fixed(bytes) => write!(head, "Content-Length: {}\r\n", bytes.len()).unwrap(),
+        Body::Fixed(bytes) | Body::Held { bytes, .. } => {
+            write!(head, "Content-Length: {}\r\n", bytes.len()).unwrap();
+        }
         Body::Chunked(_) | Body::Streaming { .. } => {
             head.push_str("Transfer-Encoding: chunked\r\n")
         }
@@ -139,6 +165,12 @@ pub(super) async fn write(stream: &mut (impl AsyncWrite + Unpin), reply: Reply) 
     stream.write_all(head.as_bytes()).await?;
     match reply.body {
         Body::Fixed(body) => stream.write_all(&body).await?,
+        Body::Held { bytes, hold } => {
+            stream.flush().await?;
+            hold.received.notify_one();
+            hold.resume.notified().await;
+            stream.write_all(&bytes).await?;
+        }
         Body::Chunked(chunks) => {
             for chunk in chunks {
                 write_chunk(stream, &chunk).await?;

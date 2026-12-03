@@ -1,13 +1,6 @@
 //! Cleanup ownership before a workload release can be dispatched.
 
-use crate::{
-    error::Error,
-    runtime::exec::ExecResult,
-    trusted_runtime::{
-        attempt::Attempt,
-        budget::{StepError, StepResult},
-    },
-};
+use crate::trusted_runtime::attempt::Attempt;
 
 pub(super) struct LaunchLease {
     attempt: Option<Attempt>,
@@ -30,21 +23,9 @@ impl LaunchLease {
         self.opening = true;
     }
 
-    pub(super) fn take(&mut self) -> Self {
-        Self {
-            attempt: self.attempt.take(),
-            opening: self.opening,
-        }
-    }
-
     /// Transfers ownership on the first dispatch-capable poll of release.
-    pub(super) async fn release(&mut self) -> StepResult<ExecResult> {
-        let Some(attempt) = self.attempt.clone() else {
-            return Err(StepError::Failed(Error::InvalidRequest));
-        };
-        let request = attempt.prepare_action("release")?;
+    pub(super) fn disarm(&mut self) {
         self.attempt = None;
-        attempt.run_prepared(request).await
     }
 
     pub(super) async fn cleanup(&mut self) {

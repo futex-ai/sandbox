@@ -11,6 +11,7 @@ use super::{
     file_state::ExportFault,
     runtime_routes::{exit, finished},
     runtime_state::RuntimeState,
+    state::provider_error,
     wire::{CapturedRequest, Reply},
 };
 
@@ -113,6 +114,9 @@ fn assemble(state: &mut RuntimeState, attempt: &str, inline: Option<Vec<u8>>) ->
 
 fn write(state: &mut RuntimeState, machine: &str, attempt: &str) -> Reply {
     state.actions.push("write");
+    if let Some((status, code)) = state.files.write_refusal {
+        return provider_error(status, code, true, None, None);
+    }
     let process = state.attempts.get_mut(attempt).unwrap();
     let payload = process.payload.take().unwrap();
     assert!(matches_payload(&process.manifest, &payload));
@@ -123,7 +127,7 @@ fn write(state: &mut RuntimeState, machine: &str, attempt: &str) -> Reply {
             .contents
             .insert(file_key(machine, &process.manifest), payload);
     }
-    finished(code)
+    finished(code).held(state.files.write_hold.take())
 }
 
 fn reconcile(state: &mut RuntimeState, machine: &str, attempt: &str, retain: bool) -> Reply {
@@ -132,6 +136,9 @@ fn reconcile(state: &mut RuntimeState, machine: &str, attempt: &str, retain: boo
     } else {
         "reconcile-resolved"
     });
+    if let Some((status, code)) = state.files.cleanup_refusal {
+        return provider_error(status, code, true, None, None);
+    }
     let process = state.attempts.get_mut(attempt).unwrap();
     process.payload = None;
     let committed = state

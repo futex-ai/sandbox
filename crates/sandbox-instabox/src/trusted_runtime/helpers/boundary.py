@@ -39,19 +39,28 @@ def x_running(unix_sockets, socket_path):
                 raise SystemExit(X_RUNNING)
 
 
+def loopback_or_wildcard(address):
+    if len(address) == 16:
+        if not address.startswith(b'\0' * 10 + b'\xff\xff'):
+            return address in (bytes(16), bytes(15) + b'\x01')
+        address = address[12:]
+    return address[0] == 127 or address == bytes(4)
+
+
 def vnc_running(tcp_sockets, tcp6_sockets):
-    for path, addresses in (
-        (tcp_sockets, {'0100007F', '00000000'}),
-        (tcp6_sockets, {'00000000000000000000000001000000', '0000000000000000FFFF00000100007F',
-                        '00000000000000000000000000000000'}),
-    ):
+    for path, width in ((tcp_sockets, 8), (tcp6_sockets, 32)):
         with open(path, encoding='ascii') as sockets:
             next(sockets)
             for row in sockets:
                 fields = row.split()
                 address, port = fields[1].split(':')
-                if fields[3] == '0A' and port == '170D' and address in addresses:
-                    raise SystemExit(VNC_RUNNING)
+                if fields[3] == '0A' and port == '170D':
+                    if len(address) != width:
+                        raise ValueError()
+                    packed = b''.join(int(address[index:index + 8], 16).to_bytes(4, sys.byteorder)
+                                      for index in range(0, width, 8))
+                    if loopback_or_wildcard(packed):
+                        raise SystemExit(VNC_RUNNING)
 
 
 def systemctl(binary, *args, check=True):

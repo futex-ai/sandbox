@@ -129,8 +129,50 @@ async fn failed_cleanup_does_not_hide_a_definitive_writer_rejection() {
             .await,
         Err(Error::FileNotRegular)
     ));
-    assert_eq!(
-        fixture.runtime(|state| state.actions.clone()),
-        ["bootstrap", "assemble stdin", "write", "reconcile-resolved",]
-    );
+    fixture.runtime(|state| {
+        assert_eq!(
+            state.actions,
+            [
+                "bootstrap",
+                "assemble stdin",
+                "write",
+                "reconcile-resolved",
+                "clean"
+            ]
+        );
+        assert_eq!(state.active_attempts(), 0);
+        assert_eq!(state.files.fences.len(), 1);
+    });
+}
+
+#[tokio::test]
+async fn provider_refusal_before_writer_start_is_retryable_even_when_cleanup_is_refused() {
+    for refusal in [(409, "machine_not_running"), (429, "quota_exceeded")] {
+        let fixture = Fixture::start().await;
+        fixture.runtime(|state| {
+            state.files.write_refusal = Some(refusal);
+            state.files.cleanup_refusal = Some(refusal);
+        });
+        let result = fixture
+            .backend()
+            .write_file(write(b"contents".to_vec()))
+            .await;
+        assert!(
+            matches!(result, Err(Error::BackendUnavailable { .. })),
+            "{refusal:?}: {result:?}"
+        );
+        fixture.runtime(|state| {
+            assert_eq!(
+                state.actions,
+                [
+                    "bootstrap",
+                    "assemble stdin",
+                    "write",
+                    "reconcile-resolved",
+                    "clean"
+                ]
+            );
+            assert!(state.files.contents.is_empty());
+        });
+    }
 }

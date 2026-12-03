@@ -39,9 +39,24 @@ fn live_display_one_socket_refuses_desktop_without_stopping_it() {
 }
 
 #[test]
-fn loopback_vnc_listener_refuses_desktop_without_stopping_it() {
-    check("tcp");
-    check("tcp6");
+fn loopback_and_wildcard_vnc_listeners_refuse_desktop_without_stopping_it() {
+    for address in [
+        "127.0.0.1",
+        "127.0.0.2",
+        "::1",
+        "::ffff:127.0.0.2",
+        "::ffff:127.0.0.1",
+        "0.0.0.0",
+        "::",
+        "::ffff:0.0.0.0",
+    ] {
+        check(&format!("tcp-{address}"));
+    }
+}
+
+#[test]
+fn non_loopback_vnc_listener_allows_workload_boundary() {
+    check("tcp-192.0.2.1");
 }
 
 #[test]

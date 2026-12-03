@@ -130,6 +130,14 @@ def child_identity(pid):
     return process_stat(pid)[19].decode('ascii')
 
 
+def process_running(pid, start):
+    try:
+        fields = process_stat(pid)
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    return fields[0] not in (b'Z', b'X', b'x') and fields[19].decode('ascii') == start
+
+
 def process_boot_id():
     with open(boot_id_path, encoding='ascii') as source:
         return str(uuid.UUID(source.read(64).strip()))
@@ -156,31 +164,33 @@ def terminate_group():
             identity = json.loads(read_file_at(state_fd, 'child.json', 1024))
         except FileNotFoundError:
             publish('cancel')
-            return True
+            return supervisor_running(may_be_unclaimed=True)
         pid = identity['pid']
         if identity['attempt'] != attempt or pid <= 0:
             raise ValueError()
         if identity['boot_id'] != process_boot_id():
             return False
+        supervisor = identity['supervisor']
+        supervisor_start = identity['supervisor_start']
         if marker('ended'):
-            return True
+            return process_running(supervisor, supervisor_start)
         try:
-            fields = process_stat(pid)
-            supervisor = child_identity(identity['supervisor'])
-        except FileNotFoundError:
-            return True
-        if (fields[19].decode('ascii') != identity['start']
-                or supervisor != identity['supervisor_start']
-                or int(fields[1]) != identity['supervisor']):
-            raise ValueError()
-        pidfd = os.pidfd_open(pid, 0)
+            pidfd = os.pidfd_open(pid, 0)
+        except ProcessLookupError:
+            return process_running(supervisor, supervisor_start)
         try:
-            if child_identity(pid) != identity['start']:
+            try:
+                fields = process_stat(pid)
+            except (FileNotFoundError, ProcessLookupError):
+                return process_running(supervisor, supervisor_start)
+            can_finish = process_running(supervisor, supervisor_start)
+            if (fields[19].decode('ascii') != identity['start']
+                    or (can_finish and int(fields[1]) != supervisor)):
                 raise ValueError()
             os.killpg(pid, signal.SIGKILL)
+            return can_finish
         finally:
             os.close(pidfd)
-        return True
 
 
 def clean_attempt():

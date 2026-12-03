@@ -34,34 +34,61 @@ impl fmt::Debug for RuntimeRoute {
     }
 }
 
-/// A native file route scoped to one chunk in a private staging attempt.
-pub struct StagedChunk {
+/// A native file route scoped to one file in a private staging attempt.
+pub struct StagedFile {
     machine: String,
     attempt: String,
-    index: usize,
+    kind: StagedFileKind,
 }
 
-impl StagedChunk {
+enum StagedFileKind {
+    Chunk(usize),
+    Bundle,
+}
+
+impl StagedFile {
     /// Checks that the identifiers can only name one of the attempt's chunks.
-    pub fn new(machine: &str, attempt: &str, index: usize) -> Result<Self> {
+    pub fn chunk(machine: &str, attempt: &str, index: usize) -> Result<Self> {
+        if index >= FILE_TRANSFER_MAX_BYTES.div_ceil(CHUNK_BYTES) {
+            return Err(Error::InvalidRequest);
+        }
+        Self::new(machine, attempt, StagedFileKind::Chunk(index))
+    }
+
+    /// Names the attempt's private bundle.
+    pub(crate) fn bundle(machine: &str, attempt: &str) -> Result<Self> {
+        Self::new(machine, attempt, StagedFileKind::Bundle)
+    }
+
+    fn new(machine: &str, attempt: &str, kind: StagedFileKind) -> Result<Self> {
         if !valid_machine_id(machine)
             || attempt.len() != 32
             || !attempt
                 .bytes()
                 .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-            || index >= FILE_TRANSFER_MAX_BYTES.div_ceil(CHUNK_BYTES)
         {
             return Err(Error::InvalidRequest);
         }
         Ok(Self {
             machine: machine.to_owned(),
             attempt: attempt.to_owned(),
-            index,
+            kind,
         })
     }
 
     pub(super) fn native_path(&self) -> String {
-        format!("{STAGING_ROOT}/{}/chunk-{}", self.attempt, self.index)
+        let directory = format!("{STAGING_ROOT}/{}", self.attempt);
+        match self.kind {
+            StagedFileKind::Chunk(index) => format!("{directory}/chunk-{index}"),
+            StagedFileKind::Bundle => format!("{directory}/bundle.json"),
+        }
+    }
+
+    pub(super) fn upload_limit(&self) -> usize {
+        match self.kind {
+            StagedFileKind::Chunk(_) => CHUNK_BYTES,
+            StagedFileKind::Bundle => 2 * 1024 * 1024,
+        }
     }
 
     pub(super) fn upload_route(&self) -> (String, String) {
@@ -73,23 +100,23 @@ impl StagedChunk {
         (format!("/v1/machines/{}/files?{query}", self.machine), path)
     }
 
-    pub(super) fn download_route(&self) -> (String, String) {
+    pub(super) fn download_route(&self) -> Result<(String, String)> {
+        if matches!(self.kind, StagedFileKind::Bundle) {
+            return Err(Error::InvalidRequest);
+        }
         let path = self.native_path();
         let query = form_urlencoded::Serializer::new(String::new())
             .append_pair("path", &path)
             .finish();
-        (
+        Ok((
             format!("/v1/machines/{}/files/content?{query}", self.machine),
             path,
-        )
+        ))
     }
 }
 
-impl fmt::Debug for StagedChunk {
+impl fmt::Debug for StagedFile {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("StagedChunk")
-            .field("index", &self.index)
-            .finish_non_exhaustive()
+        formatter.debug_struct("StagedFile").finish_non_exhaustive()
     }
 }

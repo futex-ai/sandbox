@@ -12,11 +12,10 @@ def supervise(send=emit, ready=None, short_read_delay=0):
     finished = False
     try:
         boot_id = process_boot_id()
-        if ready is not None:
-            pid = os.getpid()
-            identity = {'attempt': attempt, 'pid': pid, 'start': child_identity(pid),
-                        'boot_id': boot_id}
-            write_at(state_fd, 'supervisor.json', json.dumps(identity).encode('ascii'))
+        pid = os.getpid()
+        identity = {'attempt': attempt, 'pid': pid, 'start': child_identity(pid),
+                    'boot_id': boot_id}
+        write_at(state_fd, 'supervisor.json', json.dumps(identity).encode('ascii'))
         send('hello')
         if ready is not None:
             with contextlib.suppress(BrokenPipeError):
@@ -120,18 +119,19 @@ def supervise_detached():
     os._exit(0)
 
 
-def supervisor_running():
-    identity = json.loads(read_file_at(state_fd, 'supervisor.json', 1024))
+def supervisor_running(*, may_be_unclaimed=False):
+    try:
+        identity = json.loads(read_file_at(state_fd, 'supervisor.json', 1024))
+    except FileNotFoundError:
+        if may_be_unclaimed:
+            return True
+        raise
     pid = identity['pid']
     if identity['attempt'] != attempt or pid <= 0:
         raise ValueError()
     if identity['boot_id'] != process_boot_id():
         return False
-    try:
-        fields = process_stat(pid)
-    except (FileNotFoundError, ProcessLookupError):
-        return False
-    return fields[0] not in (b'Z', b'X', b'x') and fields[19].decode('ascii') == identity['start']
+    return process_running(pid, identity['start'])
 
 
 def attach(offset, cutoff):

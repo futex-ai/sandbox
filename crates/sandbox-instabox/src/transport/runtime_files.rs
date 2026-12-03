@@ -12,26 +12,26 @@ use crate::error::{Error, Result};
 use super::{
     http::ReqwestInstaboxHttpTransport,
     runtime::{bounded_body, runtime_error},
-    runtime_route::StagedChunk,
+    runtime_route::StagedFile,
 };
 
 const UPLOAD_REPLY_LIMIT: usize = 4096;
 const RAW_CONTENT_TYPE: &str = "application/octet-stream";
 
 /// One bounded raw upload to private staging.
-pub struct ChunkUpload {
-    /// The exact staging chunk to create.
-    pub target: StagedChunk,
+pub struct StagedUpload {
+    /// The exact staging file to create.
+    pub target: StagedFile,
     /// Exact bytes sent as the request body.
     pub bytes: Vec<u8>,
     /// Remaining budget for the HTTPS exchange.
     pub timeout: Duration,
 }
 
-impl fmt::Debug for ChunkUpload {
+impl fmt::Debug for StagedUpload {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
-            .debug_struct("ChunkUpload")
+            .debug_struct("StagedUpload")
             .field("byte_count", &self.bytes.len())
             .field("timeout", &self.timeout)
             .finish_non_exhaustive()
@@ -42,7 +42,7 @@ impl fmt::Debug for ChunkUpload {
 #[derive(Debug)]
 pub struct ChunkDownload {
     /// The staging chunk named by the trusted export.
-    pub target: StagedChunk,
+    pub target: StagedFile,
     /// Exact size declared by the trusted export.
     pub expected_bytes: usize,
     /// Remaining budget for the HTTPS exchange.
@@ -68,9 +68,9 @@ impl fmt::Debug for FileWritten {
 }
 
 impl ReqwestInstaboxHttpTransport {
-    pub(super) async fn upload_chunk(&self, request: ChunkUpload) -> Result<()> {
+    pub(super) async fn upload_file(&self, request: StagedUpload) -> Result<()> {
         let size = request.bytes.len();
-        if !(1..=CHUNK_BYTES).contains(&size) {
+        if !(1..=request.target.upload_limit()).contains(&size) {
             return Err(Error::InvalidRequest);
         }
         let expected_digest = digest(&request.bytes);
@@ -85,7 +85,7 @@ impl ReqwestInstaboxHttpTransport {
             return Err(Error::DeliveryAmbiguous);
         };
         if !matches!(response.status().as_u16(), 200 | 201) {
-            return Err(runtime_error(response).await);
+            return Err(runtime_error(response, Error::Unavailable).await);
         }
         let bytes = bounded_body(response, UPLOAD_REPLY_LIMIT).await?;
         let Ok(written) = serde_json::from_slice::<FileWritten>(&bytes) else {
@@ -106,7 +106,7 @@ impl ReqwestInstaboxHttpTransport {
         if !(1..=CHUNK_BYTES).contains(&size) {
             return Err(Error::InvalidRequest);
         }
-        let (route, path) = request.target.download_route();
+        let (route, path) = request.target.download_route()?;
         let response = self
             .runtime_request(Method::GET, &route, request.timeout)?
             .header(header::ACCEPT, RAW_CONTENT_TYPE)
@@ -116,7 +116,7 @@ impl ReqwestInstaboxHttpTransport {
             return Err(Error::Unavailable);
         };
         if response.status() != 200 {
-            return Err(runtime_error(response).await);
+            return Err(runtime_error(response, Error::Unavailable).await);
         }
         let observed_path = response.headers().get("x-instabox-file-path");
         let observed_size = response

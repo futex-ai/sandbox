@@ -57,39 +57,6 @@ async fn silence_before_start_expires_the_idle_timer() {
 }
 
 #[tokio::test]
-async fn sse_ping_after_release_does_not_postpone_the_idle_timeout() {
-    let fixture = Fixture::start().await;
-    let (released, ping, ping_sent, terminated) = fixture.runtime(|runtime| {
-        runtime.fault = Fault::Pings;
-        (
-            runtime.released.clone(),
-            runtime.ping.clone(),
-            runtime.ping_sent.clone(),
-            runtime.terminated.clone(),
-        )
-    });
-    let mut request = request();
-    request.idle_timeout = Duration::from_secs(10);
-    let stream = fixture.backend().stream_process(request).await.unwrap();
-    let pending = tokio::spawn(stream.collect::<Vec<_>>());
-    released.notified().await;
-    let clock = ManualClock::pause();
-    tokio::time::advance(Duration::from_secs(6)).await;
-    ping.notify_one();
-    ping_sent.notified().await;
-    assert!(!pending.is_finished());
-    tokio::time::advance(Duration::from_secs(4)).await;
-    terminated.notified().await;
-    drop(clock);
-    assert_eq!(
-        pending.await.unwrap(),
-        [ProcessStreamEvent::Outcome(
-            ProcessStreamOutcome::IdleTimeout
-        )]
-    );
-}
-
-#[tokio::test]
 async fn absolute_deadline_expires_with_a_started_workload() {
     let fixture = Fixture::start().await;
     fixture.runtime(|runtime| runtime.fault = Fault::HoldAfterPid);

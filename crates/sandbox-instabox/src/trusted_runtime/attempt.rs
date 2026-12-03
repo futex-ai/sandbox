@@ -20,8 +20,8 @@ use crate::{
             ExecCommand, InstaboxByteStream, InstaboxRuntimeTransport, MAX_EXEC_TIMEOUT,
             RuntimeRequest,
         },
-        runtime_files::{ChunkDownload, ChunkUpload},
-        runtime_route::{RuntimeRoute, StagedChunk},
+        runtime_files::{ChunkDownload, StagedUpload},
+        runtime_route::{RuntimeRoute, StagedFile},
     },
 };
 
@@ -72,7 +72,12 @@ impl Attempt {
         let Ok(bytes) = serde_json::to_vec(&bundle) else {
             return Err(StepError::Failed(Error::InvalidRequest));
         };
-        let bootstrap = budget.classify(bootstrap::command(&layout, &id, &bytes))?;
+        let inline = bytes.len() <= bootstrap::INLINE_BUNDLE_LIMIT;
+        let bootstrap = budget.classify(bootstrap::command(
+            &layout,
+            &id,
+            inline.then_some(bytes.as_slice()),
+        ))?;
         let attempt = Self {
             transport,
             machine,
@@ -83,16 +88,25 @@ impl Attempt {
         };
         let remaining = budget.remaining()?.min(HELPER_TIMEOUT);
         let mut guard = BootstrapGuard(Some(attempt.clone()));
-        let prepared = timeout_at(deadline, attempt.exec(bootstrap, remaining)).await;
-        let result = match prepared {
-            Ok(result) => match budget.classify(result) {
-                Ok(output) if output.succeeded() => Ok(()),
-                Ok(output) if output.quiet_exit() && (60..=70).contains(&output.exit_code) => {
-                    Err(StepError::Refused(output.exit_code))
-                }
-                Ok(_) => Err(StepError::Failed(Error::InvalidResponse)),
-                Err(error) => Err(error),
-            },
+        let prepared = async {
+            let output = budget.classify(attempt.exec(bootstrap, remaining).await)?;
+            if !output.succeeded() {
+                return Err(
+                    if output.quiet_exit() && (60..=70).contains(&output.exit_code) {
+                        StepError::Refused(output.exit_code)
+                    } else {
+                        StepError::Failed(Error::InvalidResponse)
+                    },
+                );
+            }
+            if !inline {
+                let target = StagedFile::bundle(&attempt.machine, &attempt.id);
+                attempt.upload(target, bytes).await?;
+            }
+            Ok(())
+        };
+        let result = match timeout_at(deadline, prepared).await {
+            Ok(result) => result,
             Err(_) => Err(StepError::Expired),
         };
         if result.is_err() {
@@ -154,11 +168,16 @@ impl Attempt {
 
     /// Sends one bounded chunk to native staging.
     pub(crate) async fn upload_chunk(&self, index: usize, bytes: Vec<u8>) -> StepResult<()> {
-        let target = self.classify(StagedChunk::new(&self.machine, &self.id, index))?;
+        let target = StagedFile::chunk(&self.machine, &self.id, index);
+        self.upload(target, bytes).await
+    }
+
+    async fn upload(&self, target: Result<StagedFile>, bytes: Vec<u8>) -> StepResult<()> {
+        let target = self.classify(target)?;
         let timeout = self.budget.remaining()?;
         let result = self
             .transport
-            .upload(ChunkUpload {
+            .upload(StagedUpload {
                 target,
                 bytes,
                 timeout,
@@ -173,7 +192,7 @@ impl Attempt {
         index: usize,
         expected_bytes: usize,
     ) -> StepResult<Vec<u8>> {
-        let target = self.classify(StagedChunk::new(&self.machine, &self.id, index))?;
+        let target = self.classify(StagedFile::chunk(&self.machine, &self.id, index))?;
         let timeout = self.budget.remaining()?;
         let result = self
             .transport

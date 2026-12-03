@@ -37,7 +37,7 @@ pub(super) fn events(attempt: Attempt, settings: Settings) -> ProcessEventStream
                 dropped: None,
                 prefix: None,
                 acknowledged: false,
-                polled: false,
+                release: None,
             };
             let reader_task = tokio::spawn(reader.run());
             let mut staging = staging;

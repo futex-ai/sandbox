@@ -7,13 +7,16 @@ use sandbox_runtime_assets::trusted_runtime::{
     manifest::Manifest,
     staged::{CHUNK_BYTES, StagedPayload},
 };
-use tokio::time::Instant;
+use tokio::{sync::oneshot, time::Instant};
 
 use crate::{
-    InstaboxSandboxBackend,
+    InstaboxSandboxBackend, error,
     runtime::exec::ExecResult,
     transport::runtime::MAX_STDIN_BYTES,
-    trusted_runtime::{attempt::Attempt, budget::StepResult},
+    trusted_runtime::{
+        attempt::Attempt,
+        budget::{StepError, StepResult},
+    },
 };
 
 use super::{
@@ -37,31 +40,77 @@ pub(crate) async fn write(
         retain_fence: true,
     };
     let attempt = prepare(backend, &request.sandbox_provider_ref, manifest, deadline).await?;
-    if !assemble(&attempt, &request.bytes)
-        .await
-        .as_ref()
-        .is_ok_and(ExecResult::succeeded)
-    {
-        let _ = attempt.cleanup("reconcile-resolved").await;
-        let _ = attempt.cleanup("clean").await;
-        return Err(backend.runtime_unavailable());
+    let unavailable = backend.runtime_unavailable();
+    let (finished, result) = oneshot::channel();
+    let _worker = tokio::spawn(async move {
+        let result = replace(&attempt, &request.bytes, &finished, unavailable).await;
+        let _ = finished.send(result);
+    });
+    match result.await {
+        Ok(result) => result,
+        Err(_) => Err(Error::FileWriteUnconfirmed),
     }
-    let written = attempt.run("write").await;
+}
+
+async fn replace(
+    attempt: &Attempt,
+    bytes: &[u8],
+    finished: &oneshot::Sender<Result<()>>,
+    unavailable: Error,
+) -> Result<()> {
+    if !assemble(attempt, bytes, finished).await {
+        resolved_cleanup(attempt).await;
+        return Err(unavailable);
+    }
+    let Ok(writer) = attempt.prepare_action("write") else {
+        resolved_cleanup(attempt).await;
+        return Err(unavailable);
+    };
+    if finished.is_closed() {
+        resolved_cleanup(attempt).await;
+        return Err(unavailable);
+    }
+    let written = attempt.run_prepared(writer).await;
     if written.as_ref().is_ok_and(ExecResult::succeeded) {
         let _ = attempt.cleanup("clean").await;
         return Ok(());
     }
-    reconcile(backend, &attempt, precommit(written)).await
+    if matches!(written, Err(StepError::Failed(error::Error::ExecRefused))) {
+        resolved_cleanup(attempt).await;
+        return Err(unavailable);
+    }
+    if let Some(code) = precommit(written) {
+        return if resolved_cleanup(attempt).await {
+            Ok(())
+        } else {
+            Err(rejected(code, unavailable))
+        };
+    }
+    reconcile(attempt, unavailable).await
 }
 
-async fn assemble(attempt: &Attempt, bytes: &[u8]) -> StepResult<ExecResult> {
+async fn assemble(attempt: &Attempt, bytes: &[u8], finished: &oneshot::Sender<Result<()>>) -> bool {
+    if finished.is_closed() {
+        return false;
+    }
     if bytes.len() <= MAX_INLINE_BYTES {
-        return attempt.assemble_inline(STANDARD.encode(bytes)).await;
+        return attempt
+            .assemble_inline(STANDARD.encode(bytes))
+            .await
+            .as_ref()
+            .is_ok_and(ExecResult::succeeded);
     }
     for (index, chunk) in bytes.chunks(CHUNK_BYTES).enumerate() {
-        attempt.upload_chunk(index, chunk.to_vec()).await?;
+        if finished.is_closed() || attempt.upload_chunk(index, chunk.to_vec()).await.is_err() {
+            return false;
+        }
     }
-    attempt.run("assemble").await
+    !finished.is_closed()
+        && attempt
+            .run("assemble")
+            .await
+            .as_ref()
+            .is_ok_and(ExecResult::succeeded)
 }
 
 fn precommit(result: StepResult<ExecResult>) -> Option<i32> {
@@ -80,40 +129,38 @@ fn precommit(result: StepResult<ExecResult>) -> Option<i32> {
         })
 }
 
-async fn reconcile(
-    backend: &InstaboxSandboxBackend,
-    attempt: &Attempt,
-    precommit: Option<i32>,
-) -> Result<()> {
-    let action = if precommit.is_some() {
-        "reconcile-resolved"
-    } else {
-        "reconcile"
-    };
-    if let Ok(output) = attempt.cleanup(action).await {
-        if output.quiet_exit() && output.exit_code == exit_codes::WRITE_COMMITTED {
+async fn resolved_cleanup(attempt: &Attempt) -> bool {
+    let reconciled = attempt.cleanup("reconcile-resolved").await;
+    let _ = attempt.cleanup("clean").await;
+    reconciled.as_ref().is_ok_and(committed)
+}
+
+fn committed(output: &ExecResult) -> bool {
+    output.quiet_exit() && output.exit_code == exit_codes::WRITE_COMMITTED
+}
+
+async fn reconcile(attempt: &Attempt, unavailable: Error) -> Result<()> {
+    if let Ok(output) = attempt.cleanup("reconcile").await {
+        if committed(&output) {
             let _ = attempt.cleanup("clean").await;
             return Ok(());
         }
         if output.succeeded() {
             let _ = attempt.cleanup("clean").await;
-            return Err(rejected(backend, precommit));
+            return Err(unavailable);
         }
-    }
-    if precommit.is_some() {
-        return Err(rejected(backend, precommit));
     }
     Err(Error::FileWriteUnconfirmed)
 }
 
-fn rejected(backend: &InstaboxSandboxBackend, code: Option<i32>) -> Error {
+fn rejected(code: i32, unavailable: Error) -> Error {
     match code {
-        Some(exit_codes::INVALID_ROOT) => Error::InvalidFilePath { field: "root" },
-        Some(exit_codes::INVALID_PATH) => Error::InvalidFilePath { field: "path" },
-        Some(exit_codes::NOT_REGULAR) => Error::FileNotRegular,
-        Some(exit_codes::TOO_LARGE) => Error::FileTooLarge {
+        exit_codes::INVALID_ROOT => Error::InvalidFilePath { field: "root" },
+        exit_codes::INVALID_PATH => Error::InvalidFilePath { field: "path" },
+        exit_codes::NOT_REGULAR => Error::FileNotRegular,
+        exit_codes::TOO_LARGE => Error::FileTooLarge {
             limit: FILE_TRANSFER_MAX_BYTES,
         },
-        _ => backend.runtime_unavailable(),
+        _ => unavailable,
     }
 }

@@ -1,5 +1,7 @@
 //! Independent provider reader, output arrival time, and cleanup observations.
 
+use std::future::ready;
+
 use futures_util::StreamExt;
 use sandbox_interface::{ProcessStreamEvent, ProcessStreamOutcome};
 use tokio::{
@@ -13,7 +15,7 @@ use super::{
     framing::{Batch, Connection, TerminalFrame, Workload},
     launch::LaunchLease,
     settings::{Counts, Observation, Settings},
-    wait::Boundary,
+    wait::{Boundary, Release, step_failure},
 };
 
 pub(super) struct Terminal {
@@ -30,7 +32,7 @@ pub(super) struct Reader {
     pub(super) observed: watch::Sender<Observation>,
     pub(super) idle: Instant,
     pub(super) dropped: Option<Instant>,
-    pub(super) polled: bool,
+    pub(super) release: Option<Release>,
     pub(super) prefix: Option<ProcessStreamEvent>,
     pub(super) acknowledged: bool,
 }
@@ -87,7 +89,14 @@ impl Reader {
                 }
             }
             match connection.finish() {
-                Ok(TerminalFrame::End) if self.acknowledged => return Ok(()),
+                Ok(TerminalFrame::End) if self.acknowledged => {
+                    if self.release.is_some() {
+                        let done = ready(Ok(()));
+                        tokio::pin!(done);
+                        self.wait(done.as_mut(), Boundary::Release).await?;
+                    }
+                    return Ok(());
+                }
                 Ok(TerminalFrame::Reconnect) if !self.launch.armed() => {
                     offset = connection.offset();
                 }
@@ -130,8 +139,13 @@ impl Reader {
         if batch.failure {
             return Err(ProcessStreamOutcome::TransportFailure);
         }
-        if batch.live && self.launch.armed() {
-            self.release().await?;
+        if batch.live && self.launch.armed() && self.release.is_none() {
+            let attempt = self.attempt.clone();
+            let request = match attempt.prepare_action("release") {
+                Ok(request) => request,
+                Err(error) => return Err(step_failure(error, self.expired(false))),
+            };
+            self.release = Some(Box::pin(async move { attempt.run_prepared(request).await }));
         }
         if batch.success {
             let attempt = self.attempt.clone();
@@ -143,23 +157,5 @@ impl Reader {
             }
         }
         Ok(())
-    }
-
-    async fn release(&mut self) -> Step<()> {
-        if self.consumer.is_closed() {
-            return Err(ProcessStreamOutcome::TransportFailure);
-        }
-        let mut lease = self.launch.take();
-        let result = {
-            let release = lease.release();
-            tokio::pin!(release);
-            self.wait(release.as_mut(), Boundary::Release).await
-        };
-        self.launch = lease;
-        if result?.succeeded() {
-            Ok(())
-        } else {
-            Err(ProcessStreamOutcome::TransportFailure)
-        }
     }
 }

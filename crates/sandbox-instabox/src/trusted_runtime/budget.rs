@@ -15,7 +15,7 @@ pub(crate) enum StepError {
     /// The absolute budget expired.
     #[error("[sandbox-instabox/budget] absolute process budget expired")]
     Expired,
-    /// The provider failed while time remained.
+    /// The provider failed while time remained or proved no exec started.
     #[error("[sandbox-instabox/budget] runtime step failed")]
     Failed(#[source] Error),
     /// The boundary helper refused to start workload work.
@@ -38,8 +38,11 @@ impl Budget {
         }
     }
 
-    /// Uses the clock to resolve a provider result at the deadline.
+    /// Resolves a result at the deadline while preserving proof of a pre-start refusal.
     pub(crate) fn classify<T>(self, result: Result<T>) -> StepResult<T> {
+        if let Err(Error::ExecRefused) = result {
+            return Err(StepError::Failed(Error::ExecRefused));
+        }
         self.remaining()?;
         match result {
             Ok(value) => Ok(value),

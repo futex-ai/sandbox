@@ -5,9 +5,9 @@ use sandbox_interface::{
     Result,
 };
 use sandbox_runtime_assets::trusted_runtime::{exit_codes, manifest::Manifest, staged::ReadResult};
-use tokio::time::Instant;
+use tokio::{sync::oneshot, time::Instant};
 
-use crate::{InstaboxSandboxBackend, runtime::exec::ExecResult, trusted_runtime::attempt::Attempt};
+use crate::{InstaboxSandboxBackend, trusted_runtime::attempt::Attempt};
 
 use super::{
     attempt::{FILE_BUDGET, prepare},
@@ -28,57 +28,82 @@ pub(crate) async fn read(
         max_bytes: request.max_bytes,
     };
     let attempt = prepare(backend, &request.sandbox_provider_ref, manifest, deadline).await?;
-    let result = read_chunks(backend, &attempt, request.offset, request.max_bytes).await;
-    let _ = attempt.cleanup("clean").await;
-    result
-}
-
-async fn read_chunks(
-    backend: &InstaboxSandboxBackend,
-    attempt: &Attempt,
-    offset: u64,
-    maximum: usize,
-) -> Result<BackendFileContent> {
-    let Ok(output) = attempt.run("read").await else {
-        return Err(backend.runtime_unavailable());
-    };
-    let stdout = export_header(backend, &output)?;
-    let Ok(result) = ReadResult::decode(stdout.as_bytes(), &attempt.id, offset, maximum) else {
-        return Err(backend.runtime_unavailable());
-    };
-    let mut bytes = Vec::with_capacity(result.selected_bytes());
-    for (index, length) in result.chunk_lengths().enumerate() {
-        let Ok(length) = length else {
-            return Err(backend.runtime_unavailable());
-        };
-        let Ok(chunk) = attempt.download_chunk(index, length).await else {
-            return Err(backend.runtime_unavailable());
-        };
-        if ReadResult::append_chunk(&mut bytes, chunk, length).is_err() {
-            return Err(backend.runtime_unavailable());
-        }
-    }
-    match result.finish(bytes) {
-        Ok(content) => Ok(content),
+    let unavailable = backend.runtime_unavailable();
+    let (finished, result) = oneshot::channel();
+    let _worker = tokio::spawn(async move {
+        let result = read_chunks(
+            &attempt,
+            request.offset,
+            request.max_bytes,
+            &finished,
+            unavailable,
+        )
+        .await;
+        let _ = attempt.cleanup("clean").await;
+        let _ = finished.send(result);
+    });
+    match result.await {
+        Ok(result) => result,
         Err(_) => Err(backend.runtime_unavailable()),
     }
 }
 
-fn export_header<'a>(backend: &InstaboxSandboxBackend, output: &'a ExecResult) -> Result<&'a str> {
+async fn read_chunks(
+    attempt: &Attempt,
+    offset: u64,
+    maximum: usize,
+    finished: &oneshot::Sender<Result<BackendFileContent>>,
+    unavailable: Error,
+) -> Result<BackendFileContent> {
+    if finished.is_closed() {
+        return Err(unavailable);
+    }
+    let Ok(output) = attempt.run("read").await else {
+        return Err(unavailable);
+    };
     let Some(stdout) = output.normal_stdout() else {
-        return Err(backend.runtime_unavailable());
+        return Err(unavailable);
     };
     match (output.exit_code, stdout) {
-        (0, stdout) => Ok(stdout),
-        (exit_codes::NOT_FOUND, "") => Err(Error::NotFound {
+        (0, _) => (),
+        (code, "") => return Err(export_error(code, unavailable)),
+        _ => return Err(unavailable),
+    }
+    let Ok(result) = ReadResult::decode(stdout.as_bytes(), &attempt.id, offset, maximum) else {
+        return Err(unavailable);
+    };
+    let mut bytes = Vec::with_capacity(result.selected_bytes());
+    for (index, length) in result.chunk_lengths().enumerate() {
+        if finished.is_closed() {
+            return Err(unavailable);
+        }
+        let Ok(length) = length else {
+            return Err(unavailable);
+        };
+        let Ok(chunk) = attempt.download_chunk(index, length).await else {
+            return Err(unavailable);
+        };
+        if ReadResult::append_chunk(&mut bytes, chunk, length).is_err() {
+            return Err(unavailable);
+        }
+    }
+    match result.finish(bytes) {
+        Ok(content) => Ok(content),
+        Err(_) => Err(unavailable),
+    }
+}
+
+fn export_error(code: i32, unavailable: Error) -> Error {
+    match code {
+        exit_codes::NOT_FOUND => Error::NotFound {
             resource: ResourceKind::File,
-        }),
-        (exit_codes::INVALID_ROOT, "") => Err(Error::InvalidFilePath { field: "root" }),
-        (exit_codes::INVALID_PATH, "") => Err(Error::InvalidFilePath { field: "path" }),
-        (exit_codes::NOT_REGULAR, "") => Err(Error::FileNotRegular),
-        (exit_codes::TOO_LARGE, "") => Err(Error::FileTooLarge {
+        },
+        exit_codes::INVALID_ROOT => Error::InvalidFilePath { field: "root" },
+        exit_codes::INVALID_PATH => Error::InvalidFilePath { field: "path" },
+        exit_codes::NOT_REGULAR => Error::FileNotRegular,
+        exit_codes::TOO_LARGE => Error::FileTooLarge {
             limit: FILE_TRANSFER_MAX_BYTES,
-        }),
-        _ => Err(backend.runtime_unavailable()),
+        },
+        _ => unavailable,
     }
 }
