@@ -42,14 +42,30 @@
     `image_realization.rs:153-159`.
   - Boat runs the three scrub file steps as the workload, through
     `image_as_workload` at
-    `crates/sandbox-boat/src/trusted_runtime/helpers/image_scrub.py:86-89`.
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:86-89`.
     The test case `credential_links` at
-    `crates/sandbox-boat/tests/trusted_runtime/image_process_fixture.py:297`
+    `crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py:313`
     pins that identity.
   - Boat runs its credential-environment check as root. Root reads the
-    environment of each live workload process, at `image_scrub.py:105-110`.
+    environment of each live workload process, at `image_scrub.py:104-109`.
   - Boat also runs the named-process stop, the drive work, the token
     removal, the staging cleanup, and the measurement as root.
+  - Since 1 December 2026, the workload stop of the Boat scrub also selects
+    each process in a user namespace that the workload owns, signals it
+    through its pidfd, and confirms its exit (`image_namespace_owned_by`,
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_processes.py:38-55`,
+    `:100-103`). It walks the owner chain with the `NS_GET_OWNER_UID` and
+    `NS_GET_PARENT` requests. The test
+    `image_quiesce_confirms_exit_in_a_workload_owned_user_namespace`
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_tests.rs:61-71`)
+    covers it.
+    - Files that a subordinate ID owns still stay, because
+      `image_clean_workload` removes only the temporary entries that the
+      workload UID owns (`image_scrub.py:71-79`). So the temporary-entry rule
+      that this item states still covers only the entries that the workload
+      UID owns.
+    - No scrub limit for subordinate IDs waits for the doc place that this
+      item chooses.
   - `docs/e2b-adapter.md:428-436` describes the named-process stop, the
     drive-helper stop, and the cache removal of the E2B scrub. It does not
     describe the temporary-entry cleanup, its dot-name exclusion, the
@@ -120,8 +136,6 @@
   - `plans/follow-ups/e2b-image-preparation-outlives-timeout.md`: its option
     A also changes `docs/e2b-adapter.md`. Under option A here, make both doc
     changes with one split.
-  - `plans/follow-ups/boat-scrub-misses-subordinate-id-processes.md`: its
-    option D adds a scrub limit to the docs whose place this item chooses.
   - `plans/follow-ups/e2b-image-commands-skip-early-validation.md`: the same
     paragraph of `docs/e2b-adapter.md`, lines 418-443. Its option B changes
     the promise at lines 421-423, and this item changes lines 428-442. Its

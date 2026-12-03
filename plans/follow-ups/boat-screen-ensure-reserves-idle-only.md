@@ -8,10 +8,10 @@
   finding check of final review round 1 finding 4 found. Options C and D
   keep the letters of that check. Its other options covered restored
   terminal cleanup, which commit `f38453e` fixed.
-- **Location:** `crates/sandbox-boat/src/backend/screens.rs:22`,
-  `crates/sandbox-boat/src/backend/screens.rs:78`,
-  `crates/sandbox-boat/src/backend/screens.rs:124-143`,
-  `crates/sandbox-boat/src/process/execution.rs:39-46`,
+- **Location:** `crates/sandbox-boat/src/backend/screens.rs:23`,
+  `crates/sandbox-boat/src/backend/screens.rs:62`,
+  `crates/sandbox-boat/src/backend/screens.rs:108-127`,
+  `crates/sandbox-boat/src/process/execution.rs:40-47`,
   `crates/sandbox-boat/src/backend/access_gate.rs:24-43`,
   `docs/boat-runtime.md:121-131`.
 - **Reason:** Each option that covers screen ensure changes the documented
@@ -30,18 +30,18 @@
     policy reserves at least the idle timeout.
   - **Screen ensure:** `ensure_screen_stack` of `SandboxScreens`. Boat runs
     the configured template screen helper with the argument `ensure`
-    (`screens.rs:73-84`).
+    (`screens.rs:57-68`).
 - **Background:**
   - Screen ensure runs the helper with a 300-second budget, `ENSURE_TIMEOUT`
-    (`screens.rs:22`, `screens.rs:78`). `run_helper` sends it through the
-    collected-process path (`screens.rs:124-143`,
+    (`screens.rs:23`, `screens.rs:62`). `run_helper` sends it through the
+    collected-process path (`screens.rs:108-127`,
     `crates/sandbox-boat/src/process/collected.rs:43`).
   - The collected path reserves `ReservePolicy::Idle`
-    (`execution.rs:43-44`). The streaming path reserves the full stream
-    duration (`execution.rs:40-41`). Trusted maintenance reserves the
+    (`execution.rs:44-45`). The streaming path reserves the full stream
+    duration (`execution.rs:41-42`). Trusted maintenance reserves the
     helper's remaining time with `HelperDeadline`
     (`crates/sandbox-boat/src/runtime/configured.rs:161`,
-    `crates/sandbox-boat/src/backend/terminal_operations.rs:104`).
+    `crates/sandbox-boat/src/backend/terminal_operations.rs:100`).
   - `docs/boat-runtime.md:121-131` states the rule. Each `PATCH ttlSeconds`
     reserves at least the idle timeout, the remaining time reserved by this
     process, and the remaining time from Boat's `archiveAfter`. Streaming
@@ -137,8 +137,8 @@
     conflict.
   - `plans/follow-ups/boat-conformance-fake-ignores-process-cwd.md`: the same
     file, `crates/sandbox-boat/src/process/execution.rs`. That item reads the
-    manifest `cwd` at `execution.rs:64`, and option C here changes the
-    reservation at `execution.rs:39-46`. The fixes do not conflict.
+    manifest `cwd` at `execution.rs:65`, and option C here changes the
+    reservation at `execution.rs:40-47`. The fixes do not conflict.
   - `plans/follow-ups/e2b-image-preparation-outlives-timeout.md`: the same
     class in the E2B adapter, a long call that reserves only the configured
     timeout. Its option A changes the E2B rule at
@@ -146,9 +146,10 @@
     the two items together, so that the two adapters keep one rule.
   - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same
     reservation gap. Terminal close reserves only the idle timeout
-    (`crates/sandbox-boat/src/backend/terminal_operations.rs:71`), and option
-    A there lets a close wait up to its 30-second budget. Options C and D
-    here also cover close. Neither item waits for the other.
+    (`crates/sandbox-boat/src/backend/terminal_operations.rs:69`), and option
+    A there lets a close wait up to about 26 seconds of its 30-second
+    budget. Options C and D here also cover close. Neither item waits for
+    the other.
 - **Recommendation:** C. It gives every ordinary call its own deadline, as
   trusted maintenance already has. B is the smallest change that covers
   ensure alone.

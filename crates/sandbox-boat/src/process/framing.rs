@@ -1,15 +1,16 @@
-//! Exact outer Boat offsets and inner trusted child-event validation.
+//! Exact outer Boat attachment frames and byte offsets.
 
-use base64::{Engine, engine::general_purpose::STANDARD};
 use sandbox_interface::ProcessStreamEvent;
+use sandbox_runtime_assets::trusted_runtime::{
+    lines::Lines,
+    process::{EventDecoder, MAX_EVENT_LINE_BYTES},
+};
 use serde::Deserialize;
 
 use crate::{
     error::{Error, Result},
     runtime::client::decode,
 };
-
-use super::lines::Lines;
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -52,43 +53,12 @@ pub(super) enum Outer {
     Error,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Kind {
-    Hello,
-    Started,
-    Stdout,
-    Stderr,
-    Exited,
-    Success,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Inner {
-    version: u8,
-    attempt: String,
-    kind: Kind,
-    pid: Option<u32>,
-    data: Option<String>,
-    exit_code: Option<i32>,
-    exited: Option<bool>,
-}
-#[derive(Clone, Copy, PartialEq)]
-enum Phase {
-    Hello,
-    Start,
-    Running,
-    Ended,
-    Success,
-}
-
 pub(super) struct Decoder {
     pub(super) stdout: u64,
     pub(super) stderr: u64,
     pub(super) process: u64,
-    pub(super) attempt: String,
     inner: Lines,
-    phase: Phase,
+    events: EventDecoder,
     pub(super) attached: bool,
     pub(super) terminal: Option<bool>,
 }
@@ -105,9 +75,8 @@ impl Decoder {
             stdout: 0,
             stderr: 0,
             process,
-            attempt,
             inner: Lines::default(),
-            phase: Phase::Hello,
+            events: EventDecoder::new(attempt),
             attached: false,
             terminal: None,
         }
@@ -148,7 +117,7 @@ impl Decoder {
                 self.stdout = next;
                 let mut bytes = data.as_bytes();
                 while !bytes.is_empty() {
-                    let line = match self.inner.take(&mut bytes, 64 * 1024) {
+                    let line = match self.inner.take(&mut bytes, MAX_EVENT_LINE_BYTES) {
                         Ok(Some(line)) => line,
                         Ok(None) => break,
                         Err(_) => {
@@ -156,10 +125,10 @@ impl Decoder {
                             break;
                         }
                     };
-                    match self.event(&line) {
+                    match self.events.event(&line) {
                         Ok(Some(event)) => batch.events.push(event),
                         Ok(None) => {
-                            if self.phase == Phase::Success {
+                            if self.events.succeeded() {
                                 batch.success = true;
                             }
                         }
@@ -185,7 +154,7 @@ impl Decoder {
                 stdout,
                 stderr,
             } if self.attached
-                && self.phase == Phase::Success
+                && self.events.succeeded()
                 && self.inner.empty()
                 && status == "exited"
                 && stdout == self.stdout
@@ -196,73 +165,5 @@ impl Decoder {
             _ => return Err(Error::InvalidResponse),
         }
         Ok(batch)
-    }
-    fn event(&mut self, line: &[u8]) -> Result<Option<ProcessStreamEvent>> {
-        let value: Inner = decode(line)?;
-        if value.version != 1 || value.attempt != self.attempt {
-            return Err(Error::InvalidResponse);
-        }
-        let event = match value.kind {
-            Kind::Hello
-                if self.phase == Phase::Hello
-                    && value.pid.is_none()
-                    && value.data.is_none()
-                    && value.exit_code.is_none()
-                    && value.exited.is_none() =>
-            {
-                self.phase = Phase::Start;
-                None
-            }
-            Kind::Started
-                if self.phase == Phase::Start
-                    && value.pid.is_some_and(|pid| pid > 0)
-                    && value.data.is_none()
-                    && value.exit_code.is_none()
-                    && value.exited.is_none() =>
-            {
-                self.phase = Phase::Running;
-                value.pid.map(|pid| ProcessStreamEvent::Started { pid })
-            }
-            Kind::Stdout | Kind::Stderr
-                if self.phase == Phase::Running
-                    && value.pid.is_none()
-                    && value.exit_code.is_none()
-                    && value.exited.is_none() =>
-            {
-                let Some(data) = value.data else {
-                    return Err(Error::InvalidResponse);
-                };
-                let data = match STANDARD.decode(data) {
-                    Ok(data) if data.len() <= 16384 => data,
-                    _ => return Err(Error::InvalidResponse),
-                };
-                Some(if matches!(value.kind, Kind::Stdout) {
-                    ProcessStreamEvent::Stdout(data)
-                } else {
-                    ProcessStreamEvent::Stderr(data)
-                })
-            }
-            Kind::Exited
-                if self.phase == Phase::Running && value.pid.is_none() && value.data.is_none() =>
-            {
-                let (Some(exit_code), Some(exited)) = (value.exit_code, value.exited) else {
-                    return Err(Error::InvalidResponse);
-                };
-                self.phase = Phase::Ended;
-                Some(ProcessStreamEvent::Exited { exit_code, exited })
-            }
-            Kind::Success
-                if self.phase == Phase::Ended
-                    && value.pid.is_none()
-                    && value.data.is_none()
-                    && value.exit_code.is_none()
-                    && value.exited.is_none() =>
-            {
-                self.phase = Phase::Success;
-                None
-            }
-            _ => return Err(Error::InvalidResponse),
-        };
-        Ok(event)
     }
 }

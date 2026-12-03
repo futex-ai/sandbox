@@ -8,9 +8,9 @@
   scope that the finding check of review finding 9 of round 2 found on
   2026-11-28. The lane merged into
   `calummoore/boat-adapter-capability-parity-v3l7`.
-- **Location:** `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:57`,
-  `crates/sandbox-boat/tests/trusted_runtime/terminal_restore.py:40`,
-  `crates/sandbox-boat/tests/trusted_runtime/terminal_restore_tests.rs:18`.
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:57`,
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_restore.py:40`,
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_restore_tests.rs:18`.
 - **Reason:** The diff that the review covered did not change the drive
   helper stop, so the branch left its missing test for a later change.
 
@@ -68,7 +68,7 @@
       outer `timeout` of `namespace_python`.
   - **B.** Keep a real drive-helper fixture alive after KILL with ptrace, as
     the image case `scrub_survivor` does
-    (`crates/sandbox-boat/tests/trusted_runtime/image_process_fixture.py:228-249`).
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py:244-265`).
     No fake tool is needed. Effort: Medium.
     - Cost: ptrace in the namespace fixture. The test must release the
       traced process on every path, or it leaves a stopped process behind.

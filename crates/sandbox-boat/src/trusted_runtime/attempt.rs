@@ -2,7 +2,11 @@
 
 use std::{sync::Arc, time::Duration};
 
-use base64::{Engine, engine::general_purpose::STANDARD};
+use sandbox_runtime_assets::trusted_runtime::{
+    command::{self, CommandError},
+    manifest::{Bundle, Manifest},
+    staged::digest,
+};
 use tokio::time::Instant;
 use uuid::Uuid;
 
@@ -16,14 +20,9 @@ use crate::{
 
 use super::{
     budget::{Budget, StepResult},
-    manifest::{Bundle, Manifest},
-    staged::digest,
+    layout::LAYOUT,
 };
 
-const HOME: &str = "/home/user";
-const STATE: &str = "/var/lib/sandbox-boat";
-const BOOTSTRAP: &str = include_str!("helpers/bootstrap.py");
-const LOADER: &str = include_str!("helpers/loader.py");
 const TERMINAL_INPUT_RETURN_RESERVE: Duration = Duration::from_secs(1);
 
 /// Immutable attempt identity retained across all cleanup actions.
@@ -63,7 +62,12 @@ impl Attempt {
         budget: Budget,
     ) -> Result<(Self, AbandonAttempt)> {
         let id = Uuid::new_v4().simple().to_string();
-        let bundle = encode(&Bundle::new(id.clone(), workload.clone(), manifest))?;
+        let bundle = encode(&Bundle::new(
+            &LAYOUT,
+            id.clone(),
+            workload.clone(),
+            manifest,
+        ))?;
         let attempt = Self {
             api,
             sandbox,
@@ -71,10 +75,7 @@ impl Attempt {
             digest: digest(&bundle),
             budget,
         };
-        let command = python(
-            BOOTSTRAP,
-            &[HOME, STATE, "/workspace", "user", &workload, &attempt.id],
-        );
+        let command = command::bootstrap(&LAYOUT, &workload, &attempt.id);
         let mut preparation = attempt.abandon_on_drop();
         let initialized = attempt
             .api
@@ -102,7 +103,7 @@ impl Attempt {
     }
 
     pub(crate) fn path(&self, name: &str) -> String {
-        format!("{HOME}/.sandbox-boat/{}/{name}", self.id)
+        command::staged_path(&LAYOUT, &self.id, name)
     }
 
     pub(crate) fn remaining(&self) -> Result<Duration> {
@@ -110,33 +111,16 @@ impl Attempt {
     }
 
     pub(crate) fn command(&self, action: &str) -> String {
-        python(
-            LOADER,
-            &[HOME, STATE, "user", &self.id, &self.digest, action],
-        )
+        self.loader_command(action, None)
     }
 
     /// Builds the detached supervisor command with its exact, shell-safe tag.
-    pub(crate) fn terminal_command(&self, tag: &str) -> Result<String> {
-        if tag.is_empty()
-            || !tag
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
-        {
-            return Err(Error::InvalidRequest);
-        }
-        Ok(python(
-            LOADER,
-            &[
-                HOME,
-                STATE,
-                "user",
-                &self.id,
-                &self.digest,
-                "terminal-supervise",
-                tag,
-            ],
-        ))
+    pub(crate) fn terminal_command(&self, tag: &str) -> std::result::Result<String, CommandError> {
+        command::terminal_launch(&LAYOUT, &self.id, &self.digest, tag)
+    }
+
+    fn loader_command(&self, action: &str, argument: Option<&str>) -> String {
+        command::loader(&LAYOUT, &self.id, &self.digest, action, argument)
     }
 
     /// Arranges bounded staging removal if the caller stops before cleanup.
@@ -147,15 +131,14 @@ impl Attempt {
     pub(crate) async fn run(&self, action: &str) -> StepResult<HelperOutput> {
         let output = async {
             let timeout = self.remaining()?.min(Duration::from_secs(300));
-            let mut command = self.command(action);
-            if action == "terminal-input" {
-                // Leave room for whole-second provider timeout rounding and the reply.
-                let budget_ms = timeout
+            // Leave room for whole-second provider timeout rounding and the reply.
+            let input_budget = (action == "terminal-input").then(|| {
+                timeout
                     .saturating_sub(TERMINAL_INPUT_RETURN_RESERVE)
-                    .as_millis();
-                command.push(' ');
-                command.push_str(&budget_ms.to_string());
-            }
+                    .as_millis()
+                    .to_string()
+            });
+            let command = self.loader_command(action, input_budget.as_deref());
             self.api.helper(&self.sandbox, command, timeout).await
         }
         .await;
@@ -174,26 +157,13 @@ impl Attempt {
     }
 
     async fn bootstrap_cleanup(&self) -> Result<()> {
-        let code = include_str!("helpers/abandon.py");
-        let command = python(code, &[&self.id]);
+        let command = command::abandon(&LAYOUT, &self.id);
         let _ = self
             .api
             .helper(&self.sandbox, command, Duration::from_secs(2))
             .await?;
         Ok(())
     }
-}
-
-fn python(source: &str, args: &[&str]) -> String {
-    let encoded = STANDARD.encode(source);
-    let mut command = format!(
-        "/usr/bin/sudo -n /usr/bin/env -i /usr/bin/python3 -I -S -c 'import base64;exec(base64.b64decode(\"{encoded}\"))'"
-    );
-    for arg in args {
-        command.push(' ');
-        command.push_str(arg);
-    }
-    command
 }
 
 /// Uses the trusted abandonment command when a staging owner is cancelled.

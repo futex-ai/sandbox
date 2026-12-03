@@ -39,7 +39,7 @@
   - Boat has its own copy of the check in `validate_common`
     (`crates/sandbox-boat/src/process/settings.rs:13-24`). Collected runs
     (`collected.rs:35`), read-only exec (`collected.rs:83`), and streams
-    (`execution.rs:35`, through `settings::validate`) call it.
+    (`execution.rs:36`, through `settings::validate`) call it.
   - Three E2B tests set one argument of `PROCESS_RUN_MAX_ARGV_BYTES` bytes
     beside a short command. Each expects
     `CommandTooLarge { limit: PROCESS_RUN_MAX_ARGV_BYTES }`:

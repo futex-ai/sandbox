@@ -54,7 +54,7 @@
   - The output then has no exit code, so resize returns
     `ScreenViewportResizeUnconfirmed` (`screen_resize.rs:144-149`). The
     caller keeps its session fence, as
-    `docs/sandbox-terminal-screen-contract.md:78-80` requires.
+    `docs/sandbox-terminal-screen-contract.md:82-84` requires.
   - The E2B process start already has a `stdin` flag, which the adapter sets
     to `false` (`wire.rs:84`). The adapter calls envd's `SendInput`
     (`crates/sandbox-e2b/src/process/connect.rs:197`) only with PTY input:
@@ -125,6 +125,16 @@
   - `plans/follow-ups/e2b-split-output-normal-exit-helper.md`: the same file,
     with the result match at `screen_resize.rs:144`. The fixes do not
     conflict.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same E2B
+    resize code, and a conflict. That item moves E2B onto the shared resize
+    supervisor. Option C here gives the supervisor its budget on stdin, so
+    after that move the change goes into the shared script. Boat starts the
+    supervisor with no stdin
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:19`),
+    and its exec request documents no stdin (`docs/boat-runtime.md:19-20`).
+    So a budget on stdin in the shared script needs a Boat change, or that
+    change stays out of the shared script. Whichever item lands second must
+    resolve it.
 - **Recommendation:** C. It keeps the whole allowance without a provider call
   at the deadline. B is a smaller change, but it relies on a provider call at
   the critical moment.

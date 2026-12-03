@@ -7,12 +7,12 @@
   `calummoore/boat-parity-terminals-b25n`, PR #22, review finding 11 of round
   3 and its finding check of 2026-11-29. The lane merged into
   `calummoore/boat-adapter-capability-parity-v3l7`.
-- **Location:** `crates/sandbox-boat/src/backend/terminal_output.rs:57`,
-  `crates/sandbox-boat/src/backend/terminal_output.rs:96`,
-  `crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:19`,
-  `crates/sandbox-boat/src/backend/terminal_record.rs:74`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_storage.py:42`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:79`.
+- **Location:** `crates/sandbox-boat/src/backend/terminal_output.rs:60`,
+  `crates/sandbox-boat/src/backend/terminal_output.rs:99`,
+  `crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:13`,
+  `crates/sandbox-boat/src/backend/terminal_record.rs:76`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:42`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:79`.
 - **Reason:** The false result needs a rare interleaving with restored
   cleanup, and the private helper protocol keeps the fix as cheap later.
 
@@ -23,7 +23,7 @@
     and restored cleanup take it exclusive. A helper waits at most 2 seconds
     for it.
   - **Identity helper:** the trusted action `terminal-identity`
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:165-172`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:165-172`).
     It resolves the identity record to `ready`, `exited`, or `failed`.
   - **Restored cleanup:** the trusted action `terminal-restore-cleanup`
     (`terminal_cleanup.py:77-105`). It removes all terminal state after a
@@ -32,18 +32,18 @@
     bootstrap, an upload, a run, and a cleanup.
 - **Background:**
   - Each poll of a Boat output read runs two helper calls
-    (`terminal_output.rs:56-110`). First, the identity helper resolves the
+    (`terminal_output.rs:59-113`). First, the identity helper resolves the
     record under the shared storage lock. The lock ends when that helper
     exits. Then a separate `read` attempt exports the transcript through the
-    generic file export, without the storage lock (`transcript.rs:19-45`).
+    generic file export, without the storage lock (`transcript.rs:13-39`).
   - When the export finds no transcript and the record is `Ready`, the read
     polls again. Any other state returns `NotFound(Terminal)`. At the end of
     the wait, it returns empty bytes with the state `Ready` and `total_size`
-    equal to the caller's offset (`terminal_output.rs:88-105`).
+    equal to the caller's offset (`terminal_output.rs:91-108`).
   - This copies the E2B rule that a missing transcript means "no output
     yet". On Boat, that rule has no valid case. The supervisor creates the
     transcript before it publishes the record
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:155-177`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal.py:155-177`).
     Only restored cleanup removes it. Boat has no terminals without a record
     (`docs/boat-runtime.md:163-164`).
   - The interface defines `total_size` as "Provider-log size observed by the
@@ -63,13 +63,13 @@
     `TimeoutError` is one of them (`terminal_control.py:205-208`).
   - The loader also maps every other exception, such as the `ValueError` of
     an invalid record, to exit 49
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/loader.py:95-100`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:100-105`).
   - The Rust identity read maps exits 46 and 49 to the internal error "Boat
     terminal identity record is invalid or conflicts"
-    (`terminal_record.rs:74`, `:111-113`). Input maps them to "Boat terminal
-    input was refused" (`crates/sandbox-boat/src/runtime/configured/terminals.rs:165-167`).
+    (`terminal_record.rs:76`, `:81-83`). Input maps them to "Boat terminal
+    input was refused" (`crates/sandbox-boat/src/runtime/configured/terminals.rs:164-166`).
     Close maps every exit except 0 and 44 to "Boat terminal close could not
-    confirm the selector" (`crates/sandbox-boat/src/backend/terminal_operations.rs:86-96`).
+    confirm the selector" (`crates/sandbox-boat/src/backend/terminal_operations.rs:81-92`).
 - **Problem:**
   - Restored cleanup can remove the storage between the two helper calls of
     one poll. A zero-wait read then returns `Ok` with the state `Ready` and
@@ -96,13 +96,49 @@
   - **C.** Resolve the identity and open the transcript descriptor under one
     storage lock, in one combined helper. Export from that descriptor within
     the read deadline. Effort: Medium.
-    - Keep the `ReadResult` format and the chunk staging. Export through a
-      shared exporter in `files.py`, so that the shared verified chunk reader
-      `read_verified_chunks` (`crates/sandbox-boat/src/trusted_runtime/staged.rs`)
-      still checks the result.
+    - Keep the `ReadResult` format
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/staged.rs:28-113`)
+      and the chunk staging. Export through a shared exporter in `files.py`,
+      so that the shared verified chunk reader `read_verified_chunks`
+      (`crates/sandbox-boat/src/trusted_runtime/staged.rs:19-40`) still checks
+      the result.
+    - If option F of
+      `plans/follow-ups/image-scrub-removes-export-chunks-before-download.md`
+      lands first, the combined helper streams its bytes in the same way.
+      Then the chunk staging and `read_verified_chunks` go.
+    - Do not publish the root-owned `finished` marker before the adapter has
+      downloaded the chunks of the combined helper. The image staging step
+      removes an attempt that has a valid marker and no write fence
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`),
+      so a scrub could then remove the chunks before the download. Follow the
+      fix of `plans/follow-ups/image-scrub-removes-export-chunks-before-download.md`,
+      which covers the same race for the `read` action today. The chunks must
+      still leave staging after the read. A failure to save the marker must
+      not change the exit status of the action, as in `dispatch()`.
+      - Today `dispatch()` writes the marker in one best-effort completion
+        step
+        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:94-122`).
+        A read is marked whenever its action ends, also on an error, so the
+        marker exists before the adapter downloads the chunks (`:99-101`,
+        `:119-122`). A write is marked only when the shared writer exits 0,
+        and a reconciliation only when the reconciler exits 0 or 51
+        (`:104-110`). A failure to save the marker (`OSError` or
+        `ValueError`) does not change the exit status. The test
+        `completion_record_failures_preserve_committed_and_missing_file_results`
+        (`crates/sandbox-runtime-assets/tests/trusted_runtime/file_tests.rs:33-63`)
+        covers it.
+      - The transcript export runs the same `read` action
+        (`transcript.rs:47`), so it has the same race today.
+      - The tests
+        `image_staging_cleanup_removes_completed_file_reads_without_clean`
+        and `image_staging_cleanup_removes_completed_file_write_without_clean`
+        (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:119-143`,
+        `:145-161`) cover the removal of completed reads and writes.
     - Reuse the identity functions of `terminal_identity.py` and
-      `terminal_record::decode`, so that reads and inspection keep one
-      identity resolution, as the contract requires
+      `terminal_record::decode`
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/terminal_record.rs:67-106`),
+      so that reads and inspection keep one identity resolution, as the
+      contract requires
       (`docs/sandbox-terminal-screen-contract.md:62-63`). Reads then keep the
       capture outcome.
     - C halves the helper calls of each poll.
@@ -117,7 +153,7 @@
     fault.
     - Catch only the lock timeout. The supervisor wait of close also raises
       a plain `TimeoutError` (`terminal_storage.py:51`,
-      `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:184`).
+      `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:184`).
   - Each option needs its regression test. In the fake server, keep the
     record and remove only the transcript from `runtime.files`. A zero-wait
     read must then not return `Ready`. Today it returns `Ok`, `Ready`, and
@@ -156,7 +192,7 @@
     changes those drive steps. Neither item waits for the other.
   - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same code.
     That item copies the drop guard of the transcript export
-    (`transcript.rs:38`), and option C here replaces that export. Keep the
+    (`transcript.rs:32`), and option C here replaces that export. Keep the
     guard in the combined helper.
   - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`: the
     lock timeout becomes one more cause of `BackendUnavailable`. That item
@@ -164,9 +200,6 @@
   - `plans/follow-ups/e2b-terminal-read-reports-removed-transcript.md`: the
     same problem in the E2B read. The fixes are separate, because E2B has no
     storage lock. Neither item waits for the other.
-  - `plans/follow-ups/boat-file-staging-lacks-completion-record.md`: the same
-    `read` export. Its options A and B add a `finished` marker to that
-    export. The combined helper of option C here must keep that marker.
   - `plans/follow-ups/boat-terminal-harness-uses-wall-time.md`: the
     fake-server regression test of this item runs in that harness. Under its
     option C, the test runs on virtual time.
@@ -185,6 +218,17 @@
       becomes `BackendUnavailable` too.
     - Option A there also releases the storage lock before the close waits.
       Neither item waits for the other.
+  - `plans/follow-ups/trusted-helpers-lack-one-directory-api.md`: the same
+    walk, `terminal_path_parent`. That item gives the trusted helpers one
+    directory API. If it lands first, the combined helper of option C here
+    opens terminal storage through that API, with the root rule of terminal
+    storage. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-removes-export-chunks-before-download.md`:
+    the same export. The combined helper of option C here must follow its
+    fix, so that a scrub cannot remove the chunks before the download. If
+    its option F lands first, the combined helper streams its bytes, and the
+    chunk staging and `read_verified_chunks` go. Neither item waits for the
+    other.
 - **Recommendation:** C. One shared lock covers the record, the selector,
   and the transcript open, so no interleaving can mix two storage states. It
   also halves the helper calls of each poll.

@@ -1,18 +1,12 @@
 //! Reads a trusted transcript through the existing protected file export.
 
 use sandbox_interface::{BackendFileContent, Error, FILE_TRANSFER_MAX_BYTES, ResourceKind, Result};
+use sandbox_runtime_assets::trusted_runtime::{exit_codes, manifest::Manifest};
 use tokio::time::{Instant, timeout_at};
 
-use crate::{
-    runtime::client::decode,
-    trusted_runtime::{
-        attempt::Attempt,
-        manifest::Manifest,
-        staged::{ReadResult, read_verified_chunks},
-    },
-};
+use crate::trusted_runtime::{attempt::Attempt, layout::LAYOUT, staged::read_verified_chunks};
 
-use super::{TERMINAL_STORAGE, TerminalAccess};
+use super::TerminalAccess;
 
 impl TerminalAccess {
     /// Exports ranges through protected chunks, with their original size and digest.
@@ -27,7 +21,7 @@ impl TerminalAccess {
         let attempt = self
             .prepare(
                 Manifest::Read {
-                    root: TERMINAL_STORAGE.to_owned(),
+                    root: LAYOUT.terminal_storage_path(),
                     path: name,
                     offset,
                     max_bytes: maximum,
@@ -57,24 +51,20 @@ impl TerminalAccess {
         };
         match output.exit_code {
             Some(0) => {}
-            Some(44) if output.stdout.is_empty() => {
+            Some(exit_codes::NOT_FOUND) if output.stdout.is_empty() => {
                 return Err(Error::NotFound {
                     resource: ResourceKind::File,
                 });
             }
-            Some(46) => return Err(Error::FileNotRegular),
-            Some(47) => {
+            Some(exit_codes::NOT_REGULAR) => return Err(Error::FileNotRegular),
+            Some(exit_codes::TOO_LARGE) => {
                 return Err(Error::FileTooLarge {
                     limit: FILE_TRANSFER_MAX_BYTES,
                 });
             }
             _ => return Err(self.unavailable()),
         }
-        let result: ReadResult = match decode(output.stdout.as_bytes()) {
-            Ok(result) => result,
-            Err(_) => return Err(self.unavailable()),
-        };
-        match read_verified_chunks(attempt, result, offset, maximum).await {
+        match read_verified_chunks(attempt, &output.stdout, offset, maximum).await {
             Ok(content) => Ok(content),
             Err(_) => Err(self.unavailable()),
         }

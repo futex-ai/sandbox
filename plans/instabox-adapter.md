@@ -565,13 +565,18 @@ Depends on: 1
 Move Boat's provider-neutral helpers and codecs into `sandbox-runtime-assets`
 with no Boat behaviour change.
 
-- [ ] Move the helpers and the wire codecs. Make paths, names, and schema IDs
+- [x] Move the helpers and the wire codecs. Make paths, names, and schema IDs
       parameters. Keep `image_token.py` and other Boat-only steps in Boat.
-- [ ] Keep every Boat test and real-account fixture passing. Move the tests
+      Branch: `calummoore/instabox-shared-helpers-and-fixes-n11o`.
+- [x] Keep every Boat test and real-account fixture passing. Move the tests
       that belong to the moved helpers.
-- [ ] Update the assets README and the Boat docs that name helper paths.
-- [ ] Point the open Boat follow-up items at the moved files.
-- [ ] Run the Boat live suite once with the `boat_read_write` secret.
+      Branch: `calummoore/instabox-shared-helpers-and-fixes-n11o`.
+- [x] Update the assets README and the Boat docs that name helper paths.
+      Branch: `calummoore/instabox-shared-helpers-and-fixes-n11o`.
+- [x] Point the open Boat follow-up items at the moved files.
+      Branch: `calummoore/instabox-shared-helpers-and-fixes-n11o`.
+- [x] Run the Boat live suite once with the `boat_read_write` secret.
+      Branch: `calummoore/instabox-shared-helpers-and-fixes-n11o`.
 
 ## Milestone 3: Fix the inherited High helper defects
 
@@ -579,12 +584,15 @@ Depends on: 2
 
 Fix the three High defects once, in the shared helpers.
 
-- [ ] Fix `boat-file-staging-lacks-completion-record`, with a real-account
+- [x] Fix `boat-file-staging-lacks-completion-record`, with a real-account
       test. Delete its follow-up item.
-- [ ] Fix `boat-recorder-end-check-misses-staged-output`, with a test. Delete
+      Branch: `calummoore/instabox-shared-helpers-and-fixes-n11o`.
+- [x] Fix `boat-recorder-end-check-misses-staged-output`, with a test. Delete
       its follow-up item.
-- [ ] Fix `boat-scrub-misses-subordinate-id-processes`, with a test. Delete
+      Branch: `calummoore/instabox-shared-helpers-and-fixes-n11o`.
+- [x] Fix `boat-scrub-misses-subordinate-id-processes`, with a test. Delete
       its follow-up item.
+      Branch: `calummoore/instabox-shared-helpers-and-fixes-n11o`.
 
 ## Milestone 4: Crate, client, and fake server
 

@@ -5,7 +5,6 @@ pub(crate) mod collected;
 pub(crate) mod execution;
 mod framing;
 mod launch;
-mod lines;
 mod reader;
 mod settings;
 mod stream;

@@ -8,6 +8,7 @@ use std::{
 use async_trait::async_trait;
 use futures_util::poll;
 use sandbox_interface::{BackendOutputRequest, Error, ProviderRef, Result, SandboxTerminals};
+use sandbox_runtime_assets::trusted_runtime::staged::digest;
 use serde_json::json;
 use tokio::time::{self, Instant};
 use unimock::{MockFn, Unimock, matching};
@@ -20,11 +21,10 @@ use crate::{
         api::{BoatRuntimeApiMock, HelperOutput},
         configured::{
             BoatTrustedRuntime,
-            terminals::{BoatTerminalRuntime, TERMINAL_STORAGE, TerminalAccess},
+            terminals::{BoatTerminalRuntime, TerminalAccess},
         },
         control_support::mock_origin,
     },
-    trusted_runtime::staged::digest,
 };
 
 const SANDBOX: &str = "bx_abcdefgh";
@@ -229,7 +229,7 @@ fn request(wait: Duration) -> BackendOutputRequest {
     BackendOutputRequest {
         sandbox_provider_ref: ProviderRef::new(SANDBOX),
         terminal_provider_ref: ProviderRef::new(format!("boat-pty-v1:{ID}:42:12345:{BOOT}")),
-        provider_log_path: format!("{TERMINAL_STORAGE}/{ID}.log"),
+        provider_log_path: format!("/var/lib/sandbox-boat/terminals/{ID}.log"),
         offset: 0,
         max_bytes: 8192,
         provider_log_limit: 8192,

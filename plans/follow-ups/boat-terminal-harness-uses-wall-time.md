@@ -31,11 +31,11 @@
 - **Background:**
   - Boat terminal operations decide by these budgets:
     - the 30-second command budget
-      (`crates/sandbox-boat/src/backend/terminals.rs:29`)
+      (`crates/sandbox-boat/src/backend/terminals.rs:31`)
     - the 10-second identity-read limit
-      (`crates/sandbox-boat/src/backend/terminal_record.rs:19`)
+      (`crates/sandbox-boat/src/backend/terminal_record.rs:15`)
     - the 5-second read allowance and the 100-millisecond return reserve
-      (`crates/sandbox-boat/src/backend/terminal_output.rs:21-22`)
+      (`crates/sandbox-boat/src/backend/terminal_output.rs:20-21`)
     - the 3-second termination reserve
       (`crates/sandbox-boat/src/runtime/configured/terminals.rs:29`)
   - The review of 2026-11-29 found two HTTPS output tests whose result
@@ -46,18 +46,24 @@
   - Commit `0481d53` of 2026-11-29 applied the in-crate option of the
     finding check. It replaced both tests with paused-clock unit tests in
     `crates/sandbox-boat/src/backend/_tests_/terminal_output_tests.rs`.
-  - One budget check stays in the harness. The case
-    `terminal_identity_checks_the_record_during_reads_and_inspection`
-    (`crates/sandbox-boat/tests/boat_control/terminal_state_tests.rs:23-115`)
-    asserts at `:113` that the identity helper gets a `timeoutSeconds` value
-    from 1 to 7. That window is the 10-second identity limit less the
-    3-second reserve, measured on real time.
-  - The terminal harness still runs 16 cases in
-    `crates/sandbox-boat/tests/boat_control/terminal_input_tests.rs`,
-    `terminal_lifecycle_tests.rs`, `terminal_output_tests.rs`, and
-    `terminal_state_tests.rs`. Each runs under `#[tokio::test]` with real time
-    and a 30-second outer timeout (`terminal_fixture.rs:64`, `:76`). The fake
-    server answers over real TLS sockets (`fixture.rs:28-60`).
+  - Two budget checks stay in the harness:
+    - The case
+      `terminal_identity_checks_the_record_during_reads_and_inspection`
+      (`crates/sandbox-boat/tests/boat_control/terminal_state_tests.rs:23-115`)
+      asserts at `:113` that the identity helper gets a `timeoutSeconds`
+      value from 1 to 7. That window is the 10-second identity limit less the
+      3-second reserve, measured on real time.
+    - The fake terminal route checks the input budget on every input call.
+      The budget must be at most 27,000 milliseconds and less than the
+      `timeoutSeconds` of the call
+      (`crates/sandbox-boat/tests/boat_control/support/terminal_routes.rs:80-83`).
+  - The terminal harness still runs 19 `terminal_test!` cases in five files:
+    `crates/sandbox-boat/tests/boat_control/terminal_capture_tests.rs` (lines
+    14, 25, and 64), `terminal_input_tests.rs`, `terminal_lifecycle_tests.rs`,
+    `terminal_output_tests.rs`, and `terminal_state_tests.rs`. Each runs
+    under `#[tokio::test]` with real time and a 30-second outer timeout
+    (`terminal_fixture.rs:64`, `:76`). The fake server answers over real TLS
+    sockets (`fixture.rs:28-60`).
   - Commit `0481d53` also added `BoatSandboxBackend::with_trusted_runtime`
     (`crates/sandbox-boat/src/backend/configured.rs:48-62`) and removed the
     child-process `SSL_CERT_FILE` re-exec. `BoatSandboxBackend::new`
@@ -66,8 +72,9 @@
   - The resumable tests already do this: `with_virtual_time_and_idle_timeout`
     builds a terminal-capable backend over the clock keeper
     (`resumable_fixture.rs:45-57`).
-- **Problem:** The terminal harness runs on real time. Its one budget check
-  accepts a 7-second window. A new budget check there can pass or fail by
+- **Problem:** The terminal harness runs on real time. Its identity budget
+  check accepts a 7-second window, and its input budget check reads a budget
+  that real time shortens. A new budget check there can pass or fail by
   machine speed, as the two removed tests did.
 - **Impact if no action:** A future terminal test can flake on a slow CI
   host, or pass while its budget logic is wrong.
@@ -92,7 +99,7 @@
       that the production path keeps its terminal coverage.
     - With virtual time, the case at `terminal_state_tests.rs:113` can
       assert one exact `timeoutSeconds` value instead of a window.
-    - Cost: a change to the terminal fixture and a check of each of the 16
+    - Cost: a change to the terminal fixture and a check of each of the 19
       cases. Each new harness case adds to that check.
 - **Left out:**
   - Raise the waits or the timeouts of the tests: it raises a test time

@@ -7,11 +7,11 @@
   `calummoore/boat-parity-lifecycle-and-images-sdai`, pull request #21. It
   holds the wider fixes B of review findings 19 and 21. The final call of
   2026-11-28 joined them into one follow-up with a fuller fixture.
-- **Location:** `crates/sandbox-boat/src/trusted_runtime/helpers/image_scrub.py:8-12`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/image_scrub.py:71-83`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/image_scrub.py:92-110`,
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:8-12`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:71-83`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:92-109`,
   `crates/sandbox-e2b/src/backend/image_realization.rs:63-69`,
-  `crates/sandbox-runtime-assets/src/lib.rs:1-8`.
+  `crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:11-26`.
 - **Reason:** The review fixed the Boat copy directly, and this wider fix
   changes the E2B scrub and the shared assets crate.
 
@@ -42,11 +42,26 @@
     `image_scrub.py:71-83` runs as the workload after the workload stop. It
     removes the temporary entries and skips dot names. It checks the
     credential files with `os.path.exists`, and then it cleans caches.
+  - Since 1 December 2026, the workload stop before `image_clean_workload`
+    also selects each process in a user namespace that the workload owns,
+    signals it through its pidfd, and confirms its exit
+    (`image_namespace_owned_by`,
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_processes.py:38-55`,
+    `:100-103`). It walks the owner chain with the `NS_GET_OWNER_UID` and
+    `NS_GET_PARENT` requests. The test
+    `image_quiesce_confirms_exit_in_a_workload_owned_user_namespace`
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_tests.rs:61-71`)
+    covers it.
+    - That change did not change the temporary-entry rule. Files that a
+      subordinate ID owns still stay, because `image_clean_workload` removes
+      only the temporary entries that the workload UID owns
+      (`image_scrub.py:71-79`). A later change of that rule for subordinate
+      IDs belongs in the shared asset of option B.
   - `image_credential_environment` at `image_scrub.py:92-95` fails on a
     nonempty listed variable. `image_scrub` applies it to each live workload
-    process at `image_scrub.py:105-110`. It runs as root and reads
+    process at `image_scrub.py:104-109`. It runs as root and reads
     `/proc/<pid>/environ`, because each Boat scrub step runs as root, at
-    `crates/sandbox-boat/src/backend/image_scrub.rs:71-74`.
+    `crates/sandbox-boat/src/backend/image_scrub.rs:60-63`.
   - So both copies use the same names and the same nonempty test, but they
     read different environments. Boat workload processes start with a
     fresh environment, at `docs/boat-adapter.md:126-128`.
@@ -57,21 +72,34 @@
     fixed all three in Boat.
   - E2B tests assert only the script text, for example `! -name '.*'`, at
     `crates/sandbox-e2b/src/backend/_tests_/image_realization_tests.rs:126-133`.
-  - Boat runs real-UID fixtures in
-    `crates/sandbox-boat/tests/trusted_runtime/image_process_fixture.py`.
-    The temporary cases are in `scrub_helpers` at lines 187-225. The
+  - The real-UID fixtures of the Python rules run in the `trusted_runtime`
+    test target of `sandbox-runtime-assets`, in
+    `crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py`.
+    The temporary cases are in `scrub_helpers` at lines 203-241. The
     credential cases are in `scrub_credentials`, `empty_credential`, and
-    `credential_links`, from line 271.
-  - `sandbox-runtime-assets` shares the file writer and the reconciler
-    today, at `crates/sandbox-runtime-assets/src/lib.rs:5-8`. Its README at
-    `crates/sandbox-runtime-assets/README.md` lists only these two assets.
-    It says: "Keep helper invocation arguments and exit codes stable when
-    extracting assets. Provider-specific changes belong in the owning
-    adapter."
+    `credential_links`, from line 287.
+  - `sandbox-runtime-assets` shares the file writer and the reconciler, at
+    `crates/sandbox-runtime-assets/src/lib.rs:7-10`. Since 1 December 2026,
+    it also holds the module `trusted_runtime` (`lib.rs:5`): the Python
+    helpers that Boat runs, under
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/`, and their
+    Rust codecs. So the Python copy of both rules, in `image_scrub.py`, is
+    already in this crate, but E2B does not run it. The README at
+    `crates/sandbox-runtime-assets/README.md` lists the trusted helpers,
+    their codecs, the writer, and the reconciler. It says: "Do not write the
+    path or name of one adapter into a helper." It also says: "E2B passes
+    its own arguments to the writer and the reconciler, so a change to their
+    arguments or exit codes also needs an E2B change."
   - The verified transport call of 2026-11-04 says: "Share unchanged file
     assets through `sandbox-runtime-assets`." A design call of 2026-11-28
     read it as "only unchanged assets are shared", so the Boat terminal code
-    stayed a Boat copy.
+    stayed a Boat copy at that time.
+  - A decision of 1 December 2026 for the InstaBox adapter moved Boat's
+    provider-neutral trusted helpers and their wire codecs into
+    `sandbox-runtime-assets`. Paths, names, and schema IDs became
+    parameters, and Boat keeps its Boat-only steps, such as
+    `image_token.py`. Its reason: copies drifted twice, and one copy keeps
+    fixes in step.
   - E2B already runs a trusted Python helper as the workload for cache
     cleanup, through `trusted_python::command_args`, at
     `crates/sandbox-e2b/src/backend/image_cache_cleanup.rs:12-26`.
@@ -105,19 +133,30 @@
       process, and Boat passes each live workload process, read as root.
       So neither provider changes what it checks.
     - The two adapters load Python helper source in different ways. Boat
-      joins its image helper files into one source,
-      `BoatSandboxBackend::IMAGE_HELPER_SOURCE`
-      (`crates/sandbox-boat/src/backend/image_scrub.rs:21-30`), and calls a
-      named entry. E2B runs one whole script with its arguments through
+      joins the image helper files into one source,
+      `BoatSandboxBackend::image_helper_source`
+      (`crates/sandbox-boat/src/backend/image_scrub.rs:27-30`), and calls a
+      named entry. That function adds Boat's `image_token.py` to the shared
+      image helper files that `image::helper_source` joins
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:11-26`).
+      E2B runs one whole script with its arguments through
       `trusted_python::command_args`, as the cache cleanup does
       (`crates/sandbox-e2b/src/backend/image_cache_cleanup.rs:16-26`). So the
       shared asset must define functions that Boat can join and call, and
       also run as a whole script with arguments for E2B.
-    - E2B keeps its behaviour, its phase errors, and its exit codes, as the
-      README of the assets crate requires. Both adapters run the asset
-      without change, so B fits the call of 2026-11-04.
-    - Add the new asset to the README of `sandbox-runtime-assets` and to
-      `crates/sandbox-runtime-assets/src/lib.rs`.
+    - E2B keeps its behaviour, its phase errors, and its exit codes. The
+      README of the assets crate says that a change to the arguments or exit
+      codes of an asset that E2B runs also needs an E2B change. Both
+      adapters run the asset without change, so B fits the call of
+      2026-11-04.
+    - Put the asset with the other image helpers in
+      `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/`, and add
+      it to the files that `image::helper_source` joins
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:11-26`).
+    - Update the README of `sandbox-runtime-assets`. It says that
+      `sandbox-e2b` uses only the atomic file writer and its reconciler
+      (`crates/sandbox-runtime-assets/README.md:9-11`). With B, E2B also runs
+      the new asset.
     - One fuller fixture runs the asset for both adapters. It holds a
       non-hidden and a hidden workload entry in each temporary directory, a
       non-hidden workload directory with a hidden child, and a
@@ -162,9 +201,16 @@
     `image_scrub.py`. Its option B moves the drive-helper stop into a shared
     module, and option B here moves the file rules into a shared asset. The
     changes do not conflict.
-  - `plans/follow-ups/boat-scrub-misses-subordinate-id-processes.md`: the
-    same temporary-entry rule. A change of that rule for subordinate IDs
-    belongs in the shared asset of option B here.
+  - `plans/follow-ups/trusted-helpers-lack-one-directory-api.md`: the same
+    walk, `image_directory`. That item gives the trusted helpers one
+    directory API. The shared asset of option B here runs as a whole script
+    for E2B, so it can use that API only if it carries it. Neither item
+    waits for the other.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: a weaker link,
+    the same kind of cause: a rule is copied for each provider. Its fix also
+    lets E2B run a shared asset, and both fixes make
+    `crates/sandbox-runtime-assets/README.md:9-11` false. Update that text
+    once if both land. Neither item waits for the other.
 - **Recommendation:** B. It removes the second copy and gives both providers
   one tested rule.
 - **Action:** fix after merge, apply B, because it changes the E2B scrub and
