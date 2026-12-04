@@ -6,19 +6,21 @@
 - **Added:** 2026-12-04, from branch `calummoore/instabox-terminals-4o56`,
   review round 1, finding 3 and its finding check. The branch applied the
   check's option D, and this item holds the wider fix B. The options keep
-  the letters of the finding and its check.
+  the letters of the finding and its check. Updated 2026-12-04, from the
+  same branch, after review round 2. File and function citations replace
+  the line numbers that a later fix of the branch moved. The item now links
+  the item on the mapping of a refused exec and the item on a read that
+  waits out a missing transcript.
 - **Location:** `crates/sandbox-instabox/src/transport/runtime.rs:79-88`
   (`RuntimeRequest` and its single `timeout`),
   `crates/sandbox-instabox/src/transport/runtime.rs:90-98` (`ExecBody`),
   `crates/sandbox-instabox/src/transport/runtime.rs:141-195`
   (`runtime_request` and `runtime_response`),
-  `crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs:82-105`
-  (`prepare_terminal_read`),
-  `crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs:150-160`
-  (`AbandonAttempt::clean`),
-  `crates/sandbox-instabox/src/terminal/attempt.rs:161-175`
-  (`execution_cutoff` and `bounded`),
-  `crates/sandbox-instabox/src/terminal/transcript.rs:19-122` (`read`,
+  `crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs`
+  (`Attempt::prepare_terminal_read` and `AbandonAttempt::clean`),
+  `crates/sandbox-instabox/src/terminal/attempt.rs` (`execution_cutoff`,
+  `bounded`, and `TerminalAccess::run_helper`),
+  `crates/sandbox-instabox/src/terminal/transcript.rs` (`read`,
   `read_range`, and `download`),
   `crates/sandbox-instabox/src/trusted_runtime/budget.rs:42-52`
   (`Budget::classify`),
@@ -57,7 +59,7 @@
     `HELPER_RETURN_RESERVE`, 100 milliseconds
     (`crates/sandbox-instabox/src/terminal/output.rs:14-15`, `:41-42`). So
     its execution cutoff is the wait end plus 1.9 seconds (`execution_cutoff`
-    in `crates/sandbox-instabox/src/terminal/attempt.rs:161-165`).
+    in `crates/sandbox-instabox/src/terminal/attempt.rs`).
   - The terminal contract says
     (`docs/sandbox-terminal-screen-contract.md:70-73`): "During bounded
     output polling, the identity helper receives an absolute completion
@@ -80,9 +82,12 @@
       `:153`). It also sends the same timeout, rounded up to whole seconds,
       as `timeoutSeconds` (`:171-173`).
     - `bounded(cutoff, ...)` stops the wait for the reply at the cutoff
-      (`crates/sandbox-instabox/src/terminal/attempt.rs:167-175`). The read
-      uses it for the helper exec and for each chunk download
-      (`crates/sandbox-instabox/src/terminal/transcript.rs:56`, `:111`).
+      (`bounded` in `crates/sandbox-instabox/src/terminal/attempt.rs`). The
+      read uses it for the helper exec, through the runner
+      `TerminalAccess::run_helper`, which it shares with
+      `TerminalAccess::helper`. It also uses it for each chunk download
+      (`read_range` and `download` in
+      `crates/sandbox-instabox/src/terminal/transcript.rs`).
     - `Attempt::run_prepared` checks the reply with `Budget::classify`
       (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:211-215`,
       `crates/sandbox-instabox/src/trusted_runtime/budget.rs:42-52`). A reply
@@ -90,7 +95,7 @@
       proven pre-start refusal.
   - The rounding shows in the test
     `terminal_output_reads_and_downloads_one_attempt_with_or_without_a_wait`
-    (`crates/sandbox-instabox/tests/instabox_control/terminal_output_tests.rs:67`).
+    (`crates/sandbox-instabox/tests/instabox_control/terminal_output_tests.rs`).
     A read without a wait sends `timeoutSeconds` 2 for an execution budget
     of 1.9 seconds. A read with a 30-second wait sends 32 for 31.9 seconds.
   - `prepare_terminal_read` computes the budget argument as the time left
@@ -114,7 +119,7 @@
     `terminal_output_stops_dispatch_at_the_execution_cutoff` (`:22`) shows
     that the read sends nothing after the cutoff.
   - After the download, the read runs `AbandonAttempt::clean`
-    (`crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs:150-160`).
+    (`crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs`).
     It runs `clean` until the earlier of the completion deadline and the
     2-second `CLEANUP_TIMEOUT` of `bounded_cleanup`
     (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:36`,
@@ -286,6 +291,21 @@
     adds a provider flag to the exec body of read-only calls, and B here
     computes the `timeoutSeconds` of the same body from the new execution
     limit. The changes do not conflict.
+  - `plans/follow-ups/instabox-exec-refusal-mapping-not-shared.md`: the same
+    code. Both items change the shared runner `TerminalAccess::run_helper`.
+    Option E there moves the mapping of a confirmed exec refusal into one
+    function next to `Budget::classify`, and it keeps `Budget::classify` as
+    it is. B here moves the deadline check of `Budget::classify` to the
+    reply limit. B must keep the rule that a confirmed refusal keeps its
+    cause after the deadline, because the mapping of E there depends on it.
+    Neither item waits for the other.
+  - `plans/follow-ups/instabox-terminal-read-waits-on-missing-transcript.md`:
+    a weaker link, the same read exec and the same wait. That item changes
+    how each poll of the wait judges a missing transcript, inside the helper
+    (`terminal_identity`). Option E here ends the same wait earlier, for
+    example with a smaller budget from `Attempt::prepare_terminal_read`,
+    which `terminal_arguments` turns into the cutoff of the wait. The
+    changes do not conflict. Neither item waits for the other.
 - **Recommendation:** B. It keeps the read budget and the provider's
   execution limit, and it lets the adapter take a finished helper's reply
   inside the return window.

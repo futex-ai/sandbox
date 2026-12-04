@@ -31,13 +31,16 @@ impl ExecResult {
         }
     }
 
+    /// Returns the exit code when the command exited without interruption.
+    pub(crate) fn confirmed_exit_code(&self) -> Option<i32> {
+        (!self.timed_out && self.signal.is_none() && !self.oom_killed).then_some(self.exit_code)
+    }
+
     /// Returns helper stdout only for a normal exit with no stderr or lost output.
     pub(crate) fn normal_stdout(&self) -> Option<&str> {
-        let normal = !self.timed_out
+        let normal = self.confirmed_exit_code().is_some()
             && !self.truncated
-            && self.signal.is_none()
             && !self.invalid_utf8
-            && !self.oom_killed
             && self.stderr.is_empty();
         normal.then_some(self.stdout.as_str())
     }

@@ -97,6 +97,16 @@ pub(crate) fn gate_count(captured: &[CapturedRequest]) -> usize {
         .count()
 }
 
+/// Finds file downloads and their positions in the captured request sequence.
+pub(crate) fn download_requests(
+    captured: &[CapturedRequest],
+) -> impl Iterator<Item = (usize, &CapturedRequest)> {
+    captured
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.method == "GET" && row.path.contains("/files/content?"))
+}
+
 pub(crate) fn terminal_inputs(captured: &[CapturedRequest]) -> Vec<&CapturedRequest> {
     captured
         .iter()

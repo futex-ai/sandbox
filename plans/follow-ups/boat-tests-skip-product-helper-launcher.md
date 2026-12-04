@@ -38,7 +38,8 @@
       `crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:24-25` call
       them with the InstaBox layout on every attempt.
     - Only InstaBox calls `command::terminal_launch_detached`
-      (`crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs:44`).
+      (`Attempt::prepare_terminal_launch` in
+      `crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs`).
   - **Real-UID tests:** the tests under
     `crates/sandbox-runtime-assets/tests/trusted_runtime/` that run the
     trusted helpers as root and as real accounts through passwordless `sudo`.

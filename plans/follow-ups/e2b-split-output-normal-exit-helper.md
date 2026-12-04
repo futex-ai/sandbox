@@ -117,6 +117,11 @@
     resize codec, whose `classify` takes the normal exit status as
     `normal_exit`. The method of option B here can give that value. Neither
     item waits for the other.
+  - `plans/follow-ups/instabox-exec-result-exit-code-public.md`: the same
+    class in InstaBox. Its callers read the raw exit code of an exec result
+    next to their own checks for a confirmed exit. Its option C matches
+    option C here. The adapters have separate types, so the fixes are
+    separate. Neither item waits for the other.
 - **Recommendation:** B. It gives the rule one home with a small change, and
   it keeps every result. C best protects the code, but it changes a public
   type on `origin/main`.

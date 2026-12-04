@@ -3,7 +3,6 @@
 use std::time::Duration;
 
 use sandbox_interface::FILE_TRANSFER_MAX_BYTES;
-use serde::Deserialize;
 use tokio::time::{Instant, timeout_at};
 
 use super::{
@@ -20,16 +19,6 @@ pub(crate) enum LaunchResult {
     Forked,
     /// The launcher exited with a nonzero status before forking.
     NotStarted,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LaunchFailure {
-    exit_code: i32,
-    timed_out: bool,
-    signal: Option<String>,
-    #[serde(default)]
-    oom_killed: bool,
 }
 
 impl Attempt {
@@ -66,13 +55,9 @@ impl Attempt {
         if output.succeeded() {
             return self.classify(Ok(LaunchResult::Forked));
         }
-        // A launcher failure can write to stderr before setsid forks.
-        if let Ok(failure) = serde_json::from_slice::<LaunchFailure>(&bytes)
-            && failure.exit_code != 0
-            && !failure.timed_out
-            && failure.signal.is_none()
-            && !failure.oom_killed
-        {
+        // The launcher redirects its streams to /dev/null, so reply output comes from the login
+        // profile. A confirmed nonzero exit proves the launch ended before setsid forked.
+        if output.confirmed_exit_code().is_some_and(|code| code != 0) {
             return Ok(LaunchResult::NotStarted);
         }
         Err(StepError::Failed(Error::InvalidResponse))

@@ -105,14 +105,14 @@
       caller's initial working directory, and the tag prefix.
     - A launch disarms the guard before the launch exec, because a supervisor
       that starts late still needs the bundle (`TerminalAccess::launch` in
-      `crates/sandbox-instabox/src/terminal/attempt.rs:124-154`). Before the
+      `crates/sandbox-instabox/src/terminal/attempt.rs`). Before the
       exec, it runs `clean` when it cannot build the launch request. After
       the exec, it runs `clean` only after a proven pre-start refusal of the
       exec, or after a normal nonzero exit of the launcher, which proves that
       no supervisor started. After a lost, timed-out, signaled, or
       OOM-killed reply, an exit 0 with output on stderr, or another unclear
       launch reply, it keeps the bundle and returns `BackendUnavailable`
-      (`:140-152`).
+      (the match on the launch result in `TerminalAccess::launch`).
     - A supervisor that starts removes its own attempt staging after it
       publishes its record, or after it fails to publish it. Its
       `terminal_supervise` calls `clean_attempt` for that
@@ -490,6 +490,15 @@
     weaker link, the same file, `crates/sandbox-instabox/src/files/read.rs`.
     E changes the cleanup of a dropped read, and option B of that item sends
     a flag on the requests of the read. The changes do not conflict.
+  - `plans/follow-ups/instabox-exec-refusal-mapping-not-shared.md`: the same
+    code. Its option E gives every InstaBox exec call site one mapping of a
+    confirmed refusal, the writer included. The dispatch step of option E
+    here must keep the results by cause of the writer. Build that step on the
+    mapping if the mapping lands first. Neither item waits for the other.
+  - `plans/follow-ups/instabox-exec-result-exit-code-public.md`: a weaker
+    link, the same launch cleanup decision. Its option D keeps the staging of
+    a nonzero launch reply with output, which the reclaim of option C here
+    then removes. Neither item waits for the other.
 - **Recommendation:** G. E closes drops and refused steps for every route
   while the adapter runs. C covers what E cannot: an adapter loss, refused
   cleanup calls, a workload that starts after the grace, and a terminal

@@ -49,13 +49,13 @@ async fn read_range(
     wait_end: Instant,
     cutoff: Instant,
 ) -> Result<(TerminalState, BackendFileContent)> {
-    let Ok(command) = attempt.prepare_terminal_read(request.offset, request.max_bytes, wait_end)
-    else {
-        return Err(access.unavailable());
-    };
-    let Ok(output) = bounded(cutoff, attempt.run_prepared(command)).await else {
-        return Err(access.unavailable());
-    };
+    let output = access
+        .run_helper(cutoff, async {
+            let command =
+                attempt.prepare_terminal_read(request.offset, request.max_bytes, wait_end)?;
+            attempt.run_prepared(command).await
+        })
+        .await?;
     let Some(stdout) = output.normal_stdout() else {
         return Err(access.unavailable());
     };

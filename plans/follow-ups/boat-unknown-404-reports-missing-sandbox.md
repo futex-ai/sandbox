@@ -182,6 +182,13 @@
     `control/acknowledgment.rs` and the decode of the snapshot replies,
     and option B here changes the other functions of that file and the
     inventory list call. The changes do not conflict.
+  - `plans/follow-ups/instabox-exec-refusal-mapping-not-shared.md`: the same
+    risk on InstaBox, a 404 read as a missing sandbox. Its option E gives
+    `NotFound` for the sandbox for every confirmed exec refusal with a 404,
+    whatever its error code, in every InstaBox runtime call. The exec path
+    `/v1/machines/{id}/exec` names only the machine, as the Boat routes do
+    that keep `Sandbox` under option B here. The adapters have separate
+    mappings, so the fixes are separate. Neither item waits for the other.
 - **Recommendation:** B. It removes the default that caused the stop-record
   defect and the capacity defect, with no public API change. C protects the
   codebase best, but it needs the user.

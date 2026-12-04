@@ -1,4 +1,4 @@
-# Terminal reads resolve identity and transcript separately
+# Boat terminal reads resolve identity and transcript separately
 
 - **Severity:** Medium. **Likelihood:** Common. **Effort:** Medium. **Confidence:** Medium. **Harder later:** No.
 - **Kind:** Fix after merge.
@@ -12,18 +12,29 @@
   that the finding check of finding 2 of review round 1 of that branch
   found, because option C here fixes both. Its option A is now part of
   options A and B here, its option B is option D, its option C is option C,
-  and its option D is option E.
+  and its option D is option E. Updated again on 2026-12-04, from the same
+  branch, after review round 2 of that branch. Option C now keeps the Boat
+  mapping of a refused exec. The item now links the InstaBox items on the
+  lock timeout and on a missing transcript. Updated a third time on
+  2026-12-04, from the same branch. The storage-lock timeout part moved to
+  `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md`, which
+  owns the shared fix for both adapters, by an orchestrator call of that day.
+  Option C now names the Boat steps that skip `TerminalAccess::step_error`.
 - **Location:** `crates/sandbox-boat/src/backend/terminal_output.rs:48-68`,
   `crates/sandbox-boat/src/backend/terminal_output.rs:99`,
   `crates/sandbox-boat/src/backend/terminal_record.rs:45-57`,
   `crates/sandbox-boat/src/backend/terminal_record.rs:76`,
   `crates/sandbox-boat/src/runtime/configured/terminals.rs:75-87`,
+  `crates/sandbox-boat/src/runtime/configured/terminals.rs:228-235`
+  (`TerminalAccess::step_error`),
   `crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:13-39`,
   `crates/sandbox-boat/src/trusted_runtime/attempt.rs:131-146`,
   `crates/sandbox-boat/src/backend/_tests_/terminal_output_tests.rs`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:46`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:229-240`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:79`.
+  `crates/sandbox-boat/tests/boat_control/terminal_state_tests.rs`
+  (`terminal_provider_absence_during_identity_is_not_record_absence`),
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:180-204`
+  (`terminal_identity`, the read form),
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:79-102`.
 - **Reason:** The fix changes the Boat read path outside the branches that
   found these problems, and the private helper protocol keeps it as cheap
   later.
@@ -73,25 +84,11 @@
     contract says that inspection and output reads share the same
     record-aware identity resolution
     (`docs/sandbox-terminal-screen-contract.md:62-63`).
-  - Restored cleanup holds the exclusive storage lock through all its steps
-    (`terminal_cleanup.py:79-105`). It stops the supervisors, removes the
-    storage, unmounts the drive, stops the drive helpers, and removes the
-    drive directory. The drive-helper stop alone can poll for about 4
-    seconds.
-  - A helper that cannot take the storage lock within 2 seconds raises
-    `TimeoutError` (`terminal_storage.py:46-56`).
-  - `terminal_dispatch` maps `FileNotFoundError` to exit 44. It maps every
-    other `OSError` except `ELOOP` and `ENOTDIR` to exit 49, and the lock
-    `TimeoutError` is one of them (`terminal_control.py:237-240`).
-  - The loader also maps every other exception, such as the `ValueError` of
-    an invalid record, to exit 49
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:140-145`).
-  - The Rust identity read maps exits 46 and 49 to the internal error "Boat
-    terminal identity record is invalid or conflicts"
-    (`terminal_record.rs:76`, `:81-83`). Input maps them to "Boat terminal
-    input was refused" (`crates/sandbox-boat/src/runtime/configured/terminals.rs:164-166`).
-    Close maps every exit except 0 and 44 to "Boat terminal close could not
-    confirm the selector" (`crates/sandbox-boat/src/backend/terminal_operations.rs:81-92`).
+  - Restored cleanup removes the whole terminal storage while it holds the
+    exclusive storage lock (`terminal_cleanup.py:79-102`). The identity
+    helper of a poll holds the shared lock only while it runs, and the
+    transcript export takes no lock. So restored cleanup can run between the
+    two helper calls of one poll.
   - The budget of an output read:
     - Its completion deadline is the wait end plus 4.9 seconds:
       `READ_ALLOWANCE`, 5 seconds, less `HELPER_RETURN_RESERVE`, 100
@@ -134,10 +131,10 @@
       Their mocked helpers take no time: the test
       `terminal_output_runs_helpers_just_before_the_reserve_cutoff` spends
       1,899 milliseconds in the access and still succeeds.
-  - The likelihood is Common. The first two problems below need restored
-    cleanup during a call, which is rare. The third problem meets normal
-    use: every read without a wait, and the last poll of every read with a
-    wait, must fit the requests above before the wait end plus 1.9 seconds.
+  - The likelihood is Common. The first problem below needs restored cleanup
+    during a call, which is rare. The second problem meets normal use: every
+    read without a wait, and the last poll of every read with a wait, must
+    fit the requests above before the wait end plus 1.9 seconds.
     So one slow request, such as a cleanup near its 2-second limit, can fail
     a normal read.
   - The shared identity helper has a read form. The InstaBox output read
@@ -158,17 +155,17 @@
       `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:31-52`).
     - A record without its transcript ends with exit 44 and empty stdout.
     - The read form runs through `terminal_dispatch`, not `dispatch()`, so it
-      publishes no `finished` marker. A storage-lock timeout still exits 49
-      there.
+      publishes no `finished` marker.
     - The real-UID test `terminal_read_retains_the_log_opened_before_unlock`
-      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_wait_tests.rs:74`)
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_wait_tests.rs`)
       replaces the transcript as soon as the helper releases the lock. The
       read still exports the bytes of the transcript that it opened under the
-      lock. Its check `assert_read` (`:180-211`) also proves that a read
-      leaves no `finished` marker.
+      lock. Its check `assert_read`, in the same file, also proves that a
+      read leaves no `finished` marker.
     - The InstaBox caller is `crates/sandbox-instabox/src/terminal/transcript.rs`.
       It clamps the offset to 256 MiB before it builds the argument
-      (`crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs:91`).
+      (`Attempt::prepare_terminal_read` in
+      `crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs`).
       It downloads and verifies the chunks in the same attempt, and it cleans
       that attempt once, after the download.
     - Boat sends no argument today. Its runner `Attempt::run` adds an
@@ -179,9 +176,6 @@
     one poll. A zero-wait read then returns `Ok` with the state `Ready` and
     `total_size` equal to the caller's offset. The adapter never observed
     that size.
-  - A read, inspection, input, or close can wait more than 2 seconds for the
-    lock of restored cleanup. It then reports an invalid record or an
-    internal error, not an unavailable backend.
   - The output read cleans the identity attempt before it starts the
     transcript export, and both share the execution cutoff at the wait end
     plus 1.9 seconds. A cleanup that takes up to its 2-second limit can use
@@ -190,14 +184,11 @@
 - **Impact if no action:**
   - A caller can get one false `Ready` result with an unobserved
     `total_size`, until the next call fails with `NotFound(Terminal)`.
-  - A lock timeout looks like a corrupt record, so a caller can treat a busy
-    sandbox as broken.
   - A read can fail with `BackendUnavailable` although the transcript holds
     new bytes. A read without a wait meets this window in each call, so a
     retry meets it again.
-- **Root question:** How does each Boat terminal call report, within its
-  fixed budget, only what it observed in one storage state, and report a
-  lock timeout as an unavailable backend?
+- **Root question:** How does a Boat output read report, within its fixed
+  budget, only what it observed in one storage state?
 - **Options:**
   - **A.** Return a typed absence error when the transcript is missing, and
     keep the cleanup guard of the identity attempt until the export ends.
@@ -243,10 +234,39 @@
       (`crates/sandbox-boat/src/trusted_runtime/staged.rs:19-40`), which keeps
       the `ReadResult` format
       (`crates/sandbox-runtime-assets/src/trusted_runtime/staged.rs:28-113`).
-    - Map the exits as the InstaBox read does
-      (`crates/sandbox-instabox/src/terminal/transcript.rs:62-76`): exit 44
-      with empty stdout to `NotFound` for the terminal, exits 46 and 49 to
-      the invalid record error, and exit 47 to `FileTooLarge`.
+    - Map the exits as the InstaBox read does (`read_range` in
+      `crates/sandbox-instabox/src/terminal/transcript.rs`):
+      - exit 44 with empty stdout to `NotFound` for the terminal
+      - exits 46 and 49 to the invalid record error
+      - exit 47 to `FileTooLarge`
+      - the lock-timeout code of
+        `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md`
+        to `BackendUnavailable`, if that item lands first
+    - Keep the Boat mapping of a failed step. Today the identity helper and
+      `read_transcript` send a failed preparation and a failed helper run
+      through `TerminalAccess::step_error`
+      (`crates/sandbox-boat/src/runtime/configured/terminals.rs:228-235`).
+      It gives `NotFound` for the sandbox when the Boat transport reports
+      `NotFound`, and `BackendUnavailable` for every other failure. A timeout
+      and a failed chunk download give `BackendUnavailable` directly
+      (`crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:35-38`,
+      `:67-70`). So the result differs from `step_error` only for a chunk
+      download that fails with `NotFound`.
+    - Send the preparation and the run of the read form through
+      `step_error`. Keep `BackendUnavailable` for a timeout and for a failed
+      chunk download, as today and as the InstaBox read does.
+    - The InstaBox read is the warning. Commit `384f9bc` of branch
+      `calummoore/instabox-terminals-4o56` combined its identity check and
+      its export in one helper run. That run lost the mapping of a refused
+      exec. A later fix of 4 December 2026 on the same branch got the mapping
+      back. The read now shares the runner `TerminalAccess::run_helper` with
+      `TerminalAccess::helper`, which runs the other InstaBox identity
+      reads.
+    - Extend the Boat test
+      `terminal_provider_absence_during_identity_is_not_record_absence`
+      (`crates/sandbox-boat/tests/boat_control/terminal_state_tests.rs`) to
+      the output read. Today it checks only inspection. The InstaBox test of
+      the same name checks both.
     - Keep the attempt and its cleanup guard until the download ends, and
       clean the attempt once, after the download. So no cleanup runs between
       the identity check and the export. C halves the helper calls of each
@@ -309,17 +329,6 @@
     - Cost: each poll keeps two helper calls and reads two storage states,
       as in A. A read with a wait keeps the attempts of all its polls until
       the call ends, so their cleanups all come after the last step.
-  - In each option, give the storage-lock timeout its own exit code. Map it
-    to `BackendUnavailable` in the identity read, in input, and in close.
-    Keep exits 46 and 49 for real record faults. This part has one clear
-    fix, so it is not a separate choice: a lock timeout proves no record
-    fault.
-    - Catch only the lock timeout. The supervisor wait of close also raises
-      a plain `TimeoutError` (`terminal_storage.py:55`,
-      `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:216`).
-    - The read form of C exits 49 on a lock timeout too, so C needs this
-      part as well.
-    - Add a lock-timeout test that expects `BackendUnavailable`.
   - Each option needs its regression tests:
     - In the fake server, keep the record and remove only the transcript
       from `runtime.files`. A zero-wait read must then not return `Ready`.
@@ -372,10 +381,14 @@
     `calummoore/instabox-terminals-4o56` replaced it with the read form
     (`crates/sandbox-instabox/src/terminal/transcript.rs`).
 - **Related:**
-  - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same code.
-    Restored cleanup runs its drive steps while it holds the exclusive
-    storage lock, so a concurrent read can wait past 2 seconds. That item
-    changes those drive steps. Neither item waits for the other.
+  - `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md`: the
+    owner of the storage-lock timeout on both adapters. This item held the
+    Boat part of it until 4 December 2026. A lock timeout in the Boat
+    identity read, input, close, storage setup, and restored cleanup gives an
+    internal error today, and that item maps it to `BackendUnavailable`. The
+    read form of option C here also exits 49 on a lock timeout. Whichever
+    change lands second maps the new lock-timeout code in the Boat read-form
+    path. Neither item waits for the other.
   - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same code,
     and a weaker link, the same Boat terminal attempt cleanup. That item
     copies the cleanup guard of the transcript export (`transcript.rs:32`)
@@ -384,9 +397,6 @@
     option D would also reclaim read-form chunks that both cleanups missed,
     which the image staging step never removes. Neither item waits for the
     other.
-  - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`: the
-    lock timeout becomes one more cause of `BackendUnavailable`. That item
-    rewrites the doc comment that lists the causes, so name this cause too.
   - `plans/follow-ups/e2b-terminal-read-reports-removed-transcript.md`: the
     same problem in the E2B read. The fixes are separate, because E2B has no
     storage lock. Neither item waits for the other.
@@ -399,17 +409,11 @@
     option C here reports its state through `terminal_report_state`, which
     calls that function, so reads follow that change with no extra work.
     Neither item waits for the other.
-  - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same close
-    path and the same exception. Here a storage-lock timeout gets its own
-    exit code and maps to `BackendUnavailable` in close. There a
-    supervisor-wait timeout goes through exit 49 to an internal error.
-    - Both waits raise a plain `TimeoutError`, so the new code here must
-      catch only the lock timeout. Otherwise the supervisor-wait timeout
-      becomes `BackendUnavailable` too.
-    - Option A there also releases the storage lock before the close waits.
-    - Option A there sends a budget argument through `Attempt::run`, as
-      option C here sends the read argument. Build one argument path in the
-      Boat runner for both. Neither item waits for the other.
+  - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: a weaker link,
+    the same Boat runner. Option A there sends a budget argument through
+    `Attempt::run`, as option C here sends the read argument. Build one
+    argument path in the Boat runner for both. Neither item waits for the
+    other.
   - `plans/follow-ups/trusted-helpers-lack-one-directory-api.md`: the same
     walk, `terminal_path_parent`. That item gives the trusted helpers one
     directory API. The read form of option C here opens terminal storage
@@ -440,6 +444,19 @@
     (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:122-124`), which
     gets one today only from `Attempt::run` for `terminal-input`. Build one
     argument path for both. Neither item waits for the other.
+  - `plans/follow-ups/instabox-exec-refusal-mapping-not-shared.md`: a weaker
+    link. The bullet of option C here on the InstaBox read repeats the
+    previous example of that item: commit `384f9bc` put the identity check
+    and the export in one helper run, which lost the mapping of a refused
+    exec. That item gives every InstaBox exec call site one mapping. The Boat
+    mapping of a failed step stays separate. Neither item waits for the
+    other.
+  - `plans/follow-ups/instabox-terminal-read-waits-on-missing-transcript.md`:
+    the same helper. While its budget runs, the read form counts a missing
+    transcript as zero bytes and waits until the budget ends. Option C here
+    sends a zero budget, so a Boat read never waits. Option B there changes
+    how each poll measures the transcript, and a zero budget still gives one
+    check. Neither item waits for the other.
 - **Recommendation:** C. It reads the record and the transcript under one
   lock in one helper call, which also removes the identity cleanup from the
   export window.

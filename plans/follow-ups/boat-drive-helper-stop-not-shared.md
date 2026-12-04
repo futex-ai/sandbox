@@ -228,10 +228,13 @@
   - `plans/follow-ups/boat-restored-cleanup-drive-exit-untested.md`: the same
     code. It adds the missing test of the unconfirmed exit of restored
     cleanup. If B lands first, write that test against the shared stop.
-  - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
-    the same code. Restored cleanup runs its drive steps while it holds the
-    exclusive terminal storage lock, which makes concurrent reads wait.
-    Neither item waits for the other.
+  - `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md`: the
+    same cause. Restored cleanup runs its drive steps while it holds the
+    exclusive terminal storage lock, and the drive-helper stop alone can poll
+    for about 4 seconds. A concurrent terminal call waits at most 2 seconds
+    for the lock, so it can time out. That item gives the lock timeout its
+    own exit code and result. Option C here moves the drive steps out of the
+    lock, which shortens that hold. Neither item waits for the other.
   - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: the same
     file, `image_scrub.py`. That item moves the file rules into a shared
     asset. The changes do not conflict.

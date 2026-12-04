@@ -235,6 +235,15 @@
     file, `terminal_capture_tests.rs`. Its close case checks for the word
     `pending`, so option D here must change that place too if the close case
     lands first. Neither item waits for the other.
+  - `plans/follow-ups/instabox-terminal-read-waits-on-missing-transcript.md`:
+    a weaker link, the same capture rule. Its option D ends a terminal whose
+    transcript is gone without a complete capture, so that
+    `terminal_report_state` reports `failed`. Options C and D here change
+    `terminal_capture_complete`, and D also changes the complete mark
+    (`terminal_identity.py:54-73`, `terminal.py:98-119`). Whichever change lands
+    second keeps the rule that a supervisor that ends on the same boot
+    without a complete mark reports `failed`. Neither item waits for the
+    other.
 - **Recommendation:** D. It removes the second publication step that makes
   the window. It also removes the new file that a full disk can block after
   the transcript is stored. C is the direct fix if a later branch splits the

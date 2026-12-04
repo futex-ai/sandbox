@@ -29,6 +29,21 @@ def replace_after_unlock(fd, operation):
             output.write(replacement.encode('ascii'))
 fcntl.flock = replace_after_unlock
 "#;
+const APPEND_ON_SLEEP: &str = r#"
+transcript, added = sys.argv[1:3]
+del sys.argv[1:3]
+time.monotonic = lambda: 0
+appended = False
+def append_on_sleep(seconds):
+    global appended
+    if appended:
+        os._exit(90)
+    assert 0 < seconds <= 0.25
+    with open(transcript, 'ab') as output:
+        output.write(added.encode('ascii'))
+    appended = True
+time.sleep = append_on_sleep
+"#;
 const EXPIRE_WAIT: &str = r#"
 now = 0
 time.monotonic = lambda: now
@@ -61,13 +76,32 @@ fn terminal_read_exports_the_exact_range_and_preserves_the_plain_record() {
     let expected = format!("{record}\n");
     assert_result(&identity.run("terminal-identity"), 0, expected.as_bytes());
     let output = identity_with_clock(&identity, NO_SLEEP, "2:4:30000");
-    assert_read(&identity, &output, &record, b"enti");
+    assert_read(&identity, &output, &record, b"enti", READY.len());
     let output = identity_with_clock(&identity, EXPIRE_WAIT, &format!("{}:4:5000", READY.len()));
-    assert_read(&identity, &output, &record, b"");
+    assert_read(&identity, &output, &record, b"", READY.len());
     let output = identity_with_clock(&identity, NO_SLEEP, "268435456:268435456:0");
-    assert_read(&identity, &output, &record, b"");
+    assert_read(&identity, &output, &record, b"", READY.len());
     close(&terminal);
     supervisor.wait(143);
+}
+
+#[test]
+fn terminal_read_returns_bytes_appended_during_the_wait() {
+    let terminal = TerminalFixture::new();
+    let supervisor = start(&terminal);
+    let identity = terminal.fixture.attempt(terminal.manifest());
+    let output = root_python(&clock_loader(APPEND_ON_SLEEP))
+        .arg(terminal.file("log"))
+        .arg("growing")
+        .args(identity.loader_args("terminal-identity"))
+        .arg(format!("{}:4:30000", READY.len()))
+        .output()
+        .unwrap();
+    let mut record = terminal.record();
+    record["state"] = json!("ready");
+    close(&terminal);
+    supervisor.wait(143);
+    assert_read(&identity, &output, &record, b"grow", READY.len() + 7);
 }
 
 #[test]
@@ -88,7 +122,7 @@ fn terminal_read_retains_the_log_opened_before_unlock() {
         read_root_file(&terminal.file("log")),
         REPLACEMENT.as_bytes()
     );
-    assert_read(&identity, &output, &record, b"dent");
+    assert_read(&identity, &output, &record, b"dent", READY.len());
     close(&terminal);
     supervisor.wait(143);
 }
@@ -146,7 +180,13 @@ fn terminal_read_releases_the_storage_lock_and_returns_when_the_supervisor_exits
     child.stdin.take().unwrap().write_all(b"!").unwrap();
     let mut record = terminal.record();
     record["state"] = json!("exited");
-    assert_read(&identity, &child.wait_with_output().unwrap(), &record, b"");
+    assert_read(
+        &identity,
+        &child.wait_with_output().unwrap(),
+        &record,
+        b"",
+        READY.len(),
+    );
 }
 
 #[test]
@@ -177,7 +217,13 @@ fn terminal_read_rejects_malformed_and_out_of_bounds_arguments() {
     supervisor.wait(143);
 }
 
-fn assert_read(attempt: &Attempt<'_>, output: &Output, record: &Value, bytes: &[u8]) {
+fn assert_read(
+    attempt: &Attempt<'_>,
+    output: &Output,
+    record: &Value,
+    bytes: &[u8],
+    total_size: usize,
+) {
     assert_eq!(output.status.code(), Some(0), "{:?}", output.stderr);
     assert!(output.stderr.is_empty());
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -192,7 +238,7 @@ fn assert_read(attempt: &Attempt<'_>, output: &Output, record: &Value, bytes: &[
     assert_eq!(
         header,
         json!({
-            "version":1, "attempt":attempt.id, "total_size":READY.len(),
+            "version":1, "attempt":attempt.id, "total_size":total_size,
             "sizes":sizes, "digest":digest(bytes),
         })
     );

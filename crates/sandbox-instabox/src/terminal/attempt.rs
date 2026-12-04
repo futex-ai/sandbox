@@ -113,9 +113,18 @@ impl<'a> TerminalAccess<'a> {
         let cutoff = self.cutoff(completion)?;
         let attempt = self.prepare(manifest, cutoff).await?;
         let mut staging = attempt.abandon_on_drop();
-        let result = bounded(cutoff, attempt.run(action)).await;
+        let result = self.run_helper(cutoff, attempt.run(action)).await;
         staging.clean(completion).await;
-        match result {
+        result
+    }
+
+    /// Runs a helper within its cutoff and maps confirmed exec refusals.
+    pub(super) async fn run_helper(
+        &self,
+        cutoff: Instant,
+        operation: impl Future<Output = StepResult<ExecResult>>,
+    ) -> Result<ExecResult> {
+        match bounded(cutoff, operation).await {
             Ok(output) => Ok(output),
             Err(error) => Err(step_error(error, self.unavailable())),
         }

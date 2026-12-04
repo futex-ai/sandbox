@@ -13,7 +13,9 @@ use super::{
         file_state::DownloadFault,
         runtime_routes::{exit, finished},
         state::MACHINE_ID,
-        terminal_fixture::{TerminalFixture, command, create_request, gate_count, output_request},
+        terminal_fixture::{
+            TerminalFixture, command, create_request, download_requests, gate_count, output_request,
+        },
         terminal_routes::{log_key, with_stdout},
         wire::Reply,
     },
@@ -110,13 +112,9 @@ async fn terminal_output_reads_and_downloads_one_attempt_with_or_without_a_wait(
             .unwrap();
         assert!(command(identity).ends_with(&format!(" terminal-identity '3:4096:{budget_ms}'")));
         assert_eq!(identity.body["timeoutSeconds"], timeout);
-        let [(download_index, download)] = calls
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| row.path.contains("/files/content?"))
-            .collect::<Vec<_>>()
-            .try_into()
-            .unwrap();
+        let downloads = download_requests(calls).collect::<Vec<_>>();
+        assert_eq!(downloads.len(), 1);
+        let (download_index, download) = downloads[0];
         let attempt = command(identity).rsplit(' ').nth(3).unwrap();
         let clean_index = calls
             .iter()

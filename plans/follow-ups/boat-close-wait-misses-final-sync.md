@@ -188,15 +188,22 @@
     publication of `terminal_finish_capture`. Option D there replaces them
     with one sync of the entry, which shortens the exit. The sync of the
     listener exit stays. Neither item waits for the other.
-  - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
-    the same close path and the same exception. The storage-lock wait and the
-    supervisor wait both raise a plain `TimeoutError` (`terminal_storage.py:55`,
+  - `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md`: the
+    same close path and the same exception, on Boat and on InstaBox, which
+    runs the same close helper. The storage-lock wait and the supervisor wait
+    both raise a plain `TimeoutError` (`terminal_storage.py:55`,
     `terminal_control.py:216`).
     - That item gives the lock timeout its own exit code, which close maps to
-      `BackendUnavailable`. Its new code must catch only the lock timeout.
-      Otherwise this supervisor-wait timeout becomes `BackendUnavailable` too.
+      `BackendUnavailable`. Its new code must catch only the lock timeout, so
+      that the supervisor wait here keeps exit 49. Otherwise this
+      supervisor-wait timeout becomes `BackendUnavailable` too.
     - Option A here also releases the lock before the wait. Neither item
       waits for the other.
+  - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
+    a weaker link, the same Boat runner. Option C there sends the read
+    argument of `terminal-identity` through `Attempt::run`, as option A here
+    sends a budget argument. Build one argument path in the Boat runner for
+    both. Neither item waits for the other.
   - `plans/follow-ups/boat-screen-ensure-reserves-idle-only.md`: the same
     reservation gap. Close reserves only the idle timeout, and option A here
     makes a close last longer. Options C and D there change what each gated

@@ -12,9 +12,10 @@ use super::support::{
     runtime_routes::finished,
     state::{MACHINE_ID, provider_error},
     terminal_fixture::{
-        TerminalFixture, command, create_request, expected_ref, output_request, sandbox,
+        TerminalFixture, command, create_request, download_requests, expected_ref, output_request,
+        sandbox,
     },
-    terminal_routes::{BOOT, PID, START, STORAGE, with_stdout},
+    terminal_routes::{BOOT, PID, START, STORAGE, log_key, with_stdout},
 };
 
 #[tokio::test]
@@ -61,9 +62,15 @@ async fn terminal_identity_checks_records_during_reads_and_inspection() {
     }
     let mut mismatched = record;
     mismatched["start"] = json!("0");
-    fixture
-        .api
-        .runtime(|runtime| runtime.terminals.identity_record_override = Some(mismatched));
+    let before = fixture.api.captured().len();
+    let before_actions = fixture.api.runtime(|runtime| {
+        runtime.files.contents.insert(
+            log_key(MACHINE_ID, &request.terminal_id.to_string()),
+            b"pending output".to_vec(),
+        );
+        runtime.terminals.identity_record_override = Some(mismatched);
+        runtime.actions.len()
+    });
     assert!(matches!(
         fixture
             .backend
@@ -71,10 +78,15 @@ async fn terminal_identity_checks_records_during_reads_and_inspection() {
             .await,
         Err(Error::Internal(_))
     ));
-    assert!(
-        !fixture
+    assert_eq!(
+        fixture
             .api
-            .runtime(|runtime| runtime.actions.contains(&"read"))
+            .runtime(|runtime| runtime.actions[before_actions..].to_vec()),
+        ["bootstrap", "terminal-identity", "clean"]
+    );
+    assert_eq!(
+        download_requests(&fixture.api.captured()[before..]).count(),
+        0
     );
     let before = fixture.api.captured().len();
     let before_actions = fixture.api.runtime(|runtime| runtime.actions.len());
@@ -217,6 +229,33 @@ async fn terminal_provider_absence_during_identity_is_not_record_absence() {
             resource: ResourceKind::Sandbox
         }
     ));
+    for (status, code) in [(404, "not_found"), (400, "bad_request")] {
+        let before_actions = fixture.api.runtime(|runtime| {
+            runtime.terminals.identity_reply =
+                Some(provider_error(status, code, false, None, None));
+            runtime.actions.len()
+        });
+        let result = fixture
+            .backend
+            .read_terminal(output_request(&terminal))
+            .await;
+        let expected = match status {
+            404 => matches!(
+                result,
+                Err(Error::NotFound {
+                    resource: ResourceKind::Sandbox
+                })
+            ),
+            _ => matches!(result, Err(Error::Internal(_))),
+        };
+        assert!(expected, "exec HTTP {status}: {result:?}");
+        assert_eq!(
+            fixture
+                .api
+                .runtime(|runtime| runtime.actions[before_actions..].to_vec()),
+            ["bootstrap", "terminal-identity", "clean"]
+        );
+    }
     fixture
         .api
         .runtime(|runtime| runtime.terminals.identity_reply = Some(with_stdout(44, "unexpected")));

@@ -100,6 +100,14 @@
     Option C of that item replaces the copied supervisor launch form of that
     function (`terminal_restore_tests.rs:38-39`). The changes do not
     conflict.
+  - `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md`: the
+    same exception. The storage-lock wait and the drive-helper stop both
+    raise a plain `TimeoutError`
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:55`,
+    `terminal_cleanup.py:58`). That item gives
+    only the lock timeout a new exit code, so the drive-helper stop keeps
+    exit 49, which the case of option A here checks. Neither item waits for
+    the other.
 - **Recommendation:** A. It proves the exit confirmation with one Small case
   that reuses the existing wrapper pattern.
 - **Action:** fix after merge, apply A, because the drive helper stop is

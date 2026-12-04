@@ -7,7 +7,9 @@ use tokio::{sync::Notify, time::timeout};
 
 use super::support::{
     state::{MACHINE_ID, provider_error},
-    terminal_fixture::{TerminalFixture, create_request, input_request, output_request},
+    terminal_fixture::{
+        TerminalFixture, create_request, download_requests, input_request, output_request,
+    },
     terminal_routes::log_key,
     wire::ReplyHold,
 };
@@ -142,11 +144,5 @@ async fn dropping_terminal_output_during_the_combined_reply_abandons_its_chunks(
             ["bootstrap", "terminal-identity", "abandon"]
         );
     });
-    assert!(
-        !fixture
-            .api
-            .captured()
-            .iter()
-            .any(|row| row.path.contains("/files/content?"))
-    );
+    assert_eq!(download_requests(&fixture.api.captured()).count(), 0);
 }
