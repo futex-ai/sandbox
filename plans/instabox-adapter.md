@@ -557,6 +557,16 @@ Milestone completed after the lane orchestrator checked the code. Evidence:
 `.context/instabox-adapter/reports/milestone-10-orchestrator-check.md` in the
 terminals workspace.
 
+Review of 4 December 2026 against the primary branch, two rounds, each with
+one finding check per finding. Round 1 found five findings, all fixed in this
+branch: one locked helper call now checks the record, opens the transcript,
+and exports the range, with the read's own execution cutoff; the docs state
+the staged-input leftover; and a real-account test runs the generated launch
+command. Round 2 found five more: four fixed in this branch (the read's
+refusal mapping, one exit rule for exec replies, and two tests) and one
+deferred. The deferred findings and the wider fixes are follow-up items.
+Evidence: `.context/reviews/` in the terminals workspace.
+
 ## Milestone 11: Image preparation
 
 Depends on: 7, 9
