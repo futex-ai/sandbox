@@ -266,22 +266,26 @@ InstaBox reason for each.
   can hold the lease, it tries to release the lease within a separate 2-second
   bound. A cancelled call leaves its lease to expire.
   [Port Ingress](../../docs/instabox-runtime.md#port-ingress) gives the rules.
-- `ensure_screen_stack` and `resize_screen_stack` read the machine first.
-  Then they run the template helper at the configured screen-helper path as
-  `sandbox-workload`. Ensure runs the `ensure` action of the helper with
-  300 seconds and its `capabilities` action with 15 seconds. A resize runs
-  under the trusted supervisor and accepts only the three proven outcomes of
-  the E2B contract. A resize without a deadline has 15 seconds in total, and
-  the helper gets 12 of them. A resize with a deadline has the time left until
-  that deadline, at most 18 seconds, in total. Each resize keeps the last
-  3 seconds of its total for the stop of the helper. A deadline that leaves no
-  time for the helper returns `BackendUnavailable` before any provider
-  request. A resize that fails before the supervisor can start the helper, or
-  whose start step InstaBox refuses with a confirmed reply, returns the typed
-  error of that failure, such as retryable `BackendUnavailable` for a full
-  exec pool. Every other resize that ends without a proven outcome returns
-  `ScreenViewportResizeUnconfirmed`. The adapter never uses the built-in
-  desktop for screens.
+- `ensure_screen_stack` and `resize_screen_stack` read the machine first. Then
+  they run the template helper at the configured screen-helper path as
+  `sandbox-workload`. Ensure runs the `ensure` action of the helper with 300
+  seconds and its `capabilities` action with 15 seconds. A resize runs under the
+  trusted supervisor and accepts only the three proven outcomes of the E2B
+  contract. A resize without a deadline has 15 seconds in total, and the helper
+  gets 12 of them. A resize with a deadline has the time left until that
+  deadline, at most 18 seconds, in total, and the helper gets that total less 3
+  seconds. The supervisor starts the helper's time just before it starts the
+  helper, so access, preparation, and launch can use part of the 3 seconds that
+  the total keeps for the stop of the helper. The cleanup after the run is not
+  part of the total: each cleanup request has its own 2-second limit, so the
+  result of a resize can arrive after its total. A deadline that leaves no time
+  for the helper returns `BackendUnavailable` before any provider request. A
+  resize that fails before the supervisor can start the helper, or whose start
+  step InstaBox refuses with a confirmed reply, returns the typed error of that
+  failure, such as retryable `BackendUnavailable` for a full exec pool. Every
+  other resize that ends without a proven outcome returns
+  `ScreenViewportResizeUnconfirmed`. The adapter never uses the built-in desktop
+  for screens.
   [Screens](../../docs/instabox-terminals-images-and-screens.md#screens) gives
   the rules.
 - Account capacity reads `allowedSpecs` from `GET /v1/me`. It leaves out sizes
@@ -505,11 +509,11 @@ up what it creates. A live snapshot can take minutes to become ready.
 - The `tests/instabox_control/image_*` test files cover input checks, the source lifetime, the phase order, phase failures, and scrub access.
 - `tests/instabox_control/ingress_tests.rs` runs the shared port-ingress probe and covers reuse, rotation, and redaction. `ingress_timing_tests.rs` covers the lease wait and the lease window, and `ingress_validation_tests.rs` covers refusals and reply checks.
 - `tests/instabox_control/screen_conformance_tests.rs` runs the shared screen probe and checks that the probe deletes the restored machine after a success and after a failed resize.
-- `tests/instabox_control/screen_stack_tests.rs` tests ensure, capability discovery, and the machine gate of screen calls.
+- `tests/instabox_control/screen_stack_tests.rs` tests ensure, capability discovery and its fallback after a refused reply, a failed exit, an overflow, or a refused discovery exec, and the machine gate of screen calls.
 - `tests/instabox_control/screen_resize_tests.rs` tests the result of each resize outcome.
 - `tests/instabox_control/screen_resize_deadline_tests.rs` tests the exact supervisor arguments and the launch cutoff in both deadline modes, the 18-second cap, and the ready-only refusal of a resize with a deadline.
-- `tests/instabox_control/screen_resize_launch_tests.rs` tests a quota refusal before `release`, a confirmed quota refusal of `release`, and a lost `release` reply.
-- `tests/instabox_control/screen_support.rs` builds the screen fixture with a custom screen-helper path.
+- `tests/instabox_control/screen_resize_launch_tests.rs` tests a quota refusal, a lost reply, and a failed exit of the runner start before `release`, an expired attach before `release`, a confirmed quota refusal of `release`, and a lost `release` reply.
+- `tests/instabox_control/screen_support.rs` builds the screen fixture with a custom screen-helper path, and holds the exec suffixes of the runner start and `release` and the quota refusal that the screen tests share.
 - `tests/instabox_control/support/fixture.rs` points the production clients at the local TLS fake server.
 - `tests/instabox_control/support/runtime_routes.rs` and `file_routes.rs` act out exec, the operation log, and the private file routes on the fake server.
 - `tests/instabox_control/support/terminal_routes.rs` and `terminal_routes/` act out the terminal helpers on the fake server from the exact bundle and argv.

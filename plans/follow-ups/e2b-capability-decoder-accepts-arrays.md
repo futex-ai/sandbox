@@ -53,7 +53,7 @@
     (`crates/sandbox-runtime-assets/src/trusted_runtime/_tests_/screen_capabilities_tests.rs:30`)
     refuses the three array forms. InstaBox uses it since 4 December 2026.
     Boat has its own copy with the same rule, which
-    `plans/follow-ups/boat-capability-decoder-not-shared.md` moves to the
+    `plans/follow-ups/screen-discovery-fallback-not-shared.md` moves to the
     shared decoder.
   - No protocol doc states the form of the capability reply.
     `docs/e2b-terminals-images-and-screens.md:109-110` says only: "Screen
@@ -79,7 +79,7 @@
   - The screen fixtures of all three adapters send the object form:
     `crates/sandbox-e2b/src/backend/_tests_/screen_stack/support.rs:14`,
     `crates/sandbox-boat/tests/boat_control/screen_stack_tests.rs:18`, and
-    `crates/sandbox-instabox/tests/instabox_control/screen_support.rs:22`.
+    `crates/sandbox-instabox/tests/instabox_control/screen_support.rs:23`.
 - **Problem:** E2B gives dynamic resize for a capability reply in array form,
   which Boat and InstaBox refuse. So one template reply can give different
   capabilities on E2B and on the other adapters.
@@ -110,9 +110,10 @@
       Change `crates/sandbox-runtime-assets/README.md:16-17` as in A, and
       `:183-187`, which says that a JSON array gives no dynamic resize.
     - Cost: InstaBox then accepts a form that no fixture sends. Boat keeps
-      its own decoder until `plans/follow-ups/boat-capability-decoder-not-shared.md`
-      lands. After that move, Boat accepts the array forms too, and the
-      array case of the Boat test
+      its own decoder until
+      `plans/follow-ups/screen-discovery-fallback-not-shared.md` lands. After
+      that move, Boat accepts the array forms too, and the array case of the
+      Boat test
       `crates/sandbox-boat/tests/boat_control/screen_stack_tests.rs:103`
       must change.
 - **Left out:**
@@ -122,15 +123,18 @@
     lives, not which replies pass, so it does not answer the root question.
 - **Wider fix:** B. One written rule and the shared decoder keep E2B and the
   templates on one reply form. With
-  `plans/follow-ups/boat-capability-decoder-not-shared.md`, every adapter
+  `plans/follow-ups/screen-discovery-fallback-not-shared.md`, every adapter
   then uses that decoder.
 - **Previous examples:** `plans/follow-ups/e2b-resize-supervisor-not-shared.md`
   records the same array difference for the E2B resize acknowledgment.
 - **Related:**
-  - `plans/follow-ups/boat-capability-decoder-not-shared.md`: the Boat copy
-    of the same rule. It moves Boat to the shared decoder with no change of
-    any Boat result while the shared decoder keeps its object rule. Under C
-    here, that move also makes Boat accept the array forms. Neither item
+  - `plans/follow-ups/screen-discovery-fallback-not-shared.md`: the Boat copy
+    of the same rule, and the same E2B function, `detect_capabilities`. Its
+    options B and E move Boat to the shared decoder with no change of any
+    Boat result while the shared decoder keeps its object rule. Under C
+    here, that move also makes Boat accept the array forms. Its option B
+    also gives the adapters one shared discovery operation with the fallback
+    inside it, and it reaches E2B only after the answer here. Neither item
     waits for the other.
   - `plans/follow-ups/e2b-split-output-normal-exit-helper.md`: the same
     function, `detect_capabilities` in

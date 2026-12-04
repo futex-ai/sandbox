@@ -320,6 +320,14 @@
     `timeout` of the attach request, and option B there checks the
     `timeoutSeconds` that comes from it. The item that lands second changes
     its test or its fields to match. Neither item waits for the other.
+  - `plans/follow-ups/instabox-process-result-waits-for-cleanup.md`: the same
+    function, `bounded_cleanup`, with its `CLEANUP_TIMEOUT` (`attempt.rs:36`
+    and `:244-250`), which both **Location** lines cite, and the same class:
+    a deadline that a reply wait crosses. There the result of a process call
+    waits for its cleanup requests, so a resize with `deadline_at` can return
+    after that deadline. Its option D sends the result before the cleanup.
+    B here keeps the cleanup of a terminal read inside its completion
+    deadline. The fixes are separate. Neither item waits for the other.
 - **Recommendation:** B. It keeps the read budget and the provider's
   execution limit, and it lets the adapter take a finished helper's reply
   inside the return window.

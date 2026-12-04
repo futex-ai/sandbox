@@ -141,6 +141,14 @@
     `plans/follow-ups/boat-clock-ahead-shortens-reservations.md`: weaker
     links, the same reservation writes of the Boat access gate. A sends fewer
     writes, and the changes do not conflict.
+  - `plans/follow-ups/boat-resize-unstarted-launch-keeps-fence.md`: a weaker
+    link, the same function, `execution::stream`
+    (`crates/sandbox-boat/src/process/execution.rs:30-82`). Its option A adds
+    a second entry beside that function for the private stream of a resize,
+    and each option here changes the reservation that the function chooses
+    for read-only exec (`:40-47`). The new entry must keep that reservation.
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
 - **Recommendation:** A. It keeps the promise with one policy value and one
   doc sentence, and the cost is a failed call in a rare timing.
 - **Action:** ask the user, because A changes the reservation rule that

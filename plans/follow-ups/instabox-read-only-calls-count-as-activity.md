@@ -9,7 +9,7 @@
   round 2 confirmed it.
 - **Location:** `crates/sandbox-instabox/src/process/collected.rs`
   (`read_only`), `crates/sandbox-instabox/src/files/read.rs`,
-  `crates/sandbox-instabox/src/backend/screens.rs:96-105` (the access
+  `crates/sandbox-instabox/src/backend/screens.rs:98-107` (the access
   policy of a resize), `crates/sandbox-instabox/src/transport/runtime.rs:90-98`
   (`ExecBody`), `crates/sandbox-interface/src/read_only.rs`
   (`SandboxReadOnly`), `crates/sandbox-interface/src/capability_processes.rs`
@@ -52,7 +52,7 @@
     machine. It still counts as activity when the machine runs.
   - Since fix round 1 of the InstaBox screens on 4 December 2026, a screen
     resize with an initialization deadline also passes `ReadyOnly`
-    (`crates/sandbox-instabox/src/backend/screens.rs:96-105`), because
+    (`crates/sandbox-instabox/src/backend/screens.rs:98-107`), because
     bounded initialization must not resume a sandbox
     (`crates/sandbox-interface/src/screen_stack.rs:106`). Like read-only
     exec, it depends on the machine read before its exec. A suspend between

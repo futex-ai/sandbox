@@ -364,6 +364,13 @@
     this one.
   - `plans/follow-ups/adapter-docs-omit-size-selection-rules.md`: its option
     A changes `docs/e2b-adapter.md:213-216`. The edits do not conflict.
+  - `plans/follow-ups/instabox-process-result-waits-for-cleanup.md`,
+    `plans/follow-ups/boat-process-result-waits-for-cleanup.md`, and
+    `plans/follow-ups/e2b-collected-run-waits-for-kill.md`: the same cause.
+    The InstaBox and Boat streams hold their result until the cleanup ends,
+    and the E2B collected run holds it until its kill ends, against the
+    first entry here. Their fixes publish the result first, and the doc fix
+    here states the rule. No item waits for another.
 - **Recommendation:** A, because only the deleted plans hold these reasons
   now, and the `documentation` skill puts each decision in force next to its
   requirement. C best protects the docs.

@@ -7,11 +7,12 @@ use super::{
     runtime_access_tests::{LOGS_PATH, logged, logs},
     runtime_transport_tests::EXEC,
     screen_support::{
-        CAPABILITIES, HELPER, PRIVATE_STDERR, PRIVATE_STDOUT, ScreenFixture, assert_unavailable,
-        oversized_stderr, oversized_stdout, ready, with_stdout,
+        CAPABILITIES, HELPER, PRIVATE_STDERR, PRIVATE_STDOUT, SUPERVISE, ScreenFixture,
+        assert_unavailable, oversized_stderr, oversized_stdout, quota, ready, with_stdout,
     },
     support::{
         resumable::{MACHINE_PATH, observation},
+        runtime_routes::finished,
         screen_replies::ScreenReply,
         state::MACHINE_ID,
         terminal_fixture::command,
@@ -110,20 +111,30 @@ async fn screen_ensure_stops_on_failed_or_overflowing_output() {
 #[tokio::test]
 async fn screen_capabilities_fall_back_after_refusal_failure_or_overflow() {
     for (case, output) in [
-        ("refused reply", with_stdout(b"invalid capabilities")),
+        ("refused reply", Some(with_stdout(b"invalid capabilities"))),
         (
             "nonzero exit",
-            ScreenReply {
+            Some(ScreenReply {
                 exit_code: 7,
                 ..with_stdout(CAPABILITIES)
-            },
+            }),
         ),
-        ("overflow", with_stdout(&oversized_stdout(CAPABILITIES))),
+        (
+            "overflow",
+            Some(with_stdout(&oversized_stdout(CAPABILITIES))),
+        ),
+        ("discovery quota refusal", None),
     ] {
         let fixture = ScreenFixture::start().await;
+        if output.is_none() {
+            fixture
+                .api
+                .reply_to_exec(EXEC, SUPERVISE, finished(0), true);
+            fixture.api.reply_to_exec(EXEC, SUPERVISE, quota(), false);
+        }
         fixture.api.runtime(|runtime| {
             runtime.screen.ensure.push_back(ScreenReply::default());
-            runtime.screen.capabilities.push_back(output);
+            runtime.screen.capabilities.extend(output);
         });
 
         let result = fixture.ensure().await;

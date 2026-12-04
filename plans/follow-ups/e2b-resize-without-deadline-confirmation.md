@@ -98,7 +98,7 @@
       today. It also keeps E2B apart from Boat and InstaBox, which give a
       resize without a deadline 15 seconds in total with 12 for the helper
       (`crates/sandbox-boat/src/backend/screens.rs:137-174` and
-      `crates/sandbox-instabox/src/backend/screens.rs:96-109`). So one
+      `crates/sandbox-instabox/src/backend/screens.rs:98-111`). So one
       shared budget rule could not serve the three adapters, as
       `plans/follow-ups/resize-deadline-cap-untested.md` proposes.
     - The total is part of the answer to C. The item already waits for the
@@ -163,6 +163,13 @@
     a resize with a deadline. Option C here takes the 15-second total of
     Boat and InstaBox, so E2B can then use that function in both modes.
     Neither item waits for the other.
+  - `plans/follow-ups/e2b-collected-run-waits-for-kill.md`: the same kill of
+    the split collection (`split_run.rs:106-108`), which **Background** here
+    cites as the evidence for the result of a resize without a deadline that
+    reaches its transport deadline. Option A there sends that kill after the
+    result. The result stays `ScreenViewportResizeUnconfirmed`, but that
+    evidence must then say that the kill follows the result. Neither item
+    waits for the other.
 - **Recommendation:** C, with the 15-second total. It gives every resize one
   rule, so only the three supervisor outcomes prove that the helper ended,
   and it keeps the 15-second limit of a resize without a deadline. B is the

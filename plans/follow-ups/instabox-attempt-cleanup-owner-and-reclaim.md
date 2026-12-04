@@ -528,6 +528,13 @@
     cleanup plan before dispatch. That item ports the InstaBox launch result
     to Boat, so that a Boat resize that fails before `release` returns its
     typed error. Neither item waits for the other.
+  - `plans/follow-ups/instabox-process-result-waits-for-cleanup.md`: a shared
+    wider fix. Its option D publishes the result of a process call before
+    the cleanup and runs the cleanup in the spawned reader task. Option E
+    here folds `LaunchLease` and `AbandonAttempt` into one owner that runs
+    the cleanup in its own task. If E lands first, D runs the cleanup
+    through that owner. Whichever item lands second keeps the change of the
+    other. Neither item waits for the other.
 - **Recommendation:** G. E closes drops and refused steps for every route
   while the adapter runs. C covers what E cannot: an adapter loss, refused
   cleanup calls, a workload that starts after the grace, and a terminal

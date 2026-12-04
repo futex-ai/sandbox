@@ -15,7 +15,7 @@
   of `swap_erase`), `crates/sandbox-instabox/tests/runtime_image.rs`
   (`image_swap_scrub_zeroes_every_byte_including_a_swap_header`),
   `crates/sandbox-instabox/src/backend/_tests_/image_scrub_tests.rs:45`,
-  `crates/sandbox-instabox/README.md:489`, and
+  `crates/sandbox-instabox/README.md:493`, and
   `docs/instabox-terminals-images-and-screens.md:74-79`, section Image
   Preparation.
 - **Reason:** The recommended option changes a requirement of
@@ -51,7 +51,7 @@
   - `docs/instabox-terminals-images-and-screens.md`, section Image
     Preparation, says: "The scrub zeroes every byte of `/data/swapfile`,
     because a snapshot carries that file and it can hold paged-out secrets."
-    `crates/sandbox-instabox/README.md:489` says that `image_swap.py`
+    `crates/sandbox-instabox/README.md:493` says that `image_swap.py`
     "zeroes every byte of it in place".
   - A Linux swap area keeps its header in page 0. Page 0 holds the boot
     bits, the version, the last page, the bad-page count, the UUID, the
@@ -109,7 +109,7 @@
       to its new outcome, for example
       `image_swap_scrub_keeps_the_swap_header_and_zeroes_every_later_byte`.
     - Change the doc sentence to say that the scrub zeroes every page after
-      the swap header. Change `crates/sandbox-instabox/README.md:489` in the
+      the swap header. Change `crates/sandbox-instabox/README.md:493` in the
       same way.
     - Page 0 keeps the UUID and the label that `mkswap` wrote. They hold no
       paged-out data.

@@ -125,9 +125,22 @@
   - `plans/follow-ups/e2b-capability-decoder-accepts-arrays.md`: the same
     function, `detect_capabilities` in
     `crates/sandbox-e2b/src/backend/screen_stack.rs`. Its options replace
-    the decode that runs after the `succeeded` check (`screen_stack.rs:77`),
-    and option B here changes that check (`:121`). Whichever change lands
-    second keeps the other. Neither item waits for the other.
+    the decode (`screen_stack.rs:80`) that runs after the `succeeded` check
+    (`:121`, called at `:77`), and option B here changes that check.
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
+  - `plans/follow-ups/e2b-collected-run-waits-for-kill.md`: a weaker link,
+    the same function, `collect_split`. Option C here stores one completion
+    value where the collector sets `exited` and `exit_code` today
+    (`split_run.rs:84-88`), and option A there moves the kill after the
+    result. The changes do not conflict. Neither item waits for the other.
+  - `plans/follow-ups/screen-discovery-fallback-not-shared.md`: a weaker
+    link, the same E2B function, `detect_capabilities`. Option B here
+    changes its success check, and option B there moves its run result,
+    success check, and fallback into one shared operation, after the answer
+    of `plans/follow-ups/e2b-capability-decoder-accepts-arrays.md`.
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
 - **Recommendation:** B. It gives the rule one home with a small change, and
   it keeps every result. C best protects the code, but it changes a public
   type on `origin/main`.

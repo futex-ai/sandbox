@@ -669,8 +669,13 @@ test checks the restored cleanups and the terminal calls again, the decoder
 tests change one bound at a time, and the design call above states the real
 budgets. The shared guard of the harness cleanup, the Boat copy of the
 launch proof, and the untested deadline cap of Boat and E2B are follow-up
-items.
-Evidence: `.context/reviews/` in the screens workspace.
+items. Round 2 found four more findings. Three are fixed in this branch: the
+README states the real stop window of a resize, the resize matches every
+launch result with its own arm, and tests cover a lost or failed launch
+before `release` and a refused capability discovery. The fourth, a result
+that waits for slow cleanup requests after the deadline, is a follow-up
+item, with the same problem in Boat and E2B and a shared discovery
+operation. Evidence: `.context/reviews/` in the screens workspace.
 
 Design calls of 4 December 2026 for this milestone, made by the lane
 orchestrator. Move them to "Design" when this lane merges:

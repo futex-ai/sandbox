@@ -44,8 +44,8 @@
     `instabox_adapter_satisfies_the_shared_conformance_harness`
     (`crates/sandbox-instabox/tests/instabox_control/complete_conformance_tests.rs:16`)
     runs the complete harness with the InstaBox backend for every capability.
-    No stand-in remains. `crates/sandbox-instabox/README.md:418-420` and
-    `:504` say this.
+    No stand-in remains. `crates/sandbox-instabox/README.md:422-424` and
+    `:508` say this.
   - Boat
     (`crates/sandbox-boat/tests/boat_control/complete_conformance_tests.rs:26`)
     and E2B

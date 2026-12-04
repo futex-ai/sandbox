@@ -13,7 +13,7 @@
   `crates/sandbox-e2b/src/backend/screen_resize.rs:110-128`, `:152-158`, and
   `:170-186`,
   `crates/sandbox-e2b/src/backend/_tests_/screen_stack/deadline_tests.rs:35-70`
-  and `:171-177`, `crates/sandbox-instabox/src/backend/screens.rs:96-109`,
+  and `:171-177`, `crates/sandbox-instabox/src/backend/screens.rs:98-111`,
   and `crates/sandbox-runtime-assets/src/trusted_runtime/screen_resize.rs`.
 - **Reason:** The tests and the fix are in Boat, E2B, and the shared crate,
   outside the InstaBox screens change that found the gap.
@@ -62,9 +62,9 @@
     caps the result at `MAX_EXECUTION`, 15 seconds (`:15`, `:171`), and sets
     the process deadline to that budget plus the allowance (`:182`).
   - InstaBox: `resize` uses the rule of Boat
-    (`crates/sandbox-instabox/src/backend/screens.rs:96-109`). The same
+    (`crates/sandbox-instabox/src/backend/screens.rs:98-111`). The same
     `match` also chooses the access policy: `ReadyOnly` with a deadline, and
-    `WakeOnUse` without one (`:96-105`). Fix round 1 of the InstaBox screens
+    `WakeOnUse` without one (`:98-107`). Fix round 1 of the InstaBox screens
     on 4 December 2026 added the test
     `screen_resize_caps_a_later_deadline_at_eighteen_seconds`
     (`crates/sandbox-instabox/tests/instabox_control/screen_resize_deadline_tests.rs:57-75`).
@@ -120,7 +120,7 @@
       (`crates/sandbox-e2b/src/backend/screen_resize.rs:125-128`). The
       function gives only the process budget, so the E2B credential read
       keeps its own bound.
-    - In InstaBox, the `match` at `screens.rs:96-105` also chooses the access
+    - In InstaBox, the `match` at `screens.rs:98-107` also chooses the access
       policy. B keeps that choice in the `match` and takes only the budget
       from the shared function.
     - E2B uses the function only for a resize with a deadline. Its resize

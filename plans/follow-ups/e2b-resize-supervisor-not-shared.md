@@ -172,9 +172,10 @@
     That item stays apart, because no doc states the form of the capability
     reply, so its move to the shared decoder needs the user. C here does not
     wait for its answer. Neither item waits for the other.
-  - `plans/follow-ups/boat-capability-decoder-not-shared.md`: a weaker link,
-    the same kind of copy, for the capability decoder of Boat. Neither item
-    waits for the other.
+  - `plans/follow-ups/screen-discovery-fallback-not-shared.md`: a weaker
+    link, the same kind of copy, for the capability decoder and the
+    discovery fallback of Boat and InstaBox. Neither item waits for the
+    other.
   - `plans/follow-ups/resize-deadline-cap-untested.md`: the same E2B
     function, `command`, and the same shared resize module. Its option B
     moves the deadline rule of Boat, E2B, and InstaBox into that module, and

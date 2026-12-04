@@ -140,6 +140,12 @@
     computes the helper's budget in the shared resize module, and option C
     here sends that budget after the start. The changes do not conflict, and
     neither item waits for the other.
+  - `plans/follow-ups/e2b-collected-run-waits-for-kill.md`: the same lines,
+    `split_run.rs:106-108`. Its option A returns the result of the split
+    collection before the kill, and option B here sends `SIGTERM` first and
+    waits a short time before `SIGKILL`. Under A there, that sequence runs
+    after the result. Whichever item lands second keeps the change of the
+    other. Neither item waits for the other.
 - **Recommendation:** C. It keeps the whole allowance without a provider call
   at the deadline. B is a smaller change, but it relies on a provider call at
   the critical moment.

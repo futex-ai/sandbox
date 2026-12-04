@@ -14,7 +14,8 @@ use sandbox_interface::{
 use super::support::{
     fixture::{Fixture, profile},
     screen_replies::ScreenReply,
-    state::MACHINE_ID,
+    state::{MACHINE_ID, provider_error},
+    wire::Reply,
 };
 
 const BACKEND_ID: &str = "fixture-backend";
@@ -23,6 +24,10 @@ pub(super) const CAPABILITIES: &[u8] = br#"{"version":1,"features":{"dynamic_res
 pub(super) const ACK: &[u8] = br#"{"version":1,"width":1280,"height":800}"#;
 pub(super) const PRIVATE_STDOUT: &str = "fixture-secret-stdout";
 pub(super) const PRIVATE_STDERR: &str = "fixture-secret-stderr";
+/// Exec suffix for the detached runner start.
+pub(super) const SUPERVISE: &str = " supervise detached";
+/// Exec suffix for permission to start the workload.
+pub(super) const RELEASE: &str = " release";
 
 pub(super) struct ScreenFixture {
     pub(super) api: Fixture,
@@ -73,6 +78,11 @@ impl ScreenFixture {
 
 pub(super) fn viewport() -> ScreenViewportSize {
     ScreenViewportSize::new(1280, 800).unwrap()
+}
+
+/// Builds an exec refusal for a full provider pool.
+pub(super) fn quota() -> Reply {
+    provider_error(429, "quota_exceeded", true, None, None)
 }
 
 pub(super) fn ready(dynamic_resize: bool) -> ScreenStackOutcome {

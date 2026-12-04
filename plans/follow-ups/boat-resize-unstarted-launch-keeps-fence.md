@@ -10,8 +10,9 @@
   of that source, so they are not in effort order.
 - **Location:** `crates/sandbox-boat/src/backend/screens.rs:137-174`
   (`resize`) and `:177-204` (`resize_result`, with the fence at `:199-203`),
-  `crates/sandbox-boat/src/runtime/configured.rs:49-58` and `:130-135`
-  (`BoatRuntime::stream_process`),
+  `crates/sandbox-boat/src/backend/configured.rs:24` (the `runtime` field of
+  the backend), `crates/sandbox-boat/src/runtime/configured.rs:49-58` and
+  `:130-135` (`BoatRuntime::stream_process`),
   `crates/sandbox-boat/src/process/execution.rs:30-88`,
   `crates/sandbox-boat/src/process/launch.rs:15-73` (`LaunchLease`),
   `crates/sandbox-boat/src/process/reader.rs:26-29` (`Terminal`), `:46-85`,
@@ -58,21 +59,41 @@
     maps each `StepError::Failed` of a step to
     `ProcessStreamOutcome::TransportFailure`
     (`crates/sandbox-boat/src/process/wait.rs:64-68`). The end of the
-    reader, `Terminal`, carries only the outcome
-    (`crates/sandbox-boat/src/process/reader.rs:26-29`), and the stream
-    passes only that outcome on
-    (`crates/sandbox-boat/src/process/stream.rs:49-55` and `:96-104`).
+    reader, `Terminal`, carries the outcome and the overflow prefix, but no
+    launch cause (`crates/sandbox-boat/src/process/reader.rs:26-29`), and
+    the stream passes only those two on
+    (`crates/sandbox-boat/src/process/stream.rs:49-55` and `:96-111`).
+  - A failure before `release` can also have no typed cause: an attach
+    stream that ends, or that sends a bad line, before its `attached` frame
+    gives a bare `TransportFailure` (`reader.rs:97-113` and `:177-188`).
   - `resize_result` returns `ScreenViewportResizeUnconfirmed` for every
     outcome except `Completed` (`screens.rs:199-203`). So a start or first
-    attach that fails before `release` keeps the session fence. An expired
-    preparation does the same: `execution::stream` then returns a stream with
-    only `DeadlineExpired` (`crates/sandbox-boat/src/process/execution.rs:76-79`
-    and `:84-88`).
+    attach that fails before `release` keeps the session fence.
+  - A failed or expired preparation does not reach `resize_result`. It
+    already gives retryable `BackendUnavailable`:
+    - A failed preparation returns it from `execution::stream`
+      (`crates/sandbox-boat/src/process/execution.rs:78`).
+    - An expired preparation ends at the call deadline, which comes 3
+      seconds after `dispatch_deadline` (`screens.rs:149-153`). So `resize`
+      returns `BackendUnavailable` before it reads the stream
+      (`screens.rs:170-172`), as the test
+      `screen_resize_does_not_dispatch_when_access_leaves_only_cleanup_time`
+      shows
+      (`crates/sandbox-boat/tests/boat_control/screen_resize_tests.rs:78-127`).
   - The test `screen_resize_keeps_its_fence_after_a_transport_error`
-    (`screen_resize_tests.rs:238-253`) pins this. It answers the first attach
-    with 503 and expects `ScreenViewportResizeUnconfirmed`. The test
+    (`screen_resize_tests.rs:238-253`) pins the fence after a failure before
+    `release`. It answers the first attach with 503 and expects
+    `ScreenViewportResizeUnconfirmed`. Two tests keep a fence after
+    `release`: `screen_resize_keeps_its_fence_after_launcher_start_failure_or_signal`
+    (`:206-236`) and
     `screen_resize_keeps_its_fence_when_cleanup_cannot_be_confirmed`
-    (`:255-270`) keeps a fence after `release`.
+    (`:255-270`).
+  - The Boat runner start returns only `command.started` with a process ID
+    (`crates/sandbox-boat/src/runtime/client.rs:86-105`). A bad start reply
+    is `Error::InvalidResponse`, a typed `StepError::Failed`. The reader
+    sends `release` right after the `attached` frame of the first attach
+    (`reader.rs:147-165`), so a runner exit after that frame comes after
+    `release` and keeps the fence.
   - A failed preparation of a Boat process call, before the stream exists,
     gives retryable `BackendUnavailable` for each `StepError::Failed`
     (`crates/sandbox-boat/src/process/execution.rs:78`). The Boat terminal
@@ -96,13 +117,23 @@
     sets it (`crates/sandbox-instabox/src/process/launch.rs:38-77`). The
     resize gets that stream from `execution::prepare`, beside the public
     `execution::stream`
-    (`crates/sandbox-instabox/src/process/execution.rs:41-99`). It maps a
-    failure before `release`, or a refusal of `release` that InstaBox
-    confirms, with `preparation_error`
-    (`crates/sandbox-instabox/src/backend/screens.rs:152-162`). An expired
-    preparation also gives `BackendUnavailable` there
-    (`crates/sandbox-instabox/src/process/execution.rs:101-108`). The tests
-    are in `crates/sandbox-instabox/tests/instabox_control/screen_resize_launch_tests.rs`.
+    (`crates/sandbox-instabox/src/process/execution.rs:41-99`). It matches
+    each launch state in its own arm
+    (`crates/sandbox-instabox/src/backend/screens.rs:154-173`): the arms
+    before `release` and for a refused `release` at `:155-161`, and the
+    `MayHaveStarted` arm at `:162-173`. A failure before `release` with a
+    typed cause, or a refusal of `release` that InstaBox confirms, goes
+    through `preparation_error`. A failure before `release` with no typed
+    cause gives retryable `BackendUnavailable`. An expired preparation also
+    gives `BackendUnavailable` there
+    (`crates/sandbox-instabox/src/process/execution.rs:101-108`).
+  - The InstaBox tests are in
+    `crates/sandbox-instabox/tests/instabox_control/screen_resize_launch_tests.rs`.
+    `screen_resize_reports_supervisor_failures_before_release` (`:22`)
+    covers a quota refusal, a lost reply, and a failed exit of the runner
+    start. `screen_resize_reports_expired_attach_before_release` (`:44`)
+    covers an attach that the deadline ends before `release`. Each expects
+    `BackendUnavailable` and no `release` request.
 - **Problem:** A Boat resize whose runner start or first attach fails before
   `release` returns `ScreenViewportResizeUnconfirmed`, although no helper
   started. The caller then keeps its session fence for a resize that never
@@ -129,27 +160,53 @@
     - `resize_result` maps a failure before `release` as a failed
       preparation of a Boat process call does today: every
       `StepError::Failed`, a transport `NotFound` or `Unauthorized` included,
-      gives retryable `BackendUnavailable`. An expired step before `release`,
-      in preparation or in the stream, also gives `BackendUnavailable`, as in
-      InstaBox. Every other end after `release` dispatch keeps
+      gives retryable `BackendUnavailable`. A failure before `release` with
+      no typed cause also gives it. An expired step in the stream before
+      `release`, such as a first attach that the deadline ends, also gives
+      `BackendUnavailable`, as in InstaBox. A failed or expired preparation
+      gives it already today. Every other end after `release` dispatch keeps
       `ScreenViewportResizeUnconfirmed`.
     - A refusal of `release` itself that Boat confirms also gives the typed
       error, as in InstaBox. It waits for a typed pre-start refusal in the
       Boat transport, which
       `plans/follow-ups/boat-refused-writer-reports-unconfirmed.md` adds.
     - Add one sentence to `docs/boat-runtime.md:230-238` and
-      `crates/sandbox-boat/README.md:268-278`, as this branch added to
+      `crates/sandbox-boat/README.md:268-278`, as fix round 1 of the InstaBox
+      screens on 4 December 2026 added to
       `docs/instabox-terminals-images-and-screens.md:92-96`: a resize that
       fails before the trusted supervisor can start the helper returns the
       typed error of that failure and needs no cleanup. The E2B list of
       results without proof then applies only after `release`.
     - Tests: `screen_resize_tests.rs` has 284 of the 300 lines that
       `cargo xtask rust-file-length-lint` allows. So put the cases in a new
-      file, as InstaBox has `screen_resize_launch_tests.rs`. Move the test at
-      `screen_resize_tests.rs:238-253` there, and change it to expect
-      retryable `BackendUnavailable`. Add a case with a lost `release` reply
-      that keeps the fence. The test at `screen_resize_tests.rs:255-270`
-      stays as the fence case after `release`.
+      file, as InstaBox has `screen_resize_launch_tests.rs`.
+      - Move the test at `screen_resize_tests.rs:238-253` there, rename it,
+        for example to
+        `screen_resize_reports_a_transport_error_before_release`, and change
+        it to expect retryable `BackendUnavailable`.
+      - Add a failure before `release` without a typed cause: an attach
+        stream that ends, or that sends a bad line, before its `attached`
+        frame. Add an expired step before `release`: a first attach that the
+        deadline ends before its `attached` frame. Each expects retryable
+        `BackendUnavailable` and no `release` request, as the two InstaBox
+        tests above do.
+      - To hold the first attach before its `attached` frame, give the
+        attach reply `stall: true`
+        (`crates/sandbox-boat/tests/boat_control/support/wire.rs:23` and
+        `:134-136`), or a held segment, as `screen_resize_tests.rs:90-101`
+        does for the sandbox read. The InstaBox pattern does not copy: the
+        Boat `Fault` has no `HoldBeforeRelease`
+        (`crates/sandbox-boat/tests/boat_control/support/runtime_state.rs:11-23`),
+        and the Boat `opened` signal fires with the `attached` frame
+        (`crates/sandbox-boat/tests/boat_control/support/runtime_frames.rs:91-96`),
+        after which the reader sends `release` at once.
+      - Add a case with a lost `release` reply that keeps the fence.
+      - The tests at `screen_resize_tests.rs:206-236` and `:255-270` stay as
+        the fence cases after `release`.
+    - Cost: a change of the `BoatRuntime` trait and its mock, or a second
+      path from the backend to `BoatTrustedRuntime`. The typed error for a
+      refused `release` waits for
+      `plans/follow-ups/boat-refused-writer-reports-unconfirmed.md`.
   - **B.** Add a public outcome for a run that never started, for example
     `ProcessStreamOutcome::NotStarted`
     (`crates/sandbox-interface/src/process_stream.rs:90`), and state it in
@@ -221,7 +278,7 @@
   - `plans/follow-ups/instabox-exec-refusal-mapping-not-shared.md`: a weaker
     link, the same mapping. A here copies the InstaBox resize result, which
     maps a launch failure with `preparation_error`
-    (`crates/sandbox-instabox/src/backend/screens.rs:156`). Option E there
+    (`crates/sandbox-instabox/src/backend/screens.rs:154-161`). Option E there
     merges that function into one mapping for every InstaBox exec. If E
     lands first, copy the one mapping. Neither item waits for the other.
   - `plans/follow-ups/image-source-accepts-calls-until-capture.md`: a weaker
@@ -230,6 +287,19 @@
     attempt, and option D there cancels such attempts in the scrub. Both use
     the `cancel` marker under `child_lock`. Build both on one rule. Neither
     item waits for the other.
+  - `plans/follow-ups/boat-process-result-waits-for-cleanup.md`: the same
+    function, `Reader::run`. A here passes a launch result through
+    `Terminal`, and option A there sends `Terminal` before the cleanup. The
+    reader knows the launch result before the cleanup, so the changes do not
+    conflict. Neither item waits for the other.
+  - `plans/follow-ups/boat-screen-ensure-reserves-idle-only.md` and
+    `plans/follow-ups/boat-read-only-exec-extends-deadline.md`: weaker links,
+    the same function, `execution::stream`
+    (`crates/sandbox-boat/src/process/execution.rs:30-82`). Each of them
+    changes the reservation that this function chooses for a call
+    (`:40-47`), and A here adds a second entry beside it for the private
+    stream. That entry must keep the reservation of each call. Whichever
+    change lands second keeps the other. No item waits for another.
 - **Recommendation:** A. It removes the false fence for every failure before
   `release` with the design that InstaBox already uses.
 - **Action:** fix after merge, apply A, because it follows the E2B design

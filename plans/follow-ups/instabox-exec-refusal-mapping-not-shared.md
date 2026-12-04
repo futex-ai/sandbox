@@ -19,7 +19,7 @@
   `crates/sandbox-instabox/src/files/write.rs:63-66` and `:75-87`
   (`replace`),
   `crates/sandbox-instabox/src/process/execution.rs:85-97` (`prepare`),
-  `crates/sandbox-instabox/src/backend/screens.rs:152-156` (`resize_result`),
+  `crates/sandbox-instabox/src/backend/screens.rs:154-161` (`resize_result`),
   `crates/sandbox-instabox/src/backend/image_scrub.rs:124-175`
   (`run_helper`),
   `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:167-216`
@@ -123,7 +123,7 @@
   - The screen resize also reads the private launch result of the stream.
     A step error before `release`, or a refusal of `release` that InstaBox
     confirms, goes through `preparation_error` too
-    (`crates/sandbox-instabox/src/backend/screens.rs:152-156`).
+    (`crates/sandbox-instabox/src/backend/screens.rs:154-161`).
   - No doc states the result of a refused exec with a 404. The section
     Processes And Files of `docs/instabox-runtime.md` says only that the
     `429 quota_exceeded` of a full request pool gives retryable
@@ -139,9 +139,9 @@
       The next exec of a call is its bootstrap.
     - `Fixture::reply_to_exec` (`support/fixture.rs:146-161`) replaces the
       reply of one named exec action.
-      `crates/sandbox-instabox/tests/instabox_control/screen_resize_launch_tests.rs:19`
-      and `:36` use it to refuse the `supervise` exec and the `release` exec
-      of a screen resize with `429 quota_exceeded`.
+      `crates/sandbox-instabox/tests/instabox_control/screen_resize_launch_tests.rs:29`
+      and `:71` use it to refuse the `supervise` exec and the `release` exec
+      of a screen resize, for example with `429 quota_exceeded`.
     - `provider_refusal_before_writer_start_keeps_its_error_even_when_cleanup_is_refused`
       sends each of its refusals, `404 not_found` included
       (`file_reconcile_tests.rs:154`), to the writer exec and to the cleanup
@@ -250,8 +250,9 @@
         refused `read` exec with it.
       - Refuse the `supervise` exec and the `release` exec of a screen resize
         with `404 not_found` through `Fixture::reply_to_exec`, beside the
-        quota cases of `screen_resize_launch_tests.rs`. Each expects
-        `NotFound` for the sandbox.
+        cases of `screen_resize_reports_supervisor_failures_before_release`
+        and `screen_resize_reports_confirmed_release_quota_refusal`. Each
+        expects `NotFound` for the sandbox.
     - Cost:
       - File reads, file writes, and process starts give new results for a
         refused exec with a 404. The file read and the assemble step also
@@ -375,7 +376,7 @@
   - `plans/follow-ups/boat-resize-unstarted-launch-keeps-fence.md`: a weaker
     link, the same mapping. Its option A copies the InstaBox resize result to
     Boat, and that result maps a launch failure with `preparation_error`
-    (`crates/sandbox-instabox/src/backend/screens.rs:156`), which E here
+    (`crates/sandbox-instabox/src/backend/screens.rs:154-161`), which E here
     merges into one mapping. If E lands first, Boat copies the one mapping.
     Neither item waits for the other.
   - `plans/follow-ups/instabox-file-reads-wake-paused-machine.md`: the same

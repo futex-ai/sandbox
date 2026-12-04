@@ -87,7 +87,9 @@ fn succeeded(output: &SandboxProcessOutput) -> bool {
         && !output.stderr_overflowed
 }
 
-/// Keeps the termination allowance when access or preparation uses the execution budget.
+/// Refuses launch when less than 1 ms of execution time remains after preparation.
+/// The resize supervisor starts its timer just before it starts the helper.
+/// Access, preparation, and launch can consume part of the termination allowance.
 async fn resize(
     backend: &InstaboxSandboxBackend,
     request: BackendResizeScreenStackRequest,
@@ -149,31 +151,28 @@ async fn resize_result(
             RunEvent::Event(ProcessStreamEvent::Exited { exit_code, exited }) => {
                 normal_exit = exited.then_some(exit_code);
             }
-            RunEvent::Finished(Completion {
-                launch:
-                    LaunchResult::BeforeRelease(Some(error)) | LaunchResult::ReleaseRefused(error),
-                ..
-            }) => return Err(preparation_error(backend, error)),
-            RunEvent::Finished(Completion {
-                launch: LaunchResult::BeforeRelease(None),
-                ..
-            }) => {
-                return Err(backend.runtime_unavailable());
-            }
-            RunEvent::Finished(Completion {
-                outcome: ProcessStreamOutcome::Completed,
-                ..
-            }) => {
-                return match screen_resize::classify(normal_exit, viewport, &stdout) {
-                    Outcome::Acknowledged => Ok(viewport),
-                    Outcome::InvalidAcknowledgment
-                    | Outcome::HelperFailed
-                    | Outcome::GroupStopped => Err(backend.runtime_unavailable()),
-                    Outcome::Unconfirmed => Err(Error::ScreenViewportResizeUnconfirmed),
-                };
-            }
-            RunEvent::Finished(_) => break,
-            _ => {}
+            RunEvent::Finished(Completion { outcome, launch }) => match launch {
+                LaunchResult::BeforeRelease(Some(error)) => {
+                    return Err(preparation_error(backend, error));
+                }
+                LaunchResult::BeforeRelease(None) => return Err(backend.runtime_unavailable()),
+                LaunchResult::ReleaseRefused(error) => {
+                    return Err(preparation_error(backend, error));
+                }
+                LaunchResult::MayHaveStarted => {
+                    if outcome != ProcessStreamOutcome::Completed {
+                        break;
+                    }
+                    return match screen_resize::classify(normal_exit, viewport, &stdout) {
+                        Outcome::Acknowledged => Ok(viewport),
+                        Outcome::InvalidAcknowledgment
+                        | Outcome::HelperFailed
+                        | Outcome::GroupStopped => Err(backend.runtime_unavailable()),
+                        Outcome::Unconfirmed => Err(Error::ScreenViewportResizeUnconfirmed),
+                    };
+                }
+            },
+            RunEvent::Event(_) => {}
         }
     }
     Err(Error::ScreenViewportResizeUnconfirmed)
