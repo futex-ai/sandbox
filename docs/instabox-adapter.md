@@ -1,8 +1,5 @@
 # InstaBox Adapter Contract
 
-Status: This part is not built yet:
-[the live tests](../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
-
 The InstaBox adapter implements lifecycle, resumable lifecycle, saved
 snapshots, image preparation, processes, files, terminals, port ingress,
 screens, and account capacity for [InstaBox](https://instabox.sh). It follows
