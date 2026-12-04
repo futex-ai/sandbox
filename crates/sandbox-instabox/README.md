@@ -516,7 +516,11 @@ The general command covers these behaviours:
 - Snapshot capture and inspection, and a restore to a new machine that holds
   the file of the source.
 - Image preparation on a source with a private port, then a capture and a
-  restore that keep the prepared file.
+  restore that keep the prepared file. Before the preparation, a second
+  port-ingress call returns the same credential, so a token record exists.
+  After the capture, a port-ingress call on the source returns a new
+  credential. So the scrub removed the record, and the snapshot holds no
+  port token.
 - The shared process probe with collected and streaming processes, and the
   shared file probe.
 - A file of 5 MiB and 17 bytes that uses the staged upload and chunked reads,
@@ -537,13 +541,14 @@ publications, one test at a time. The screen command creates 1 machine from
 the given snapshot.
 
 Each test records each create before it sends it. So cleanup can also find a
-machine or a snapshot when the result of its create is unknown. After a pass
-or a failure, the test deletes its machines and snapshots. A `404` or the
-`Destroyed` state proves the deletion of a machine. A `404` proves the
-deletion of a snapshot. Then the test checks that the managed inventory of its
-deployment ID holds no machine in a state other than `Destroyed`. A cleanup
-failure also fails the test. Terminals and port publications end with the
-deletion of their machine.
+machine or a snapshot when the result of its create is unknown. Cleanup
+deletes such a snapshot only when it carries the exact operation marker of its
+capture. After a pass or a failure, the test deletes its machines and
+snapshots. A `404` or the `Destroyed` state proves the deletion of a machine.
+A `404` proves the deletion of a snapshot. Then the test checks that the
+managed inventory of its deployment ID holds no machine in a state other than
+`Destroyed`. A cleanup failure also fails the test. Terminals and port
+publications end with the deletion of their machine.
 
 The adapter sends a deletion deadline only for a one-shot machine. InstaBox
 deletes a one-shot machine at that deadline. An `IdleAutoPause` test machine
@@ -557,9 +562,11 @@ harness shows this output during the run, also for a test that passes and
 for a run that someone kills. The output also gives the time of each
 terminal call and the measured one-shot deadline.
 
-The tests print IDs, HTTP statuses, provider error codes, sizes, and times.
-They never print the key, a port token, an upstream URL, a command, process
-output, file bytes, or terminal bytes. Every live client follows no redirect.
+The tests print IDs, HTTP statuses, sizes, and times. They print a provider
+error code only when it is in a fixed list of the codes that the adapter
+handles. They never print the key, a port token, an upstream URL, a command,
+process output, file bytes, or terminal bytes. Every live client follows no
+redirect.
 
 The suite does not cover these cases:
 

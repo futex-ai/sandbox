@@ -1,9 +1,11 @@
 //! Preparation and restore of a platform-owned machine with a private port.
 
+use std::io;
+
 use sandbox_interface::{
-    BackendPortIngressRequest, BackendPrepareImageRequest, BackendReadFileRequest,
-    RealizeImageFileInput, ResourceOwner, SandboxFiles, SandboxImagePreparation, SandboxLifetime,
-    SandboxPortIngress,
+    BackendPortIngressRequest, BackendPrepareImageRequest, BackendReadFileRequest, PortIngress,
+    PortIngressCredential, RealizeImageFileInput, ResourceOwner, SandboxFiles,
+    SandboxImagePreparation, SandboxLifetime, SandboxPortIngress,
 };
 use uuid::Uuid;
 
@@ -24,13 +26,29 @@ async fn run(case: &mut LiveCase) -> LiveResult<()> {
     let request = case.sandbox_request(owner, SandboxLifetime::IdleAutoPause, None, None);
     let sandbox_id = request.sandbox_id;
     let source = case.create_ready(request).await?.provider_ref;
-    case.backend
-        .port_ingress(BackendPortIngressRequest {
-            sandbox_provider_ref: source.clone(),
-            port: 49152,
-        })
+    let ingress_request = BackendPortIngressRequest {
+        sandbox_provider_ref: source.clone(),
+        port: 49152,
+    };
+    let ingress = case
+        .backend
+        .port_ingress(ingress_request.clone())
         .await
         .stage("publish private port before image preparation")?;
+    let original_credential = credential_value(&ingress)?;
+    let repeated = case
+        .backend
+        .port_ingress(ingress_request.clone())
+        .await
+        .stage("resolve the same private port before image preparation")?;
+    assert!(
+        repeated.upstream_url() == ingress.upstream_url(),
+        "resolving the same port changed its upstream before preparation"
+    );
+    assert!(
+        credential_value(&repeated)? == original_credential,
+        "resolving the same port changed its credential before preparation"
+    );
 
     let prepared = case
         .backend
@@ -59,6 +77,15 @@ async fn run(case: &mut LiveCase) -> LiveResult<()> {
     eprintln!("InstaBox image measured {} bytes", prepared.size_bytes);
 
     let snapshot = case.capture_snapshot(source.clone()).await?;
+    let after_capture = case
+        .backend
+        .port_ingress(ingress_request)
+        .await
+        .stage("resolve the same private port after snapshot capture")?;
+    assert!(
+        credential_value(&after_capture)? != original_credential,
+        "the private port reused its credential after the image scrub"
+    );
     let restored = case.restore_snapshot(owner, &source, snapshot).await?;
     let file = case
         .backend
@@ -77,4 +104,11 @@ async fn run(case: &mut LiveCase) -> LiveResult<()> {
         "image restore did not preserve the prepared file bytes"
     );
     Ok(())
+}
+
+fn credential_value(ingress: &PortIngress) -> LiveResult<&str> {
+    ingress
+        .credential()
+        .map(PortIngressCredential::value)
+        .ok_or_else(|| io::Error::other("private ingress did not return a credential"))
 }

@@ -12,6 +12,32 @@ use sandbox_instabox::{
 };
 use serde::Deserialize;
 
+/// Error codes that the InstaBox adapter handles.
+const KNOWN_ERROR_CODES: &[&str] = &[
+    "concurrency_limit",
+    "credit_exhausted",
+    "delete_confirmation_required",
+    "early_allowance_ended",
+    "kernel_unavailable",
+    "machine_cooldown",
+    "machine_not_running",
+    "no_capacity",
+    "not_found",
+    "operation_conflict",
+    "payment_failed",
+    "payment_method_required",
+    "quota_exceeded",
+    "rate_limited",
+    "restore_failed",
+    "spec_not_allowed",
+    "spend_limit_reached",
+    "subscription_required",
+    "template_job_only",
+    "template_limit",
+    "template_not_allowed",
+    "template_unavailable",
+];
+
 /// Delegates calls unchanged and reports only safe protocol metadata.
 pub(super) struct LiveTransport(
     /// Production control and runtime transport.
@@ -34,7 +60,7 @@ impl InstaboxHttpTransport for LiveTransport {
         match &result {
             Ok(response) => {
                 let status = response.status;
-                if let Some(code) = safe_error_code(&response.body) {
+                if let Some(code) = error_code_label(&response.body) {
                     eprintln!("{method} {route}: HTTP {status}, code {code}");
                 } else {
                     eprintln!("{method} {route}: HTTP {status}");
@@ -98,16 +124,17 @@ struct ErrorMetadata {
     code: String,
 }
 
-fn safe_error_code(body: &[u8]) -> Option<String> {
+fn error_code_label(body: &[u8]) -> Option<&'static str> {
     let code = serde_json::from_slice::<ErrorEnvelope>(body)
         .ok()?
         .error
         .code;
-    let is_safe = (1..=64).contains(&code.len())
-        && code.bytes().all(|byte| {
-            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'.')
-        });
-    is_safe.then_some(code)
+    let label = KNOWN_ERROR_CODES
+        .iter()
+        .copied()
+        .find(|known| *known == code.as_str())
+        .unwrap_or("not in the known list");
+    Some(label)
 }
 
 fn report_runtime<T>(

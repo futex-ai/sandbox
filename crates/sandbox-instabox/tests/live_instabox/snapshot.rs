@@ -138,8 +138,30 @@ impl LiveCase {
             .stage("list pending saved snapshot")?;
         match inventory.snapshots.as_slice() {
             [] => Ok(()),
-            [snapshot] => {
-                capture.track(snapshot);
+            [candidate] => {
+                let snapshot = self
+                    .control
+                    .get_snapshot(candidate.as_str())
+                    .await
+                    .stage("read pending saved snapshot")?;
+                let request = &capture.request;
+                let marker = snapshot_operation_marker(request.operation_id);
+                if snapshot.id != candidate.as_str()
+                    || snapshot.name != request.correlation_name
+                    || snapshot.source_machine_id != request.source_provider_ref.as_str()
+                    || snapshot.description.as_deref() != Some(marker.as_str())
+                {
+                    eprintln!(
+                        "InstaBox pending snapshot {} needs reconciliation for correlation {}",
+                        candidate.as_str(),
+                        request.correlation_name
+                    );
+                    return Err(Error::SnapshotReconciliationRequired {
+                        retained_sandbox: None,
+                    })
+                    .stage("pending saved snapshot has another operation marker");
+                }
+                capture.track(candidate);
                 Ok(())
             }
             _ => Err(Error::SnapshotReconciliationRequired {
@@ -199,6 +221,11 @@ impl LiveCase {
         cleanup.stage("clean restored terminals")?;
         Ok(restored)
     }
+}
+
+/// Builds the operation marker documented in Saved Snapshots in `docs/instabox-adapter.md`.
+fn snapshot_operation_marker(operation_id: OperationId) -> String {
+    format!("sandbox-operation:{operation_id}")
 }
 
 async fn recover_only(
