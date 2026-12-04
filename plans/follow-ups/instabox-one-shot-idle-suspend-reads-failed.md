@@ -16,8 +16,8 @@
   (`crates/sandbox-instabox/tests/instabox_control/one_shot_transition_tests.rs:20`),
   and `one_shot_inspection_uses_the_latest_operation_for_wake_evidence`
   (`crates/sandbox-instabox/tests/instabox_control/one_shot_suspend_tests.rs:18`),
-  `docs/instabox-runtime.md:97-115`, section Suspend And Resume, and
-  `crates/sandbox-instabox/README.md:102-114`.
+  `docs/instabox-runtime.md:96-114`, section Suspend And Resume, and
+  `crates/sandbox-instabox/README.md:104-116`.
 - **Reason:** The owner's brief and the plan's design call count `idle` as
   a suspend that wakes, while `docs/instabox-runtime.md` and the tested code
   give `Failed`.
@@ -81,7 +81,7 @@
     host memory for a one-shot machine (`:96-103`), and its runtime access
     paragraph wakes "a machine that it suspended for idleness, and a
     one-shot machine that it suspended for low host memory" (`:105-114`).
-    The crate README says the same (`crates/sandbox-instabox/README.md:102-114`).
+    The crate README says the same (`crates/sandbox-instabox/README.md:104-116`).
   - The adapter creates a one-shot machine with
     `autoSuspendAfterSeconds: 0`, which turns idle suspend off
     (`crates/sandbox-instabox/src/backend/validation.rs:53-57`). A read of
@@ -142,6 +142,12 @@
     `WakeOnUse` also wakes a one-shot machine that InstaBox suspended for
     `idle`, unless that item moves file reads to `ReadyOnly`. Neither item
     waits for the other.
+  - `plans/follow-ups/instabox-port-ingress-error-results-unspecified.md`: the
+    same access check. That item states the result of each port-ingress
+    failure. Under B here, port ingress gives retryable `BackendUnavailable`
+    for a one-shot machine that InstaBox suspended for `idle`, instead of
+    `SandboxStateConflict { state: Failed }`. Neither item waits for the
+    other.
 - **Recommendation:** A. It keeps the code and the doc of today, and it
   needs no code change. The host-pause decision speaks of a suspend "for
   host reasons", while an `idle` suspend of a one-shot machine means that

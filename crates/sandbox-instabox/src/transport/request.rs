@@ -49,6 +49,8 @@ pub enum InstaboxRoute {
     ResumeMachine(String),
     /// Snapshot creation by source machine ID.
     MachineSnapshots(String),
+    /// Port inventory or private port publication by machine ID.
+    MachinePorts(String),
     /// Operation progress read.
     Operation {
         /// Provider operation ID.
@@ -73,7 +75,7 @@ pub struct InstaboxHttpRequest {
     pub route: InstaboxRoute,
     /// Serialized JSON request body, if any.
     pub body: Option<Vec<u8>>,
-    /// Idempotency token, required on POST and DELETE.
+    /// Idempotency token, required on mutations except port publication.
     pub idempotency_key: Option<String>,
 }
 
@@ -90,9 +92,9 @@ impl InstaboxHttpRequest {
     }
 
     pub(super) fn validated_path(&self) -> Result<String> {
-        match self.idempotency_key.as_deref() {
-            Some(key) if key.len() <= 200 && valid_header_token(key) => (),
-            None if self.method == InstaboxHttpMethod::Get => (),
+        match (self.idempotency_key.as_deref(), self.method, &self.route) {
+            (Some(key), _, _) if key.len() <= 200 && valid_header_token(key) => (),
+            (None, Get, _) | (None, Post, InstaboxRoute::MachinePorts(_)) => (),
             _ => return Err(Error::InvalidRequest),
         }
         self.route.path(self.method)
@@ -150,6 +152,9 @@ impl InstaboxRoute {
             }
             (Self::MachineSnapshots(id), Post) if valid_machine_id(id) => {
                 format!("/machines/{id}/snapshots")
+            }
+            (Self::MachinePorts(id), Get | Post) if valid_machine_id(id) => {
+                format!("/machines/{id}/ports")
             }
             (Self::Operation { id, wait }, Get) if *wait <= 30 && valid_operation_id(id) => {
                 format!("/operations/{id}?wait={wait}")

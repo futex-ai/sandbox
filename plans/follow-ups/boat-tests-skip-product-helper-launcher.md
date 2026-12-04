@@ -152,7 +152,7 @@
       helper, `boundary_entry` of `boundary.py`
       (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:27-51`). The
       InstaBox fake finds the bootstrap by the text ` boundary_entry `
-      (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:71-74`),
+      (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:80-83`),
       and `runtime_process_tests.rs:157-162` checks parts of that command.
   - A third launcher copy is in the InstaBox real-account test of the
     boundary helper:
@@ -279,7 +279,7 @@
       starts the boundary helper through `image::root_command` on every
       attempt (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:27-51`).
       The InstaBox fake finds that command by the text ` boundary_entry `
-      (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:71-74`),
+      (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:80-83`),
       and `runtime_process_tests.rs:157-162` checks parts of it. Both must
       follow the new shape.
   - The options keep the letters of their source item, so they are not in
@@ -359,6 +359,11 @@
     runs through `run_restore_fixture`. Option C here replaces the copied
     launch form of that function (`terminal_restore_tests.rs:38-39`). The
     changes do not conflict.
+  - `plans/follow-ups/instabox-ingress-fake-copies-token-store-rules.md`: a
+    weaker link, the same class in the InstaBox ingress tests: a test copy of
+    product code that misses product changes, there the rules of the
+    port-token helper. The items share no code. Neither item waits for the
+    other.
 - **Recommendation:** D. It removes the duplicate launcher and proves the
   product command once, for every trusted helper.
 - **Action:** fix after merge, apply D, because the problem is in launcher

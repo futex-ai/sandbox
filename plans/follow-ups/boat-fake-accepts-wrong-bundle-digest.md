@@ -58,9 +58,9 @@
     - The InstaBox model: `loader_identity` parses the attempt and the digest
       of each loader command, and the fake answers a mismatch with exit 49
       and records `loader-refused`
-      (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:104-116`
-      and `:165-177`). `record_bundle` keeps the digest of the exact bundle
-      bytes (`crates/sandbox-instabox/tests/instabox_control/support/runtime_state.rs:92-103`).
+      (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:113-125`
+      and `:174-186`). `record_bundle` keeps the digest of the exact bundle
+      bytes (`crates/sandbox-instabox/tests/instabox_control/support/runtime_state.rs:94-105`).
       The test
       `fake_loader_rejects_wrong_bundle_digest_for_inline_and_staged_attempts`
       (`crates/sandbox-instabox/tests/instabox_control/runtime_bundle_tests.rs:158`)
@@ -87,7 +87,7 @@
 - **Previous examples:** Review round 2 of branch
   `calummoore/instabox-runtime-base-ip5a` fixed the same gap in the InstaBox
   fake, in commit `f8f7956`
-  (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:104-116`).
+  (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:113-125`).
 - **Related:**
   - `plans/follow-ups/bundle-digest-not-bound-to-sent-bytes.md`: the
     structural fix of the same class for both adapters. Neither item waits

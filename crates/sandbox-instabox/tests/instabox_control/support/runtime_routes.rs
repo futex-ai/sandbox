@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use url::Url;
 
 use super::{
-    file_actions, runtime_frames,
+    file_actions, port_tokens, runtime_frames,
     runtime_state::{Process, RuntimeState},
     state::{State, error, provider_error},
     terminal_routes,
@@ -58,6 +58,15 @@ pub(super) fn exec(state: &mut State, request: &CapturedRequest, id: &str) -> Re
     let Some(command) = request.body["cmd"].as_str() else {
         return error(400, "bad_request");
     };
+    if command.contains(" port_token_entry ") {
+        return port_tokens::exec(
+            &mut state.runtime.ports,
+            request,
+            id,
+            machine["guestUser"].as_str().unwrap(),
+            command,
+        );
+    }
     runtime(&mut state.runtime, request, id, command)
 }
 
