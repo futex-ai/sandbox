@@ -82,9 +82,12 @@ pub(super) fn attach(state: &mut RuntimeState, attempt: &str, offset: u64) -> Re
             };
         }
         let (stdout, stderr, exit_code, exited) =
-            match image_phases::output(&mut state.image.phases, &process.manifest) {
-                Some(phase) => (phase.stdout, phase.stderr, phase.exit_code, phase.exited),
-                None => (stdout, stderr, state.exit_code, state.exited),
+            if let Some(phase) = image_phases::output(&mut state.image.phases, &process.manifest) {
+                (phase.stdout, phase.stderr, phase.exit_code, phase.exited)
+            } else if let Some(screen) = state.screen.output(&process.manifest) {
+                (screen.stdout, screen.stderr, screen.exit_code, state.exited)
+            } else {
+                (stdout, stderr, state.exit_code, state.exited)
             };
         workload(attempt, fault, stdout, stderr, exit_code, exited)
     } else {

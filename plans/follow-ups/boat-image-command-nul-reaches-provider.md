@@ -24,7 +24,8 @@
   `crates/sandbox-interface/src/error.rs:13-15`,
   `crates/sandbox-boat/tests/boat_control/image_prepare_tests.rs:9`,
   `crates/sandbox-instabox/tests/instabox_control/image_source_tests.rs:45`,
-  `docs/boat-runtime.md:216-217`, `docs/instabox-runtime.md:217-218`.
+  `docs/boat-runtime.md:216-217`,
+  `docs/instabox-terminals-images-and-screens.md:57-58`.
 - **Reason:** No variant of the shared `Error` enum fits the early refusal,
   and a new interface error is a choice for the user. One answer settles
   Boat and InstaBox.
@@ -80,9 +81,9 @@
     error. The phase stream ends without a start, and `run` returns
     `BackendUnavailable` (`image_phase.rs:92-125`).
   - InstaBox has the same order and the same gap.
-    `docs/instabox-runtime.md:217-218` says: "Preparation requires a platform
-    owner and validates every staged file and command before provider
-    access."
+    `docs/instabox-terminals-images-and-screens.md:57-58` says: "Preparation
+    requires a platform owner and validates every staged file and command
+    before provider access."
   - The InstaBox `ImagePhaseRequest::new`
     (`crates/sandbox-instabox/src/backend/image_phase.rs:52-84`) checks the
     128 KiB bound with `CommandTooLarge` (`:61-67`) and calls
@@ -149,7 +150,8 @@
   Boat and of InstaBox. Image preparation then writes the staged files and
   runs the earlier phases before the trusted runner fails, and the caller
   gets `BackendUnavailable`. This breaks the promises in
-  `docs/boat-runtime.md:216-217` and `docs/instabox-runtime.md:217-218`.
+  `docs/boat-runtime.md:216-217` and
+  `docs/instabox-terminals-images-and-screens.md:57-58`.
 - **Impact if no action:** A request that can never succeed still changes the
   source sandbox, and the caller sees a provider outage instead of an error
   in its own input. The case stays rare, because it needs a malformed

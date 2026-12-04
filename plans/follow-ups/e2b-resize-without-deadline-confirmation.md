@@ -85,12 +85,28 @@
       `docs/e2b-terminals-images-and-screens.md`.
     - A hung helper still gives `ScreenViewportResizeUnconfirmed`. Resize
       keeps two modes with two status rules.
-  - **C.** Run every resize under the supervisor. Use the 15-second budget
-    when the request has no deadline. One status table then covers both
-    modes. Effort: Medium.
+  - **C.** Run every resize under the supervisor. Without a deadline, use
+    the budgets of Boat and InstaBox: a 15-second total, with 12 seconds for
+    the helper. One status table then covers both modes. Effort: Medium.
+    - Today the direct helper runs under a 15-second transport deadline
+      (`MAX_EXECUTION`, `crates/sandbox-e2b/src/backend/screen_resize.rs:15`
+      and `:185`). C keeps that 15-second total. The supervisor needs the
+      3-second termination allowance (`:16`) inside it, so the helper gets
+      12 seconds, 3 seconds less than today.
+    - C does not keep the 15-second helper budget with an 18-second total.
+      That choice makes a resize without a deadline 3 seconds longer than
+      today. It also keeps E2B apart from Boat and InstaBox, which give a
+      resize without a deadline 15 seconds in total with 12 for the helper
+      (`crates/sandbox-boat/src/backend/screens.rs:137-174` and
+      `crates/sandbox-instabox/src/backend/screens.rs:98-111`). So one
+      shared budget rule could not serve the three adapters, as
+      `plans/follow-ups/resize-deadline-cap-untested.md` proposes.
+    - The total is part of the answer to C. The item already waits for the
+      user for C, so the user can still choose the 18-second total.
     - The command of a resize without a deadline changes. The test
       `resize_forwards_and_requires_the_exact_acknowledgment` at
-      `resize_tests.rs:16` expects the direct helper command today.
+      `resize_tests.rs:16` expects the direct helper command today. Its
+      15-second transport deadline (`:26`) stays.
     - Two results change. A hung helper gives `BackendUnavailable` after the
       group kill, not `ScreenViewportResizeUnconfirmed`. An outside kill of
       the started process gives `ScreenViewportResizeUnconfirmed`, not
@@ -141,9 +157,23 @@
     `BackendUnavailable` to name each cause, and options B and C here change
     which resize results return it. A general comment covers each answer,
     so neither item waits for the other.
-- **Recommendation:** C. It gives every resize one rule, so only the three
-  supervisor outcomes prove that the helper ended. B is the smallest safe
-  step: one match arm and one test change remove the false proof, without a
-  new command or a Python start.
+  - `plans/follow-ups/resize-deadline-cap-untested.md`: the same E2B budget
+    rule. Its option B moves the deadline cap of Boat, E2B, and InstaBox
+    into one function of the shared resize module, and E2B uses it only for
+    a resize with a deadline. Option C here takes the 15-second total of
+    Boat and InstaBox, so E2B can then use that function in both modes.
+    Neither item waits for the other.
+  - `plans/follow-ups/e2b-collected-run-waits-for-kill.md`: the same kill of
+    the split collection (`split_run.rs:106-108`), which **Background** here
+    cites as the evidence for the result of a resize without a deadline that
+    reaches its transport deadline. Option A there sends that kill after the
+    result. The result stays `ScreenViewportResizeUnconfirmed`, but that
+    evidence must then say that the kill follows the result. Neither item
+    waits for the other.
+- **Recommendation:** C, with the 15-second total. It gives every resize one
+  rule, so only the three supervisor outcomes prove that the helper ended,
+  and it keeps the 15-second limit of a resize without a deadline. B is the
+  smallest safe step: one match arm and one test change remove the false
+  proof, without a new command or a Python start.
 - **Action:** ask the user, because every option except A changes the
   expected result of a test on `origin/main`, which is live functionality.

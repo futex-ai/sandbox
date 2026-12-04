@@ -1,14 +1,69 @@
-//! Command arguments and outcome decoding for the trusted resize supervisor.
+//! Screen helper capability decoding, and the command arguments and outcome
+//! decoding of the trusted resize supervisor.
 
 use std::time::Duration;
 
-use sandbox_interface::ScreenViewportSize;
+use sandbox_interface::{
+    SCREEN_VIEWPORT_MAX_HEIGHT, SCREEN_VIEWPORT_MAX_PIXELS, SCREEN_VIEWPORT_MAX_WIDTH,
+    SCREEN_VIEWPORT_MIN_HEIGHT, SCREEN_VIEWPORT_MIN_WIDTH, ScreenStackCapabilities,
+    ScreenViewportSize,
+};
 use serde::Deserialize;
 
 use super::SCREEN_RESIZE_SUPERVISOR;
 
 /// Interpreter that runs the trusted resize supervisor.
 pub const SUPERVISOR_PROGRAM: &str = "/usr/bin/python3";
+
+/// Accepts dynamic resize only when the helper advertises the shared viewport range.
+pub fn capabilities(stdout: &[u8]) -> ScreenStackCapabilities {
+    ScreenStackCapabilities {
+        dynamic_resize: matches!(
+            serde_json::from_slice::<CapabilityEnvelope>(stdout),
+            Ok(CapabilityEnvelope::Object {
+                version: 1,
+                features: CapabilityFeatures::Object {
+                    dynamic_resize: true,
+                },
+                viewport: CapabilityViewport::Object {
+                    min_width: SCREEN_VIEWPORT_MIN_WIDTH,
+                    max_width: SCREEN_VIEWPORT_MAX_WIDTH,
+                    min_height: SCREEN_VIEWPORT_MIN_HEIGHT,
+                    max_height: SCREEN_VIEWPORT_MAX_HEIGHT,
+                    max_pixels: SCREEN_VIEWPORT_MAX_PIXELS,
+                },
+            })
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CapabilityEnvelope {
+    Object {
+        version: u32,
+        features: CapabilityFeatures,
+        viewport: CapabilityViewport,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CapabilityFeatures {
+    Object { dynamic_resize: bool },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CapabilityViewport {
+    Object {
+        min_width: u32,
+        max_width: u32,
+        min_height: u32,
+        max_height: u32,
+        max_pixels: u64,
+    },
+}
 
 /// Builds the supervisor arguments for an adapter's execution budget and helper path.
 pub fn supervisor_arguments(
@@ -77,6 +132,9 @@ fn acknowledges(viewport: ScreenViewportSize, stdout: &[u8]) -> bool {
     )
 }
 
+#[cfg(test)]
+#[path = "_tests_/screen_capabilities_tests.rs"]
+mod screen_capabilities_tests;
 #[cfg(test)]
 #[path = "_tests_/screen_resize_tests.rs"]
 mod screen_resize_tests;

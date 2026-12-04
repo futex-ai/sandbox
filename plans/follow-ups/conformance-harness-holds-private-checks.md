@@ -66,7 +66,7 @@
   - These tests run the complete harness: Boat
     (`crates/sandbox-boat/tests/boat_control/complete_conformance_tests.rs:26`),
     E2B (`crates/sandbox-e2b/src/backend/_tests_/backend_conformance/harness_tests.rs:196`),
-    InstaBox (`crates/sandbox-instabox/tests/instabox_control/image_conformance_tests.rs:32`),
+    InstaBox (`crates/sandbox-instabox/tests/instabox_control/complete_conformance_tests.rs:30`),
     and the interface crate, five times
     (`crates/sandbox-interface/tests/backend_conformance/conformance_tests.rs:11`,
     `:44`, `:54`, `:64`, and `:76`). The tests at `:60` and `:72` inject a
@@ -97,6 +97,9 @@
     - With option A of
       `plans/follow-ups/image-probe-needs-unrelated-capabilities.md`, every
       check of the harness then has a public probe.
+    - Add the new probe to the probe lists at
+      `docs/sandbox-conformance.md:29-33` and
+      `crates/sandbox-interface/README.md:218-228`.
     - Cost: the harness keeps its inline copies of the checks of five public
       probes, among them the terminal checks at `:210-259`. A later check can
       again grow inline with no public probe.
@@ -107,6 +110,9 @@
       takes that source, so the one-source flow stays. A call of the existing
       `exercise_terminals`, which creates a new sandbox, would drop the
       terminal checks on the resumed source.
+    - Add each new public probe to the probe lists at
+      `docs/sandbox-conformance.md:29-33` and
+      `crates/sandbox-interface/README.md:218-228`.
     - Cost: a regroup of the harness that Boat, E2B, InstaBox, and five
       interface tests run. The harness tests of each adapter are checked
       again. The two interface tests that inject a cleanup failure depend on
@@ -126,9 +132,10 @@
 - **Wider fix:** C. No check then lives only in the complete harness, and a
   new check starts as a public probe, because the harness holds only probe
   calls.
-- **Previous examples:** The image probe needed stand-ins for the same
-  reason, as `plans/follow-ups/image-probe-needs-unrelated-capabilities.md`
-  records.
+- **Previous examples:** The InstaBox image test needed stand-ins for
+  terminals and port ingress for the same reason, until the screens
+  milestone of the InstaBox adapter removed them on 4 December 2026, as
+  `plans/follow-ups/image-probe-needs-unrelated-capabilities.md` records.
 - **Related:**
   - `plans/follow-ups/image-probe-needs-unrelated-capabilities.md`: this item
     is its wider fix. That item exports the image probe first. Neither item
@@ -145,6 +152,20 @@
     probe that `exercise_backend` calls (`conformance.rs:261-268`), and
     option C here regroups that call. Whichever change lands second keeps the
     cases of the other. Neither item waits for the other.
+  - `plans/follow-ups/recovery-of-earlier-snapshots-unguarded.md`: the same
+    harness flow. That item cites the earlier inventory read of the harness
+    before its capture (`conformance.rs:148-152`). Its option A adds a check
+    to the shared capture step that the harness runs, and a rule to
+    `docs/sandbox-conformance.md`. Options B and C here regroup that flow.
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
+  - `plans/follow-ups/conformance-harness-restored-cleanup-unchecked.md`: the
+    same restore checks (`conformance.rs:174-208`). Its option C makes the
+    alternate test backend check that the harness cleans each restored
+    sandbox once, and the public probe of B or C here must keep that guard.
+    Its option D, a harness that proves each cleanup, fits into the regroup
+    of C here. Whichever item lands second keeps the change of the other.
+    Neither item waits for the other.
 - **Recommendation:** C. The correction makes B a full fix for the checks of
   today, but B keeps the inline style of the harness, in which both the
   restore checks and the copy of the terminal checks grew. C removes that

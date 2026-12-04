@@ -13,11 +13,15 @@ pub(super) fn handle(state: &mut State, request: &CapturedRequest) -> Reply {
     if request.headers.get("x-api-key").map(String::as_str) != Some("fixture-key") {
         return error(401, "invalid_key");
     }
-    if let Some(index) = state
-        .overrides
-        .iter()
-        .position(|entry| entry.method == request.method && entry.path == request.path)
-    {
+    if let Some(index) = state.overrides.iter().position(|entry| {
+        entry.method == request.method
+            && entry.path == request.path
+            && entry.command_suffix.is_none_or(|suffix| {
+                request.body["cmd"]
+                    .as_str()
+                    .is_some_and(|command| command.ends_with(suffix))
+            })
+    }) {
         let override_reply = state.overrides.remove(index).unwrap();
         if override_reply.dispatch {
             dispatch(state, request);

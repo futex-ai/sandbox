@@ -159,6 +159,19 @@
   - `plans/follow-ups/tests-miss-argv-forwarding.md`: a weaker link,
     the same file, `crates/sandbox-boat/src/process/collected.rs`. Its option
     D changes the request conversions there. The changes do not conflict.
+  - `plans/follow-ups/screen-discovery-fallback-not-shared.md`: a weaker
+    link, the same file, `crates/sandbox-boat/src/backend/screens.rs`. That
+    item moves the discovery that ensure calls, with its decoder and its
+    fallback, into one shared operation, and this item changes the deadline
+    reservation of ensure. The changes do not conflict. Neither item waits
+    for the other.
+  - `plans/follow-ups/boat-resize-unstarted-launch-keeps-fence.md`: a weaker
+    link, the same function, `execution::stream`
+    (`crates/sandbox-boat/src/process/execution.rs:30-82`). Its option A adds
+    a second entry beside that function for the private stream of a resize,
+    and options B and C here change the reservation that the function
+    chooses (`:40-47`). The new entry must keep that reservation. Whichever
+    change lands second keeps the other. Neither item waits for the other.
 - **Recommendation:** C. It gives every ordinary call its own deadline, as
   trusted maintenance already has. B is the smallest change that covers
   ensure alone.

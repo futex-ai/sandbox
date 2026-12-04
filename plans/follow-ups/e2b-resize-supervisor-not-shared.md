@@ -24,9 +24,9 @@
     that the screen helper prints after a resize.
   - **Shared resize module:**
     `crates/sandbox-runtime-assets/src/trusted_runtime/screen_resize.rs`. It
-    builds the supervisor arguments (`supervisor_arguments`, `:13-30`) and
-    classifies the exit and the acknowledgment (`classify`, `:47-57`, with
-    the decoder at `:59-78`).
+    builds the supervisor arguments (`supervisor_arguments`, `:68-85`) and
+    classifies the exit and the acknowledgment (`classify`, `:102-112`, with
+    the decoder at `:114-133`).
 - **Background:**
   - Boat runs the shared script
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py`
@@ -58,7 +58,7 @@
       Python then prints a traceback to stderr.
     - The E2B script has a comment that ties its exit codes to the Rust
       constants (`screen_resize.rs:51-52`). The shared module keeps the codes
-      in `classify` (`screen_resize.rs:53-54` of the shared module).
+      in `classify` (`screen_resize.rs:108-109` of the shared module).
     - The other logic is the same: the watched signals, the cutoff from the
       budget in milliseconds, the helper start in a new session with the
       signal mask reset, the 0.05-second poll, and the exits 0, 3, and 124.
@@ -75,7 +75,7 @@
       shared module has no such path.
     - E2B refuses an acknowledgment when stdout or stderr overflowed
       (`:203-205`). The shared `classify` takes the exit, the viewport, and
-      the stdout bytes (`screen_resize.rs:49` of the shared module), but not
+      the stdout bytes (`screen_resize.rs:104` of the shared module), but not
       the overflow flags. So E2B must keep that check before it calls
       `classify`.
     - E2B maps exit 0 with a bad acknowledgment, exit 3, and exit 124 to
@@ -110,7 +110,7 @@
       run the shared script with no move. The shared script also has its own
       tests in
       `crates/sandbox-runtime-assets/tests/trusted_runtime/screen_resize_deadline_tests.rs`.
-    - Update `crates/sandbox-runtime-assets/README.md:13-14`, which says that
+    - Update `crates/sandbox-runtime-assets/README.md:16-17`, which says that
       `sandbox-e2b` uses only the writer and its reconciler. E2B already
       depends on that crate (`crates/sandbox-e2b/Cargo.toml:12`), so C adds
       no dependency.
@@ -159,7 +159,7 @@
   - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: a weaker
     link, the same kind of cause: a rule is copied for each provider. Its
     fix also lets E2B run a shared asset, and both fixes make
-    `crates/sandbox-runtime-assets/README.md:13-14` false. Update that text
+    `crates/sandbox-runtime-assets/README.md:16-17` false. Update that text
     once if both land. Neither item waits for the other.
   - `plans/follow-ups/helper-stop-paths-not-shared.md`: a weaker link, the
     same shared resize supervisor. Its option E changes the group kill of
@@ -167,6 +167,20 @@
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py:39-42`).
     Whichever item lands second keeps the change of the other. Neither item
     waits for the other.
+  - `plans/follow-ups/e2b-capability-decoder-accepts-arrays.md`: the same
+    array difference in the other E2B screen reply, the capability reply.
+    That item stays apart, because no doc states the form of the capability
+    reply, so its move to the shared decoder needs the user. C here does not
+    wait for its answer. Neither item waits for the other.
+  - `plans/follow-ups/screen-discovery-fallback-not-shared.md`: a weaker
+    link, the same kind of copy, for the capability decoder and the
+    discovery fallback of Boat and InstaBox. Neither item waits for the
+    other.
+  - `plans/follow-ups/resize-deadline-cap-untested.md`: the same E2B
+    function, `command`, and the same shared resize module. Its option B
+    moves the deadline rule of Boat, E2B, and InstaBox into that module, and
+    C here keeps the E2B deadlines in E2B. Whichever item lands second keeps
+    the change of the other. Neither item waits for the other.
 - **Recommendation:** C. It gives both adapters one supervisor and one
   acknowledgment rule, and it removes the array case.
 - **Action:** fix after merge, apply C, because the InstaBox plan keeps E2B

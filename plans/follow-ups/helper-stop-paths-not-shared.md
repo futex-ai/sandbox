@@ -71,7 +71,7 @@
     actions, so the terminal helpers can call the member routine.
   - The resize supervisor does not run through the loader. Rust starts it as
     `/usr/bin/python3 -I -S -c <script>`
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/screen_resize.rs:14-30`),
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/screen_resize.rs:69-85`),
     and Boat runs it as a workload process through `stream_process`
     (`crates/sandbox-boat/src/backend/screens.rs:157-160`). So `common.py`
     and the member routine are not loaded there.

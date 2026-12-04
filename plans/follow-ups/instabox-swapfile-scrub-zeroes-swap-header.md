@@ -15,11 +15,12 @@
   of `swap_erase`), `crates/sandbox-instabox/tests/runtime_image.rs`
   (`image_swap_scrub_zeroes_every_byte_including_a_swap_header`),
   `crates/sandbox-instabox/src/backend/_tests_/image_scrub_tests.rs:45`,
-  `crates/sandbox-instabox/README.md:434`, and
-  `docs/instabox-runtime.md:234-239`, section Image Preparation.
+  `crates/sandbox-instabox/README.md:493`, and
+  `docs/instabox-terminals-images-and-screens.md:74-79`, section Image
+  Preparation.
 - **Reason:** The recommended option changes a requirement of
-  `docs/instabox-runtime.md`, and nobody has checked what a machine created
-  from a snapshot does with the swapfile.
+  `docs/instabox-terminals-images-and-screens.md`, and nobody has checked
+  what a machine created from a snapshot does with the swapfile.
 
 - **Terms:**
   - **Image scrub:** the trusted cleanup that InstaBox image preparation runs
@@ -47,10 +48,10 @@
     place, calls `fsync`, and leaves swap off (`image_swap_overwrite`). It
     refuses a symlink and a file with more than one link. A missing file
     passes only when it is not active swap.
-  - `docs/instabox-runtime.md`, section Image Preparation, says: "The scrub
-    zeroes every byte of `/data/swapfile`, because a snapshot carries that
-    file and it can hold paged-out secrets."
-    `crates/sandbox-instabox/README.md:434` says that `image_swap.py`
+  - `docs/instabox-terminals-images-and-screens.md`, section Image
+    Preparation, says: "The scrub zeroes every byte of `/data/swapfile`,
+    because a snapshot carries that file and it can hold paged-out secrets."
+    `crates/sandbox-instabox/README.md:493` says that `image_swap.py`
     "zeroes every byte of it in place".
   - A Linux swap area keeps its header in page 0. Page 0 holds the boot
     bits, the version, the last page, the bad-page count, the UUID, the
@@ -108,12 +109,12 @@
       to its new outcome, for example
       `image_swap_scrub_keeps_the_swap_header_and_zeroes_every_later_byte`.
     - Change the doc sentence to say that the scrub zeroes every page after
-      the swap header. Change `crates/sandbox-instabox/README.md:434` in the
+      the swap header. Change `crates/sandbox-instabox/README.md:493` in the
       same way.
     - Page 0 keeps the UUID and the label that `mkswap` wrote. They hold no
       paged-out data.
-    - Cost: it changes the requirement of `docs/instabox-runtime.md`, so it
-      needs the user.
+    - Cost: it changes the requirement of
+      `docs/instabox-terminals-images-and-screens.md`, so it needs the user.
   - **C.** Zero every byte, then run `mkswap` on the file to write a fresh
     header. Effort: Medium.
     - The scrub passes `/usr/sbin/mkswap` as a fourth argument of the step,
@@ -125,7 +126,7 @@
     - Cost: a new trusted program call with its own failure path, and a
       stand-in program in the fixture, as `fake_swapoff` is for `swapoff`.
       The swap area gets a new UUID. It changes the requirement of
-      `docs/instabox-runtime.md`, so it needs the user.
+      `docs/instabox-terminals-images-and-screens.md`, so it needs the user.
   - **D.** First check on a live InstaBox machine whether a machine created
     from such a snapshot has swap. Then choose. Effort: Medium.
     - Cost: it needs InstaBox credentials and a live snapshot, and it can
@@ -146,9 +147,9 @@
     `image_scrub_uses_gate_controller_and_configured_arguments_in_order`, the
     same real-account target `crates/sandbox-instabox/tests/runtime_image.rs`
     with its fixture, and the same doc section, Image Preparation of
-    `docs/instabox-runtime.md`. The changes do not conflict. Whichever item
-    lands second keeps the step order and the arguments of the other.
-    Neither item waits for the other.
+    `docs/instabox-terminals-images-and-screens.md`. The changes do not
+    conflict. Whichever item lands second keeps the step order and the
+    arguments of the other. Neither item waits for the other.
   - `plans/follow-ups/instabox-login-startup-files-unverified.md`: the same
     scrub path. The swapfile step runs through the controller's login
     startup, as every scrub step does. A fix there changes how the step
@@ -163,5 +164,5 @@
   security goal. Machines created from the image keep a valid swap area,
   whatever InstaBox does at boot.
 - **Action:** ask the user, because B changes the requirement of
-  `docs/instabox-runtime.md` that the scrub zeroes every byte of
-  `/data/swapfile`, and no recorded user decision covers that change.
+  `docs/instabox-terminals-images-and-screens.md` that the scrub zeroes every
+  byte of `/data/swapfile`, and no recorded user decision covers that change.

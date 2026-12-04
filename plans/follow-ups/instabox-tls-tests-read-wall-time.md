@@ -44,7 +44,7 @@
     196 `#[tokio::test]` tests in 42 files. They run on real time. A test
     that checks a budget must pause the clock itself.
   - A process budget starts before the machine read and the bootstrap
-    (`stream` in `crates/sandbox-instabox/src/process/execution.rs:40-44`).
+    (`prepare` in `crates/sandbox-instabox/src/process/execution.rs:56-60`).
     A streaming request sends the remaining budget in whole seconds, rounded
     up (`crates/sandbox-instabox/src/transport/runtime.rs:171-173`).
   - Review round 1 of the image-preparation branch found that
@@ -57,7 +57,7 @@
     `ManualClock::pause()` before the preparation in that test. It keeps the
     exact assertions.
   - Other InstaBox TLS tests also pause the clock inside the test.
-    `ManualClock::pause()` runs in `image_phase_failure_tests.rs:158`,
+    `ManualClock::pause()` runs in `image_phase_failure_tests.rs:153`,
     `runtime_http_timing_tests.rs:40` and `:132`, and the tests of
     `runtime_timing_tests.rs`, after a fixture event.
     `runtime_transport_tests.rs:192` pauses the clock with its own inline

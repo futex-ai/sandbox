@@ -15,11 +15,12 @@ use super::{
     framing::{Batch, Connection, TerminalFrame, Workload},
     launch::LaunchLease,
     settings::{Counts, Observation, Settings},
-    wait::{Boundary, Release, step_failure},
+    stream::{Completion, LaunchResult},
+    wait::{Boundary, Release},
 };
 
 pub(super) struct Terminal {
-    pub(super) outcome: ProcessStreamOutcome,
+    pub(super) completion: Completion,
     pub(super) prefix: Option<ProcessStreamEvent>,
 }
 
@@ -37,19 +38,22 @@ pub(super) struct Reader {
     pub(super) acknowledged: bool,
 }
 
-type Step<T> = std::result::Result<T, ProcessStreamOutcome>;
+type Step<T> = std::result::Result<T, Completion>;
 
 impl Reader {
-    pub(super) async fn read(&mut self) -> ProcessStreamOutcome {
+    pub(super) async fn read(&mut self) -> Completion {
         match self.read_to_end().await {
-            Ok(()) => ProcessStreamOutcome::Completed,
-            Err(outcome) => outcome,
+            Ok(()) => Completion {
+                outcome: ProcessStreamOutcome::Completed,
+                launch: LaunchResult::MayHaveStarted,
+            },
+            Err(failure) => failure,
         }
     }
 
     async fn read_to_end(&mut self) -> Step<()> {
         if self.consumer.is_closed() {
-            return Err(ProcessStreamOutcome::TransportFailure);
+            return Err(self.launch.failure(ProcessStreamOutcome::TransportFailure));
         }
         let attempt = self.attempt.clone();
         let launch = attempt.supervise();
@@ -59,7 +63,7 @@ impl Reader {
             .await?
             .succeeded()
         {
-            return Err(ProcessStreamOutcome::TransportFailure);
+            return Err(self.launch.failure(ProcessStreamOutcome::TransportFailure));
         }
         let mut workload = Workload::new(attempt.id.clone());
         let mut counts = Counts::new();
@@ -83,7 +87,11 @@ impl Reader {
                 while !bytes.is_empty() {
                     let batch = match connection.next(&mut bytes, &mut workload) {
                         Ok(batch) => batch,
-                        Err(_) => return Err(ProcessStreamOutcome::TransportFailure),
+                        Err(_) => {
+                            return Err(self
+                                .launch
+                                .failure(ProcessStreamOutcome::TransportFailure));
+                        }
                     };
                     self.deliver(batch, arrived, &mut counts).await?;
                 }
@@ -100,7 +108,7 @@ impl Reader {
                 Ok(TerminalFrame::Reconnect) if !self.launch.armed() => {
                     offset = connection.offset();
                 }
-                _ => return Err(ProcessStreamOutcome::TransportFailure),
+                _ => return Err(self.launch.failure(ProcessStreamOutcome::TransportFailure)),
             }
         }
     }
@@ -123,27 +131,29 @@ impl Reader {
             if matches!(&event, ProcessStreamEvent::Stdout(b) | ProcessStreamEvent::Stderr(b) if !b.is_empty())
             {
                 let Some(idle) = arrived.checked_add(self.settings.idle_timeout) else {
-                    return Err(ProcessStreamOutcome::TransportFailure);
+                    return Err(self.launch.failure(ProcessStreamOutcome::TransportFailure));
                 };
                 self.idle = idle;
             }
             if let Some(outcome) = counts.capture(&mut event, &self.settings) {
                 self.prefix = Some(event);
-                return Err(outcome);
+                return Err(self.launch.failure(outcome));
             }
             if self.staged.try_send(event).is_err() {
-                return Err(ProcessStreamOutcome::ConsumerBackpressure);
+                return Err(self
+                    .launch
+                    .failure(ProcessStreamOutcome::ConsumerBackpressure));
             }
             tokio::task::yield_now().await;
         }
         if batch.failure {
-            return Err(ProcessStreamOutcome::TransportFailure);
+            return Err(self.launch.failure(ProcessStreamOutcome::TransportFailure));
         }
         if batch.live && self.launch.armed() && self.release.is_none() {
             let attempt = self.attempt.clone();
             let request = match attempt.prepare_action("release") {
                 Ok(request) => request,
-                Err(error) => return Err(step_failure(error, self.expired(false))),
+                Err(error) => return Err(self.launch.step_failure(error, self.expired(false))),
             };
             self.release = Some(Box::pin(async move { attempt.run_prepared(request).await }));
         }
@@ -153,7 +163,11 @@ impl Reader {
             tokio::pin!(ack);
             match self.wait(ack.as_mut(), Boundary::Provider).await {
                 Ok(output) if output.succeeded() => self.acknowledged = true,
-                _ => return Err(ProcessStreamOutcome::TransportFailure),
+                Ok(_) => return Err(self.launch.failure(ProcessStreamOutcome::TransportFailure)),
+                Err(mut failure) => {
+                    failure.outcome = ProcessStreamOutcome::TransportFailure;
+                    return Err(failure);
+                }
             }
         }
         Ok(())

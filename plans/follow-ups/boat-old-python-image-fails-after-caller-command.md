@@ -75,7 +75,7 @@
   - The real-account tests of `sandbox-runtime-assets` run the helpers with
     the host `/usr/bin/python3`. CI runs the gate on `ubuntu-22.04`, whose
     `/usr/bin/python3` is 3.10, the test minimum of
-    `crates/sandbox-runtime-assets/README.md:224`. So the gate never runs a
+    `crates/sandbox-runtime-assets/README.md:241`. So the gate never runs a
     helper on a Python older than 3.9, and it cannot find this problem.
 - **Problem:** On an image whose `/usr/bin/python3` is older than 3.9, a
   process, an image phase, or a terminal fails only after caller code has

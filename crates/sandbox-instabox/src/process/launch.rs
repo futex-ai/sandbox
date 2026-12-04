@@ -1,6 +1,13 @@
 //! Cleanup ownership before a workload release can be dispatched.
 
-use crate::trusted_runtime::attempt::Attempt;
+use sandbox_interface::ProcessStreamOutcome;
+
+use crate::{
+    error::Error,
+    trusted_runtime::{attempt::Attempt, budget::StepError},
+};
+
+use super::stream::{Completion, LaunchResult};
 
 pub(super) struct LaunchLease {
     attempt: Option<Attempt>,
@@ -26,6 +33,47 @@ impl LaunchLease {
     /// Transfers ownership on the first dispatch-capable poll of release.
     pub(super) fn disarm(&mut self) {
         self.attempt = None;
+    }
+
+    pub(super) fn failure(&self, outcome: ProcessStreamOutcome) -> Completion {
+        self.failed(outcome, None)
+    }
+
+    pub(super) fn step_failure(
+        &self,
+        error: StepError,
+        expired: ProcessStreamOutcome,
+    ) -> Completion {
+        let outcome = match error {
+            StepError::Expired => expired,
+            StepError::Failed(_) | StepError::Refused(_) => ProcessStreamOutcome::TransportFailure,
+        };
+        self.failed(outcome, Some(error))
+    }
+
+    /// Only a provider-confirmed refusal proves that a dispatched release did not run.
+    pub(super) fn release_failure(
+        &self,
+        error: StepError,
+        expired: ProcessStreamOutcome,
+    ) -> Completion {
+        if matches!(error, StepError::Failed(Error::ExecRefused(_))) {
+            Completion {
+                outcome: ProcessStreamOutcome::TransportFailure,
+                launch: LaunchResult::ReleaseRefused(error),
+            }
+        } else {
+            self.step_failure(error, expired)
+        }
+    }
+
+    fn failed(&self, outcome: ProcessStreamOutcome, cause: Option<StepError>) -> Completion {
+        let launch = if self.armed() {
+            LaunchResult::BeforeRelease(cause)
+        } else {
+            LaunchResult::MayHaveStarted
+        };
+        Completion { outcome, launch }
     }
 
     pub(super) async fn cleanup(&mut self) {

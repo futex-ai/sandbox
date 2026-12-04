@@ -182,6 +182,19 @@
   - `plans/follow-ups/boat-old-python-image-fails-after-caller-command.md`:
     a weaker link, the same file, `reader.rs`, which it cites only as
     evidence. The changes do not conflict.
+  - `plans/follow-ups/boat-resize-unstarted-launch-keeps-fence.md`: the same
+    functions, `LaunchLease`, `Reader::wait`, and the release step
+    (`crates/sandbox-boat/src/process/reader.rs:147-165`). Its option A ports
+    the InstaBox launch result, which the InstaBox release poll sets
+    (`crates/sandbox-instabox/src/process/wait.rs:59-79`), and B here ports
+    that poll. Build both on the same reader state. Whichever item lands
+    second keeps the change of the other. Neither item waits for the other.
+  - `plans/follow-ups/boat-process-result-waits-for-cleanup.md`: the same
+    reader. Its option A changes the order of `Reader::run`, so that the
+    outcome comes before the cleanup. Option B here changes the release
+    wait, and option D here changes the drop path of `Reader::run`.
+    Whichever item lands second keeps the change of the other. Neither item
+    waits for the other.
 - **Recommendation:** B. It is the best option that is not blocked, it also
   fixes the false `IdleTimeout`, and it keeps the readers of the two adapters
   alike. D best protects the codebase, but only the user can change the

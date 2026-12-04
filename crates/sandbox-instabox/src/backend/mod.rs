@@ -14,6 +14,7 @@ mod lifecycle;
 mod mapping;
 mod processes;
 mod resumable;
+mod screens;
 mod snapshots;
 mod spec_refusal;
 mod terminals;

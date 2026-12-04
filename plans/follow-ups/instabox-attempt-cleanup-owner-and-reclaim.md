@@ -77,7 +77,7 @@
   - So each route arms its own cleanup:
     - The process route moves the attempt into `LaunchLease`. On drop before
       release dispatch, the lease runs `clean`, and it runs `terminate` first
-      only when `opening` is set (`launch.rs:48-53`).
+      only when `opening` is set (`launch.rs:96-101`).
       `Reader::wait` sets `opening` at the first provider poll.
     - The release fix of branch `calummoore/instabox-runtime-base-ip5a`
       polls the pending release in `Reader::wait`, and it disarms the lease
@@ -142,8 +142,9 @@
       `crates/sandbox-instabox/src/terminal/transcript.rs`). When InstaBox
       refuses its `clean` and its abandon helper, those transcript bytes
       stay.
-    - The Terminals section of `docs/instabox-runtime.md:170-175` and the
-      terminal bullet of `crates/sandbox-instabox/README.md:180-186` state
+    - The Terminals section of
+      `docs/instabox-terminals-images-and-screens.md:41-46` and the
+      terminal bullet of `crates/sandbox-instabox/README.md:182-188` state
       the leftovers of staged input and of exported transcript ranges today.
       Neither page states the leftover bundle of a launch.
   - The trusted loader reads the bundle without the attempt lock
@@ -516,6 +517,24 @@
     attempts, and option D there cancels the attempts that have not started
     their child during the image scrub. Build both on one rule for finding
     unstarted attempts. Neither item waits for the other.
+  - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
+    InstaBox release and cleanup path, `launch.rs`, `wait.rs`, and
+    `cleanup.rs` under `crates/sandbox-instabox/src/process/`. Its option B
+    sends a budget with the InstaBox `release`, and this item changes who
+    cleans an attempt that ends early. Whichever item lands second keeps the
+    change of the other. Neither item waits for the other.
+  - `plans/follow-ups/boat-resize-unstarted-launch-keeps-fence.md`: the same
+    proof. Option E here uses a proven pre-start refusal to restore the
+    cleanup plan before dispatch. That item ports the InstaBox launch result
+    to Boat, so that a Boat resize that fails before `release` returns its
+    typed error. Neither item waits for the other.
+  - `plans/follow-ups/instabox-process-result-waits-for-cleanup.md`: a shared
+    wider fix. Its option D publishes the result of a process call before
+    the cleanup and runs the cleanup in the spawned reader task. Option E
+    here folds `LaunchLease` and `AbandonAttempt` into one owner that runs
+    the cleanup in its own task. If E lands first, D runs the cleanup
+    through that owner. Whichever item lands second keeps the change of the
+    other. Neither item waits for the other.
 - **Recommendation:** G. E closes drops and refused steps for every route
   while the adapter runs. C covers what E cannot: an adapter loss, refused
   cleanup calls, a workload that starts after the grace, and a terminal
@@ -525,6 +544,7 @@
   shared loader, which also serve Boat.
 - **Done when:** The fix also removes the leftover sentences that describe
   today's terminal leftovers: the paragraph on staged input and exported
-  transcript ranges in the Terminals section of `docs/instabox-runtime.md`,
-  and the matching sentences of the terminal bullet under "Behaviour At The
-  Boundary" in `crates/sandbox-instabox/README.md`.
+  transcript ranges in the Terminals section of
+  `docs/instabox-terminals-images-and-screens.md`, and the matching
+  sentences of the terminal bullet under "Behaviour At The Boundary" in
+  `crates/sandbox-instabox/README.md`.

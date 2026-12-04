@@ -8,8 +8,8 @@
   the check of finding 57. Review round 2 fixed the wake of read-only exec in
   the branch, so this item keeps only the file-read question. The activity
   question is in `plans/follow-ups/instabox-read-only-calls-count-as-activity.md`.
-- **Location:** `crates/sandbox-instabox/src/files/attempt.rs` (`prepare`,
-  which passes `AccessPolicy::WakeOnUse`),
+- **Location:** `crates/sandbox-instabox/src/files/attempt.rs:17-44`
+  (`prepare`, which passes `AccessPolicy::WakeOnUse` at `:24`),
   `crates/sandbox-instabox/src/backend/access_gate.rs` (`AccessPolicy`,
   `open_runtime`, and `check_runtime`), `docs/instabox-runtime.md`, section
   Suspend And Resume, the runtime access bullet of
@@ -31,9 +31,24 @@
     from existing sandboxes" (`crates/sandbox-interface/src/read_only.rs`).
 - **Background:**
   - Review round 2 of the same branch gave the access gate a required policy
-    with no default. Read-only exec passes `ReadyOnly`, so it never wakes a
-    suspended machine. Collected runs and streams pass `WakeOnUse`. Both file
-    calls pass `WakeOnUse` through `files::attempt::prepare`.
+    with no default. Read-only exec passes `ReadyOnly`, so the gate refuses
+    a machine that its read finds suspended. Since fix round 1 of the
+    InstaBox screens on 4 December 2026, a screen resize with an
+    initialization deadline passes `ReadyOnly` too. Other collected runs and
+    streams pass `WakeOnUse`. Each process caller sets its policy in the
+    `StreamOptions` of the process entry
+    (`crates/sandbox-instabox/src/process/execution.rs:32-38`).
+  - Both file calls, the read and the write, prepare their attempt in
+    `prepare` (`crates/sandbox-instabox/src/files/attempt.rs:17-44`). That
+    function sets `WakeOnUse` in its body (`:24`), so it takes no policy
+    from its caller.
+  - The gate reads the machine once, in `check_runtime`
+    (`crates/sandbox-instabox/src/backend/access_gate.rs:45-66`), before the
+    first exec. Nothing holds the machine state between that read and the
+    exec. So a suspend in that window can still let a `ReadyOnly` exec wake
+    the machine, as
+    `plans/follow-ups/instabox-read-only-calls-count-as-activity.md`
+    records.
   - Under `WakeOnUse`, the gate admits a `suspended` machine whose newest
     operation is a succeeded suspend with the trigger `memory_pressure`, or
     with `idle` on an `IdleAutoPause` machine. The first exec of the file
@@ -60,8 +75,10 @@
     with `GET /sandboxes/{id}` only. `read_access` requires `running` with
     `autoResume=false`, and it refuses other states with retryable
     `BackendUnavailable` (`crates/sandbox-e2b/src/control/sandbox_access.rs`).
-    The same read access serves read-only exec, screen resize, and every
-    connect of a one-shot sandbox.
+    The same read access serves read-only exec, a screen resize with a
+    deadline (`crates/sandbox-e2b/src/backend/screen_resize.rs:111-121`),
+    and every connect of a one-shot sandbox. An E2B resize without a
+    deadline uses `mapping::connection` (`:123`).
   - A Boat file read on a stopped sandbox gets a typed state error from the
     Boat gate, because Boat does not wake a sandbox on use.
   - An idle suspend is the normal resting state of an `IdleAutoPause`
@@ -91,6 +108,13 @@
     writes. A file read on a suspended machine then fails with
     `SandboxStateConflict` and the inspection state, and it sends no exec.
     Effort: Small.
+    - Give `prepare` of `crates/sandbox-instabox/src/files/attempt.rs` an
+      access policy parameter, as `StreamOptions` does for the process
+      entry. The read passes `ReadyOnly`, and the write passes `WakeOnUse`.
+    - B keeps the window between the gate read and the first exec. A
+      suspend in it can still let the read wake the machine. Only the exec
+      flag of `plans/follow-ups/instabox-read-only-calls-count-as-activity.md`
+      closes that window.
     - Add one sentence to the section Suspend And Resume and to the runtime
       access bullet of the crate README. Add a regression test for an idle
       suspend and a memory-pressure suspend that asserts the typed refusal
@@ -123,8 +147,10 @@
   lifecycle need, so no adapter must guess it from the call. It is blocked,
   because it changes the shared interface.
 - **Previous examples:** Review round 2 of the same branch gave read-only
-  exec the `ReadyOnly` policy for the same reason. E2B never resumes for any
-  file read.
+  exec the `ReadyOnly` policy for the same reason. Fix round 1 of the
+  InstaBox screens gave it to a screen resize with an initialization
+  deadline, because bounded initialization must not resume a sandbox. E2B
+  never resumes for any file read.
 - **Related:**
   - `plans/follow-ups/instabox-read-only-calls-count-as-activity.md`: the
     other read-only question of the same capability: activity on a running
@@ -140,9 +166,14 @@
     a one-shot machine that InstaBox suspended for `idle`, so a file read
     can wake it unless file reads get `ReadyOnly`. Neither item waits for
     the other.
+  - `plans/follow-ups/instabox-exec-refusal-mapping-not-shared.md`: the same
+    function, `prepare` in `crates/sandbox-instabox/src/files/attempt.rs`.
+    B here gives it an access policy parameter, and option E there changes
+    its error mapping (`:32-43`). The changes do not conflict. Neither item
+    waits for the other.
 - **Recommendation:** B. It keeps the promise of `read_only_file` with one
-  policy value in a file that the gate already serves, and it matches E2B and
-  Boat.
+  policy parameter of the file preparation, except in the short window
+  between the gate read and the exec, and it matches E2B and Boat.
 - **Action:** ask the user, because B changes the wake rule that the section
   Suspend And Resume states for file calls, and no requirement covers file
   reads.

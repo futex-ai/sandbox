@@ -1,13 +1,15 @@
 //! Separate 32-event staging, 16-event delivery, and queue-independent outcomes.
 
-use futures_util::stream;
-use sandbox_interface::{ProcessEventStream, ProcessStreamEvent, ProcessStreamOutcome};
+use std::pin::Pin;
+
+use futures_util::{Stream, stream};
+use sandbox_interface::{ProcessStreamEvent, ProcessStreamOutcome};
 use tokio::{
     sync::{mpsc, oneshot, watch},
     time::Instant,
 };
 
-use crate::trusted_runtime::attempt::Attempt;
+use crate::trusted_runtime::{attempt::Attempt, budget::StepError};
 
 use super::{
     launch::LaunchLease,
@@ -15,7 +17,55 @@ use super::{
     settings::{Observation, Settings},
 };
 
-pub(super) fn events(attempt: Attempt, settings: Settings) -> ProcessEventStream {
+/// Evidence about whether the trusted runner could start the workload.
+pub(crate) enum LaunchResult {
+    /// The adapter never dispatched permission to start. A step can supply a typed cause.
+    BeforeRelease(Option<StepError>),
+    /// The provider confirmed that it refused permission to start before it ran.
+    ReleaseRefused(StepError),
+    /// The workload could have started after release dispatch.
+    MayHaveStarted,
+}
+
+/// The public process outcome and the launch evidence for private callers.
+pub(crate) struct Completion {
+    /// The terminal result of the process event stream.
+    pub(crate) outcome: ProcessStreamOutcome,
+    /// The available proof about release dispatch and refusal.
+    pub(crate) launch: LaunchResult,
+}
+
+impl Completion {
+    fn transport_failure() -> Self {
+        Self {
+            outcome: ProcessStreamOutcome::TransportFailure,
+            launch: LaunchResult::MayHaveStarted,
+        }
+    }
+}
+
+/// A trusted process event. Only the final event carries launch evidence.
+pub(crate) enum RunEvent {
+    /// An intermediate public process event.
+    Event(ProcessStreamEvent),
+    /// The final result of the run.
+    Finished(Completion),
+}
+
+impl RunEvent {
+    /// Exposes the event in the public process API.
+    pub(crate) fn into_process_event(self) -> ProcessStreamEvent {
+        match self {
+            Self::Event(event) => event,
+            Self::Finished(completion) => ProcessStreamEvent::Outcome(completion.outcome),
+        }
+    }
+}
+
+/// The lazy process stream with its private launch result.
+pub(crate) type TrustedProcessStream = Pin<Box<dyn Stream<Item = RunEvent> + Send>>;
+
+pub(super) fn events(attempt: Attempt, settings: Settings) -> TrustedProcessStream {
     let deadline = settings.deadline;
     let idle_timeout = settings.idle_timeout;
     let (consumer, delivery) = mpsc::channel(16);
@@ -49,7 +99,7 @@ pub(super) fn events(attempt: Attempt, settings: Settings) -> ProcessEventStream
             let result = match reader_task.await {
                 Ok(terminal) => terminal,
                 Err(_) => Terminal {
-                    outcome: ProcessStreamOutcome::TransportFailure,
+                    completion: Completion::transport_failure(),
                     prefix: None,
                 },
             };
@@ -77,37 +127,36 @@ pub(super) fn events(attempt: Attempt, settings: Settings) -> ProcessEventStream
 struct Receiver {
     delivery: mpsc::Receiver<ProcessStreamEvent>,
     terminal: Option<oneshot::Receiver<Terminal>>,
-    final_event: Option<ProcessStreamEvent>,
+    final_event: Option<Completion>,
     done: bool,
 }
 
 impl Receiver {
-    async fn next(&mut self) -> Option<ProcessStreamEvent> {
-        if let Some(event) = self.final_event.take() {
+    async fn next(&mut self) -> Option<RunEvent> {
+        if let Some(completion) = self.final_event.take() {
             self.done = true;
-            return Some(event);
+            return Some(RunEvent::Finished(completion));
         }
         if self.done {
             return None;
         }
         if let Some(event) = self.delivery.recv().await {
-            return Some(event);
+            return Some(RunEvent::Event(event));
         }
         let terminal = match self.terminal.take() {
             Some(receiver) => receiver.await.ok(),
             None => None,
         }
         .unwrap_or(Terminal {
-            outcome: ProcessStreamOutcome::TransportFailure,
+            completion: Completion::transport_failure(),
             prefix: None,
         });
-        let outcome = ProcessStreamEvent::Outcome(terminal.outcome);
         if let Some(prefix) = terminal.prefix {
-            self.final_event = Some(outcome);
-            Some(prefix)
+            self.final_event = Some(terminal.completion);
+            Some(RunEvent::Event(prefix))
         } else {
             self.done = true;
-            Some(outcome)
+            Some(RunEvent::Finished(terminal.completion))
         }
     }
 }

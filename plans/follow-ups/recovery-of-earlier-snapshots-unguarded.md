@@ -210,6 +210,12 @@
     Its option A exports the image probe, with the earlier inventory read at
     `:87-90` that this item cites, unchanged. Neither item waits for the
     other.
+  - `plans/follow-ups/conformance-harness-holds-private-checks.md`: the same
+    harness flow. Option A here adds a check to the shared capture step that
+    `exercise_backend` runs after its earlier inventory read
+    (`crates/sandbox-interface/src/conformance.rs:148-152`). Options B and C
+    there regroup that flow. Whichever change lands second keeps the other.
+    Neither item waits for the other.
 - **Recommendation:** C. One constructor for every create and recovery
   result stops the case for every adapter, also one without a snapshot
   probe, and it answers both halves of the root question. Its cost is a

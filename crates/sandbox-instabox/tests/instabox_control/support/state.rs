@@ -18,6 +18,7 @@ pub(crate) const SNAPSHOT_ID: &str = "sn_abcdefghijklmnopqrstuvwxyz";
 pub(super) struct Override {
     pub(super) method: String,
     pub(super) path: String,
+    pub(super) command_suffix: Option<&'static str>,
     pub(super) reply: Reply,
     pub(super) dispatch: bool,
 }

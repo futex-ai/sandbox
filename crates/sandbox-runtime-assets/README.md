@@ -7,13 +7,15 @@ codecs for the commands, requests, and replies of these helpers. It is an
 internal workspace crate and is not published. Only adapter crates depend on
 it. Applications depend on `sandbox-interface`, and a composition root depends
 on the adapter that it selects. `sandbox-boat` uses every part except the
-adapter options and the `attach` codec. `sandbox-instabox` uses the layout,
-the attempt commands with the adapter options, the bundle, the exit codes, and
-the process, file, terminal record, `attach`, and `image` codecs. It uses the
-image maintenance source with its own extension and the image capture
-wrapper. It also runs its own boundary helper through `image::root_command`.
-`sandbox-e2b` uses only the atomic file writer and its reconciler. This crate
-depends on `sandbox-interface` and on no adapter crate.
+adapter options, the `attach` codec, and the screen capability decoder.
+`sandbox-instabox` uses the layout, the attempt commands with the adapter
+options, the bundle, the exit codes, and the process, file, terminal record,
+`attach`, and `image` codecs. It uses the image maintenance source with its
+own extension, the image capture wrapper, and the screen resize supervisor
+with its codec and the screen capability decoder. It also runs its own
+boundary helper through `image::root_command`. `sandbox-e2b` uses only the
+atomic file writer and its reconciler. This crate depends on
+`sandbox-interface` and on no adapter crate.
 
 ## Responsibilities
 
@@ -25,7 +27,8 @@ depends on `sandbox-interface` and on no adapter crate.
 - Check the runtime layout of an adapter before a command or a bundle uses it.
 - Build the isolated helper commands and the digest-bound request bundle.
 - Check the helper replies: process events, event-log frames, file exports,
-  terminal identity records, image results, and exit codes.
+  terminal identity records, image results, screen capability replies, and
+  exit codes.
 - Keep provider transport, credentials, deadlines, and wiring out of this crate.
   Each adapter owns them.
 
@@ -177,7 +180,11 @@ writer or finishes the exact replacement. The bundle loader runs both for staged
 writes and their reconciliation. E2B runs both with its own arguments.
 `trusted_runtime::screen_resize` builds the trusted supervisor arguments from
 the adapter's budget, helper path, and viewport. It classifies the supervisor's
-exit and checks the exact resize acknowledgment.
+exit and checks the exact resize acknowledgment. Its `capabilities` function
+decodes the capability reply of the screen helper. It gives dynamic resize only
+for a JSON object with `version` 1, `features.dynamic_resize` true, and the
+exact shared viewport bounds. Unknown fields pass. Every other reply, a JSON
+array included, gives no dynamic resize.
 
 This crate sends no provider request and holds no credential.
 
@@ -236,7 +243,7 @@ need Linux, passwordless `sudo`, Python 3.10 or later at `/usr/bin/python3`,
 tests. The tests contact no provider and need no credential.
 
 `cargo test -p sandbox-runtime-assets --lib` runs the layout, terminal record,
-terminal launch, resize, and `attach` codec unit tests.
+terminal launch, resize, capability, and `attach` codec unit tests.
 `cargo test -p sandbox-boat` tests the codecs through the Boat callers.
 `cargo test -p sandbox-instabox` tests the detached `supervise`, `attach`, and
 inline `assemble` calls, the terminal and image commands, and the `attach`,
@@ -270,7 +277,7 @@ the adapter.
 - `src/trusted_runtime/staged.rs` checks staged payloads and file exports against their size and digest.
 - `src/trusted_runtime/process.rs` and `src/trusted_runtime/lines.rs` decode the supervisor event lines in order.
 - `src/trusted_runtime/terminal_record.rs` decodes terminal records and builds terminal tags and transcript paths.
-- `src/trusted_runtime/screen_resize.rs` builds resize arguments and checks the supervisor outcome and acknowledgment.
+- `src/trusted_runtime/screen_resize.rs` builds resize arguments, checks the supervisor outcome and acknowledgment, and decodes the screen capability reply.
 - `src/trusted_runtime/image.rs` composes the image helper source, defines its steps, and parses its results.
 - `src/trusted_runtime/exit_codes.rs` names the exit codes of the helpers.
 - `src/trusted_runtime/helpers/` holds the Python helpers that the adapters run in the sandbox.
@@ -278,6 +285,7 @@ the adapter.
 - `tests/trusted_runtime/mod.rs` runs the helpers with real controller and workload accounts.
 - `tests/trusted_runtime/detached_process_tests.rs` and `inline_file_tests.rs` run the detached supervisor, `attach`, the log limit, the boot-ID check of `terminate`, and inline assembly with real accounts.
 - `tests/trusted_runtime/terminal_inline_tests.rs`, `terminal_wait_tests.rs`, `terminal_controller_storage_tests.rs`, and `terminal_detached_tests.rs` run inline terminal input, the waiting identity read with its export, terminal storage below a controller-owned directory, and the generated detached launch command with real accounts.
+- `src/trusted_runtime/_tests_/screen_capabilities_tests.rs` tests the capability decoder with the exact shared viewport range, extra fields, and refused reply shapes and values.
 
 ### Related Docs
 
@@ -288,6 +296,7 @@ the adapter.
 - [Boat runtime](../../docs/boat-runtime.md).
 - [Boat adapter](../../docs/boat-adapter.md).
 - [InstaBox runtime](../../docs/instabox-runtime.md).
+- [InstaBox terminals, images, and screens](../../docs/instabox-terminals-images-and-screens.md).
 - [InstaBox adapter](../../docs/instabox-adapter.md).
 - [E2B adapter](../../docs/e2b-adapter.md).
 - [E2B files and processes](../../docs/e2b-files-and-processes.md).

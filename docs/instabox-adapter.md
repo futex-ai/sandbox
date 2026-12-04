@@ -1,8 +1,7 @@
 # InstaBox Adapter Contract
 
-Status: These parts are not built yet:
-[the complete conformance harness](../plans/instabox-adapter.md#milestone-13-screens),
-and [the live tests](../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
+Status: This part is not built yet:
+[the live tests](../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
 
 The InstaBox adapter implements lifecycle, resumable lifecycle, saved
 snapshots, image preparation, processes, files, terminals, port ingress,
@@ -10,12 +9,13 @@ screens, and account capacity for [InstaBox](https://instabox.sh). It follows
 the [shared sandbox contract](sandbox-contract.md) for each capability.
 InstaBox calls a sandbox a machine and a pause a suspend. The
 [crate README](../crates/sandbox-instabox/README.md) describes construction.
-The [InstaBox runtime contract](instabox-runtime.md) is part of this contract.
-It states the workload boundary and the requirements for suspend and resume,
-processes, files, terminals, port ingress, image preparation, and screens. The
-[InstaBox capacity and refusal contract](instabox-capacity-and-refusals.md) is
-also part of this contract. It states account capacity and the refusals of a
-create or a resume.
+The [InstaBox runtime contract](instabox-runtime.md) states the workload
+boundary and the requirements for suspend and resume, processes, files, and
+port ingress. The [InstaBox terminals, images, and screens](instabox-terminals-images-and-screens.md)
+page states the requirements for terminals, image preparation, and screens.
+The [InstaBox capacity and refusal contract](instabox-capacity-and-refusals.md)
+states account capacity and the refusals of a create or a resume. These three
+pages are part of this contract.
 
 ## Remaining Gaps
 

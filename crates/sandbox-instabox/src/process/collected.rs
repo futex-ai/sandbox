@@ -9,10 +9,10 @@ use sandbox_interface::{
     SandboxProcessOutput,
 };
 
-use crate::InstaboxSandboxBackend;
+use crate::{InstaboxSandboxBackend, backend::access_gate::AccessPolicy};
 
 use super::{
-    execution::{self, ProcessMode},
+    execution::{self, OutputAccounting, StreamOptions},
     settings,
 };
 
@@ -40,7 +40,15 @@ pub(crate) async fn run(
         settings::validate(&check)?;
         return Ok(SandboxProcessOutput::default());
     }
-    let mut events = execution::stream(runtime, request, ProcessMode::Collected).await?;
+    let mut events = execution::stream(
+        runtime,
+        request,
+        StreamOptions {
+            access: AccessPolicy::WakeOnUse,
+            output: OutputAccounting::Independent,
+        },
+    )
+    .await?;
     let mut output = SandboxProcessOutput::default();
     while let Some(event) = events.next().await {
         match event {
@@ -88,7 +96,15 @@ pub(crate) async fn read_only(
         settings::validate(&check)?;
         return Err(runtime.runtime_unavailable());
     }
-    let mut events = execution::stream(runtime, request, ProcessMode::ReadOnly).await?;
+    let mut events = execution::stream(
+        runtime,
+        request,
+        StreamOptions {
+            access: AccessPolicy::ReadyOnly,
+            output: OutputAccounting::Combined,
+        },
+    )
+    .await?;
     let mut bytes = Vec::new();
     let mut code = None;
     let mut completed = false;

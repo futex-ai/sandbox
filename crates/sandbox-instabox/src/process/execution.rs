@@ -1,8 +1,8 @@
 //! Validation and runtime access before a bounded process stream.
 
+use futures_util::StreamExt;
 use sandbox_interface::{
-    BackendStreamProcessRequest, Error, ProcessEventStream, ProcessStreamEvent,
-    ProcessStreamOutcome, Result,
+    BackendStreamProcessRequest, Error, ProcessEventStream, ProcessStreamOutcome, Result,
 };
 use sandbox_runtime_assets::trusted_runtime::manifest::Manifest;
 use tokio::time::Instant;
@@ -18,36 +18,48 @@ use crate::{
 
 use super::{
     settings::{self, Settings},
-    stream,
+    stream::{self, Completion, LaunchResult, RunEvent, TrustedProcessStream},
 };
 
-/// Selects delivery and output accounting for the public process call.
-pub(crate) enum ProcessMode {
-    /// Incremental events and independent output limits.
-    Streaming,
-    /// Collected results and independent output limits.
-    Collected,
-    /// Stateless results with a combined output limit.
-    ReadOnly,
+/// Selects how the two output streams share the requested limits.
+pub(crate) enum OutputAccounting {
+    /// Each stream uses its own limit.
+    Independent,
+    /// Both streams also share the stdout limit.
+    Combined,
 }
 
-/// Prepares the same trusted attempt for all process modes.
+/// Selects runtime access separately from output accounting.
+pub(crate) struct StreamOptions {
+    /// Whether a provider-suspended machine may wake on exec.
+    pub(crate) access: AccessPolicy,
+    /// How the reader limits output.
+    pub(crate) output: OutputAccounting,
+}
+
+/// Exposes the shared trusted run as a public process stream.
 pub(crate) async fn stream(
     backend: &InstaboxSandboxBackend,
     request: BackendStreamProcessRequest,
-    mode: ProcessMode,
+    options: StreamOptions,
 ) -> Result<ProcessEventStream> {
+    let events = prepare(backend, request, options).await?;
+    Ok(Box::pin(events.map(RunEvent::into_process_event)))
+}
+
+/// Prepares a lazy process stream that preserves the private launch result.
+pub(crate) async fn prepare(
+    backend: &InstaboxSandboxBackend,
+    request: BackendStreamProcessRequest,
+    options: StreamOptions,
+) -> Result<TrustedProcessStream> {
     let origin = Instant::now();
     settings::validate(&request)?;
     let deadline = origin
         .checked_add(request.deadline)
         .ok_or_else(|| Error::internal_message("InstaBox process deadline overflow"))?;
-    let policy = match mode {
-        ProcessMode::ReadOnly => AccessPolicy::ReadyOnly,
-        ProcessMode::Collected | ProcessMode::Streaming => AccessPolicy::WakeOnUse,
-    };
     let Some(access) = backend
-        .open_runtime(&request.sandbox_provider_ref, deadline, policy)
+        .open_runtime(&request.sandbox_provider_ref, deadline, options.access)
         .await?
     else {
         return Ok(expired());
@@ -60,7 +72,8 @@ pub(crate) async fn stream(
         idle_timeout: request.idle_timeout,
         stdout: request.stdout_limit,
         stderr: request.stderr_limit,
-        combined: matches!(mode, ProcessMode::ReadOnly).then_some(request.stdout_limit),
+        combined: matches!(options.output, OutputAccounting::Combined)
+            .then_some(request.stdout_limit),
     };
     let manifest = Manifest::Process {
         command: request.command,
@@ -85,8 +98,11 @@ pub(crate) async fn stream(
     Ok(stream::events(attempt, settings))
 }
 
-fn expired() -> ProcessEventStream {
-    Box::pin(futures_util::stream::iter([ProcessStreamEvent::Outcome(
-        ProcessStreamOutcome::DeadlineExpired,
+fn expired() -> TrustedProcessStream {
+    Box::pin(futures_util::stream::iter([RunEvent::Finished(
+        Completion {
+            outcome: ProcessStreamOutcome::DeadlineExpired,
+            launch: LaunchResult::BeforeRelease(Some(StepError::Expired)),
+        },
     )]))
 }

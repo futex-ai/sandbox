@@ -189,6 +189,14 @@
     `/v1/machines/{id}/exec` names only the machine, as the Boat routes do
     that keep `Sandbox` under option B here. The adapters have separate
     mappings, so the fixes are separate. Neither item waits for the other.
+  - `plans/follow-ups/boat-refused-writer-reports-unconfirmed.md`: a weaker
+    link, the same runtime transport function, `runtime_response`
+    (`crates/sandbox-boat/src/transport/runtime.rs:66-71`), under option C
+    here. Option C changes the public `BoatAdapterError::NotFound` variant,
+    which that function returns for a 404. Options A and B there change the
+    same function, and they read a runtime `NotFound` as a missing sandbox.
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
 - **Recommendation:** B. It removes the default that caused the stop-record
   defect and the capacity defect, with no public API change. C protects the
   codebase best, but it needs the user.

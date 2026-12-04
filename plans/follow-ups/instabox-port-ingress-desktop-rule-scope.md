@@ -56,7 +56,7 @@
   - Process and file calls start caller work only through
     `Attempt::prepare`, the only constructor of an attempt. It runs the
     shared bootstrap and the boundary helper in one exec before any caller
-    work. `crates/sandbox-instabox/src/process/execution.rs:72` and
+    work. `crates/sandbox-instabox/src/process/execution.rs:85` and
     `crates/sandbox-instabox/src/files/attempt.rs:32` call it.
   - Port ingress reads the machine, and it lists and publishes ports through
     the control API. Its only exec runs the root token helper,

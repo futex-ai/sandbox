@@ -121,6 +121,7 @@ impl Fixture {
         self.state.lock().unwrap().overrides.push_back(Override {
             method: method.to_owned(),
             path: path.to_owned(),
+            command_suffix: None,
             reply,
             dispatch: false,
         });
@@ -136,8 +137,26 @@ impl Fixture {
         self.state.lock().unwrap().overrides.push_back(Override {
             method: "POST".to_owned(),
             path: path.to_owned(),
+            command_suffix: None,
             reply,
             dispatch: true,
+        });
+    }
+
+    /// Overrides one exec action and optionally applies it before replacing its reply.
+    pub(crate) fn reply_to_exec(
+        &self,
+        path: &str,
+        command_suffix: &'static str,
+        reply: Reply,
+        dispatch: bool,
+    ) {
+        self.state.lock().unwrap().overrides.push_back(Override {
+            method: "POST".to_owned(),
+            path: path.to_owned(),
+            command_suffix: Some(command_suffix),
+            reply,
+            dispatch,
         });
     }
 
@@ -155,6 +174,23 @@ impl Fixture {
     /// Counts machines still in the fake account.
     pub(crate) fn machine_count(&self) -> usize {
         self.state.lock().unwrap().machines.len()
+    }
+
+    /// Finds the machine IDs recorded by successful creates from one snapshot.
+    pub(crate) fn snapshot_restores(&self, snapshot: &str) -> Vec<String> {
+        self.state
+            .lock()
+            .unwrap()
+            .operations
+            .values()
+            .filter_map(|states| states.back())
+            .filter(|operation| {
+                operation["type"] == "create"
+                    && operation["state"] == "succeeded"
+                    && operation["machine"]["snapshot"]["id"] == snapshot
+            })
+            .map(|operation| operation["machineId"].as_str().unwrap().to_owned())
+            .collect()
     }
 
     /// Limits the number of rows per inventory page for the test.

@@ -1,8 +1,7 @@
 # sandbox-instabox
 
-Status: These parts are not built yet:
-[screens and the complete harness](../../plans/instabox-adapter.md#milestone-13-screens)
-and [the live tests](../../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
+Status: This part is not built yet:
+[the live tests](../../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
 
 `sandbox-instabox` is the InstaBox adapter for the `sandbox-interface`
 capabilities: lifecycle, resumable lifecycle, saved snapshots, image
@@ -40,15 +39,16 @@ root-only storage.
 
 `InstaboxSandboxBackend` implements `SandboxLifecycle`,
 `SandboxResumableLifecycle`, `SandboxSnapshots`, `SandboxImagePreparation`,
-`SandboxProcesses`, `SandboxFiles`, `SandboxTerminals`, `SandboxPortIngress`, and
-`SandboxAccountCapacity`.
+`SandboxProcesses`, `SandboxFiles`, `SandboxTerminals`, `SandboxPortIngress`,
+`SandboxScreens`, and `SandboxAccountCapacity`.
 Composition roots share one backend with `Arc` and give each service only the
 capability objects that it needs. The
-[InstaBox adapter contract](../../docs/instabox-adapter.md) and the
-[InstaBox runtime contract](../../docs/instabox-runtime.md) state every
-requirement that the code must meet. The crate does not offer an egress
-allowlist, size selection by resource amounts, a pause that is sure to keep
-memory, or port ingress on a one-shot sandbox. The
+[InstaBox adapter contract](../../docs/instabox-adapter.md), the
+[InstaBox runtime contract](../../docs/instabox-runtime.md), and the
+[InstaBox terminals, images, and screens](../../docs/instabox-terminals-images-and-screens.md)
+page state every requirement that the code must meet. The crate does not
+offer an egress allowlist, size selection by resource amounts, a pause that is
+sure to keep memory, or port ingress on a one-shot sandbox. The
 [remaining gaps](../../docs/instabox-adapter.md#remaining-gaps) give the
 InstaBox reason for each.
 
@@ -108,8 +108,10 @@ InstaBox reason for each.
   `idle` on an `IdleAutoPause` machine. InstaBox wakes such a machine when the
   call uses it. In every other state, the call returns `SandboxStateConflict`
   and sends no runtime request. A read-only exec accepts only a ready machine,
-  so it never wakes a suspended one. The adapter never sends `wake` or
-  `resume` by itself.
+  so it never wakes a suspended one. A screen resize with an initialization
+  deadline also accepts only a ready machine, because bounded initialization
+  must not resume a sandbox. The adapter never sends `wake` or `resume` by
+  itself.
 - Inspection, inventory, and recovery report a one-shot machine that InstaBox
   suspended for low host memory as `Paused`, and as `Creating` while a call
   wakes it. They report a one-shot machine that InstaBox suspended or stopped
@@ -191,7 +193,7 @@ InstaBox reason for each.
   transcript. Restored cleanup stops the terminal supervisors and removes all
   terminal storage. It also stops `sandbox-drive-*` helpers, unmounts
   `/drives/me`, and removes `/tmp/sandbox-drive`.
-  [Terminals](../../docs/instabox-runtime.md#terminals) gives the rules.
+  [Terminals](../../docs/instabox-terminals-images-and-screens.md#terminals) gives the rules.
 - A full InstaBox pool of exec and file requests (`429 quota_exceeded`) gives
   retryable `BackendUnavailable`. So does a machine that stops running after
   the state check (`409 machine_not_running`). During a stream, either reply
@@ -218,8 +220,8 @@ InstaBox reason for each.
   measurement returns `ImageSizeUnavailable`. A full exec pool also gives these
   errors, not `BackendUnavailable`. Neither error carries command text, paths,
   or output.
-  [Image Preparation](../../docs/instabox-runtime.md#image-preparation) gives
-  the scrub steps and the measured filesystems.
+  [Image Preparation](../../docs/instabox-terminals-images-and-screens.md#image-preparation)
+  gives the scrub steps and the measured filesystems.
 - Port ingress refuses ports 0 to 1023, 5901, and 6768 with `InvalidPort`
   before any provider request. Each call has a 60-second budget. It reads the
   machine first and applies the state rules of process and file calls. Then a
@@ -264,6 +266,28 @@ InstaBox reason for each.
   can hold the lease, it tries to release the lease within a separate 2-second
   bound. A cancelled call leaves its lease to expire.
   [Port Ingress](../../docs/instabox-runtime.md#port-ingress) gives the rules.
+- `ensure_screen_stack` and `resize_screen_stack` read the machine first. Then
+  they run the template helper at the configured screen-helper path as
+  `sandbox-workload`. Ensure runs the `ensure` action of the helper with 300
+  seconds and its `capabilities` action with 15 seconds. A resize runs under the
+  trusted supervisor and accepts only the three proven outcomes of the E2B
+  contract. A resize without a deadline has 15 seconds in total, and the helper
+  gets 12 of them. A resize with a deadline has the time left until that
+  deadline, at most 18 seconds, in total, and the helper gets that total less 3
+  seconds. The supervisor starts the helper's time just before it starts the
+  helper, so access, preparation, and launch can use part of the 3 seconds that
+  the total keeps for the stop of the helper. The cleanup after the run is not
+  part of the total: each cleanup request has its own 2-second limit, so the
+  result of a resize can arrive after its total. A deadline that leaves no time
+  for the helper returns `BackendUnavailable` before any provider request. A
+  resize that fails before the supervisor can start the helper, or whose start
+  step InstaBox refuses with a confirmed reply, returns the typed error of that
+  failure, such as retryable `BackendUnavailable` for a full exec pool. Every
+  other resize that ends without a proven outcome returns
+  `ScreenViewportResizeUnconfirmed`. The adapter never uses the built-in desktop
+  for screens.
+  [Screens](../../docs/instabox-terminals-images-and-screens.md#screens) gives
+  the rules.
 - Account capacity reads `allowedSpecs` from `GET /v1/me`. It leaves out sizes
   with GPUs. It prices each size from the published vCPU and memory unit
   prices.
@@ -290,7 +314,7 @@ server in tests. An invalid value returns `InstaboxAdapterError::InvalidRequest`
   one transport can serve the control client and the runtime.
 - `InstaboxSandboxBackend::with_clients(config, control)` takes an injected
   `Arc<dyn InstaboxControlApi>` and no runtime transport. So its process,
-  file, terminal, and port-ingress calls return `BackendUnavailable`.
+  file, terminal, port-ingress, and screen calls return `BackendUnavailable`.
 - `ReqwestInstaboxControlApi::with_transport(transport)` decodes the control
   API over an injected `Arc<dyn InstaboxHttpTransport>`.
 - `ReqwestInstaboxHttpTransport::with_settings(config, settings, extra_root_pem)`
@@ -395,9 +419,9 @@ cargo xtask smoke-test
 
 The integration tests use the production HTTPS client and a local TLS fake
 server. On that server, they run the shared lifecycle, one-shot, resumable,
-snapshot, process, file, terminal, and port-ingress probes. The shared image
-probe has no independent entry point, so the tests run it inside the shared
-backend harness. In that run, stand-ins replace terminals and port ingress.
+snapshot, process, file, terminal, port-ingress, and screen probes. They also
+run the complete shared backend harness with every capability from the
+adapter. That harness holds the shared image probe.
 
 The fake server also answers exec, SSE exec, the operation log, the private
 file routes, and the port routes. It acts out the trusted helper actions from
@@ -453,7 +477,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/backend/capacity.rs` reports the account sizes with exact hourly prices.
 - `src/backend/access_gate.rs` reads the exact machine and checks its state and login user before the first runtime request.
 - `src/backend/wake.rs` reads the newest operations of a machine to prove a suspend that wakes on use.
-- `src/backend/processes.rs` and `src/process/` run collected, streaming, and read-only processes over the detached supervisor, with SSE framing, output bounds, and cleanup.
+- `src/backend/processes.rs` and `src/process/` run collected, streaming, and read-only processes over the detached supervisor, with SSE framing, output bounds, cleanup, an access policy and output accounting for each call, and a private launch result that tells a resize whether the workload could have started.
 - `src/backend/files.rs` and `src/files/` check file requests and run bounded reads and atomic writes with inline or chunked payloads.
 - `src/backend/terminals.rs` and `src/terminal/` create, recover, inspect, and close terminals, deliver exact input, read transcript ranges, and run restored cleanup.
 - `src/backend/images.rs` implements `SandboxImagePreparation` and adds the retained source to setup and verification errors.
@@ -461,6 +485,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/backend/image_phase.rs` checks setup and verification commands against the argv limit and runs each one under the capture wrapper.
 - `src/backend/image_scrub.rs` composes the image helper source with the InstaBox extension and runs the ordered scrub steps and the measurement as root under one 300-second budget.
 - `src/backend/ingress/` implements port ingress, checks each port listing and publish reply, and publishes or rotates only under its lease.
+- `src/backend/screens.rs` runs the `ensure` and `capabilities` actions of the screen helper on the collected process path and runs each resize under the shared resize supervisor on the streaming process path, with ready-only access for a resize with a deadline and the typed error for a resize that did not start.
 - `src/trusted_runtime/` builds the checked layout of each login user, prepares each attempt with one bootstrap exec and, for a large bundle, one staged upload, and owns bounded attempt cleanup.
 - `src/trusted_runtime/attempt/terminal.rs` builds the detached supervisor launch, the waiting read of the record and the transcript range, and the inline or staged input delivery of a terminal attempt.
 - `src/trusted_runtime/helpers/boundary.py` refuses a running desktop, disables the desktop, and checks the workload's access to the login profiles and credentials.
@@ -480,13 +505,21 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `tests/instabox_control/runtime_process_tests.rs` and `file_tests.rs` run the shared process and file probes. The other `runtime_*` and `file_*` test files cover runtime access, wake evidence, faults, timing, and reconciliation.
 - `tests/instabox_control/terminal_lifecycle_tests.rs` runs the shared terminal probe and tests create, recovery, the launch, and restored cleanup.
 - The other `tests/instabox_control/terminal_*_tests.rs` files test the machine gate, input bounds and delivery, output waits, failed capture, cancellation, record checks, and timing.
-- `tests/instabox_control/image_conformance_tests.rs` runs the shared image probe in the shared backend harness with stand-in terminals and port ingress, and the other `image_*` test files cover input checks, the source lifetime, the phase order, phase failures, and scrub access.
+- `tests/instabox_control/complete_conformance_tests.rs` runs the complete shared backend harness, which holds the shared image probe, with the backend for every capability of the harness, and checks one restored-terminal cleanup on each restore and the terminal identity read, input, and output read on the ordinary source.
+- The `tests/instabox_control/image_*` test files cover input checks, the source lifetime, the phase order, phase failures, and scrub access.
 - `tests/instabox_control/ingress_tests.rs` runs the shared port-ingress probe and covers reuse, rotation, and redaction. `ingress_timing_tests.rs` covers the lease wait and the lease window, and `ingress_validation_tests.rs` covers refusals and reply checks.
+- `tests/instabox_control/screen_conformance_tests.rs` runs the shared screen probe and checks that the probe deletes the restored machine after a success and after a failed resize.
+- `tests/instabox_control/screen_stack_tests.rs` tests ensure, capability discovery and its fallback after a refused reply, a failed exit, an overflow, or a refused discovery exec, and the machine gate of screen calls.
+- `tests/instabox_control/screen_resize_tests.rs` tests the result of each resize outcome.
+- `tests/instabox_control/screen_resize_deadline_tests.rs` tests the exact supervisor arguments and the launch cutoff in both deadline modes, the 18-second cap, and the ready-only refusal of a resize with a deadline.
+- `tests/instabox_control/screen_resize_launch_tests.rs` tests a quota refusal, a lost reply, and a failed exit of the runner start before `release`, an expired attach before `release`, a confirmed quota refusal of `release`, and a lost `release` reply.
+- `tests/instabox_control/screen_support.rs` builds the screen fixture with a custom screen-helper path, and holds the exec suffixes of the runner start and `release` and the quota refusal that the screen tests share.
 - `tests/instabox_control/support/fixture.rs` points the production clients at the local TLS fake server.
 - `tests/instabox_control/support/runtime_routes.rs` and `file_routes.rs` act out exec, the operation log, and the private file routes on the fake server.
 - `tests/instabox_control/support/terminal_routes.rs` and `terminal_routes/` act out the terminal helpers on the fake server from the exact bundle and argv.
 - `tests/instabox_control/support/image_routes.rs`, `image_phases.rs`, and `image_fixture.rs` answer the image helper steps and the capture wrapper on the fake server and seed an `IdleAutoPause` source.
 - `tests/instabox_control/support/port_routes.rs` and `port_tokens.rs` act out the port routes and the port-token helper on the fake server.
+- `tests/instabox_control/support/screen_replies.rs` answers the screen helper actions and the resize supervisor on the fake server from the exact manifest.
 - `tests/runtime_boundary.rs` runs the boundary helper as root against disposable desktop, profile, and credential paths.
 - `tests/runtime_image.rs` runs the InstaBox image steps as root against disposable port-token, credential, and swapfile paths.
 - `tests/runtime_port_tokens.rs` runs the port-token helper as root against disposable store directories with a fixed helper clock.
@@ -495,6 +528,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 
 - [InstaBox adapter contract](../../docs/instabox-adapter.md).
 - [InstaBox runtime contract](../../docs/instabox-runtime.md).
+- [InstaBox terminals, images, and screens](../../docs/instabox-terminals-images-and-screens.md).
 - [InstaBox capacity and refusal contract](../../docs/instabox-capacity-and-refusals.md).
 - [Shared sandbox contract](../../docs/sandbox-contract.md).
 - [Processes](../../docs/sandbox-process-contract.md).

@@ -12,7 +12,7 @@
   `crates/sandbox-instabox/tests/instabox_control/support/runtime_frames.rs:130-132`,
   `crates/sandbox-instabox/tests/instabox_control/runtime_http_timing_tests.rs:110`
   (`stalled_sse_body_uses_the_runtime_stall_limit_after_receiving_data`),
-  `crates/sandbox-instabox/README.md:251-253`, and `docs/instabox-runtime.md`,
+  `crates/sandbox-instabox/README.md:307-309`, and `docs/instabox-runtime.md`,
   section Processes And Files.
 - **Reason:** The stall limit, the fake server, and the doc are the same on
   the primary branch, and the live check belongs to the live tests of the
@@ -52,7 +52,7 @@
     OpenAPI document says that InstaBox then sends a newline every 15
     seconds. Every scrub step and every trusted helper exec relies on these
     bytes.
-  - `crates/sandbox-instabox/README.md:251-253` says that the runtime client
+  - `crates/sandbox-instabox/README.md:307-309` says that the runtime client
     "has no control read timeout, so a quiet helper can use its whole request
     budget. A non-streaming exec asks InstaBox for keepalive bytes while it
     waits." For a streamed exec, the first sentence holds only with the
@@ -94,7 +94,7 @@
     - `docs/instabox-runtime.md`, section Processes And Files, says that a
       streamed exec ends after 35 seconds without bytes and that the adapter
       relies on the documented ping every 15 seconds.
-      `crates/sandbox-instabox/README.md:251-253` says the same for a streamed
+      `crates/sandbox-instabox/README.md:307-309` says the same for a streamed
       exec.
     - Cost: the test checks the adapter against the provider document, not
       against InstaBox. On a paused clock, it needs a clock keeper that lives

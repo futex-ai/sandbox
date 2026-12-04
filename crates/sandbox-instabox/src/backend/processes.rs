@@ -6,9 +6,12 @@ use sandbox_interface::{
     ProcessEventStream, ReadOnlyExecOutput, Result, SandboxProcessOutput, SandboxProcesses,
 };
 
-use crate::process::{collected, execution};
+use crate::process::{
+    collected,
+    execution::{self, OutputAccounting, StreamOptions},
+};
 
-use super::configured::InstaboxSandboxBackend;
+use super::{access_gate::AccessPolicy, configured::InstaboxSandboxBackend};
 
 #[async_trait]
 impl SandboxProcesses for InstaboxSandboxBackend {
@@ -20,7 +23,15 @@ impl SandboxProcesses for InstaboxSandboxBackend {
         &self,
         request: BackendStreamProcessRequest,
     ) -> Result<ProcessEventStream> {
-        execution::stream(self, request, execution::ProcessMode::Streaming).await
+        execution::stream(
+            self,
+            request,
+            StreamOptions {
+                access: AccessPolicy::WakeOnUse,
+                output: OutputAccounting::Independent,
+            },
+        )
+        .await
     }
 
     async fn read_only_exec(
