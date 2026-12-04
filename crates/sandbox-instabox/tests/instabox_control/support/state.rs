@@ -4,7 +4,10 @@ use std::collections::{BTreeMap, VecDeque};
 
 use serde_json::{Value, json};
 
-use super::wire::{CapturedRequest, Reply};
+use super::{
+    runtime_state::RuntimeState,
+    wire::{CapturedRequest, Reply},
+};
 
 pub(crate) const MACHINE_ID: &str = "m_abcdefghijklmnopqrstuvwxyz";
 pub(crate) const MACHINE_NAME: &str = "fixture-machine";
@@ -30,6 +33,7 @@ pub(super) struct State {
     pub(super) resume_processes_preserved: Option<bool>,
     pub(super) snapshots: Vec<Value>,
     pub(super) snapshot_completion: Option<&'static str>,
+    pub(super) runtime: RuntimeState,
     next_machine: usize,
     next_operation: usize,
     next_snapshot: usize,

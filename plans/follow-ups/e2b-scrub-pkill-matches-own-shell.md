@@ -115,6 +115,10 @@
     is in `sandbox-runtime-assets`, and E2B already depends on that crate
     (`crates/sandbox-e2b/Cargo.toml:12`). E2B does not run that stop today.
     One stop for both adapters would live in that crate.
+  - `plans/follow-ups/helper-stop-paths-not-shared.md`: a weaker link. Its
+    option E makes one stop routine for the shared helpers, and it keeps the
+    descriptor stop of `image_processes.py` that option C here can reuse.
+    Neither item waits for the other.
 - **Recommendation:** C. It removes the self-match by process identity, with
   no new rejection, and it matches the tested Boat stop.
 - **Action:** fix after merge, apply C, because the case needs an image

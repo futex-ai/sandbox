@@ -180,6 +180,9 @@
     command starts. There the supervisor fails after the command started, on
     an image with an old Python. The fixes do not conflict, and neither item
     waits for the other.
+  - `plans/follow-ups/tests-miss-argv-forwarding.md`: a weaker link,
+    the same file, `crates/sandbox-interface/src/process_run.rs`. Its option D
+    adds a request conversion there. The changes do not conflict.
 - **Recommendation:** A. It moves the existing failure before provider access
   with an error that names the caller's input, and it changes no shared rule.
 - **Action:** ask the user, because option A adds a new error at the shared

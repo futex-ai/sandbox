@@ -7,7 +7,7 @@
   `calummoore/instabox-shared-helpers-and-fixes-n11o`, review round 2
   finding 8. Commit `62ace00` applied the direct fix, and the final call
   split off this wider fix.
-- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:104-110`,
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:130-136`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`,
   `crates/sandbox-boat/src/files/write.rs:77-118`.
 - **Reason:** The direct fix of commit `62ace00` closed the demonstrated case.
@@ -33,9 +33,9 @@
   - The image staging step removes an attempt that has a valid `finished`
     marker and no write fence (`image_staging.py:72-94`).
   - `dispatch()` writes the marker in one best-effort completion step
-    (`files.py:94-122`). Since commit `62ace00` of 1 December 2026, a write
+    (`files.py:120-148`). Since commit `62ace00` of 1 December 2026, a write
     is marked only when the shared writer exits 0, and a reconciliation only
-    when the reconciler exits 0 or 51 (`files.py:104-110`). A write that
+    when the reconciler exits 0 or 51 (`files.py:130-136`). A write that
     exits with another code keeps its staging without a marker until a
     reconciliation resolves it.
   - The test
@@ -79,7 +79,7 @@
     It then reports a commit when the target holds the expected size and
     digest (`:245-268`).
   - The name `release` is taken: it is the process handshake action
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:65-66`,
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:175-176`,
     `crates/sandbox-boat/src/process/launch.rs:49-61`). So this item calls the
     new adapter step of option D "resolve".
 - **Problem:** A write that exits 0 publishes `finished` and removes its fence
@@ -158,7 +158,7 @@
     code. Its option D gives every attempt a lease, which option D here
     needs for staging whose `clean` fails. Build both on one lease. Neither
     item waits for the other.
-  - `plans/follow-ups/boat-reconcile-limit-shorter-than-e2b.md`: the same
+  - `plans/follow-ups/reconcile-limits-too-short.md`: the same
     reconcile path (`write.rs:99-118`). Both items report a false
     `FileWriteUnconfirmed` for a write that committed. That item gives
     reconciliation a longer limit, and option C here adds a second reconcile
@@ -175,6 +175,17 @@
     directory API. Option D here changes when the staging step removes an
     attempt. The changes do not conflict, and neither item waits for the
     other.
+  - `plans/follow-ups/instabox-attempt-cleanup-owner-and-reclaim.md`: the same
+    lease. Its option C reclaims expired attempts in the shared helpers, so
+    build option D here on that lease. Neither item waits for the other.
+  - `plans/follow-ups/boat-rejected-write-skips-clean.md`: the same Boat write
+    path. Its routine adds `clean` after a failed `reconcile-resolved`.
+    Whichever item lands second keeps the call order of the other. Neither
+    item waits for the other.
+  - `plans/follow-ups/resolved-cleanup-can-recover-a-commit.md`: the same
+    staging rules. Its option D changes the expected exit of the test
+    `image_staging_keeps_a_write_with_a_late_sync_failure_until_reconciled`
+    from 51 to 0. Neither item waits for the other.
 - **Recommendation:** D. It keeps the choice of 1 December 2026, because one
   completion rule still covers process, read, and write attempts, and it
   keeps each write until its adapter has resolved it.

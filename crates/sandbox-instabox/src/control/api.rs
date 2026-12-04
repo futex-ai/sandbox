@@ -9,6 +9,7 @@ use crate::error::Result;
 use super::{
     account::AllowedMachineSpec,
     creation::CreateMachineRequest,
+    logs::MachineLogs,
     machine::{Machine, MachineMetadata},
     operation::Operation,
     snapshots::Snapshot,
@@ -24,6 +25,8 @@ pub trait InstaboxControlApi: Send + Sync {
     async fn list_machines(&self, metadata: MachineMetadata) -> Result<Vec<Machine>>;
     /// Reads a machine by provider ID or machine name.
     async fn get_machine(&self, id_or_name: &str) -> Result<Machine>;
+    /// Reads the recent operation log without waking the machine.
+    async fn machine_logs(&self, id: &str) -> Result<MachineLogs>;
     /// Reads operation progress with a wait from 0 to 30 whole seconds.
     async fn get_operation(&self, id: &str, wait: u8) -> Result<Operation>;
     /// Suspends one machine and confirms operation completion by the deadline.

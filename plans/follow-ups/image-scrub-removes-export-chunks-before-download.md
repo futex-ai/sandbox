@@ -6,8 +6,8 @@
 - **Added:** 2026-12-01, from the branch
   `calummoore/instabox-shared-helpers-and-fixes-n11o`, review round 2
   finding 9.
-- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:99-101`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:119-122`,
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:125-127`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:145-148`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`,
   `crates/sandbox-boat/src/trusted_runtime/staged.rs:19-40`.
 - **Reason:** The race needs an image scrub during a read of the same
@@ -25,7 +25,7 @@
 - **Background:**
   - The `read` action is marked whenever it ends, also on an error. The
     completion step of `dispatch()` publishes the `finished` marker when the
-    action returns (`files.py:99-101`, `:119-122`).
+    action returns (`files.py:125-127`, `:145-148`).
   - Boat downloads the chunks only after the action has returned.
     `read_verified_chunks` decodes the header (`staged.rs:25`) and then
     downloads each chunk (`:27-38`).
@@ -130,6 +130,10 @@
     moves the staging removal onto one directory API, and option F here
     writes no chunks. The changes do not conflict, and neither item waits
     for the other.
+  - `plans/follow-ups/instabox-attempt-cleanup-owner-and-reclaim.md`: its
+    option C plans the shared lease for InstaBox, with the reclaim rule of
+    the Boat lease. Build the read lease of option C here on that lease. Neither
+    item waits for the other.
 - **Recommendation:** F. It removes the race and the exported copy on disk.
   If the transport proof of F fails, apply B.
 - **Action:** fix after merge, apply F, because the race is rare and F changes

@@ -34,6 +34,17 @@ pub fn bootstrap(layout: &RuntimeLayout<'_>, workload: &str, attempt: &str) -> S
     )
 }
 
+/// Allows a controller-owned ancestor while keeping root ownership of the state directory.
+pub fn bootstrap_with_controller_ancestor(
+    layout: &RuntimeLayout<'_>,
+    workload: &str,
+    attempt: &str,
+) -> String {
+    let mut command = bootstrap(layout, workload, attempt);
+    push_argument(&mut command, "controller-ancestor");
+    command
+}
+
 /// Loads the verified bundle and dispatches one trusted helper action.
 pub fn loader(
     layout: &RuntimeLayout<'_>,
@@ -58,6 +69,16 @@ pub fn loader(
         push_argument(&mut command, argument);
     }
     command
+}
+
+/// Starts an isolated supervisor whose events remain available after the launcher exits.
+pub fn detached_supervise(layout: &RuntimeLayout<'_>, attempt: &str, digest: &str) -> String {
+    loader(layout, attempt, digest, "supervise", Some("detached"))
+}
+
+/// Assembles a manifest-verified file payload from base64 on stdin.
+pub fn assemble_inline(layout: &RuntimeLayout<'_>, attempt: &str, digest: &str) -> String {
+    loader(layout, attempt, digest, "assemble", Some("stdin"))
 }
 
 /// Puts the exact supervisor action and its tag in the final two argv positions.

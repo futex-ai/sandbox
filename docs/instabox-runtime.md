@@ -1,8 +1,6 @@
 # InstaBox Runtime Contract
 
 Status: These parts are not built yet:
-[the workload boundary, the desktop disable, runtime access, the `Paused` state of a one-shot machine that InstaBox suspends for low host memory, and processes](../plans/instabox-adapter.md#milestone-8-runtime-base-and-processes),
-[files](../plans/instabox-adapter.md#milestone-9-files),
 [terminals](../plans/instabox-adapter.md#milestone-10-terminals),
 [image preparation](../plans/instabox-adapter.md#milestone-11-image-preparation),
 [port ingress and its token store](../plans/instabox-adapter.md#milestone-12-port-ingress),
@@ -109,8 +107,10 @@ answers exec on such a machine with `409 machine_not_running` and does not
 wake it. A call on a one-shot machine that InstaBox suspended or stopped for
 another reason than low host memory fails in the same way. InstaBox wakes a
 machine that it suspended for idleness, and a one-shot machine that it
-suspended for low host memory, when a runtime call uses it. The adapter never
-sends `wake` or `resume` by itself.
+suspended for low host memory, when a runtime call uses it. A read-only exec
+on a suspended machine fails with a typed state error and sends no runtime
+request, because read-only execution must not change the lifecycle. The adapter
+never sends `wake` or `resume` by itself.
 
 ## Processes And Files
 

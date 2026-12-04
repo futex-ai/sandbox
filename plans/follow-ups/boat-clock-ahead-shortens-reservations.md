@@ -111,6 +111,9 @@
     files. Its option B changes the `control_result` calls at
     `access_gate.rs:76` and `resumable.rs:70`, whose replies option B here
     reads. The changes do not conflict.
+  - `plans/follow-ups/boat-read-only-exec-extends-deadline.md`: a weaker link,
+    the same reservation writes of the Boat access gate. Its option A sends no
+    write for read-only exec. The changes do not conflict.
 - **Recommendation:** B. It uses data that Boat already sends, and it needs no
   provider change. D best protects the codebase, because a duration that
   Boat measures has no clock difference, but Boat must add it.

@@ -1,3 +1,6 @@
+INLINE_PAYLOAD_BASE64_LIMIT = 1024 * 1024
+
+
 def confined_file(root, path):
     root_parts = [] if root == '/' else root.split('/')[1:]
     if root != '/' + '/'.join(root_parts) or any(p in ('', '.', '..') for p in root_parts):
@@ -45,25 +48,48 @@ def export_file():
         os.close(fd)
 
 
-def assemble():
+def read_inline_payload(expected):
+    encoded_length = 4 * ((expected + 2) // 3)
+    if encoded_length > INLINE_PAYLOAD_BASE64_LIMIT:
+        raise SystemExit(STAGED_PAYLOAD_INVALID)
+    encoded = sys.stdin.buffer.read(encoded_length + 1)
+    if len(encoded) != encoded_length:
+        raise SystemExit(STAGED_PAYLOAD_INVALID)
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        raise SystemExit(STAGED_PAYLOAD_INVALID)
+    if len(data) != expected or hashlib.sha256(data).hexdigest() != manifest['expected_digest']:
+        raise SystemExit(STAGED_PAYLOAD_INVALID)
+    return data
+
+
+def assemble(from_stdin=False):
     expected = manifest['expected_size']
     if expected < 0 or expected > TRANSFER_LIMIT:
         raise SystemExit(47)
+    inline_payload = read_inline_payload(expected) if from_stdin else None
     destination = os.open('payload', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW |
                           os.O_CLOEXEC, 0o600, dir_fd=state_fd)
 
-    def copy_chunk(name, chunk):
+    def write_payload(chunk):
         view = memoryview(chunk)
         while view:
             view = view[os.write(destination, view):]
+
+    def copy_chunk(name, chunk):
+        write_payload(chunk)
         try:
             os.unlink(name, dir_fd=stage)
         except OSError:
             raise SystemExit(STAGED_PAYLOAD_INVALID)
 
     try:
-        names = ('chunk-' + str(index) for index in range((expected + CHUNK - 1) // CHUNK))
-        verify_staged_payload(names, copy_chunk)
+        if inline_payload is None:
+            names = ('chunk-' + str(index) for index in range((expected + CHUNK - 1) // CHUNK))
+            verify_staged_payload(names, copy_chunk)
+        else:
+            write_payload(inline_payload)
         os.fsync(destination)
     finally:
         os.close(destination)
@@ -91,7 +117,7 @@ def writer(cleanup):
     return 0
 
 
-def dispatch():
+def dispatch(*, assemble_stdin=False):
     finished = False
     try:
         if action == 'supervise':
@@ -100,7 +126,7 @@ def dispatch():
             finished = True
             export_file()
         elif action == 'assemble':
-            assemble()
+            assemble(assemble_stdin)
         elif action in ('write', 'reconcile', 'reconcile-resolved'):
             cleanup = action != 'write'
             if cleanup:

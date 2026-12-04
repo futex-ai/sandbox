@@ -130,6 +130,9 @@
     same file, `mapping.rs`. That item cites the workload account at
     `mapping.rs:107` and `mapping.rs:133` only as evidence, and option A here
     uses `mapping::connection_with_timeout`. The fixes do not conflict.
+  - `plans/follow-ups/e2b-cancelled-write-skips-cleanup.md`: a weaker link,
+    the same file, `regular_file_write.rs`, which this item cites for
+    `WRITE_TIMEOUT`. The changes do not conflict.
 - **Recommendation:** A. It removes the gap for every phase with one small
   change, and it follows the Boat rule for maintenance helpers.
 - **Action:** ask the user, because A changes the documented E2B timeout

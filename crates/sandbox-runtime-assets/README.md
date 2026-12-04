@@ -6,20 +6,25 @@ the screen resize supervisor run as the workload. The crate also holds the Rust
 codecs for the commands, requests, and replies of these helpers. It is an
 internal workspace crate and is not published. Only adapter crates depend on
 it. Applications depend on `sandbox-interface`, and a composition root depends
-on the adapter that it selects. `sandbox-boat` uses the whole crate.
-`sandbox-e2b` uses only the atomic file writer and its reconciler. This crate
-depends on `sandbox-interface` and on no adapter crate.
+on the adapter that it selects. `sandbox-boat` uses every part except the
+adapter options and the `attach` codec. `sandbox-instabox` uses the layout,
+the attempt commands with the adapter options, the bundle, the exit codes, and
+the process, file, and `attach` codecs. It also runs its own boundary helper
+through `image::root_command`. `sandbox-e2b` uses only the atomic file writer
+and its reconciler. This crate depends on `sandbox-interface` and on no adapter
+crate.
 
 ## Responsibilities
 
 - Hold the trusted Python helpers: attempt bootstrap, the bundle loader,
-  attempt abandonment, the process supervisor, file export and staged writes,
-  the terminal supervisor, image maintenance, and the screen resize supervisor.
+  attempt abandonment, the process supervisor and its event-log reader, file
+  export and staged or inline writes, the terminal supervisor, image
+  maintenance, and the screen resize supervisor.
 - Hold the atomic regular-file writer and its reconciler.
 - Check the runtime layout of an adapter before a command or a bundle uses it.
 - Build the isolated helper commands and the digest-bound request bundle.
-- Check the helper replies: process events, file exports, terminal identity
-  records, image results, and exit codes.
+- Check the helper replies: process events, event-log frames, file exports,
+  terminal identity records, image results, and exit codes.
 - Keep provider transport, credentials, deadlines, and wiring out of this crate.
   Each adapter owns them.
 
@@ -46,8 +51,9 @@ private staging and root state of the attempt. It creates the workspace when it
 is missing. When the workload account is missing, bootstrap creates it only if
 its name is `sandbox-workload` (`layout::DEFAULT_WORKLOAD_USER`). Bootstrap
 refuses a workload that is root or the controller, that has supplementary,
-shared, or privileged groups, or that can use sudo. The adapter then uploads a
-`manifest::Bundle` as `bundle.json` to the staging directory of the attempt.
+shared, or privileged groups, or that can use sudo. The adapter then puts a
+`manifest::Bundle` as `bundle.json` in the staging directory of the attempt,
+with a provider upload or from exec stdin.
 The bundle holds the attempt ID, the workload account, the `Manifest`, the
 helper sources, and the layout values that the helpers read. The
 `command::loader` command checks the owner and the SHA-256 digest of the
@@ -56,11 +62,46 @@ bundle, loads the helpers from the bundle, and runs one action.
 loader command that starts the terminal supervisor. The `command::abandon`
 command removes the staging and state of an attempt that did not finish.
 
+An adapter can select these options. Boat selects none of them, so its
+commands use the defaults.
+
+- `command::bootstrap_with_controller_ancestor` adds the `controller-ancestor`
+  argument to the bootstrap. With it, a directory above the root state can
+  belong to the controller instead of root. The root state itself must still
+  belong to root and have mode `0700`.
+- `command::detached_supervise` runs the `supervise` action in its detached
+  mode. The supervisor starts a new session and records its PID, start time,
+  and boot ID. It writes its events to a private root-owned `events.log` in the
+  attempt state instead of stdout. The launcher exits after the hello event, so
+  the supervisor outlives the provider command. When the log would pass
+  384 MiB, the supervisor kills the workload process group and ends.
+- With the detached mode, `attach::command` builds the `attach` action. It
+  reads the event log from an exact byte offset for at most 540 seconds
+  (`attach::MAX_BUDGET`), so that one read fits in a provider exec limit of
+  600 seconds. The helper prints one JSON frame on each line. A `data` frame
+  holds up to 32 KiB of log bytes in base64. One terminal frame ends each
+  read: `end` when the supervisor finished and the log is drained,
+  `reconnect` when the budget ended, and `lost` when the supervisor stopped
+  before it finished.
+- `command::assemble_inline` runs the `assemble` action in its `stdin` mode.
+  The helper reads the payload as base64 from stdin, at most 1 MiB of base64.
+  It checks the exact decoded size and the caller's SHA-256 digest from the
+  manifest before it stores the root-owned payload. The default mode assembles
+  the uploaded chunks.
+
+The `terminate` action kills the workload process group only when the PID, the
+start time, the supervisor, and the boot ID in the process record all match.
+When the record is from an earlier boot, `terminate` succeeds without a kill,
+because that PID can now belong to another process. This check is not an
+option, so Boat's `terminate` uses it too.
+
 The root commands of `command` and `image::root_command` run
 `/usr/bin/python3 -I -S` through `sudo -n` and `env -i`. Each command carries
 its entry helper in base64. The bundle loader takes the other helpers from the
 bundle. Caller argv, working directory, environment, and file paths travel in
-the private bundle, not in the command text.
+the private bundle, not in the command text. An adapter can also run its own
+helper as root with `image::root_command`, as InstaBox does for its boundary
+check.
 
 The codecs check each helper reply before an adapter uses it:
 
@@ -68,6 +109,11 @@ The codecs check each helper reply before an adapter uses it:
   hello, started with the workload PID, output, exited, and success.
   `lines::Lines` joins partial event lines across reads and limits their
   length.
+- `attach::Decoder` checks the frames of one `attach` read. It accepts a frame
+  only when its version, attempt ID, and offset match, and a `data` frame only
+  with 1 byte to 32 KiB of data. After one terminal frame, it accepts no more.
+  It gives the offset where the next read starts. An adapter then decodes the
+  data bytes with `process::EventDecoder`.
 - `staged::StagedPayload` gives the size and digest that a helper checks before
   it uses uploaded bytes. `staged::ReadResult` checks the header of a file
   export, each chunk length, and the final digest. A staged chunk holds at most
@@ -98,6 +144,7 @@ This crate sends no provider request and holds no credential.
 cargo build -p sandbox-runtime-assets
 cargo test -p sandbox-runtime-assets --test trusted_runtime
 cargo test -p sandbox-boat
+cargo test -p sandbox-instabox
 cargo test -p sandbox-e2b regular_file
 ```
 
@@ -146,8 +193,11 @@ need Linux, passwordless `sudo`, Python 3.10 or later at `/usr/bin/python3`, and
 provider and need no credential.
 
 `cargo test -p sandbox-runtime-assets --lib` runs the layout, terminal record,
-and resize codec unit tests. `cargo test -p sandbox-boat` tests the codecs
-through the Boat callers. `cargo test -p sandbox-e2b regular_file` tests the
+resize, and `attach` codec unit tests. `cargo test -p sandbox-boat` tests the
+codecs through the Boat callers. `cargo test -p sandbox-instabox` tests the
+detached `supervise`, `attach`, and inline `assemble` calls and the `attach`
+codec through the InstaBox callers on a local TLS fake server. That fake server
+does not run the helpers. `cargo test -p sandbox-e2b regular_file` tests the
 writer and the reconciler through E2B. The Boat target
 `cargo test -p sandbox-boat --test trusted_runtime` includes the fixture
 modules of this crate through `#[path]` and tests the Boat image token helper.
@@ -164,7 +214,8 @@ the adapter.
 ### Key Code
 
 - `src/trusted_runtime/layout.rs` checks `LayoutParameters` and returns a `RuntimeLayout`.
-- `src/trusted_runtime/command.rs` builds the bootstrap, loader, terminal launch, and abandon commands.
+- `src/trusted_runtime/command.rs` builds the bootstrap, loader, detached supervise, inline assemble, terminal launch, and abandon commands.
+- `src/trusted_runtime/attach.rs` builds the `attach` command and checks its frames in offset order.
 - `src/trusted_runtime/manifest.rs` defines `Manifest`, `Bundle`, `TerminalSelector`, and the helper `source_map`.
 - `src/trusted_runtime/staged.rs` checks staged payloads and file exports against their size and digest.
 - `src/trusted_runtime/process.rs` and `src/trusted_runtime/lines.rs` decode the supervisor event lines in order.
@@ -175,6 +226,7 @@ the adapter.
 - `src/trusted_runtime/helpers/` holds the Python helpers that the adapters run in the sandbox.
 - `src/lib.rs` exposes `REGULAR_FILE_WRITE` and `REGULAR_FILE_CLEANUP`, the atomic writer and reconciler.
 - `tests/trusted_runtime/mod.rs` runs the helpers with real controller and workload accounts.
+- `tests/trusted_runtime/detached_process_tests.rs` and `inline_file_tests.rs` run the detached supervisor, `attach`, the log limit, the boot-ID check of `terminate`, and inline assembly with real accounts.
 
 ### Related Docs
 
@@ -184,4 +236,6 @@ the adapter.
 - [Snapshots and image preparation](../../docs/sandbox-image-contract.md).
 - [Boat runtime](../../docs/boat-runtime.md).
 - [Boat adapter](../../docs/boat-adapter.md).
+- [InstaBox runtime](../../docs/instabox-runtime.md).
+- [InstaBox adapter](../../docs/instabox-adapter.md).
 - [E2B adapter](../../docs/e2b-adapter.md).
