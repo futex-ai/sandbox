@@ -225,6 +225,11 @@
     cites it only as evidence that the isolated Python of each image scrub
     step starts after the InstaBox login startup. The changes do not
     conflict, and neither item waits for the other.
+  - `plans/follow-ups/instabox-ingress-fake-copies-token-store-rules.md`: a
+    weaker link, the same class in the InstaBox ingress tests: a test copy of
+    product code that misses product changes, there the rules of the
+    port-token helper. The items share no code. Neither item waits for the
+    other.
 - **Recommendation:** D. It removes the duplicate launcher and proves the
   product command once, for every trusted helper.
 - **Action:** fix after merge, apply D, because the problem is in launcher

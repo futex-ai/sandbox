@@ -66,12 +66,13 @@
   - The workload shares the network namespace of the controller. So it can
     connect to a listener on any address of the machine, not only on
     loopback.
-  - Two requirements of `docs/instabox-runtime.md` touch these ports, but
-    neither is built yet, as the status line of that doc says. Port ingress
-    must refuse ports 5901 and 6768, because InstaBox reserves them. The
-    screen helper runs as the workload, and an orchestrator call of
-    3 December 2026 says that the screen template must not use display `:1`.
-    So a later screen helper can run its own VNC server on another display.
+  - Two requirements of `docs/instabox-runtime.md` touch these ports. Port
+    ingress is built, and it refuses ports 5901 and 6768 with `InvalidPort`
+    before any provider request, because InstaBox reserves them. Screens are
+    not built yet, as the status line of that doc says. The screen helper
+    runs as the workload, and an orchestrator call of 3 December 2026 says
+    that the screen template must not use display `:1`. So a later screen
+    helper can run its own VNC server on another display.
   - No live InstaBox test exists yet. `crates/sandbox-instabox/Cargo.toml`
     declares only the empty `live-instabox` feature. A live test needs that
     feature, `#[ignore]`, and the `INSTABOX_API_KEY` credential.
@@ -166,6 +167,12 @@
   - `plans/follow-ups/instabox-workload-confinement-wider-fix.md`: the wider
     fix of the same class. Its network namespace keeps the workload away from
     every controller listener. Neither item waits for the other.
+  - `plans/follow-ups/instabox-port-ingress-desktop-rule-scope.md`: the same
+    section, Built-In Desktop, and the same helper. Its option D narrows the
+    desktop rule to runtime calls that start caller work, and its option E
+    moves the desktop steps, `vnc_running` included, into their own root
+    entry. Make the doc changes of the two items together. Neither item waits
+    for the other.
 - **Recommendation:** D. It refuses each controller listener that the
   workload can reach on the usual VNC ports. It ignores the workload's own
   servers, and it costs as little as B or C.

@@ -11,6 +11,8 @@ use super::{configured::InstaboxSandboxBackend, identity, mapping, wake};
 pub(crate) struct RuntimeAccess {
     pub(crate) machine: String,
     pub(crate) controller: String,
+    /// Lifetime verified by the runtime gate.
+    pub(super) lifetime: identity::MachineLifetime,
 }
 
 /// Whether runtime access may wake a machine that the provider suspended.
@@ -59,6 +61,7 @@ impl InstaboxSandboxBackend {
         Ok(RuntimeAccess {
             machine: machine.id,
             controller: machine.guest_user,
+            lifetime,
         })
     }
 

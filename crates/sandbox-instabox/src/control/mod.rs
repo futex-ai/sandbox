@@ -12,6 +12,7 @@ pub mod machine;
 pub mod operation;
 pub mod payload;
 mod polling;
+pub mod ports;
 mod refusal;
 pub mod snapshots;
 mod transition;

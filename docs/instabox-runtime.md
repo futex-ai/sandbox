@@ -2,7 +2,6 @@
 
 Status: These parts are not built yet:
 [terminals](../plans/instabox-adapter.md#milestone-10-terminals),
-[port ingress with its token store](../plans/instabox-adapter.md#milestone-12-port-ingress),
 [screens](../plans/instabox-adapter.md#milestone-13-screens),
 and [the result of a failed resume operation for a call that joins another call's resume](../plans/follow-ups/instabox-joined-resume-loses-retry-timing.md).
 
@@ -179,9 +178,27 @@ keeps the token and the publication ID of each port, and the workload cannot
 read it. A call returns the stored token while the record names the
 publication ID that InstaBox lists for the port. A call publishes, or rotates
 the token, only when the record is missing or names another publication. A
-lease with an expiry on the record locks each publish, so no other call
-publishes or rotates that port while the lease holds. A snapshot of the
-sandbox carries the record, and the image scrub removes it.
+30-second lease on the record locks each publish, so no other call publishes
+or rotates that port while the lease holds. A snapshot of the sandbox carries
+the record, and the image scrub removes it.
+
+A call starts a publish or a rotation only while its own lease is sure to
+hold. So it starts none more than 30 seconds after it asks for the lease. A
+change of the wall clock of the machine does not shorten a lease. A lease that
+another call took before a restart of the machine lasts 30 more seconds after
+the first call that finds it.
+
+A call that finds the active lease of another call waits for it within its own
+call budget. Then it reads the stored record. A call returns a stored token
+only when no other call holds an active lease. A port listing after its read
+of the record must also still name the publication ID of that record. A call
+that cannot get the record within its budget fails with retryable
+`BackendUnavailable`.
+
+The token store is the directory `/data/.sandbox-instabox/ports` in trusted
+state. It belongs to root and has mode `0700`. It holds one record for each
+port. Each record belongs to root and has mode `0600`. The token never travels
+in a command line, because the workload can read command lines.
 
 The token store keeps the call-local contract and needs no sandbox egress.
 The adapter uses it instead of a rotation on every call, which closes the

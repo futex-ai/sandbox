@@ -26,6 +26,7 @@ use super::{
     machine::{Machine, MachineMetadata},
     operation::Operation,
     payload,
+    ports::{self, PortList, PortPublication},
     snapshots::{self, Snapshot},
     transition::{self, Transition},
 };
@@ -119,6 +120,19 @@ impl InstaboxControlApi for ReqwestInstaboxControlApi {
 
     async fn delete_snapshot(&self, id: &str) -> Result<()> {
         snapshots::delete(self, id).await
+    }
+
+    async fn list_ports(&self, id: &str) -> Result<PortList> {
+        ports::list(self, id).await
+    }
+
+    async fn publish_port(
+        &self,
+        id: &str,
+        port: u16,
+        rotate_token: bool,
+    ) -> Result<PortPublication> {
+        ports::publish(self, id, port, rotate_token).await
     }
 
     async fn account_plan(&self) -> Result<AccountPlan> {

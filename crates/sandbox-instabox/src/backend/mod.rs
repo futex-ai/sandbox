@@ -9,6 +9,7 @@ mod image_phase;
 mod image_scrub;
 mod image_source;
 mod images;
+mod ingress;
 mod lifecycle;
 mod mapping;
 mod processes;

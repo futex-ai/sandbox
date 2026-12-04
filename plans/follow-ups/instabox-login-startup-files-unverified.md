@@ -335,6 +335,10 @@
     startup runs after workload code. That item changes who owns the
     cleanup. The changes do not conflict, and neither item waits for the
     other.
+  - `plans/follow-ups/instabox-port-ingress-desktop-rule-scope.md`: the same
+    helper. Its option E moves the desktop steps of `verify` into their own
+    root entry, and this fix changes `verify_workload` or adds a seal step,
+    so the changes do not conflict. Neither item waits for the other.
 - **Recommendation:** F. The first recommendation was A. F closes both the
   files that startup loads and a change between two calls. It is the only
   option that does so without a provider change or a namespace design, and
