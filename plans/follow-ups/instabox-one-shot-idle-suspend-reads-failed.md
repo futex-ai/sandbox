@@ -148,6 +148,11 @@
     for a one-shot machine that InstaBox suspended for `idle`, instead of
     `SandboxStateConflict { state: Failed }`. Neither item waits for the
     other.
+  - `plans/follow-ups/instabox-terminal-wake-allowance.md`: a weaker link,
+    the same rule. `wakes` in `backend/wake.rs` decides which suspended
+    machines the access gate admits. Option B there gives each admitted call
+    on a suspended machine a wake allowance, so a change of `wakes` here
+    also changes which calls get it. Neither item waits for the other.
 - **Recommendation:** A. It keeps the code and the doc of today, and it
   needs no code change. The host-pause decision speaks of a suspend "for
   host reasons", while an `idle` suspend of a one-shot machine means that

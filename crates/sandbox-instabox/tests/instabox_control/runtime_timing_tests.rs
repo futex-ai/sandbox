@@ -22,6 +22,11 @@ impl ManualClock {
             }
         }))
     }
+
+    /// Lets Tokio advance the paused clock when no task can run.
+    pub(super) fn allow_auto_advance(&self) {
+        self.0.abort();
+    }
 }
 
 impl Drop for ManualClock {

@@ -380,9 +380,12 @@ follows decision 6 or the shared terminal contract:
   2026, made by the lane orchestrator. Each budget assumes at least 6 seconds
   for a bootstrap exec and 3 seconds for any other exec, plus a margin.
   Create, recovery, input, and close have 45 seconds: a create needs 30
-  seconds of execs and a 6-second reserve for its last cleanup. An inspection
-  and each identity read have 20 seconds: 9 seconds of execs, the reserve, and
-  a margin. An output read has the wait plus 20 seconds. Every staging cleanup
+  seconds of execs and a 6-second reserve for its last cleanup. Inspection,
+  the record read before an input, and the record reads after a launch have
+  20 seconds: 9 seconds of execs, the reserve, and a margin. The first record
+  read of create and recovery uses the 45-second call deadline, the fix of
+  review finding 5 of 5 December 2026. So it can absorb a slow first exec or a
+  wake. An output read has the wait plus 20 seconds. Every staging cleanup
   and the port-token release have 5 seconds. The input helper's budget ends 4
   seconds before the cutoff. Restored cleanup keeps 300 seconds. Create and
   recovery drop the `terminal-init` helper, because the identity read creates

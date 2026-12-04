@@ -124,6 +124,13 @@
     claim. That exec starts after `lease_end` is set, so the desktop steps
     use part of the 30-second publish window. Neither item waits for the
     other.
+  - `plans/follow-ups/manual-clock-boundary-checks-never-fail.md`: the same
+    test. This item counts on
+    `ingress_does_not_publish_after_its_lease_window` to guard the window.
+    That item found that the pending check of the test at
+    `ingress_timing_tests.rs:115-116` cannot fail, because it reads
+    `is_finished()` directly after `tokio::time::advance`. Its fix makes the
+    check able to fail. Neither item waits for the other.
 - **Recommendation:** C. It keeps the window with the lease that it protects,
   so no change of `resolve` can move its start.
 - **Action:** ask the user, because the window type of C depends on the

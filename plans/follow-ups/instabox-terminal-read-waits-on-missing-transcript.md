@@ -231,6 +231,12 @@
     supervisor marks a capture complete and how
     `terminal_capture_complete` reads the mark. Whichever change lands second
     keeps that rule. Neither item waits for the other.
+  - `plans/follow-ups/instabox-large-terminal-read-misses-cutoff.md`: a
+    weaker link, the same helper function, `terminal_identity`. Its option B
+    lets the adapter ask that function for a shorter range, so that the
+    export and its downloads fit the window. This item changes how the wait
+    of the same function judges a missing transcript. The changes do not
+    conflict. Neither item waits for the other.
 - **Recommendation:** B. One open file decides the wait and gives the bytes,
   at Small cost. D best protects consumers, because it also closes the
   split, but it changes the shared supervisor.

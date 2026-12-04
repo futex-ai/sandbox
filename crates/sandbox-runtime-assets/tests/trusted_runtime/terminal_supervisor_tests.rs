@@ -181,7 +181,11 @@ fn terminal_storage_rejects_symlinks_before_create_or_cleanup() {
     .output()
     .unwrap();
     assert_result(&output, 0, b"");
-    let actions = ["terminal-init", "terminal-restore-cleanup"];
+    let actions = [
+        "terminal-init",
+        "terminal-identity",
+        "terminal-restore-cleanup",
+    ];
     for action in actions {
         assert_result(&attempt.run(action), 46, b"");
     }

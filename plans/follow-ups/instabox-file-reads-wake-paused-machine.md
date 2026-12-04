@@ -171,6 +171,13 @@
     B here gives it an access policy parameter, and option E there changes
     its error mapping (`:32-43`). The changes do not conflict. Neither item
     waits for the other.
+  - `plans/follow-ups/instabox-terminal-wake-allowance.md`: a weaker link,
+    the same access policy. That item gives a terminal call that wakes a
+    machine more time. Its option C, one wake exec before the budget of a
+    call, can serve the `WakeOnUse` paths with a budget that the adapter
+    sets, also file calls that keep waking under this item. Process calls
+    are not among them, because their absolute budget begins before the
+    sandbox connection. Neither item waits for the other.
 - **Recommendation:** B. It keeps the promise of `read_only_file` with one
   policy parameter of the file preparation, except in the short window
   between the gate read and the exec, and it matches E2B and Boat.

@@ -1,11 +1,11 @@
 //! Terminal operations at provider exec latency and with a stalled cleanup.
 
-use std::{sync::Arc, time::Duration};
+use std::{pin::pin, sync::Arc, time::Duration};
 
 use sandbox_interface::{SandboxTerminals, TerminalState};
 use tokio::{
     sync::Notify,
-    time::{advance, timeout},
+    time::{sleep, timeout},
 };
 
 use super::{
@@ -131,6 +131,39 @@ fn assert_clean_attempts(fixture: &TerminalFixture, actions: &[&str]) {
 }
 
 #[tokio::test]
+async fn terminal_create_and_recovery_reuse_a_matching_record_after_a_slow_bootstrap() {
+    let fixture = TerminalFixture::start().await;
+    let request = create_request();
+    let terminal = fixture
+        .backend
+        .create_terminal(request.clone())
+        .await
+        .unwrap();
+
+    let _clock = ManualClock::pause();
+    fixture.api.runtime(|runtime| {
+        runtime.exec_reply_delays = Some(ExecReplyDelays {
+            bootstrap: Duration::from_secs(15),
+            other: Duration::from_secs(3),
+        });
+    });
+    let recovered = fixture
+        .backend
+        .recover_terminal_create(request.clone())
+        .await;
+    let created = fixture.backend.create_terminal(request).await;
+    assert!(
+        matches!((&recovered, &created), (Ok(Some(recovered)), Ok(created))
+            if recovered == &terminal && created == &terminal),
+        "recovery returned {recovered:?}, repeated create returned {created:?}"
+    );
+    fixture.api.runtime(|runtime| {
+        assert_eq!(runtime.terminals.launches, 1);
+        assert_eq!(runtime.active_attempts(), 0);
+    });
+}
+
+#[tokio::test]
 async fn terminal_inspect_succeeds_and_abandons_staging_when_cleanup_times_out() {
     let fixture = TerminalFixture::start().await;
     let terminal = fixture
@@ -146,14 +179,16 @@ async fn terminal_inspect_succeeds_and_abandons_staging_when_cleanup_times_out()
     });
 
     let inspected = {
-        let _clock = ManualClock::pause();
-        let backend = fixture.backend;
-        let reference = terminal.provider_ref.clone();
-        let mut caller =
-            tokio::spawn(async move { backend.inspect_terminal(sandbox(), reference).await });
+        let clock = ManualClock::pause();
+        // Poll inspect in this task so the clock resumes before the spawned abandon can run.
+        let mut caller = pin!(
+            fixture
+                .backend
+                .inspect_terminal(sandbox(), terminal.provider_ref.clone())
+        );
         tokio::select! {
             () = hold.received.notified() => (),
-            result = &mut caller => panic!("terminal inspection returned before clean: {result:?}"),
+            result = caller.as_mut() => panic!("terminal inspection returned before clean: {result:?}"),
         }
         fixture.api.runtime(|runtime| {
             assert_eq!(
@@ -167,10 +202,16 @@ async fn terminal_inspect_succeeds_and_abandons_staging_when_cleanup_times_out()
         assert!(command(cleanup).ends_with(" clean"));
         assert_eq!(cleanup.body["timeoutSeconds"], 5);
 
-        advance(Duration::from_millis(4_999)).await;
-        assert!(!caller.is_finished());
-        advance(Duration::from_millis(2)).await;
-        caller.await.unwrap().unwrap()
+        clock.allow_auto_advance();
+        tokio::select! {
+            biased;
+            result = caller.as_mut() => panic!("terminal inspection returned before the cleanup timeout: {result:?}"),
+            () = sleep(Duration::from_millis(4_999)) => (),
+        }
+        timeout(Duration::from_millis(2), caller.as_mut())
+            .await
+            .expect("terminal inspection did not return at the cleanup timeout")
+            .unwrap()
     };
     assert_eq!(inspected, terminal);
     timeout(Duration::from_secs(10), cleaned.notified())

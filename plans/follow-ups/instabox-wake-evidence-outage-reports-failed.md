@@ -319,6 +319,12 @@
     and E here change its result for an idle-suspended machine with
     unavailable evidence, from `SandboxStateConflict { state: Paused }` to
     `BackendUnavailable`. Neither item waits for the other.
+  - `plans/follow-ups/instabox-terminal-wake-allowance.md`: a weaker link,
+    the same value. Option B there carries the `wakes` value of
+    `check_runtime` into each terminal call, and that value comes from
+    `wake::read`, whose result for an unreadable log this item changes.
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
 - **Recommendation:** E. The first recommendation was B. Since the merge of
   4 December 2026, B also removes an unproven `Failed` from all five readers,
   `resume` included, so E adds only a result type that only `wake.rs` can

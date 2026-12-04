@@ -343,6 +343,16 @@
     the sentence on the stop of the helper, and the **Done when** here
     removes the sentence on the late result. The fixes are separate.
     Neither item waits for the other.
+  - `plans/follow-ups/instabox-live-harness-lacks-request-times.md`: the
+    source of the cleanup exec times here. Option A there prints the time of
+    each request of a live run, so the next run gives the time of each
+    cleanup exec. Neither item waits for the other.
+  - `plans/follow-ups/manual-clock-boundary-checks-never-fail.md`: the same
+    two process tests. D here changes the checks of the helper actions in
+    `workload_output_resets_idle_while_the_release_reply_is_held` and in
+    `idle_at_the_original_cutoff`, and that item changes their pending
+    checks. Whichever change lands second keeps the other. Neither item
+    waits for the other.
 - **Recommendation:** D. It matches the recorded stream rule and the tested
   E2B design, and it removes every wait for cleanup after the result of a
   process call is known.

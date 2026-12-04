@@ -22,11 +22,13 @@ use crate::{
 
 use super::identity;
 
-/// Create uses 12 s for the first identity read (6 s access + 3 s helper + 3 s cleanup),
+/// Create uses 12 s for the first identity read (6 s bootstrap exec + 3 s helper + 3 s cleanup),
 /// 9 s for launch (6 + 3), and 9 s for the final identity execs (6 + 3) before the cutoff.
 /// That is 30 s + 6 s cleanup reserve + 9 s margin = 45 s.
-/// Input uses 12 s for identity + 6 s access + 3 s delivery + 6 s cleanup = 27 s,
-/// plus any native upload. Close uses 6 s access + 3 s helper + 6 s cleanup = 15 s.
+/// The first lookup in create and recovery can use the operation deadline to absorb a slow
+/// bootstrap exec or provider wake.
+/// Input uses 12 s for identity + 6 s bootstrap exec + 3 s delivery + 6 s cleanup = 27 s,
+/// plus any native upload. Close uses 6 s bootstrap exec + 3 s helper + 6 s cleanup = 15 s.
 pub(super) const COMMAND_BUDGET: Duration = Duration::from_secs(45);
 /// Allow one cleanup exec under the 5 s `CLEANUP_TIMEOUT`, reply included, plus 1 s margin.
 pub(super) const TERMINATION_RESERVE: Duration = Duration::from_secs(6);

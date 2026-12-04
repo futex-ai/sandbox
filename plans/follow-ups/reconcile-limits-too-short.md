@@ -272,6 +272,11 @@
     its cleanup requests, each with this 2-second limit. The options here
     keep 2 seconds for `clean`, and option A there runs those requests after
     the result. Neither item waits for the other.
+  - `plans/follow-ups/instabox-live-harness-lacks-request-times.md`: the
+    InstaBox measurement that B here needs. Option A there prints the time
+    of each request of a live run. No live test sends a reconcile exec
+    today, so the measurement also needs a new live case. Neither item waits
+    for the other.
 - **Recommendation:** B. It gives the largest allowed write enough time on
   all three adapters, and one value keeps them in step.
 - **Action:** fix after merge, apply B, because the case needs a writer with

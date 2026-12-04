@@ -7,7 +7,12 @@
   `calummoore/instabox-shared-helpers-and-fixes-n11o`, review round 1
   finding 1 and its finding check. The final call of 1 December 2026 fixed
   bootstrap in commit `e463cdb` and kept one directory API for all helpers
-  for after the merge.
+  for after the merge. Updated 2026-12-05, from branch
+  `calummoore/instabox-terminal-budgets-8jhk`, review round 2, finding 6.
+  The item now names the three actions that create terminal storage, with
+  the `terminal-identity` path that InstaBox create and recovery use since
+  that day. It also links the item on the untested refusals of the terminal
+  supervisor.
 - **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:29`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:18`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/abandon.py:9`,
@@ -38,6 +43,25 @@
     storage is not a layout setting. It is the child `terminals` of the root
     state (`layout.rs:121-124`,
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:66`).
+  - Three helper actions create terminal storage through
+    `terminal_storage(create=True)` (`terminal_storage.py:59-89`). That
+    function walks with `terminal_path_parent`, and it makes the leaf with
+    `os.mkdir` through the parent descriptor:
+    - `terminal-init`
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:166-168`).
+    - `terminal-supervise`
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal.py:159`).
+    - `terminal-identity` (`terminal_control.py:180-204`, the call at
+      `:183`). Since 5 December 2026, InstaBox create and recovery run no
+      `terminal-init`. So their first identity read is the call that creates
+      terminal storage on a new machine. Review finding 6 of branch
+      `calummoore/instabox-terminal-budgets-8jhk` added real-helper refusal
+      cases for this path: a symlinked storage directory and a swapped state
+      directory in `terminal_storage_rejects_symlinks_before_create_or_cleanup`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_supervisor_tests.rs`),
+      and an unsafe mode of the root state in
+      `terminal_controller_storage_rejects_writable_foreign_and_root_state_owners`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_controller_storage_tests.rs`).
   - Each helper reaches its directories through its own no-follow
     traversal. There are six, and each keeps its own ancestor rule:
     - `directory_parent` and `directory` in `bootstrap.py:29` and `:43`.
@@ -226,6 +250,12 @@
     walks with `image_directory`, which option C here moves onto one
     directory API. Option B there keeps that cleanup from running as a root
     entry of the image loader. Neither item waits for the other.
+  - `plans/follow-ups/terminal-supervise-storage-refusals-untested.md`: the
+    same walk, `terminal_path_parent`, and the same class. That item adds the
+    real-helper refusal cases that `terminal-supervise` lacks: a symlinked
+    storage directory, a swapped state directory, and an unsafe parent. C
+    here moves the walk onto one API, and those cases still test the
+    supervisor's own storage call. Neither item waits for the other.
 - **Recommendation:** C. It makes one checked walk the only way that a helper
   creates, opens, or removes a directory, before the InstaBox adapter adds
   callers.

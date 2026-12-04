@@ -16,6 +16,11 @@
   renamed timing test, and the live exec latency of 4 December 2026. After
   the regrade that the item asked for, the likelihood stays Rare. The
   confidence is now High, because the renamed test shows the lost reply.
+  Updated again on 5 December 2026, from the same branch, review round 2,
+  finding 8. The next regrade now compares the helper reply and the last
+  chunk download of a read with the 13.9-second window, apart from the
+  cleanup, and the item names the source of those times. The item also links
+  the new items on live request times, on a wake on use, and on large reads.
 - **Location:** `crates/sandbox-instabox/src/transport/runtime.rs:79-88`
   (`RuntimeRequest` and its single `timeout`),
   `crates/sandbox-instabox/src/transport/runtime.rs:90-98` (`ExecBody`),
@@ -163,9 +168,31 @@
       wait use 10.9 of the 13.9 seconds. So only requests about as slow as
       the slowest measured exec, or slower, can meet the cutoff.
     - So the likelihood stays Rare. On 5 December 2026, no live run had used
-      the new budgets yet. Grade the likelihood again after such a run:
-      compare the read time that the live test prints with the 13.9-second
-      window.
+      the new budgets yet. Grade the likelihood again after such a run.
+    - For that regrade, time the read without a wait of that live test from
+      its start, which is also its wait end. Compare two times with the
+      13.9-second window: the time to the reply of its helper exec, and the
+      time to the reply of its last chunk download. Record the time of its
+      staging cleanup apart from them.
+    - Do not compare the whole read time that the test prints with the
+      13.9 seconds. That time includes the staging cleanup. The cleanup runs
+      after the last chunk download, and it can run past the cutoff for up to
+      the 5-second `CLEANUP_TIMEOUT`, until the completion deadline.
+    - Take the times from the stderr lines of the live command, with a
+      timestamp on each line. For example, add `2>&1 | ts '%.s'` to the
+      general live command in the Development section of
+      `crates/sandbox-instabox/README.md`. `ts` comes from moreutils, and an
+      equivalent tool also works. Each timestamp marks when the line reaches
+      the tool, just after its request returns.
+    - `LiveTransport` (`crates/sandbox-instabox/tests/live_instabox/transport.rs`)
+      prints one line when each control request, exec, and chunk download
+      returns, with no duration. The read prints these lines in order:
+      `GET /v1/machines/{id}: HTTP 200` for its machine read, `exec: ok` for
+      its bootstrap exec, `exec: ok` for its helper exec, `chunk download: ok`
+      for each chunk, and `exec: ok` for its cleanup. Then `report_budget`
+      prints `InstaBox read terminal without waiting: <seconds>s, adapter
+      budget 20s`. The start of the read is the timestamp of that line less
+      the printed time.
   - E2B already gives a bounded helper two deadlines in its transport.
     `run_helper_before` (`crates/sandbox-e2b/src/process/helper_run.rs:82-107`)
     derives the execution deadline from the completion deadline less the
@@ -378,6 +405,22 @@
     after that deadline. Its option D sends the result before the cleanup.
     B here keeps the cleanup of a terminal read inside its completion
     deadline. The fixes are separate. Neither item waits for the other.
+  - `plans/follow-ups/instabox-live-harness-lacks-request-times.md`: the
+    source of the times of the next regrade. Its option A prints the time of
+    each request on its live output line, so a reader no longer needs a
+    timestamp tool to time the helper reply, the chunk downloads, and the
+    cleanup. Neither item waits for the other.
+  - `plans/follow-ups/instabox-large-terminal-read-misses-cutoff.md`: the
+    same read window. A large range needs up to 64 chunk downloads before the
+    execution cutoff. B here moves the chunk downloads to the later reply
+    limit, which gives them more time, but still a fixed time. Its options
+    size the window by the range or return a shorter range. Neither item
+    waits for the other.
+  - `plans/follow-ups/instabox-terminal-wake-allowance.md`: a weaker link,
+    the same window. A read without a wait on a suspended machine wakes the
+    machine inside its bootstrap exec, so the wake also uses the
+    13.9 seconds before the execution cutoff. Neither item waits for the
+    other.
 - **Recommendation:** B. It keeps the read budget and the provider's
   execution limit, and it lets the adapter take a finished helper's reply
   inside the return window.

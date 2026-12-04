@@ -163,6 +163,7 @@ fn terminal_controller_storage_rejects_writable_foreign_and_root_state_owners() 
     change_owner(&storage.data, &terminal.fixture.controller);
     change_mode(&terminal.fixture.state, "0755");
     assert_result(&opted_in.run("terminal-init"), 49, b"");
+    assert_result(&opted_in.run("terminal-identity"), 49, b"");
     change_mode(&terminal.fixture.state, "0700");
     change_owner(&terminal.fixture.state, &terminal.fixture.controller);
     assert_result(&opted_in.run("terminal-init"), 49, b"");
