@@ -2,7 +2,7 @@
 
 Status: These parts are not built yet:
 [terminals](../../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../../plans/instabox-adapter.md#milestone-11-image-preparation),
-[port ingress](../../plans/instabox-adapter.md#milestone-12-port-ingress), [screens and the complete harness](../../plans/instabox-adapter.md#milestone-13-screens),
+[screens and the complete harness](../../plans/instabox-adapter.md#milestone-13-screens),
 and [the live tests](../../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
 
 `sandbox-instabox` is the InstaBox adapter for the `sandbox-interface`
@@ -15,9 +15,10 @@ should receive only the interface trait objects that they need.
 `sandbox-e2b` and `sandbox-boat` are separate providers and are not
 dependencies of this crate. This crate owns the InstaBox transport and wiring.
 The shared trusted helpers that run inside a sandbox come from
-`sandbox-runtime-assets`, which `sandbox-boat` uses too. This crate adds one
-InstaBox helper, which checks the workload boundary and disables the built-in
-desktop.
+`sandbox-runtime-assets`, which `sandbox-boat` uses too. This crate adds two
+InstaBox helpers. The boundary helper checks the workload boundary and disables
+the built-in desktop. The port-token helper keeps the private-port token
+records in root-only state.
 
 ## Responsibilities
 
@@ -39,7 +40,7 @@ desktop.
 
 `InstaboxSandboxBackend` implements `SandboxLifecycle`,
 `SandboxResumableLifecycle`, `SandboxSnapshots`, `SandboxProcesses`,
-`SandboxFiles`, and `SandboxAccountCapacity`.
+`SandboxFiles`, `SandboxPortIngress`, and `SandboxAccountCapacity`.
 Composition roots share one backend with `Arc` and give each service only the
 capability objects that it needs. The
 [InstaBox adapter contract](../../docs/instabox-adapter.md) and the
@@ -161,8 +162,40 @@ InstaBox reason for each.
   retryable `BackendUnavailable`. So does a machine that stops running after
   the state check (`409 machine_not_running`). During a stream, either reply
   ends the stream with `TransportFailure`.
-- Port ingress returns a `__Host-instabox_port_auth` cookie credential for a
-  private port. It refuses one-shot sandboxes.
+- Port ingress refuses ports 0 to 1023, 5901, and 6768 with `InvalidPort`
+  before any provider request. Each call has a 60-second budget. It reads the
+  machine first and applies the state rules of process and file calls. Then a
+  machine whose lifetime is not `IdleAutoPause`, such as a one-shot sandbox,
+  fails with `BackendUnavailable` before any port route request or exec. The
+  adapter lists ports with `GET /v1/machines/{id}/ports`. It publishes with
+  `POST /v1/machines/{id}/ports` and the body `{"port":N,"access":"private"}`.
+  A rotation adds `"rotateToken":true`. A publish sends no `Idempotency-Key`.
+  The upstream is `https://<port>-<machine id without m_>.<routing domain>/`.
+  The routing domain comes from configuration. A provider URL only confirms
+  this host. The credential is the cookie `__Host-instabox_port_auth` with the
+  raw `ibp_` token. `Debug` output hides the token and the upstream URL.
+- The token store is `/data/.sandbox-instabox/ports` in the root-owned trusted
+  state. It belongs to root and has mode `0700`. It holds one record for each
+  port. Each record belongs to root and has mode `0600`. A root helper does
+  every read and write under an exclusive lock. It refuses a directory or a
+  record that is a symlink or has another owner or mode. The helper gets and
+  returns the token only on exec stdin and stdout. The token never travels in
+  a command line, because the workload can read command lines.
+- A call returns the stored token while the record names the private
+  publication ID that InstaBox lists for the port. InstaBox gives a port a new
+  publication ID after each rotation, access change, or unpublish. Otherwise
+  the call takes a 30-second lease on the record and lists the ports again. It
+  rotates the token of a port that InstaBox lists as private. It publishes a
+  port that InstaBox lists as public or does not list. It also rotates when a
+  publish returns no token. It stores the new token and publication ID only
+  when the record still names its lease. It never starts a publish or a
+  rotation more than 30 seconds after it asks for the lease. A call that finds
+  the active lease of another call waits for it within its budget. Then it
+  reads the stored record. A call that cannot get the record within its budget
+  fails with retryable `BackendUnavailable`. When a call fails while it can
+  hold the lease, it tries to release the lease within a separate 2-second
+  bound. A cancelled call leaves its lease to expire.
+  [Port Ingress](../../docs/instabox-runtime.md#port-ingress) gives the rules.
 - Account capacity reads `allowedSpecs` from `GET /v1/me`. It leaves out sizes
   with GPUs. It prices each size from the published vCPU and memory unit
   prices.
@@ -188,8 +221,8 @@ server in tests. An invalid value returns `InstaboxAdapterError::InvalidRequest`
   implements both `InstaboxHttpTransport` and `InstaboxRuntimeTransport`, so
   one transport can serve the control client and the runtime.
 - `InstaboxSandboxBackend::with_clients(config, control)` takes an injected
-  `Arc<dyn InstaboxControlApi>` and no runtime transport. So its process and
-  file calls return `BackendUnavailable`.
+  `Arc<dyn InstaboxControlApi>` and no runtime transport. So its process,
+  file, and port-ingress calls return `BackendUnavailable`.
 - `ReqwestInstaboxControlApi::with_transport(transport)` decodes the control
   API over an injected `Arc<dyn InstaboxHttpTransport>`.
 - `ReqwestInstaboxHttpTransport::with_settings(config, settings, extra_root_pem)`
@@ -247,8 +280,8 @@ use sandbox_instabox::{
     InstaboxSize,
 };
 use sandbox_interface::{
-    SandboxAccountCapacity, SandboxFiles, SandboxLifecycle, SandboxProcesses,
-    SandboxResumableLifecycle, SandboxSnapshots,
+    SandboxAccountCapacity, SandboxFiles, SandboxLifecycle, SandboxPortIngress,
+    SandboxProcesses, SandboxResumableLifecycle, SandboxSnapshots,
 };
 
 # fn example(key: String) -> Result<(), Box<dyn std::error::Error>> {
@@ -267,6 +300,7 @@ let resumable: Arc<dyn SandboxResumableLifecycle> = backend.clone();
 let snapshots: Arc<dyn SandboxSnapshots> = backend.clone();
 let processes: Arc<dyn SandboxProcesses> = backend.clone();
 let files: Arc<dyn SandboxFiles> = backend.clone();
+let ingress: Arc<dyn SandboxPortIngress> = backend.clone();
 let capacity: Arc<dyn SandboxAccountCapacity> = backend;
 # Ok(())
 # }
@@ -284,15 +318,18 @@ outside the workload.
 cargo build -p sandbox-instabox
 cargo test -p sandbox-instabox
 cargo test -p sandbox-instabox --test runtime_boundary
+cargo test -p sandbox-instabox --test runtime_port_tokens
 cargo clippy -p sandbox-instabox --all-targets -- -D warnings
 cargo xtask smoke-test
 ```
 
 The integration tests use the production HTTPS client and a local TLS fake
 server. On that server, they run the shared lifecycle, one-shot, resumable,
-snapshot, process, and file probes. The fake server also answers exec, SSE
-exec, the operation log, and the private file routes. It acts out the trusted
-helper actions from the exact commands and bundles that the adapter sends.
+snapshot, process, file, and port-ingress probes. The fake server also answers
+exec, SSE exec, the operation log, the private file routes, and the port
+routes. It acts out the trusted helper actions from the exact commands and
+bundles that the adapter sends. It also acts out the port-token helper from
+its exact command and stdin manifest.
 Default tests need no provider key and contact no InstaBox, Boat, or E2B
 service. `cargo xtask smoke-test` constructs the backend with placeholder
 credentials and sends no provider request.
@@ -304,6 +341,13 @@ account as the workload. It changes no system account and starts no
 desktop. It needs Linux, passwordless `sudo`, and Python 3.10 or later at
 `/usr/bin/python3`. A host without them fails the target. The plain
 `cargo test -p sandbox-instabox` command runs this target too.
+
+The `runtime_port_tokens` target runs the port-token helper as root against
+disposable directories under `/var/lib`. It uses a fixed helper clock. The
+current user is the controller and must not be root. Like `runtime_boundary`,
+the target needs Linux, passwordless `sudo`, and Python 3.10 or later at
+`/usr/bin/python3`. The plain `cargo test -p sandbox-instabox` command runs
+it too.
 
 The `live-instabox` feature compiles the live tests. Each live test is also
 ignored, reads `INSTABOX_API_KEY`, and can cost money. Every live test cleans
@@ -326,21 +370,27 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/backend/wake.rs` reads the newest operations of a machine to prove a suspend that wakes on use.
 - `src/backend/processes.rs` and `src/process/` run collected, streaming, and read-only processes over the detached supervisor, with SSE framing, output bounds, and cleanup.
 - `src/backend/files.rs` and `src/files/` check file requests and run bounded reads and atomic writes with inline or chunked payloads.
+- `src/backend/ingress/` implements port ingress, checks each port listing and publish reply, and publishes or rotates only under its lease.
 - `src/trusted_runtime/` builds the checked layout of each login user, prepares each attempt with one bootstrap exec and, for a large bundle, one staged upload, and owns bounded attempt cleanup.
 - `src/trusted_runtime/helpers/boundary.py` refuses a running desktop, disables the desktop, and checks the workload's access to the login profiles and credentials.
+- `src/trusted_runtime/port_tokens.rs` and `src/trusted_runtime/helpers/port_tokens.py` keep the token record and the lease of each port in root-only state.
 - `src/runtime/` decodes the exec result and keeps only sizes and exit facts in `Debug` output.
 - `src/control/api.rs` defines the typed, injectable control boundary, `InstaboxControlApi`.
 - `src/control/client.rs` implements that boundary over the HTTP transport as `ReqwestInstaboxControlApi`.
 - `src/control/refusal.rs` maps create and resume refusals, also the error of a failed resume operation, to shared refusal types and reads their retry timing.
 - `src/control/logs.rs` decodes the recent operations of a machine and leaves its console output unread.
+- `src/control/ports.rs` lists and publishes ports and keeps the token and the URLs out of `Debug` output.
 - `src/transport/http.rs` enforces HTTPS, the redacted key, no redirects, and the response bound.
 - `src/transport/request.rs` validates routes and derives the delete confirmation.
 - `src/transport/runtime.rs` defines `InstaboxRuntimeTransport` and sends bounded exec and SSE exec requests with no replay. `src/transport/runtime_files.rs` transfers private staging chunks and verifies each acknowledgment and length.
 - `tests/instabox_control/mod.rs` runs the HTTP contracts and the shared probes.
 - `tests/instabox_control/runtime_process_tests.rs` and `file_tests.rs` run the shared process and file probes. The other `runtime_*` and `file_*` test files cover runtime access, wake evidence, faults, timing, and reconciliation.
+- `tests/instabox_control/ingress_tests.rs` runs the shared port-ingress probe and covers reuse, rotation, and redaction. `ingress_timing_tests.rs` covers the lease wait and the lease window, and `ingress_validation_tests.rs` covers refusals and reply checks.
 - `tests/instabox_control/support/fixture.rs` points the production clients at the local TLS fake server.
 - `tests/instabox_control/support/runtime_routes.rs` and `file_routes.rs` act out exec, the operation log, and the private file routes on the fake server.
+- `tests/instabox_control/support/port_routes.rs` and `port_tokens.rs` act out the port routes and the port-token helper on the fake server.
 - `tests/runtime_boundary.rs` runs the boundary helper as root against disposable desktop, profile, and credential paths.
+- `tests/runtime_port_tokens.rs` runs the port-token helper as root against disposable store directories with a fixed helper clock.
 
 ### Related Docs
 

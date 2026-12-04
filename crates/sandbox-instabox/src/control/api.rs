@@ -12,6 +12,7 @@ use super::{
     logs::MachineLogs,
     machine::{Machine, MachineMetadata},
     operation::Operation,
+    ports::{PortList, PortPublication},
     snapshots::Snapshot,
 };
 
@@ -48,6 +49,15 @@ pub trait InstaboxControlApi: Send + Sync {
     async fn get_snapshot(&self, id: &str) -> Result<Snapshot>;
     /// Deletes a saved snapshot or confirms its absence.
     async fn delete_snapshot(&self, id: &str) -> Result<()>;
+    /// Lists the published ports of one machine.
+    async fn list_ports(&self, id: &str) -> Result<PortList>;
+    /// Publishes one private port or rotates its credential.
+    async fn publish_port(
+        &self,
+        id: &str,
+        port: u16,
+        rotate_token: bool,
+    ) -> Result<PortPublication>;
     /// Reads the plan facts for the account billed by the configured key.
     async fn account_plan(&self) -> Result<AccountPlan>;
 }

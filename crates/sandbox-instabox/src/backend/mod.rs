@@ -5,6 +5,7 @@ mod capacity;
 pub(super) mod configured;
 mod files;
 mod identity;
+mod ingress;
 mod lifecycle;
 mod mapping;
 mod processes;
