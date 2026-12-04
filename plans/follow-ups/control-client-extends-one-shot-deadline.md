@@ -209,6 +209,11 @@
     connect path. Its option A adds a connect before each preparation phase,
     and each connect extends a one-shot source without the marker. Fix this
     item first or in the same branch.
+  - `plans/follow-ups/instabox-unknown-lifetime-stays-usable.md`: the same
+    cause in InstaBox, where a machine whose labels give no lifetime is
+    treated as usable while it runs. One shared rule does not fit, because
+    `docs/e2b-adapter.md:100-101` keeps an older E2B sandbox without
+    lifetime metadata resumable. Neither item waits for the other.
 - **Recommendation:** A, because provider detail stays correct across process
   restarts and custom metadata prefixes, without making safety depend on
   caller-supplied metadata.

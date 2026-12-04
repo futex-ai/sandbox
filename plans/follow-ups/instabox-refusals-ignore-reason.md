@@ -93,7 +93,7 @@
   - No live InstaBox test exists yet. The `live-instabox` feature
     (`crates/sandbox-instabox/Cargo.toml:9`) compiles the live tests. Each
     live test is also `#[ignore]` and reads `INSTABOX_API_KEY`
-    (`crates/sandbox-instabox/README.md:224-225`).
+    (`crates/sandbox-instabox/README.md:227-228`).
 - **Problem:** Nobody has seen the daily-cap refusal, so its code is
   unknown. The adapter gives `RateLimited` for it only when the code is
   `rate_limited` (`control/refusal.rs:28`). With `concurrency_limit` it
@@ -157,6 +157,17 @@
     idle-timeout entry and the `403` status rule, so it also edits the body
     and splits the doc. The first change that lands splits it, and the other
     updates its citations.
+  - `plans/follow-ups/instabox-inherited-size-refusal-misclassified.md`: the
+    same section of `docs/instabox-adapter.md`, "Account Capacity And
+    Refusals". Its options D and E change the classification list and the
+    status rule there. The first body edit splits the doc. The changes do
+    not conflict.
+  - `plans/follow-ups/instabox-unknown-lifetime-stays-usable.md`: its option
+    C also changes `docs/instabox-adapter.md`. The first change that lands
+    splits the doc.
+  - `plans/follow-ups/instabox-joined-resume-loses-retry-timing.md`: its
+    option C maps the failed resume operation that a call joins through the
+    same `start_refusal` mapping, so it keeps the change of B here.
 - **Recommendation:** B, which the user chose on 3 December 2026. Only B
   checks the code against InstaBox before the adapter depends on a value
   outside the documented `reason` list. If the user does not approve the

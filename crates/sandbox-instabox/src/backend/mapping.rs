@@ -12,6 +12,8 @@ use crate::{
     error::{Error as AdapterError, Result as AdapterResult},
 };
 
+use super::identity::MachineLifetime;
+
 const DEADLINE_ALLOWANCE: Duration = Duration::from_secs(60);
 
 pub(super) fn control_result<T>(
@@ -58,13 +60,13 @@ pub(super) fn sandbox(machine: Machine, state: SandboxState) -> BackendSandbox {
 
 pub(super) fn sandbox_state(
     machine: &Machine,
-    lifetime: Option<SandboxLifetime>,
+    lifetime: MachineLifetime,
     one_shot_wakes_on_use: bool,
 ) -> SandboxState {
     if !has_lifetime_evidence(machine, lifetime) {
         return SandboxState::Failed;
     }
-    let can_reconnect = lifetime == Some(SandboxLifetime::IdleAutoPause) || one_shot_wakes_on_use;
+    let can_reconnect = lifetime.is_idle_auto_pause() || one_shot_wakes_on_use;
     match machine.state {
         MachineState::Running if machine.runtime.ready => SandboxState::Ready,
         MachineState::Creating | MachineState::Starting | MachineState::Running => {
@@ -84,13 +86,18 @@ pub(super) fn sandbox_state(
 }
 
 /// Verifies the provider settings required by a recorded one-shot lifetime.
-pub(super) fn has_lifetime_evidence(machine: &Machine, lifetime: Option<SandboxLifetime>) -> bool {
-    let Some(SandboxLifetime::OneShot { max_lifetime }) = lifetime else {
-        return true;
-    };
-    machine.auto_suspend_after_seconds == Some(None)
-        && machine.max_run_minutes == Some(-1)
-        && deadline_within_lifetime(machine, max_lifetime).unwrap_or(false)
+pub(super) fn has_lifetime_evidence(machine: &Machine, lifetime: MachineLifetime) -> bool {
+    match lifetime {
+        MachineLifetime::Complete(SandboxLifetime::OneShot { max_lifetime }) => {
+            machine.auto_suspend_after_seconds == Some(None)
+                && machine.max_run_minutes == Some(-1)
+                && deadline_within_lifetime(machine, max_lifetime).unwrap_or(false)
+        }
+        MachineLifetime::IncompleteOneShot => false,
+        MachineLifetime::Complete(SandboxLifetime::IdleAutoPause) | MachineLifetime::Unknown => {
+            true
+        }
+    }
 }
 
 fn deadline_within_lifetime(machine: &Machine, max_lifetime: Duration) -> Option<bool> {

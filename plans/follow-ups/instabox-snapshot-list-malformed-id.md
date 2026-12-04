@@ -104,6 +104,9 @@
   changes, under its option B, the recovered result that the same recovery
   function builds at `crates/sandbox-instabox/src/backend/snapshots.rs:113`.
   The changes do not conflict.
+  `plans/follow-ups/boat-snapshot-list-skips-row-checks.md` records the
+  same cause in Boat, a list row with a malformed identity that inventory
+  drops instead of refusing. The two adapters share no code for it.
 - **Recommendation:** D. It checks only the rows that the transport rule
   covers, and it adds no new rejection.
 - **Action:** fix after merge, apply D, because the cases need a malformed or

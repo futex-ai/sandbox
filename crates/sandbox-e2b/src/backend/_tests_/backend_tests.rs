@@ -1,30 +1,20 @@
 //! Mocked E2B backend behavior and reconciliation tests.
 
-use std::{
-    collections::HashMap,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
+use std::{collections::HashMap, sync::Arc};
 
 use sandbox_interface::{
-    BackendCreateSandboxRequest, BackendCreateSnapshotRequest, BackendSnapshotCreateOutcome,
-    BackendSnapshotInventory, BackendSnapshotRecovery, Error, OperationId, ProviderRef,
-    ResourceOwner, SandboxId, SandboxLifecycle, SandboxResumableLifecycle, SandboxSnapshots,
-    SandboxState, SnapshotId,
+    BackendCreateSandboxRequest, Error, OperationId, ProviderRef, ResourceOwner, SandboxId,
+    SandboxLifecycle, SandboxResumableLifecycle, SandboxState,
 };
 use unimock::{MockFn, Unimock, matching};
 use uuid::Uuid;
 
 use crate::{
-    ControlSandbox, ControlSandboxAccess, ControlSandboxState, ControlSnapshot, E2bAdapterConfig,
-    E2bAdapterError, E2bControlApiMock, E2bProfile, SnapshotNameFilter::Exact,
+    ControlSandbox, ControlSandboxAccess, ControlSandboxState, E2bAdapterConfig, E2bAdapterError,
+    E2bControlApiMock, E2bProfile,
 };
 
 use super::configured::E2bSandboxBackend;
-
-const OPERATION_NAME: &str = "849acbcc163935d31e8d3675-0123456789abcdef0123456789abcdef";
 
 #[tokio::test]
 async fn ambiguous_sandbox_create_recovers_by_exact_metadata() {
@@ -81,87 +71,6 @@ async fn ambiguous_sandbox_create_recovers_by_exact_metadata() {
 
     assert_eq!(sandbox.provider_ref.as_str(), "provider-sandbox");
     assert_eq!(sandbox.state, SandboxState::Ready);
-}
-
-#[tokio::test]
-async fn snapshot_recovery_keeps_source_paused_when_candidate_is_in_before() {
-    let source = ProviderRef::new("source");
-    let reconnects = Arc::new(AtomicUsize::new(0));
-    let counted_reconnects = reconnects.clone();
-    let control = Unimock::new((
-        E2bControlApiMock::create_snapshot
-            .next_call(matching!(
-                "source",
-                "849acbcc163935d31e8d3675-0123456789abcdef0123456789abcdef"
-            ))
-            .returns(Ok(ControlSnapshot {
-                snapshot_id: "snapshot-created".to_owned(),
-            })),
-        E2bControlApiMock::connect_sandbox
-            .each_call(matching!("source"))
-            .answers_arc(Arc::new(move |_, _| {
-                counted_reconnects.fetch_add(1, Ordering::Relaxed);
-                Ok(access("source"))
-            })),
-        E2bControlApiMock::list_snapshots
-            .next_call(matching!("source", Exact(OPERATION_NAME)))
-            .returns(Ok(vec![ControlSnapshot {
-                snapshot_id: "snapshot-created".to_owned(),
-            }])),
-    ));
-    let backend = backend(control, Unimock::new(()));
-    let mut request = snapshot_request(source);
-    request.before.snapshots = vec![ProviderRef::new("snapshot-created")];
-
-    let created = backend
-        .create_snapshot(request.clone())
-        .await
-        .expect("snapshot create");
-    assert_eq!(reconnects.load(Ordering::Relaxed), 1);
-    let recovered = backend
-        .recover_snapshot_create(request)
-        .await
-        .expect("snapshot recovery");
-
-    assert!(matches!(
-        created,
-        BackendSnapshotCreateOutcome::Created(snapshot)
-            if snapshot.provider_ref.as_str() == "snapshot-created"
-    ));
-    assert_eq!(recovered, BackendSnapshotRecovery::ReconciliationRequired);
-    assert_eq!(reconnects.load(Ordering::Relaxed), 1);
-}
-
-#[tokio::test]
-async fn snapshot_recovery_keeps_the_source_paused_without_one_candidate() {
-    let control = Unimock::new((
-        E2bControlApiMock::list_snapshots
-            .next_call(matching!("source", Exact(OPERATION_NAME)))
-            .returns(Ok(Vec::new())),
-        E2bControlApiMock::list_snapshots
-            .next_call(matching!("source", Exact(OPERATION_NAME)))
-            .returns(Ok(vec![
-                ControlSnapshot {
-                    snapshot_id: "one".to_owned(),
-                },
-                ControlSnapshot {
-                    snapshot_id: "two".to_owned(),
-                },
-            ])),
-    ));
-    let backend = backend(control, Unimock::new(()));
-
-    let zero = backend
-        .recover_snapshot_create(snapshot_request(ProviderRef::new("source")))
-        .await
-        .expect("zero candidate recovery");
-    let multiple = backend
-        .recover_snapshot_create(snapshot_request(ProviderRef::new("source")))
-        .await
-        .expect("multiple candidate recovery");
-
-    assert_eq!(zero, BackendSnapshotRecovery::InProgress);
-    assert_eq!(multiple, BackendSnapshotRecovery::ReconciliationRequired);
 }
 
 #[tokio::test]
@@ -238,7 +147,8 @@ async fn envd_connection_uses_the_configured_domain() {
     assert_eq!(connection.sandbox_domain(), "e2b.app");
 }
 
-fn backend(control: Unimock, processes: Unimock) -> E2bSandboxBackend {
+/// Builds a backend with injected control and process mocks.
+pub(super) fn backend(control: Unimock, processes: Unimock) -> E2bSandboxBackend {
     E2bSandboxBackend::with_transports(config(), Arc::new(control), Arc::new(processes))
 }
 
@@ -278,19 +188,8 @@ fn sandbox_request(snapshot_provider_ref: Option<ProviderRef>) -> BackendCreateS
     }
 }
 
-fn snapshot_request(source_provider_ref: ProviderRef) -> BackendCreateSnapshotRequest {
-    BackendCreateSnapshotRequest {
-        snapshot_id: SnapshotId::new(),
-        operation_id: OperationId::from_uuid(Uuid::from_u128(
-            0x01234567_89ab_cdef_0123_456789abcdef,
-        )),
-        source_provider_ref,
-        correlation_name: "sandbox-operation".to_owned(),
-        before: BackendSnapshotInventory::default(),
-    }
-}
-
-fn access(sandbox_id: &str) -> ControlSandboxAccess {
+/// Returns a sandbox access reply with fixture tokens.
+pub(super) fn access(sandbox_id: &str) -> ControlSandboxAccess {
     ControlSandboxAccess {
         sandbox_id: sandbox_id.to_owned(),
         domain: "e2b.app".to_owned(),

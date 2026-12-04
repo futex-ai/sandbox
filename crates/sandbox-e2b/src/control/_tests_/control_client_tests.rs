@@ -133,6 +133,41 @@ async fn statuses_and_missing_secure_token_are_typed() {
 }
 
 #[tokio::test]
+async fn accepted_snapshot_create_requires_the_exact_alias() {
+    let (client, requests) = recording_client(vec![
+        json_response(
+            201,
+            r#"{"snapshotID":"team/match:one","names":["team/sandbox-operation:one"]}"#,
+        ),
+        json_response(
+            201,
+            r#"{"snapshotID":"team/other:one","names":["team/sandbox-operation-other:one"]}"#,
+        ),
+    ]);
+
+    let created = client
+        .create_snapshot("source", "sandbox-operation")
+        .await
+        .expect("a names entry with the exact alias should prove creation");
+    assert_eq!(created.snapshot_id, "team/match:one");
+    let ambiguous = client.create_snapshot("source", "sandbox-operation").await;
+    let requests = requests.lock().expect("request lock");
+    assert_eq!(requests.len(), 2);
+    for request in requests.iter() {
+        assert_eq!(request.method, Method::Post);
+        assert_eq!(request.path_and_query, "/sandboxes/source/snapshots");
+        assert_eq!(
+            request.body.as_deref(),
+            Some(br#"{"name":"sandbox-operation"}"#.as_slice())
+        );
+    }
+    assert!(
+        matches!(ambiguous, Err(E2bAdapterError::DeliveryAmbiguous)),
+        "{ambiguous:?}"
+    );
+}
+
+#[tokio::test]
 async fn accepted_snapshot_with_malformed_body_preserves_delivery_ambiguity() {
     let (client, _) = recording_client(vec![json_response(201, "not-json")]);
 

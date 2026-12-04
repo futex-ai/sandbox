@@ -7,9 +7,11 @@
   `calummoore/instabox-shared-types-and-control-fixes-hp8m`, review round 1:
   findings 52 and 53, and the new problem that the check of finding 53
   found. The fixes of findings 1 to 3 of the same round added entries 5 to
-  9.
-- **Location:** `docs/instabox-runtime.md:96-103` and `:105-112`,
-  `docs/instabox-adapter.md:199-200` and `:202-205`,
+  9. Review round 2 of the same branch and day changed entry 6 with the fix
+  of finding 55, and added entries 10 and 11 from two problems outside its
+  scope.
+- **Location:** `docs/instabox-runtime.md:97-104` and `:106-113`,
+  `docs/instabox-adapter.md:88-90`, `:109-110`, `:199-200`, and `:202-205`,
   `docs/boat-adapter.md:221-226`, `docs/e2b-adapter.md:157-163` and
   `:425-428`, `docs/sandbox-conformance.md:69-70`, and
   `docs/juno-adoption.md:101-109`.
@@ -36,8 +38,8 @@
   - Each entry below is a passage of a doc that states a rule that the code
     does not follow, or that misses a rule that the code follows. The code
     was built and reviewed on 3 December 2026.
-  - Line numbers are from the day that this item was added. Each entry
-    quotes the start of its passage, so that a split does not hide it.
+  - Line numbers are from the last update of this item. Each entry quotes
+    the start of its passage, so that a split does not hide it.
   - In a derived name, `<c>` is the first 24 lowercase hex characters of
     the SHA-256 of the correlation name, and `<o>` is the operation ID as
     32 lowercase hex characters. Before the derived name, Boat and E2B used
@@ -48,22 +50,22 @@
     requires this lifetime evidence on every read: `autoSuspendAfterSeconds:
     null`, `maxRunMinutes: -1`, and a `deleteAt` no later than `createdAt`
     plus the maximum lifetime and 60 seconds
-    (`crates/sandbox-instabox/src/backend/mapping.rs:87-101`). A machine
-    without it is `Failed` (`mapping.rs:64-65`).
+    (`crates/sandbox-instabox/src/backend/mapping.rs:89-108`). A machine
+    without it is `Failed` (`mapping.rs:66-67`).
   - Entry 1, InstaBox host suspend in inspection.
     - Home: `docs/instabox-runtime.md`, section "Suspend And Resume",
-      lines 96-103, the paragraph that starts "Inspection maps every
+      lines 97-104, the paragraph that starts "Inspection maps every
       machine state". Replace the paragraph.
     - Today it says that InstaBox suspends a one-shot machine by itself
       only for low host memory, and that inspection reports `Failed` for
       every other cause.
     - The code reads the trigger for a one-shot machine with its lifetime
       evidence that is `suspending`, `suspended`, or `resuming`
-      (`crates/sandbox-instabox/src/backend/observation.rs:21-36`).
+      (`crates/sandbox-instabox/src/backend/observation.rs:26-45`).
       `memory_pressure` or `idle` wakes on use, so the machine is `Paused`,
-      or `Creating` while it resumes (`mapping.rs:73-74`). Any other
+      or `Creating` while it resumes (`mapping.rs:75-76`). Any other
       trigger, no trigger, or no suspend operation gives `Failed`. A failed
-      read gives retryable `BackendUnavailable` (`observation.rs:28-30`).
+      read gives retryable `BackendUnavailable` (`observation.rs:37-39`).
     - Decision 9 of 3 December 2026, the host pause of a one-shot sandbox,
       chose option C. It says that "a provider may suspend one for host
       reasons and wake it on use when the processes and the original
@@ -103,7 +105,7 @@
       ```
 
   - Entry 2, InstaBox host suspend in runtime access.
-    - Home: the same section, lines 105-112, the paragraph that starts
+    - Home: the same section, lines 106-113, the paragraph that starts
       "Every runtime call reads the machine first". Replace the paragraph.
     - Runtime access is not built yet. The status line of
       `docs/instabox-runtime.md` names it. Its gate can reuse
@@ -216,22 +218,27 @@
       cause redispatch.
       ```
 
-  - Entry 6, E2B snapshot recovery, inventory, and inspection.
+  - Entry 6, E2B snapshot create, recovery, inventory, and inspection.
     - Home: `docs/e2b-adapter.md`, section "Transport And Reconciliation",
       lines 157-163, the sentences from "Snapshot recovery walks bounded
       cursor pagination" to "before issuing an authenticated request."
       Replace these sentences.
     - Today it says that recovery adopts "exactly one new correlated
-      snapshot". The code adopts only a snapshot with the alias of its own
-      operation, not any alias of the correlation.
-    - The code, in `crates/sandbox-e2b/src/backend/snapshots.rs`: recovery
-      returns `ReconciliationRequired` for its one candidate when the
-      earlier inventory lists it, and does not reconnect the source
-      (`:75-86`). Inspection accepts the derived alias form or the earlier
-      name form (`:103-132`, with the filter at
-      `crates/sandbox-e2b/src/control/pagination.rs:125-140`). Creation,
+      snapshot", and that "a synchronous completed create" triggers the
+      reconnect. The code adopts only a snapshot with the alias of its own
+      operation, and a create reply needs the same proof.
+    - The code: the client accepts a `201` create reply only with a usable
+      snapshot ID and the exact operation alias in its `names`, else
+      `DeliveryAmbiguous` (`crates/sandbox-e2b/src/control/client.rs:199-203`).
+      Create and recovery share one check, `complete_snapshot`
+      (`crates/sandbox-e2b/src/backend/snapshots.rs:88-100`): a reference
+      that the earlier inventory lists gives no completion and no reconnect.
+      Create then returns `DeliveryAmbiguous` (`:51-54`), and recovery
+      returns `ReconciliationRequired` (`:78-83`). Inspection accepts the
+      derived alias form or the earlier name form (`:116-145`, with the filter
+      at `crates/sandbox-e2b/src/control/pagination.rs:125-144`). Creation,
       inventory, recovery, and inspection reject an empty source or
-      correlation name before any request (`snapshots.rs:156-163`).
+      correlation name before any request (`snapshots.rs:169-176`).
     - Text:
 
       ```text
@@ -239,18 +246,21 @@
       and the operation ID, so only that operation can hold the alias. E2B stores
       no marker with a snapshot, so this alias is the proof of creation that the
       [snapshot contract](sandbox-image-contract.md#snapshot-identity-and-sources)
-      requires. Snapshot recovery walks bounded cursor pagination of the source's
-      snapshots. It adopts exactly one snapshot with the alias of its own
-      operation that the earlier inventory does not list. The source stays
-      paused when recovery sees no such snapshot, more than one, or one that the
-      earlier inventory lists. Only a synchronous completed create or exactly
-      one adopted snapshot triggers reconnect. Inventory returns the snapshots
-      of the source whose alias has the form of the correlation. Inspection
-      accepts such a snapshot, and also a snapshot of the source whose alias is
-      the correlation name itself, so that snapshots saved under that alias stay
-      readable. Snapshot creation, inventory, recovery, and inspection reject an
-      empty source sandbox or correlation name before issuing an authenticated
-      request.
+      requires. A synchronous create reply completes the capture only when it
+      gives a usable snapshot ID, its names hold the alias of its own operation,
+      and the earlier inventory does not list its snapshot. Otherwise the create
+      is delivery-ambiguous, and recovery decides. Snapshot recovery walks
+      bounded cursor pagination of the source's snapshots. It adopts exactly one
+      snapshot with the alias of its own operation that the earlier inventory
+      does not list. The source stays paused when recovery sees no such
+      snapshot, more than one, or one that the earlier inventory lists. Only a
+      completed create or exactly one adopted snapshot triggers reconnect.
+      Inventory returns the snapshots of the source whose alias has the form of
+      the correlation. Inspection accepts such a snapshot, and also a snapshot
+      of the source whose alias is the correlation name itself, so that
+      snapshots saved under that alias stay readable. Snapshot creation,
+      inventory, recovery, and inspection reject an empty source sandbox or
+      correlation name before issuing an authenticated request.
       ```
 
   - Entry 7, E2B recovery in image preparation.
@@ -296,7 +306,7 @@
       "Before `create_snapshot`, persist the exact source-and-correlation
       inventory". Add a new paragraph.
     - E2B recovery looks only for the alias of its own operation
-      (`crates/sandbox-e2b/src/backend/snapshots.rs:63-74`). A capture that
+      (`crates/sandbox-e2b/src/backend/snapshots.rs:64-75`). A capture that
       an adapter dispatched with the correlation name as its alias stays
       `InProgress`, and its source stays paused. The Boat and E2B crate
       READMEs already say to finish each capture before an upgrade.
@@ -311,12 +321,66 @@
       completed snapshot whose alias is the correlation name.
       ```
 
-- **Problem:** Nine passages of six docs disagree with the code, or miss a
-  rule that it follows. For example, `docs/instabox-runtime.md:101-103`
+  - Entry 10, a failed create from a snapshot with storage.
+    - Home: `docs/instabox-adapter.md`, section "Creation And Recovery",
+      lines 88-90, the sentence that starts "When an accepted create fails
+      before placement". Replace the sentence.
+    - Today it says that InstaBox deletes the machine of an accepted create
+      that fails before placement, and that recovery stays in progress.
+    - The InstaBox OpenAPI document
+      (`https://instabox.sh/docs/api-reference/openapi.yaml`) says of
+      `POST /v1/machines`: "A create from a template or from a
+      system-files-only snapshot that fails before it gets a host
+      (`no_capacity`, or any other error at that point) has its sandbox
+      deleted with the failure (GET returns 404), so it does not count toward
+      your limit and its name is free to retry. A create from a snapshot with
+      storage stays, `stopped`; start it later."
+    - So recovery finds the `stopped` machine of such a failed create from a
+      snapshot with storage, and it reports the machine as `Failed`, because
+      the adapter maps `stopped` to `Failed`
+      (`crates/sandbox-instabox/src/backend/mapping.rs:77-82`).
+    - Text:
+
+      ```text
+      When an accepted create from a template or from a system-files-only
+      snapshot fails before placement, InstaBox deletes its machine, and
+      recovery stays in progress until the consumer's bound ends. When an
+      accepted create from a snapshot with storage fails before placement, its
+      machine stays `stopped`. Recovery finds that machine and reports it as
+      `Failed`, so that the caller can destroy it.
+      ```
+
+  - Entry 11, the refused size of a size-locked snapshot.
+    - Home: `docs/instabox-adapter.md`, section "Size Selection", lines
+      109-110, the sentence that starts "A create from a `sizeLocked`
+      snapshot gets the size of its source". Replace the sentence, and keep
+      the sentence after it.
+    - Today it says that InstaBox refuses another size with
+      `spec_not_allowed`. It does not say that InstaBox also refuses the
+      size of the source while the plan does not offer that size.
+    - The OpenAPI document says of `POST /v1/machines` that a create from a
+      snapshot with `sizeLocked` "gets the size of the sandbox the snapshot
+      was saved from, the only size such a create may name, and the create
+      is refused with `403 spec_not_allowed` while the plan does not offer
+      that size". Of the request field `vcpus`, it says: "any other is `400
+      spec_not_allowed` stating the snapshot's size, and that size is `403
+      spec_not_allowed` while the org's plan does not offer it (upgrade the
+      plan)."
+    - Text:
+
+      ```text
+      A create from a `sizeLocked` snapshot gets the size of its source.
+      InstaBox refuses another size with `400 spec_not_allowed`, and it refuses
+      the size of the source with `403 spec_not_allowed` while the plan does not
+      offer that size.
+      ```
+
+- **Problem:** Eleven passages of six docs disagree with the code, or miss a
+  rule that it follows. For example, `docs/instabox-runtime.md:102-104`
   gives `Failed` for a one-shot machine that InstaBox suspended for
   idleness, and the code gives `Paused`. `docs/instabox-adapter.md:203-205`
-  gives `TrialAutoStopRequired` for a `403` of a snapshot create, and the
-  code gives `PlanRequired`.
+  gives `TrialAutoStopRequired` for a `403` of a one-shot snapshot create of
+  4 vCPUs and 8 GiB, and the code gives `PlanRequired`.
 - **Impact if no action:** A runtime access gate that follows the runtime
   doc refuses a machine that inspection reports as `Paused`. Callers that
   follow the other docs expect wrong refusals, wrong snapshot names, and
@@ -325,8 +389,8 @@
   yet, and each consumer that adopts the adapters, such as Juno, can copy
   the wrong rules.
 - **Root question:** How do the doc bodies and the code come to state the
-  same rules for host suspends of one-shot machines, the `403` fallback,
-  and snapshot names and recovery?
+  same rules for host suspends of one-shot machines, InstaBox create
+  refusals and failures, and snapshot names and recovery?
 - **Options:**
   - **A.** Apply the text of each entry above. Effort: Medium.
     - In the same change, split each doc that then passes the 250-line
@@ -341,7 +405,7 @@
       "at lines 24-27 and 145-147", and some store a doc line count, such
       as "has 493 lines".
   - **B.** Change the code so that only `memory_pressure` wakes a one-shot
-    machine, and `idle` gives `Failed` (`observation.rs:36`). Then apply A,
+    machine, and `idle` gives `Failed` (`observation.rs:45`). Then apply A,
     with entries 1 and 2 naming only low host memory and the trigger
     `memory_pressure`. Change the `idle` cases of
     `crates/sandbox-instabox/tests/instabox_control/one_shot_suspend_tests.rs`
@@ -373,8 +437,9 @@
     change that lands splits it, and the other updates its citations.
   - `plans/follow-ups/docs-miss-decisions-in-force.md`: it owns the split
     of `docs/e2b-adapter.md`, and it adds a sentence in the same section as
-    entry 6, "Transport And Reconciliation", after lines 146-147. The first
-    change that lands splits the doc. The edits do not conflict.
+    entry 6, "Transport And Reconciliation", after the sentence that ends
+    at line 148. The first change that lands splits the doc. The edits do
+    not conflict.
   - `plans/follow-ups/e2b-image-commands-skip-early-validation.md`,
     `plans/follow-ups/e2b-scrub-pkill-matches-own-shell.md`, and
     `plans/follow-ups/image-scrub-file-steps-undocumented.md`: the same
@@ -397,6 +462,21 @@
   - `plans/follow-ups/recovery-of-earlier-snapshots-unguarded.md`: entry 8
     states the rule of the shared capture step. If the user chooses its
     option A, `docs/sandbox-conformance.md` also states the new check.
+  - `plans/follow-ups/snapshot-inventory-drops-earlier-names.md`: its fix
+    changes Boat and E2B inventory, so it updates entries 5, 6, and 9, or
+    the doc passages when this item is gone.
+  - `plans/follow-ups/instabox-inherited-size-refusal-misclassified.md`: its
+    options D and E change the refusal rules next to entries 3 and 4, and E
+    also changes the first sentence of entry 4. Entry 11 states the provider
+    fact behind that item.
+  - `plans/follow-ups/instabox-unknown-lifetime-stays-usable.md`: its option
+    C adds a rule to the section "Lifetimes" of `docs/instabox-adapter.md`,
+    the doc of entries 3, 4, 10, and 11. The first body edit splits that
+    doc.
+  - `plans/follow-ups/instabox-joined-resume-loses-retry-timing.md`: both
+    items edit `docs/instabox-runtime.md`. That item ends the entry of its
+    status line, and entries 1 and 2 here replace two body paragraphs. The
+    edits do not conflict.
 - **Recommendation:** A. It keeps the built and tested code, which applies
   the wake rule of decision 9 to `idle` through the design call of the same
   day, so it needs no new user decision. B also fits decision 9, whose words

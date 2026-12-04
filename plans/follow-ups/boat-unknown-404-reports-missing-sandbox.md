@@ -173,6 +173,15 @@
     files. Option B here changes the calls at `access_gate.rs:76`,
     `access_gate.rs:180`, and `resumable.rs:70`, which those items also
     change. The changes do not conflict.
+  - `plans/follow-ups/snapshot-inventory-drops-earlier-names.md`: its option
+    B adds a Boat read of the earlier snapshot name to inventory, in
+    `backend/snapshots.rs`. Under option B here, that new read must state
+    what its 404 proves: no snapshot under the earlier name.
+  - `plans/follow-ups/boat-snapshot-list-skips-row-checks.md`: the same
+    files. Its option D changes `acknowledgment::snapshot` in
+    `control/acknowledgment.rs` and the decode of the snapshot replies,
+    and option B here changes the other functions of that file and the
+    inventory list call. The changes do not conflict.
 - **Recommendation:** B. It removes the default that caused the stop-record
   defect and the capacity defect, with no public API change. C protects the
   codebase best, but it needs the user.

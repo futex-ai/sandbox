@@ -122,7 +122,11 @@ impl Pagination {
     }
 }
 
-fn snapshot_has_name(snapshot: &SnapshotInfoBody, filter: SnapshotNameFilter<'_>) -> bool {
+/// Tests whether a returned snapshot name has an alias that matches the filter.
+pub(super) fn snapshot_has_name(
+    snapshot: &SnapshotInfoBody,
+    filter: SnapshotNameFilter<'_>,
+) -> bool {
     snapshot.names.iter().any(|name| {
         let leaf = name
             .rsplit_once('/')

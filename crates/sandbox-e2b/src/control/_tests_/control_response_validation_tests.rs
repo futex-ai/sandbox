@@ -100,9 +100,9 @@ async fn sandbox_inventory_rejects_unroutable_identity_as_unavailable() {
 #[tokio::test]
 async fn accepted_snapshot_create_rejects_unusable_identity_as_ambiguous() {
     let client = recording_client([
-        r#"{"snapshotID":""}"#,
-        r#"{"snapshotID":"."}"#,
-        r#"{"snapshotID":".."}"#,
+        r#"{"snapshotID":"","names":["team/operation:one"]}"#,
+        r#"{"snapshotID":".","names":["team/operation:one"]}"#,
+        r#"{"snapshotID":"..","names":["team/operation:one"]}"#,
     ]);
 
     for _ in 0..3 {

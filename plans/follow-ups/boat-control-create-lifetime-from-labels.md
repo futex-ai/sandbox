@@ -160,7 +160,7 @@
   InstaBox adapter also reads the lifetime from its own labels. It now also
   requires the provider-reported deadline and idle settings of a one-shot
   machine before it reports the machine as usable
-  (`crates/sandbox-instabox/src/backend/mapping.rs:87-101`).
+  (`crates/sandbox-instabox/src/backend/mapping.rs:89-108`).
 - **Related:**
   - `plans/follow-ups/boat-create-identity-uses-current-config.md`: the same
     type and matcher. Option C gives its durable identity a typed lifetime.
@@ -182,6 +182,10 @@
     metadata marker whether a sandbox is one-shot. Its create type already
     holds a typed lifetime, the model for option C. Neither item waits for
     the other.
+  - `plans/follow-ups/instabox-unknown-lifetime-stays-usable.md`: the same
+    class in InstaBox, a lifetime that the adapter reads from labels, and a
+    machine whose labels give no lifetime. Neither item waits for the
+    other.
 - **Recommendation:** C. It removes the second source of the lifetime from
   the public payload, closes the TTL-label gap by construction, and matches
   the E2B control type.

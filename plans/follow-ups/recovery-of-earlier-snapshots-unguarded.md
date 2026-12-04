@@ -9,13 +9,15 @@
 - **Location:**
   `crates/sandbox-interface/src/conformance_resources/snapshots.rs:15-72`
   (`create_snapshot`, the shared capture step) and `:97-114`
-  (`track_snapshot`), `crates/sandbox-interface/src/backend.rs:120-132`
-  (`BackendSnapshotRecovery`), and the snapshot recovery of each adapter:
+  (`track_snapshot`), `crates/sandbox-interface/src/backend.rs:102-132`
+  (`BackendSnapshotCreateOutcome` and `BackendSnapshotRecovery`), and the
+  snapshot recovery of each adapter:
   `crates/sandbox-boat/src/backend/snapshots.rs:101-121`,
-  `crates/sandbox-e2b/src/backend/snapshots.rs:59-87`, and
+  `crates/sandbox-e2b/src/backend/snapshots.rs:41-100` (create, recovery,
+  and `complete_snapshot`), and
   `crates/sandbox-instabox/src/backend/snapshots.rs:91-116`.
-- **Reason:** Both options need the user: A adds a test for the class, and
-  B overrides a public API that `origin/main` already has.
+- **Reason:** Each option needs the user: A adds a test for the class, and B
+  and C override public APIs that `origin/main` already has.
 
 - **Terms:**
   - **Earlier inventory:** the `before` field of a snapshot create request,
@@ -38,20 +40,25 @@
     marker that the provider stores or by a provider name derived from the
     operation. A snapshot that the earlier inventory lists existed before
     the dispatch, so this operation did not create it.
-  - Each adapter refuses such a snapshot today. Boat and InstaBox recovery
-    return `ReconciliationRequired` for any nonempty earlier inventory,
-    before any request (`crates/sandbox-boat/src/backend/snapshots.rs:106-108`,
-    `crates/sandbox-instabox/src/backend/snapshots.rs:97-99`), because
-    their create refuses such a request before dispatch. E2B recovery
-    returns `ReconciliationRequired` for its one candidate when the earlier
-    inventory lists it, and does not reconnect the paused source
-    (`crates/sandbox-e2b/src/backend/snapshots.rs:77-84`).
+  - Each adapter refuses such a snapshot today, on create and on recovery.
+    Boat and InstaBox create refuse a nonempty earlier inventory before
+    dispatch (`crates/sandbox-boat/src/backend/snapshots.rs:46`,
+    `crates/sandbox-instabox/src/backend/snapshots.rs:45-47`), and their
+    recovery returns `ReconciliationRequired` for it before any request
+    (`crates/sandbox-boat/src/backend/snapshots.rs:106-108`,
+    `crates/sandbox-instabox/src/backend/snapshots.rs:97-99`). E2B create
+    and recovery share one check, `complete_snapshot`
+    (`crates/sandbox-e2b/src/backend/snapshots.rs:88-100`): a reference that
+    the earlier inventory lists gives no completion, and the source stays
+    paused. Create then returns `DeliveryAmbiguous`, so that recovery
+    decides (`:51-54`), and recovery returns `ReconciliationRequired`
+    (`:78-83`).
   - Each adapter pins this in its own test:
     `existing_name_wrong_source_and_failed_save_preserve_identity_without_post`
     (`crates/sandbox-boat/tests/boat_control/snapshot_recovery_tests.rs:111`),
-    `snapshot_recovery_keeps_source_paused_when_candidate_is_in_before`
-    (`crates/sandbox-e2b/src/backend/_tests_/backend_tests.rs:87`), and
-    `snapshot_capture_refuses_nonempty_inventory_before_dispatch`
+    `snapshot_create_and_recovery_keep_source_paused_for_a_reference_in_before`
+    (`crates/sandbox-e2b/src/backend/_tests_/snapshot_completion_tests.rs:19`),
+    and `snapshot_capture_refuses_nonempty_inventory_before_dispatch`
     (`crates/sandbox-instabox/tests/instabox_control/snapshot_capture_tests.rs:178`).
   - The shared capture step refuses to record a listed snapshot on create,
     on recovery, and on the final recovery of cleanup, and the probe then
@@ -77,7 +84,7 @@
   - `BackendSnapshotRecovery::Recovered` holds a plain `BackendSnapshot`
     (`backend.rs:127`), which any code can build. The three adapters build
     it at `crates/sandbox-boat/src/backend/snapshots.rs:118`,
-    `crates/sandbox-e2b/src/backend/snapshots.rs:83`, and
+    `crates/sandbox-e2b/src/backend/snapshots.rs:82`, and
     `crates/sandbox-instabox/src/backend/snapshots.rs:113`. Nine test sites
     build it:
     - `crates/sandbox-interface/tests/backend_conformance/alternate_backend.rs:174`
@@ -88,6 +95,27 @@
     - `crates/sandbox-boat/tests/boat_control/snapshot_recovery_tests.rs:60`
       and `:158`
     - `crates/sandbox-e2b/src/control/_tests_/control_pagination_tests.rs:189`
+  - `BackendSnapshotCreateOutcome::Created` also holds a plain
+    `BackendSnapshot` (`backend.rs:109`). The three adapters build it at
+    `crates/sandbox-boat/src/backend/snapshots.rs:88`,
+    `crates/sandbox-e2b/src/backend/snapshots.rs:53`, and
+    `crates/sandbox-instabox/src/backend/snapshots.rs:73`. Test sites build
+    it too, for example
+    `crates/sandbox-interface/src/_tests_/conformance_partial_tests.rs:30`
+    and `crates/sandbox-interface/src/_tests_/conformance_snapshot_recovery_tests.rs:105`.
+  - These sites read one of the two results and change when its payload
+    type changes:
+    - `crates/sandbox-interface/src/conformance_resources/snapshots.rs:22`,
+      `:38`, and `:79`
+    - `crates/sandbox-instabox/tests/instabox_control/snapshot_capture_tests.rs:56`
+      and `:159`
+    - `crates/sandbox-instabox/tests/instabox_control/snapshot_probe_tests.rs:56`
+    - `crates/sandbox-instabox/tests/instabox_control/snapshot_recovery_tests.rs:151`
+    - `crates/sandbox-boat/tests/boat_control/snapshot_tests.rs:72`
+    - the live tests, which their features gate:
+      `crates/sandbox-e2b/tests/live_e2b/support.rs:149`,
+      `crates/sandbox-e2b/tests/live_e2b/lifecycle.rs:152`, and
+      `crates/sandbox-boat/tests/live_boat/snapshot.rs:58` and `:197`
   - `CLAUDE.md` says that breaking changes are acceptable when they improve
     correctness, because the project is not in production.
 - **Problem:** No probe gives recovery a nonempty earlier inventory, so the
@@ -102,7 +130,7 @@
   shared test fails. A caller can then restore a stale disk, or delete a
   snapshot that another operation owns.
 - **Root question:** How does the shared code make sure that no adapter's
-  recovery adopts a snapshot that the earlier inventory lists?
+  create or recovery result is a snapshot that the earlier inventory lists?
 - **Options:**
   - **A.** Check it in the shared capture step. After recovery returns a
     snapshot, call recovery once more with the same request and an earlier
@@ -110,8 +138,10 @@
     is `ReconciliationRequired` or `InProgress`. Add a mock-adapter test
     that adopts the listed snapshot and expects the failure, and state the
     check in `docs/sandbox-conformance.md`. Each adapter that runs a
-    snapshot probe gets the check. The E2B harness mocks need one more
-    snapshot list call. Cost: an adapter that runs no snapshot probe is not
+    snapshot probe gets the check. The E2B harness mock answers every
+    snapshot list call already
+    (`crates/sandbox-e2b/src/backend/_tests_/backend_conformance/harness_tests.rs:126-127`).
+    Cost: an adapter that runs no snapshot probe is not
     checked, and the check sees only the result, not a side effect before
     it, such as a reconnect. Effort: Medium.
   - **B.** Make `BackendSnapshotRecovery::Recovered` hold a new type with a
@@ -125,21 +155,35 @@
     that builds a recovered result before the change adds work to it. It
     does not stop a side effect before the result is built, such as the E2B
     reconnect, and it does not cover the create result. Effort: Medium.
+  - **C.** Apply B, and also make `BackendSnapshotCreateOutcome::Created`
+    hold the proven type, built by the same method of
+    `BackendCreateSnapshotRequest`, which refuses a listed reference for
+    every adapter. Change the three adapter sites and the test sites of the
+    create result above too. Cost: it changes a second public type of
+    `sandbox-interface`. It does not check the provider alias, which stays
+    in each adapter, for example the E2B create reply check at
+    `crates/sandbox-e2b/src/control/client.rs:199-203`. Effort: Medium.
 - **Left out:**
   - Only the regression test of each adapter: commit `4889a5b` changed the
     Boat and E2B tests to expect the wrong result, and a new adapter must
     remember to add its own.
   - E2B create refusing a nonempty earlier inventory before dispatch: E2B
     allows several snapshots for one correlation, and E2B create on
-    `origin/main` does the same.
+    `origin/main` does the same. E2B create still dispatches, and since
+    3 December 2026 it returns `DeliveryAmbiguous` when its reply names a
+    listed snapshot.
   - A second inventory read just before dispatch: another capture can still
     start after it.
-- **Wider fix:** B. One constructor for every recovered result removes the
-  wrong case for every adapter. A is the detection fix of the same class.
+- **Wider fix:** C. One constructor for every create and recovery result
+  removes the wrong case for every adapter. B covers only the recovery
+  result, and A is the detection fix of the same class.
 - **Previous examples:** Commit `4889a5b` of 3 December 2026, above. After
   the review of that day found it, the same branch restored the Boat and
-  E2B checks and added the check of the shared capture step. InstaBox
-  recovery has had its check since commit `256f0a9` of 1 December 2026.
+  E2B checks and added the check of the shared capture step. The second
+  review of the same day found that an E2B create reply could also report
+  a listed snapshot and reconnect its source. The branch then gave E2B
+  create and recovery one check, `complete_snapshot`. InstaBox recovery
+  has had its check since commit `256f0a9` of 1 December 2026.
   Commit `71cdf4d` of 3 December 2026 added the shared rule of
   `docs/sandbox-image-contract.md:15-22`, which the owner chose that day,
   after review findings that recovery could adopt the snapshot of another
@@ -153,11 +197,22 @@
     InstaBox recovery at `crates/sandbox-instabox/src/backend/snapshots.rs:100-109`,
     in the same function that B changes at `:113`. The changes do not
     conflict.
-- **Recommendation:** B. One constructor for every recovered result stops
-  the case for every adapter, also one without a snapshot probe, and the
-  break is acceptable under `CLAUDE.md`. A is the smaller change when the
-  user does not want to change the public type.
+  - `plans/follow-ups/snapshot-inventory-drops-earlier-names.md`: the
+    earlier inventory that its option B widens is the list that this item
+    guards. The changes do not conflict.
+  - `plans/follow-ups/boat-snapshot-list-skips-row-checks.md`: the same test
+    file, `crates/sandbox-boat/tests/boat_control/snapshot_recovery_tests.rs`,
+    where that item adds a case and B and C change `:60` and `:158`. The
+    changes do not conflict.
+- **Recommendation:** C. One constructor for every create and recovery
+  result stops the case for every adapter, also one without a snapshot
+  probe, and it answers both halves of the root question. Its cost is a
+  second public type of `sandbox-interface`, and the break is acceptable
+  under `CLAUDE.md`. B is the smaller change when the user wants to change
+  only the recovered result. A is the smaller change when the user does not
+  want to change a public type.
 - **Action:** ask the user, because A adds a test for the class, which
-  needs the user's approval, and B overrides an API on `origin/main`, the
-  payload of `BackendSnapshotRecovery::Recovered`, which the user decides
-  even though `CLAUDE.md` accepts breaking changes.
+  needs the user's approval, and B and C override an API on `origin/main`,
+  the payload of `BackendSnapshotRecovery::Recovered` and, for C, of
+  `BackendSnapshotCreateOutcome::Created`, which the user decides even
+  though `CLAUDE.md` accepts breaking changes.

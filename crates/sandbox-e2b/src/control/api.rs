@@ -43,8 +43,10 @@ pub trait E2bControlApi: Send + Sync {
     async fn pause_sandbox(&self, sandbox_id: &str) -> Result<()>;
     /// Idempotently kills a sandbox.
     async fn kill_sandbox(&self, sandbox_id: &str) -> Result<()>;
-    /// Creates one persistent snapshot with a nonempty recovery name and a
-    /// route-safe returned provider identity.
+    /// Creates one persistent snapshot with a nonempty recovery name.
+    ///
+    /// The reply must provide a route-safe identity and include the exact
+    /// requested alias in its names. Otherwise delivery is ambiguous.
     async fn create_snapshot(&self, sandbox_id: &str, name: &str) -> Result<ControlSnapshot>;
     /// Lists route-safe snapshots for one source sandbox and alias filter.
     async fn list_snapshots(

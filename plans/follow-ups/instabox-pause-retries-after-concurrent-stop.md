@@ -6,7 +6,7 @@
   `calummoore/instabox-control-plane-5t45`, review finding 14.
 - **Location:** `crates/sandbox-instabox/src/control/transition.rs:71-106`
   (`dispatch`), `crates/sandbox-instabox/src/control/polling.rs:20-35`
-  (`wait_for_conflict`), `crates/sandbox-instabox/src/backend/resumable.rs:39-97`
+  (`wait_for_conflict`), `crates/sandbox-instabox/src/backend/resumable.rs:43-98`
   (`pause` and `resume`), and the tests
   `transition_conflict_waits_for_terminal_then_sends_one_fresh_post` and
   `a_second_transition_conflict_does_not_dispatch_again` in
@@ -24,8 +24,8 @@
     client.
 - **Background:** Pause reads the machine and sends one
   `POST /v1/machines/{id}/suspend` only when the machine is ready
-  (`backend/resumable.rs:44-60`). Resume reads the machine and sends one
-  `POST /v1/machines/{id}/resume` only when it is suspended (`:75-95`). For a
+  (`backend/resumable.rs:48-63`). Resume reads the machine and sends one
+  `POST /v1/machines/{id}/resume` only when it is suspended (`:77-96`). For a
   `409 operation_conflict` that names an operation, the control client's
   `dispatch` waits until that operation ends and then sends the same
   transition once more (`control/transition.rs:88-95`,
@@ -67,7 +67,7 @@
     conflict, and `transition_conflict_waits_for_terminal_then_sends_one_fresh_post`
     pins a request list with no machine read between the dispatches. Cost:
     it changes the public control API, which only the backend
-    (`backend/resumable.rs:57`, `:87`) and the tests of this crate use.
+    (`backend/resumable.rs:60`, `:88`) and the tests of this crate use.
     Effort: Medium.
   - **D.** A new adapter error for each `409 operation_conflict` that the
     control client does not wait for. Pause and resume answer it with one
@@ -84,7 +84,7 @@
   before each mutation.
 - **Previous examples:** The pause path already waits until a `suspending`
   read settles before it reports a completed pause
-  (`backend/resumable.rs:103-122`, tests in
+  (`backend/resumable.rs:104-124`, tests in
   `tests/instabox_control/pause_settlement_tests.rs`). The existing conflict
   test `transition_conflict_waits_for_terminal_then_sends_one_fresh_post`
   uses a create that leaves the machine in the same state, so it does not
@@ -100,12 +100,20 @@
   `start_refusal` mapping that resume also uses, so C must keep that change
   too. `mapping::sandbox_state` reports a one-shot machine without its
   lifetime evidence as `Failed`, and the first-read decision of C runs it
-  again (`backend/resumable.rs:49`, `:77`).
+  again (`backend/resumable.rs:52`, `:78`).
   `plans/follow-ups/instabox-suspend-trigger-reads-lack-budget.md`
   gives the other paths that read a suspend trigger a call budget, as pause
   and resume have here. C runs its first-read decision again only after a
   `409` conflict on a dispatch, which a one-shot machine never reaches, so
   the two changes do not conflict.
+  `plans/follow-ups/instabox-joined-resume-loses-retry-timing.md` changes
+  the same code and shares the wider fix: one backend wait for each named
+  operation, which also serves a resume call that joins another call's
+  resume. The options conflict: C here must not send the resume again after
+  a named resume operation fails. Build both together.
+  `plans/follow-ups/instabox-unknown-lifetime-stays-usable.md` changes the
+  evidence rule of `mapping::sandbox_state`, which the first-read decision
+  of C runs again. The changes do not conflict.
 - **Recommendation:** C. It also covers the conflict without an operation
   ID, and it puts each mutation decision after a fresh read.
 - **Action:** fix after merge, apply C, because the defect needs a stop that

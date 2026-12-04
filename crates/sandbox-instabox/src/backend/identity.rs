@@ -11,7 +11,7 @@ pub(super) const OPERATION: &str = "sandbox.operation";
 pub(super) const SANDBOX: &str = "sandbox.id";
 pub(super) const CONSUMER: &str = "sandbox.consumer";
 const LIFETIME: &str = "sandbox.lifetime";
-pub(super) const TTL: &str = "sandbox.ttl";
+const TTL: &str = "sandbox.ttl";
 /// Label for the size sent with the create or inherited from a snapshot.
 pub(super) const SIZE: &str = "sandbox.size";
 
@@ -23,7 +23,9 @@ pub(super) struct CreateIdentity<'a> {
     pub(super) snapshot_id: Option<&'a str>,
     /// How the create selects CPU and memory.
     pub(super) size: CreateSize,
-    /// Labels whose values follow from the request.
+    /// Lifetime recorded in the create labels.
+    pub(super) lifetime: SandboxLifetime,
+    /// Exact-match labels other than the lifetime labels.
     pub(super) metadata: MachineMetadata,
 }
 
@@ -38,12 +40,11 @@ pub(super) enum CreateSize {
     Snapshot,
 }
 
-/// Builds labels that follow from the request and the backend ID.
+/// Builds exact-match labels other than the lifetime labels.
 pub(super) fn labels(
     request: &BackendCreateSandboxRequest,
     backend_id: &str,
     size: CreateSize,
-    ttl: Option<u32>,
 ) -> MachineMetadata {
     let (requested_size, recorded_size) = match size {
         CreateSize::Profile => ("profile".to_owned(), None),
@@ -75,10 +76,6 @@ pub(super) fn labels(
         ("sandbox.requested-size".to_owned(), requested_size),
         ("sandbox.network".to_owned(), "open".to_owned()),
         (
-            LIFETIME.to_owned(),
-            request.lifetime.metadata_kind().to_owned(),
-        ),
-        (
             "sandbox.from".to_owned(),
             request.snapshot_provider_ref.as_ref().map_or_else(
                 || "none".to_owned(),
@@ -89,15 +86,47 @@ pub(super) fn labels(
     if let Some(label) = recorded_size {
         labels.insert(SIZE.to_owned(), label);
     }
-    if let Some(seconds) = ttl {
-        labels.insert(TTL.to_owned(), seconds.to_string());
-    }
     labels
 }
 
-pub(super) fn lifetime(labels: &MachineMetadata) -> Option<SandboxLifetime> {
-    let lifetime =
-        SandboxLifetime::from_metadata(labels.get(LIFETIME)?, labels.get(TTL).map(String::as_str))?;
-    one_shot_seconds(lifetime).ok()?;
-    Some(lifetime)
+/// Records the lifetime kind and validated maximum on create.
+pub(super) fn record_lifetime(
+    labels: &mut MachineMetadata,
+    lifetime: SandboxLifetime,
+    ttl: Option<u32>,
+) {
+    labels.insert(LIFETIME.to_owned(), lifetime.metadata_kind().to_owned());
+    if let Some(seconds) = ttl {
+        labels.insert(TTL.to_owned(), seconds.to_string());
+    }
+}
+
+/// The lifetime a machine's labels declare.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum MachineLifetime {
+    /// The labels describe a supported lifetime.
+    Complete(SandboxLifetime),
+    /// The one-shot label has no valid maximum lifetime.
+    IncompleteOneShot,
+    /// The labels give no recognized, complete lifetime or one-shot declaration.
+    Unknown,
+}
+
+impl MachineLifetime {
+    /// Checks whether the labels describe an idle auto-pause lifetime.
+    pub(super) fn is_idle_auto_pause(self) -> bool {
+        self == Self::Complete(SandboxLifetime::IdleAutoPause)
+    }
+}
+
+/// Parses and validates the machine lifetime labels.
+pub(super) fn lifetime(labels: &MachineMetadata) -> MachineLifetime {
+    let Some(kind) = labels.get(LIFETIME) else {
+        return MachineLifetime::Unknown;
+    };
+    match SandboxLifetime::from_metadata(kind, labels.get(TTL).map(String::as_str)) {
+        Some(lifetime) if one_shot_seconds(lifetime).is_ok() => MachineLifetime::Complete(lifetime),
+        _ if kind == "one_shot" => MachineLifetime::IncompleteOneShot,
+        _ => MachineLifetime::Unknown,
+    }
 }

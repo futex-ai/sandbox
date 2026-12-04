@@ -4,21 +4,30 @@ use sandbox_interface::{BackendSandbox, Result, SandboxLifetime, SandboxState};
 
 use crate::control::machine::{Machine, MachineState};
 
-use super::{configured::InstaboxSandboxBackend, identity, mapping};
+use super::{configured::InstaboxSandboxBackend, identity::MachineLifetime, mapping};
 
 impl InstaboxSandboxBackend {
-    pub(super) async fn observed_sandbox(&self, machine: Machine) -> Result<BackendSandbox> {
-        let lifetime = identity::lifetime(&machine.metadata);
+    /// Reports the provider identity with its observed state.
+    pub(super) async fn observed_sandbox(
+        &self,
+        machine: Machine,
+        lifetime: MachineLifetime,
+    ) -> Result<BackendSandbox> {
         let state = self.observed_state(&machine, lifetime).await?;
         Ok(mapping::sandbox(machine, state))
     }
 
+    /// Reads suspend history only when a complete one-shot lifetime has evidence.
     pub(super) async fn observed_state(
         &self,
         machine: &Machine,
-        lifetime: Option<SandboxLifetime>,
+        lifetime: MachineLifetime,
     ) -> Result<SandboxState> {
-        let wakes_on_use = if matches!(lifetime, Some(SandboxLifetime::OneShot { .. }))
+        let is_one_shot = matches!(
+            lifetime,
+            MachineLifetime::Complete(SandboxLifetime::OneShot { .. })
+        );
+        let wakes_on_use = if is_one_shot
             && matches!(
                 machine.state,
                 MachineState::Suspending | MachineState::Suspended | MachineState::Resuming

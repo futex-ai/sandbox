@@ -28,8 +28,10 @@ pub(super) fn create(
         name,
         snapshot_id,
         size,
+        lifetime,
         mut metadata,
     } = identity;
+    identity::record_lifetime(&mut metadata, lifetime, delete_after_seconds);
     let size = match size {
         CreateSize::Profile => {
             metadata.insert(identity::SIZE.to_owned(), profile.size.provider_name());
@@ -84,14 +86,13 @@ fn validate_create<'config, 'request>(
     let profile = config
         .profile(&request.profile)
         .ok_or(Error::UnknownProfile)?;
-    let identity = create_identity(request, config.backend_id(), delete_after_seconds)?;
+    let identity = create_identity(request, config.backend_id())?;
     Ok((profile, delete_after_seconds, identity))
 }
 
 fn create_identity<'a>(
     request: &'a BackendCreateSandboxRequest,
     backend_id: &str,
-    delete_after_seconds: Option<u32>,
 ) -> Result<CreateIdentity<'a>> {
     let selected_size = request.size.as_ref().map(select_size).transpose()?;
     deployment_id(&request.deployment_id)?;
@@ -122,7 +123,8 @@ fn create_identity<'a>(
         name: format!("sandbox-{}", request.operation_id),
         snapshot_id,
         size,
-        metadata: identity::labels(request, backend_id, size, delete_after_seconds),
+        lifetime: request.lifetime,
+        metadata: identity::labels(request, backend_id, size),
     })
 }
 

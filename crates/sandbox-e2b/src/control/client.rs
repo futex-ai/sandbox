@@ -196,7 +196,9 @@ impl E2bControlApi for ReqwestE2bControlApi {
                 true,
             )
             .await?;
-        if !valid_provider_identity(&response.snapshot_id) {
+        if !valid_provider_identity(&response.snapshot_id)
+            || !pagination::snapshot_has_name(&response, SnapshotNameFilter::Exact(name))
+        {
             return Err(Error::DeliveryAmbiguous);
         }
         Ok(ControlSnapshot {

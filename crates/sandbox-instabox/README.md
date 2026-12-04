@@ -62,7 +62,10 @@ InstaBox reason for each.
   request.
 - One-shot sandboxes accept 60 to 86,400 seconds and need a paid plan. A
   one-shot machine without its lifetime evidence is `Failed` with its machine
-  ID in inspection and managed inventory, and recovery fails closed.
+  ID in inspection and managed inventory, and recovery fails closed. This also
+  holds for a machine whose `sandbox.lifetime` label says one-shot but whose
+  `sandbox.ttl` label is missing or invalid, and managed inventory reports its
+  lifetime as unknown.
   [Lifetimes](../../docs/instabox-adapter.md#lifetimes) gives that evidence and
   the result of a Free account's refusal. `IdleAutoPause` machines use the
   configured idle timeout.

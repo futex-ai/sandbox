@@ -7,7 +7,10 @@ use sandbox_interface::{
 };
 use sha2::{Digest, Sha256};
 
-use crate::{control::SnapshotNameFilter, error::Error as AdapterError};
+use crate::{
+    control::{ControlSnapshot, SnapshotNameFilter},
+    error::Error as AdapterError,
+};
 
 use super::{configured::E2bSandboxBackend, mapping};
 
@@ -45,12 +48,10 @@ pub(super) async fn create(
         .create_snapshot(request.source_provider_ref.as_str(), &name)
         .await
     {
-        Ok(snapshot) => {
-            reconnect_source(backend, &request.source_provider_ref).await;
-            Ok(BackendSnapshotCreateOutcome::Created(
-                mapping::ready_snapshot(snapshot.snapshot_id),
-            ))
-        }
+        Ok(snapshot) => Ok(complete_snapshot(backend, &request, snapshot).await.map_or(
+            BackendSnapshotCreateOutcome::DeliveryAmbiguous,
+            BackendSnapshotCreateOutcome::Created,
+        )),
         Err(AdapterError::DeliveryAmbiguous) => Ok(BackendSnapshotCreateOutcome::DeliveryAmbiguous),
         Err(error) => Err(map_control(backend, error)),
     }
@@ -74,16 +75,28 @@ pub(super) async fn recover(
     .into_iter();
     match (candidates.next(), candidates.next()) {
         (None, _) => Ok(BackendSnapshotRecovery::InProgress),
-        (Some(candidate), None) => {
-            let snapshot = mapping::ready_snapshot(candidate.snapshot_id);
-            if request.before.snapshots.contains(&snapshot.provider_ref) {
-                return Ok(BackendSnapshotRecovery::ReconciliationRequired);
-            }
-            reconnect_source(backend, &request.source_provider_ref).await;
-            Ok(BackendSnapshotRecovery::Recovered(snapshot))
-        }
+        (Some(candidate), None) => Ok(complete_snapshot(backend, &request, candidate)
+            .await
+            .map_or(
+                BackendSnapshotRecovery::ReconciliationRequired,
+                BackendSnapshotRecovery::Recovered,
+            )),
         (Some(_), Some(_)) => Ok(BackendSnapshotRecovery::ReconciliationRequired),
     }
+}
+
+/// Completes a candidate whose alias already proves the operation's identity.
+async fn complete_snapshot(
+    backend: &E2bSandboxBackend,
+    request: &BackendCreateSnapshotRequest,
+    candidate: ControlSnapshot,
+) -> Option<BackendSnapshot> {
+    let snapshot = mapping::ready_snapshot(candidate.snapshot_id);
+    if request.before.snapshots.contains(&snapshot.provider_ref) {
+        return None;
+    }
+    reconnect_source(backend, &request.source_provider_ref).await;
+    Some(snapshot)
 }
 
 async fn reconnect_source(backend: &E2bSandboxBackend, source_provider_ref: &ProviderRef) {

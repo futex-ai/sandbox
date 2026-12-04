@@ -102,12 +102,15 @@ an accepted snapshot
 create with such an unusable identity remains delivery-ambiguous. Snapshot
 inspection also rejects a response whose ID differs from the requested ID.
 Each capture gives its snapshot an alias derived from the correlation name and
-the operation ID. Inventory returns the snapshots of the source whose alias has
-the form of the correlation. Recovery adopts exactly one snapshot with the
-alias of its operation that the `before` inventory does not list. When
-recovery finds no such snapshot, more than one, or one that `before` lists,
-the source stays paused. The adapter reconnects the source only after create
-returns one completed snapshot or recovery adopts one.
+the operation ID. A create reply completes the capture only when its names
+hold that exact alias and the `before` inventory does not list its snapshot.
+Otherwise the create is delivery-ambiguous, and recovery decides. Inventory
+returns the snapshots of the source whose alias has the form of the
+correlation. Recovery adopts exactly one snapshot with the alias of its
+operation that the `before` inventory does not list. When recovery finds no
+such snapshot, more than one, or one that `before` lists, the source stays
+paused. The adapter reconnects the source only after a completed create or an
+adopted snapshot, and never for a snapshot that `before` lists.
 
 Earlier adapter versions used the correlation name itself as the alias.
 Inspection also accepts a snapshot of the source with that alias. Recovery

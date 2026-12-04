@@ -5,7 +5,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use sandbox_interface::{
     BackendCreateSandboxRequest, BackendManagedSandbox, BackendSandbox, Error, ProviderRef,
-    ResourceKind, Result, SandboxConsumer, SandboxLifecycle, SandboxLifetime, SandboxState,
+    ResourceKind, Result, SandboxConsumer, SandboxLifecycle, SandboxState,
 };
 use tokio::time::timeout;
 
@@ -17,7 +17,7 @@ use crate::{
 
 use super::{
     configured::InstaboxSandboxBackend,
-    identity::{self, CreateIdentity, CreateSize},
+    identity::{self, CreateIdentity, CreateSize, MachineLifetime},
     mapping, spec_refusal, validation,
 };
 
@@ -72,10 +72,11 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
                 );
             }
         }
-        let Some(machine) = reconcile(candidates, &expected, self.config.backend_id())? else {
+        let Some((machine, lifetime)) = reconcile(candidates, &expected, self.config.backend_id())?
+        else {
             return Ok(None);
         };
-        self.observed_sandbox(machine).await.map(Some)
+        self.observed_sandbox(machine, lifetime).await.map(Some)
     }
 
     async fn list_managed_sandboxes(
@@ -105,7 +106,8 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
 
     async fn inspect_sandbox(&self, provider_ref: ProviderRef) -> Result<BackendSandbox> {
         let machine = self.read_machine(provider_ref.as_str()).await?;
-        self.observed_sandbox(machine).await
+        let lifetime = identity::lifetime(&machine.metadata);
+        self.observed_sandbox(machine, lifetime).await
     }
 
     async fn destroy_sandbox(&self, provider_ref: ProviderRef) -> Result<()> {
@@ -157,8 +159,8 @@ fn reconcile(
     mut candidates: Vec<Machine>,
     expected: &CreateIdentity<'_>,
     backend_id: &str,
-) -> Result<Option<Machine>> {
-    let Some(candidate) = candidates.last() else {
+) -> Result<Option<(Machine, MachineLifetime)>> {
+    let Some(candidate) = candidates.pop() else {
         return Ok(None);
     };
     if candidates.iter().any(|machine| machine.id != candidate.id) {
@@ -169,19 +171,23 @@ fn reconcile(
     let size_label = candidate.metadata.get(identity::SIZE);
     let mut consistent = true;
     for machine in &candidates {
-        consistent &= matches_create_request(machine, expected, backend_id)?;
+        let lifetime = identity::lifetime(&machine.metadata);
+        consistent &= matches_create_request(machine, lifetime, expected, backend_id)?;
         consistent &= machine.metadata.get(identity::SIZE) == size_label;
     }
+    let lifetime = identity::lifetime(&candidate.metadata);
+    consistent &= matches_create_request(&candidate, lifetime, expected, backend_id)?;
     if !consistent {
         return Err(Error::internal_message(
             "InstaBox recovery request identity conflicts",
         ));
     }
-    Ok(candidates.pop())
+    Ok(Some((candidate, lifetime)))
 }
 
 fn matches_create_request(
     machine: &Machine,
+    lifetime: MachineLifetime,
     expected: &CreateIdentity<'_>,
     backend_id: &str,
 ) -> Result<bool> {
@@ -189,6 +195,7 @@ fn matches_create_request(
         name,
         snapshot_id,
         size,
+        lifetime: expected_lifetime,
         metadata,
     } = expected;
     if machine.network_policy.is_some() {
@@ -217,7 +224,7 @@ fn matches_create_request(
     };
     Ok(&machine.name == name
         && !machine.vault
-        && machine.metadata.get(identity::TTL) == metadata.get(identity::TTL)
+        && lifetime == MachineLifetime::Complete(*expected_lifetime)
         && metadata
             .iter()
             .all(|(key, value)| machine.metadata.get(key) == Some(value))
@@ -225,12 +232,12 @@ fn matches_create_request(
         && size.is_none_or(|size| {
             machine.spec.vcpus == size.vcpus() && machine.spec.mem_mib == size.mem_mib()
         })
-        && mapping::has_lifetime_evidence(machine, identity::lifetime(&machine.metadata)))
+        && mapping::has_lifetime_evidence(machine, lifetime))
 }
 
 fn managed(
     machine: Machine,
-    lifetime: Option<SandboxLifetime>,
+    lifetime: MachineLifetime,
     state: SandboxState,
 ) -> BackendManagedSandbox {
     let metadata = &machine.metadata;
@@ -246,7 +253,10 @@ fn managed(
         consumer: metadata
             .get(identity::CONSUMER)
             .and_then(|value| SandboxConsumer::from_metadata(value)),
-        lifetime,
+        lifetime: match lifetime {
+            MachineLifetime::Complete(lifetime) => Some(lifetime),
+            MachineLifetime::IncompleteOneShot | MachineLifetime::Unknown => None,
+        },
     }
 }
 
