@@ -12,6 +12,11 @@ live-instabox = []
 name = "instabox_control"
 path = "tests/instabox_control/mod.rs"
 
+[[test]]
+name = "live_instabox"
+path = "tests/live_instabox.rs"
+required-features = ["live-instabox"]
+
 [dependencies]
 sandbox-interface.workspace = true
 sandbox-runtime-assets.workspace = true
