@@ -13,8 +13,8 @@
   `crates/sandbox-boat/src/backend/image_scrub.rs:56`,
   `crates/sandbox-boat/src/backend/images.rs:50-62`,
   `crates/sandbox-e2b/src/backend/image_realization.rs:22-70`
-  (`QUIESCE_AND_SCRUB`), `crates/sandbox-instabox/src/process/execution.rs:35-86`
-  (`stream`),
+  (`QUIESCE_AND_SCRUB`), `crates/sandbox-instabox/src/process/execution.rs:51-99`
+  (`prepare`),
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:13`
   (`supervise`),
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:108`
@@ -50,11 +50,11 @@
     snapshot".
     `docs/boat-runtime.md:223-225` says the same for Boat.
   - The workload stop covers only the processes that run when it runs. Nothing
-    stops a new call after it. On InstaBox, `stream` in
+    stops a new call after it. On InstaBox, `prepare` in
     `crates/sandbox-instabox/src/process/execution.rs` reads the machine and
-    bootstraps an attempt. The shared `supervise` (`process.py:13`) then
-    starts the child under the attempt's `child_lock`, after the `release`
-    marker and a `cancel` check.
+    bootstraps an attempt for every process call. The shared `supervise`
+    (`process.py:13`) then starts the child under the attempt's
+    `child_lock`, after the `release` marker and a `cancel` check.
   - So an overlapping process call can start a workload process after the
     stop: during the later scrub steps, or after preparation returns and
     before the capture ends. The finding check of 4 December 2026 found the
@@ -247,6 +247,20 @@
     operations each consumer class allows, and option C here adds a third
     class for image sources. A class list there must then cover that class
     too. Neither item waits for the other.
+  - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: a weaker
+    link, the same function, `supervise`. Options B and D here add a check
+    under `child_lock` before the child starts, and option B there adds the
+    refusal of a launch after the cutoff at the same point. Whichever change
+    lands second keeps the check of the other. Neither item waits for the
+    other.
+  - `plans/follow-ups/boat-resize-unstarted-launch-keeps-fence.md`: a weaker
+    link, the same rule for an attempt that has not started its child.
+    Option D here cancels such attempts in the scrub, and option C there
+    makes `terminate_group` report that it cancelled such an attempt. Both
+    use the `cancel` marker under `child_lock`
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:211-218`
+    and `process.py:34-36`). Build both on one rule. Neither item waits for
+    the other.
 - **Recommendation:** C. It keeps every other call off the source before
   dispatch, for every call kind, every adapter instance, and every adapter.
 - **Action:** ask the user, because A adds a caller rule, B, C, and D each add

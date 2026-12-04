@@ -103,7 +103,7 @@
     `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_transcript_failure.py`
     mounts a 64 KiB tmpfs to force `ENOSPC` on the transcript.
   - The real-UID tests run their fixtures with the host `/usr/bin/python3`.
-    `crates/sandbox-runtime-assets/README.md:224` sets Python 3.10 as their
+    `crates/sandbox-runtime-assets/README.md:241` sets Python 3.10 as their
     minimum, so a new test must keep to Python 3.10.
     `terminal_transcript_failure.py:17` already uses `fcntl.F_GETPIPE_SZ`, a
     Python 3.10 constant. CI runs the gate on `ubuntu-22.04`, whose

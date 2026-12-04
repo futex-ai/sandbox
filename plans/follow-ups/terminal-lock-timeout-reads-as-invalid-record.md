@@ -229,7 +229,7 @@
         expect `BackendUnavailable`, on both adapters. The InstaBox fake
         terminal routes have a reply field for each action: `init_reply`,
         `identity_reply`, `input_reply`, `close_reply`, and `cleanup_reply`
-        (`crates/sandbox-instabox/tests/instabox_control/support/terminal_routes.rs:28-48`).
+        (`crates/sandbox-instabox/tests/instabox_control/support/terminal_routes.rs:28-50`).
         The Boat fake server has the same fields except a close reply
         (`Terminals` in
         `crates/sandbox-boat/tests/boat_control/support/terminal_routes.rs:19-31`),

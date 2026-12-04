@@ -9,9 +9,12 @@
   round 2 confirmed it.
 - **Location:** `crates/sandbox-instabox/src/process/collected.rs`
   (`read_only`), `crates/sandbox-instabox/src/files/read.rs`,
-  `crates/sandbox-interface/src/read_only.rs` (`SandboxReadOnly`),
-  `crates/sandbox-interface/src/capability_processes.rs` (`read_only_exec`),
-  and the Remaining Gaps table of `docs/instabox-adapter.md`.
+  `crates/sandbox-instabox/src/backend/screens.rs:96-105` (the access
+  policy of a resize), `crates/sandbox-instabox/src/transport/runtime.rs:90-98`
+  (`ExecBody`), `crates/sandbox-interface/src/read_only.rs`
+  (`SandboxReadOnly`), `crates/sandbox-interface/src/capability_processes.rs`
+  (`read_only_exec`), and the Remaining Gaps table of
+  `docs/instabox-adapter.md`.
 - **Reason:** Each option either records that the adapter breaks a shared
   interface promise, changes that promise, or needs a provider change.
 
@@ -47,6 +50,13 @@
   - Review round 2 of the same branch made read-only exec pass the
     `ReadyOnly` policy of the access gate. So it no longer wakes a suspended
     machine. It still counts as activity when the machine runs.
+  - Since fix round 1 of the InstaBox screens on 4 December 2026, a screen
+    resize with an initialization deadline also passes `ReadyOnly`
+    (`crates/sandbox-instabox/src/backend/screens.rs:96-105`), because
+    bounded initialization must not resume a sandbox
+    (`crates/sandbox-interface/src/screen_stack.rs:106`). Like read-only
+    exec, it depends on the machine read before its exec. A suspend between
+    that read and the exec can still let the exec wake the machine.
   - E2B read-only access reads the sandbox with `GET` only and changes no
     timeout. Boat read-only exec reserves at least the idle timeout with
     `PATCH ttlSeconds`, which
@@ -74,22 +84,33 @@
       change that touches a longer doc splits it into linked pages in the
       same change. Measure the doc with `wc -l docs/instabox-adapter.md`.
     - Cost: it records that the adapter does not meet a promise of the
-      shared interface, and the gap stays.
-  - **B.** Ask InstaBox for an exec flag that refuses a machine that is not
-    running and records no activity, as the `disk` route already behaves.
-    Send the flag on read-only exec and on file reads, and record the gap as
-    in A until InstaBox ships the flag. Effort: Large. The record of the gap
-    is the same row as in A, with the same check of the doc length.
-    - The flag also closes the window between the gate read and the exec, in
-      which a suspend can still let the exec wake the machine.
+      shared interface, and the gap stays. The window between the gate read
+      and the exec also stays for read-only exec and for a resize with an
+      initialization deadline.
+  - **B.** Ask InstaBox for an exec flag with two separate parts: one refuses
+    a machine that is not running, and one records no activity, as the
+    `disk` route already behaves. Record the gap as in A until InstaBox
+    ships the flag. Effort: Large. The record of the gap is the same row as
+    in A, with the same check of the doc length.
+    - Send both parts on read-only exec and on file reads.
+    - Send only the refusal on a screen resize with an initialization
+      deadline. A resize is real work, so it keeps its activity.
+    - The refusal closes the window between the gate read and the exec, in
+      which a suspend can still let the exec wake the machine. It closes it
+      for read-only exec, file reads, and the resize.
+    - The flag goes into the exec body, `ExecBody`
+      (`crates/sandbox-instabox/src/transport/runtime.rs:90-98`).
     - Cost: a provider dependency with unknown timing, and a live check
-      before use.
+      before use. If InstaBox ships one flag with both effects, the resize
+      cannot send it without also recording no activity. Then the window
+      stays open for the resize.
   - **C.** Change the shared promise. State in the trait doc comment and in
     the shared contract that a read-only call can count as provider activity
     when the provider gives no other way, and name each such adapter.
     Effort: Medium.
     - Cost: a change of a shared requirement that every consumer relies on.
-      Boat would need the same exception for its reservation.
+      Boat would need the same exception for its reservation. The window
+      between the gate read and the exec stays, as in A.
 - **Left out:**
   - A refusal of read-only calls on an `IdleAutoPause` machine. It breaks a
     requirement that stays: the InstaBox adapter implements the process

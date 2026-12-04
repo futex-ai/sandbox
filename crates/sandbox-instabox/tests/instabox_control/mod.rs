@@ -43,6 +43,7 @@ mod runtime_transport_tests;
 mod runtime_wake_tests;
 mod screen_conformance_tests;
 mod screen_resize_deadline_tests;
+mod screen_resize_launch_tests;
 mod screen_resize_tests;
 mod screen_stack_tests;
 mod screen_support;

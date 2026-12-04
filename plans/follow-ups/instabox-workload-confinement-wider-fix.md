@@ -67,7 +67,7 @@
     keep a server running after the end of one call. The screen stack relies
     on a process call that leaves processes running: `ensure_screen_stack`
     runs the template helper as a collected process call
-    (`crates/sandbox-instabox/src/backend/screens.rs:32-48`), and the screen
+    (`crates/sandbox-instabox/src/backend/screens.rs:35-51`), and the screen
     bridges that the helper starts must keep running after that call ends.
   - The setup for each sandbox in B, C, and D runs once as root. The shared
     `bootstrap.py` creates the workload account and the workspace

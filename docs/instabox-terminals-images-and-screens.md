@@ -89,7 +89,11 @@ The sandbox starts from a screen-capable snapshot. A template helper at the
 configured screen-helper path runs as the workload. Consumers reach the screen
 through port ingress. Every resize runs under the trusted supervisor and
 accepts only the three proven outcomes of the
-[E2B contract](e2b-terminals-images-and-screens.md#screens).
+[E2B contract](e2b-terminals-images-and-screens.md#screens). A resize that
+fails before the trusted supervisor can start the helper returns the typed
+error of that failure and needs no cleanup, as that contract says. A refusal
+that InstaBox confirms for the step that lets the supervisor start counts as
+such a failure.
 
 A screen template must not use X display `:1`. Each runtime call holds that
 display with root-owned X lock files, as

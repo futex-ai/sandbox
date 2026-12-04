@@ -42,10 +42,10 @@
   - On 4 December 2026, the screens milestone of the InstaBox adapter applied
     option B. The InstaBox test
     `instabox_adapter_satisfies_the_shared_conformance_harness`
-    (`crates/sandbox-instabox/tests/instabox_control/complete_conformance_tests.rs:11`)
+    (`crates/sandbox-instabox/tests/instabox_control/complete_conformance_tests.rs:16`)
     runs the complete harness with the InstaBox backend for every capability.
-    No stand-in remains. `crates/sandbox-instabox/README.md:405-407` and
-    `:491` say this.
+    No stand-in remains. `crates/sandbox-instabox/README.md:418-420` and
+    `:504` say this.
   - Boat
     (`crates/sandbox-boat/tests/boat_control/complete_conformance_tests.rs:26`)
     and E2B

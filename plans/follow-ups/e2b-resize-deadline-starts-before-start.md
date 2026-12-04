@@ -135,6 +135,11 @@
     So a budget on stdin in the shared script needs a Boat change, or that
     change stays out of the shared script. Whichever item lands second must
     resolve it.
+  - `plans/follow-ups/resize-deadline-cap-untested.md`: a weaker link, the
+    same E2B function, `command` (`screen_resize.rs:170-183`). Its option B
+    computes the helper's budget in the shared resize module, and option C
+    here sends that budget after the start. The changes do not conflict, and
+    neither item waits for the other.
 - **Recommendation:** C. It keeps the whole allowance without a provider call
   at the deadline. B is a smaller change, but it relies on a provider call at
   the critical moment.

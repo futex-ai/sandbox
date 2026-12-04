@@ -8,7 +8,7 @@ mod launch;
 mod reader;
 pub(crate) mod settings;
 mod sse;
-mod stream;
+pub(crate) mod stream;
 mod wait;
 
 #[cfg(test)]

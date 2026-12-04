@@ -109,7 +109,9 @@ another reason than low host memory fails in the same way. InstaBox wakes a
 machine that it suspended for idleness, and a one-shot machine that it
 suspended for low host memory, when a runtime call uses it. A read-only exec
 on a suspended machine fails with a typed state error and sends no runtime
-request, because read-only execution must not change the lifecycle. The adapter
+request, because read-only execution must not change the lifecycle. A screen
+resize with an initialization deadline on a suspended machine fails in the same
+way, because bounded initialization must not resume a sandbox. The adapter
 never sends `wake` or `resume` by itself.
 
 ## Processes And Files

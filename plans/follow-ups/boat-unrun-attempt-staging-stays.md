@@ -354,6 +354,12 @@
     a matching child through `terminate_group`, and option A there gives
     that stop a process scope, so it also reaches processes that left the
     group. Neither item waits for the other.
+  - `plans/follow-ups/boat-resize-unstarted-launch-keeps-fence.md`: the same
+    transport cause. Option A here adds typed start refusals to the Boat
+    runtime transport, and the refusal of `release` in option A there needs
+    the same typed refusal. Build one typed refusal for that item, this
+    item, and `boat-refused-writer-reports-unconfirmed.md`. Neither item
+    waits for the other.
 - **Recommendation:** D. It covers every attempt kind that a stop can
   strand, not only detached starts.
 - **Action:** fix after merge, apply D, because the case is rare and the

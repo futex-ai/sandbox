@@ -10,12 +10,9 @@ use std::{
 use sandbox_interface::ProcessStreamOutcome;
 use tokio::time::Instant;
 
-use crate::{
-    runtime::exec::ExecResult,
-    trusted_runtime::budget::{StepError, StepResult},
-};
+use crate::{runtime::exec::ExecResult, trusted_runtime::budget::StepResult};
 
-use super::reader::Reader;
+use super::{reader::Reader, stream::Completion};
 
 pub(super) type Release = Pin<Box<dyn Future<Output = StepResult<ExecResult>> + Send>>;
 
@@ -33,10 +30,10 @@ impl Reader {
         &mut self,
         mut future: Pin<&mut (dyn Future<Output = StepResult<T>> + Send)>,
         boundary: Boundary,
-    ) -> std::result::Result<T, ProcessStreamOutcome> {
+    ) -> std::result::Result<T, Completion> {
         loop {
             if self.dropped.is_some() && self.observed.borrow().pid.is_some() {
-                return Err(ProcessStreamOutcome::TransportFailure);
+                return Err(self.launch.failure(ProcessStreamOutcome::TransportFailure));
             }
             let cutoff = self
                 .dropped
@@ -48,21 +45,21 @@ impl Reader {
                 biased;
                 _ = self.consumer.closed(), if self.dropped.is_none() => {
                     if self.launch.armed() {
-                        return Err(ProcessStreamOutcome::TransportFailure);
+                        return Err(self.launch.failure(ProcessStreamOutcome::TransportFailure));
                     }
                     self.dropped = Some((Instant::now() + Duration::from_secs(3)).min(self.settings.deadline));
                 }
                 _ = tokio::time::sleep_until(cutoff) => {
-                    return Err(expired);
+                    return Err(self.launch.failure(expired));
                 }
                 value = poll_fn(|cx| {
                     if Instant::now() >= cutoff {
-                        return Poll::Ready(Err(expired));
+                        return Poll::Ready(Err(self.launch.failure(expired)));
                     }
                     if let Some(release) = &mut self.release {
                         if self.launch.armed() {
                             if self.consumer.is_closed() {
-                                return Poll::Ready(Err(ProcessStreamOutcome::TransportFailure));
+                                return Poll::Ready(Err(self.launch.failure(ProcessStreamOutcome::TransportFailure)));
                             }
                             self.launch.disarm();
                         }
@@ -72,8 +69,8 @@ impl Reader {
                                 if self.dropped.is_none() && !self.consumer.is_closed() {
                                     match result {
                                         Ok(output) if output.succeeded() => (),
-                                        Ok(_) => return Poll::Ready(Err(ProcessStreamOutcome::TransportFailure)),
-                                        Err(error) => return Poll::Ready(Err(step_failure(error, absolute_expired))),
+                                        Ok(_) => return Poll::Ready(Err(self.launch.failure(ProcessStreamOutcome::TransportFailure))),
+                                        Err(error) => return Poll::Ready(Err(self.launch.release_failure(error, absolute_expired))),
                                     }
                                 }
                             }
@@ -84,7 +81,7 @@ impl Reader {
                     self.launch.opening();
                     future.as_mut().poll(cx).map(|result| match result {
                         Ok(value) => Ok(value),
-                        Err(error) => Err(step_failure(error, absolute_expired)),
+                        Err(error) => Err(self.launch.step_failure(error, absolute_expired)),
                     })
                 }) => {
                     return value;
@@ -101,15 +98,5 @@ impl Reader {
         } else {
             ProcessStreamOutcome::DeadlineExpired
         }
-    }
-}
-
-pub(super) fn step_failure(
-    error: StepError,
-    expired: ProcessStreamOutcome,
-) -> ProcessStreamOutcome {
-    match error {
-        StepError::Expired => expired,
-        StepError::Failed(_) | StepError::Refused(_) => ProcessStreamOutcome::TransportFailure,
     }
 }

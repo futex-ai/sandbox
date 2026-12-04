@@ -8,6 +8,8 @@
   the scope that the check of finding 51 found.
 - **Location:** `crates/sandbox-boat/src/transport/runtime.rs:66-71` (the
   status mapping of `runtime_response`),
+  `crates/sandbox-boat/src/control/refusal.rs:16-41` (`ErrorEnvelope`) and
+  `:92-105` (`sandbox_error`),
   `crates/sandbox-boat/src/files/write.rs:77-118`,
   `crates/sandbox-boat/src/trusted_runtime/attempt.rs` (`Attempt::run`, and
   `Attempt::cleanup` at `:148-157`),
@@ -31,7 +33,17 @@
 - **Background:**
   - The Boat runtime transport maps 200 to success, 404 to `NotFound`, 401
     and 403 to `Unauthorized`, and every other status to `Unavailable`
-    (`runtime.rs:66-71`). So the cause of a 409 refusal is lost.
+    (`runtime.rs:66-71`). It does not read the body of a refusal. So the
+    cause of a 409 refusal is lost.
+  - The Boat control client already decodes the Boat error body.
+    `ErrorEnvelope` (`crates/sandbox-boat/src/control/refusal.rs:16-41`)
+    holds its fields: `ok`, `type`, `status`, `code`, `retryAfterSeconds`,
+    `nextStartAt`, and an optional `error` object with `code`, `status`,
+    and `details`. `sandbox_error` (`:92-105`) accepts a body only when `ok`
+    is false, `type` is `sandbox.error`, `status` equals the HTTP status,
+    and the `error` object, if present, has the same `code` and `status`.
+    `start_refusal` (`:43-78`) and `resume_conflict` (`:81-90`) read the
+    code through it. Only the runtime transport has no decoder.
   - A Boat stop refuses every command on the stopped sandbox. The live Boat
     check of 28 November 2026 saw `POST /commands` answer HTTP 409 with
     `machine_not_running`. Boat's command docs name the refusal
@@ -91,8 +103,10 @@
       typed refusal for a 409 with the code `machine_not_running`, which the
       live check saw, or `sandbox_not_ready`, which the Boat docs name. Any
       other 409, or a body that does not decode, stays `Unavailable`.
-    - It reads the code from the Boat error body, as InstaBox reads its own.
-      Boat has no decoder for its error body yet, so the fix adds one.
+    - It reads the code with the decoder of the control client,
+      `sandbox_error` (`crates/sandbox-boat/src/control/refusal.rs:92-105`),
+      which A makes reachable from the transport. The transport then reads
+      the bounded body of a refusal before it maps the status.
     - After a refused writer, run `reconcile-resolved` and `clean`, and
       return a result by the cause, as the Boat terminal start does:
       `NotFound` gives `NotFound { resource: Sandbox }`, and every other
@@ -116,13 +130,19 @@
       (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:148-157`), whose
       callers keep treating a refusal as a failed cleanup.
     - B goes further than the InstaBox fix. InstaBox reads its
-      `ExecRefused` in the writer (`files/write.rs:76`), in
-      `preparation_error` (`trusted_runtime/budget.rs:57-71`), and in its
-      terminal calls (`refused` in
+      `ExecRefused` in the writer
+      (`crates/sandbox-instabox/src/files/write.rs:76`), in
+      `preparation_error`
+      (`crates/sandbox-instabox/src/trusted_runtime/budget.rs:57-71`), and in
+      its terminal calls (`refused` in
       `crates/sandbox-instabox/src/terminal/attempt.rs`). Its terminal start
-      cleans its staging after a refused launch exec. But its release poll
-      turns any error into a transport failure, or drops the error after a
-      drop (`process/wait.rs:69-79`). Its cleanup ignores the error.
+      cleans its staging after a refused launch exec. Since 4 December 2026,
+      its release poll keeps a refused `release` as a private launch result,
+      which only the screen resize reads
+      (`crates/sandbox-instabox/src/process/wait.rs:66-76` and
+      `crates/sandbox-instabox/src/process/launch.rs:54-68`). Every other
+      process caller still gets a transport failure, and after a drop the
+      poll ignores the error. Its cleanup ignores the error.
     - Tests: the tests of A, and a refused release and a refused terminal
       start with the same fake refusal.
     - Cost: it changes the Boat error mapping and its callers. The proof must
@@ -187,6 +207,24 @@
     committed write, and its option C adds a second reconcile call after the
     writer. The changes do not conflict, and neither item waits for the
     other.
+  - `plans/follow-ups/boat-resize-unstarted-launch-keeps-fence.md`: the same
+    missing typed pre-start refusal in the Boat transport. Its option A
+    returns a typed error for a resize that fails before `release`. Only its
+    case of a refused `release` needs the fix here. Neither item waits for
+    the other.
+  - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
+    function, `LaunchLease::release`
+    (`crates/sandbox-boat/src/process/launch.rs:49-61`). Its option B adds a
+    budget argument to the `release` command, and B here makes a refused
+    `release` a typed refusal. Whichever item lands second keeps the change
+    of the other. Neither item waits for the other.
+  - `plans/follow-ups/boat-unknown-404-reports-missing-sandbox.md`: a weaker
+    link, the same transport function, `runtime_response`, under its option
+    C. That option changes the public `BoatAdapterError::NotFound` variant,
+    which `runtime_response` returns for a 404 (`runtime.rs:68`). A and B
+    here change the same function and read a runtime `NotFound` as a
+    missing sandbox. Whichever change lands second keeps the other. Neither
+    item waits for the other.
 - **Recommendation:** B. It keeps the proof where Boat gives it, so the write
   result no longer depends on a cleanup call that the same refusal blocks,
   and it serves every Boat helper caller.

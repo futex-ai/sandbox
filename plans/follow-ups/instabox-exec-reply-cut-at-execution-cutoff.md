@@ -314,6 +314,12 @@
     option B here changes. Its option D must stay inside the 2-second
     `CLEANUP_TIMEOUT` (`attempt.rs:36`). Whichever item lands second keeps
     the change of the other. Neither item waits for the other.
+  - `plans/follow-ups/instabox-process-budget-start-untested.md`: the same
+    request field. B here replaces the single `timeout` of `RuntimeRequest`
+    with an execution limit and a reply limit. Option A there asserts the
+    `timeout` of the attach request, and option B there checks the
+    `timeoutSeconds` that comes from it. The item that lands second changes
+    its test or its fields to match. Neither item waits for the other.
 - **Recommendation:** B. It keeps the read budget and the provider's
   execution limit, and it lets the adapter take a finished helper's reply
   inside the return window.

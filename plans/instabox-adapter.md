@@ -660,16 +660,36 @@ docs. Evidence: `.context/instabox-adapter/reports/milestone-13-code.md`,
 `milestone-13-docs.md`, and `milestone-13-docs-phase-2.md` in the screens
 workspace.
 
+Review of 4 December 2026 against the primary branch, round 1, with one
+finding check per finding: five findings, all fixed in this branch. A resize
+that the adapter proves never started now returns the typed error of its
+failure instead of an unconfirmed result. A resize with a deadline no longer
+wakes a suspended machine, as the interface requires. The complete harness
+test checks the restored cleanups and the terminal calls again, the decoder
+tests change one bound at a time, and the design call above states the real
+budgets. The shared guard of the harness cleanup, the Boat copy of the
+launch proof, and the untested deadline cap of Boat and E2B are follow-up
+items.
+Evidence: `.context/reviews/` in the screens workspace.
+
 Design calls of 4 December 2026 for this milestone, made by the lane
 orchestrator. Move them to "Design" when this lane merges:
 
 - Screens follow the Boat design. The collected process path runs the
   template helper's `ensure` and `capabilities` as the workload, and the
   streaming process path runs each resize under the shared resize supervisor.
-  The budgets are those of Boat and E2B: 300 seconds for ensure, 15 seconds
-  for capabilities, and 15 seconds of resize execution plus a 3-second
-  termination allowance. Reason: the runtime contract names this design, and
-  the same budgets keep the three adapters in step.
+  The budgets are those of Boat: 300 seconds for ensure and 15 seconds for
+  capabilities. A resize without a deadline has a 15-second total, and the
+  3-second termination allowance leaves the helper 12 seconds. A resize with
+  a deadline has the earlier of that deadline and 18 seconds as its total,
+  with the same allowance. E2B shares the ensure, capabilities, and
+  supplied-deadline budgets. Without a deadline, E2B runs the helper with no
+  supervisor for up to 15 seconds, as
+  `plans/follow-ups/e2b-resize-without-deadline-confirmation.md` records.
+  Reason: the runtime contract names this design, and the same budgets keep
+  InstaBox in step with Boat. Corrected on 4 December 2026, after the review
+  of this lane found that an earlier text gave the helper 15 seconds without
+  a deadline.
 - One shared decoder of the capability reply of the screen helper goes into
   `sandbox-runtime-assets` as an additive item, and InstaBox uses it. Boat
   keeps its own copy, because this milestone does not change Boat. Reason:

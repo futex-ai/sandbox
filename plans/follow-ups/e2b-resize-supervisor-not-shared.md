@@ -175,6 +175,11 @@
   - `plans/follow-ups/boat-capability-decoder-not-shared.md`: a weaker link,
     the same kind of copy, for the capability decoder of Boat. Neither item
     waits for the other.
+  - `plans/follow-ups/resize-deadline-cap-untested.md`: the same E2B
+    function, `command`, and the same shared resize module. Its option B
+    moves the deadline rule of Boat, E2B, and InstaBox into that module, and
+    C here keeps the E2B deadlines in E2B. Whichever item lands second keeps
+    the change of the other. Neither item waits for the other.
 - **Recommendation:** C. It gives both adapters one supervisor and one
   acknowledgment rule, and it removes the array case.
 - **Action:** fix after merge, apply C, because the InstaBox plan keeps E2B

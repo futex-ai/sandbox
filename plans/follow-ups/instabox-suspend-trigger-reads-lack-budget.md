@@ -52,7 +52,7 @@
   - A failed log read gives `Wake::No` (`wake.rs:45-47`), so the one-shot
     machine is `Failed`. Each log read has the limits of the control client:
     a 35-second read timer and a 60-second request timeout
-    (`transport/settings.rs:32-33`), as `crates/sandbox-instabox/README.md:314-315`
+    (`transport/settings.rs:32-33`), as `crates/sandbox-instabox/README.md:327-328`
     says. A read that a timer stops also gives
     `Wake::No`.
   - Five paths get the state through `machine_state`
@@ -76,7 +76,7 @@
     (`lifecycle.rs:24`, `:102-105`). The review of 3 December 2026 found
     that the first timer covered only the list, and the branch
     `calummoore/instabox-shared-types-and-control-fixes-hp8m` put the whole
-    call under it, as `crates/sandbox-instabox/README.md:315-317` states.
+    call under it, as `crates/sandbox-instabox/README.md:328-330` states.
     The test
     `inventory_deadline_includes_listing_and_pending_history`
     (`crates/sandbox-instabox/src/backend/_tests_/inventory_budget_tests.rs:25`)

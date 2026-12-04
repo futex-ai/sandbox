@@ -18,7 +18,12 @@
   `crates/sandbox-instabox/src/files/read.rs:61-63` (`read_chunks`),
   `crates/sandbox-instabox/src/files/write.rs:63-66` and `:75-87`
   (`replace`),
-  `crates/sandbox-instabox/src/process/execution.rs:72-84` (`stream`),
+  `crates/sandbox-instabox/src/process/execution.rs:85-97` (`prepare`),
+  `crates/sandbox-instabox/src/backend/screens.rs:152-156` (`resize_result`),
+  `crates/sandbox-instabox/src/backend/image_scrub.rs:124-175`
+  (`run_helper`),
+  `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:167-216`
+  (`PortTokens::call`, with the exec mapping at `:198-202`),
   `crates/sandbox-instabox/tests/instabox_control/runtime_transport_tests.rs:63`,
   `crates/sandbox-instabox/tests/instabox_control/support/file_actions.rs:54`
   (`read`), and the section Processes And Files of
@@ -60,10 +65,10 @@
     `/v1/machines/{id}/exec` names only the machine, as the save path
     `/v1/machines/{id}/snapshots` does
     (`crates/sandbox-instabox/src/transport/runtime_route.rs:25`,
-    `crates/sandbox-instabox/src/transport/request.rs:151-153`).
+    `crates/sandbox-instabox/src/transport/request.rs:153-155`).
   - Every runtime call reads the machine first, and a 404 there gives
     `NotFound` for the sandbox (`check_runtime` in
-    `crates/sandbox-instabox/src/backend/access_gate.rs:43-63`). So a call
+    `crates/sandbox-instabox/src/backend/access_gate.rs:45-66`). So a call
     meets a refused exec with a 404 only after that read found the machine,
     for example when the machine goes away between the two requests.
   - `Budget::classify` checks each step result against the deadline of the
@@ -94,8 +99,8 @@
     pins the results for 400, 401, 403, 404, 409, and 429.
   - File reads and writes prepare their attempt in `prepare`
     (`crates/sandbox-instabox/src/files/attempt.rs:17-44`). Process starts
-    prepare it in `stream`
-    (`crates/sandbox-instabox/src/process/execution.rs:35-86`). Both map a
+    prepare it in `execution::prepare`
+    (`crates/sandbox-instabox/src/process/execution.rs:51-99`). Both map a
     failed preparation with `preparation_error` (`budget.rs:55-71`):
     - `StepError::Refused`, `Failed` with `InvalidRequest`, and a confirmed
       refusal with the cause `InvalidRequest` give an internal error.
@@ -109,12 +114,16 @@
     `BackendUnavailable`, after its resolved cleanup (`replace` in
     `files/write.rs:63-66`).
   - After a process stream starts, a refused step ends the stream with
-    `ProcessStreamOutcome::TransportFailure` (`step_failure` in
-    `crates/sandbox-instabox/src/process/wait.rs:107-115`). Collected and
+    `ProcessStreamOutcome::TransportFailure` (`LaunchLease::step_failure`
+    in `crates/sandbox-instabox/src/process/launch.rs:42-52`). Collected and
     read-only runs turn that outcome into `BackendUnavailable`
-    (`crates/sandbox-instabox/src/process/collected.rs:59-61` and
-    `:111-114`). The shared outcome type has no value for a missing
+    (`crates/sandbox-instabox/src/process/collected.rs:67-69` and
+    `:127-130`). The shared outcome type has no value for a missing
     sandbox.
+  - The screen resize also reads the private launch result of the stream.
+    A step error before `release`, or a refusal of `release` that InstaBox
+    confirms, goes through `preparation_error` too
+    (`crates/sandbox-instabox/src/backend/screens.rs:152-156`).
   - No doc states the result of a refused exec with a 404. The section
     Processes And Files of `docs/instabox-runtime.md` says only that the
     `429 quota_exceeded` of a full request pool gives retryable
@@ -126,8 +135,13 @@
       `429 quota_exceeded` and with `409 machine_not_running`. It expects
       `BackendUnavailable` and one `abandon`.
     - That test replaces the next exec reply through `Fixture::reply_once`
-      (`crates/sandbox-instabox/tests/instabox_control/support/fixture.rs:110-118`).
+      (`crates/sandbox-instabox/tests/instabox_control/support/fixture.rs:119-128`).
       The next exec of a call is its bootstrap.
+    - `Fixture::reply_to_exec` (`support/fixture.rs:146-161`) replaces the
+      reply of one named exec action.
+      `crates/sandbox-instabox/tests/instabox_control/screen_resize_launch_tests.rs:19`
+      and `:36` use it to refuse the `supervise` exec and the `release` exec
+      of a screen resize with `429 quota_exceeded`.
     - `provider_refusal_before_writer_start_keeps_its_error_even_when_cleanup_is_refused`
       sends each of its refusals, `404 not_found` included
       (`file_reconcile_tests.rs:154`), to the writer exec and to the cleanup
@@ -138,22 +152,26 @@
     - `terminal_provider_absence_during_identity_is_not_record_absence`
       (`crates/sandbox-instabox/tests/instabox_control/terminal_state_tests.rs`)
       pins the terminal results for inspection and for the output read.
-  - Open InstaBox branches add exec call sites with their own mapping. As
-    read on 4 December 2026:
-    - `run_helper` in `crates/sandbox-instabox/src/backend/image_scrub.rs`
-      of branch `calummoore/instabox-image-preparation-q24v` maps every
-      exec error to one failure.
+  - Two more exec call sites keep their own mapping. They came from the
+    image-preparation and port-ingress branches, which were open when this
+    item was written. Merge commits `0033763` (#36) and `5434e11` (#35)
+    merged those branches:
+    - `run_helper` in
+      `crates/sandbox-instabox/src/backend/image_scrub.rs:124-175` maps
+      every exec error to the failure that its caller passes,
+      `ImageScrubFailed` or `ImageSizeUnavailable`.
     - `PortTokens::call` in
-      `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs` of branch
-      `calummoore/instabox-port-ingress-86of` maps every exec error except
-      `InvalidRequest` to its unavailable error. A confirmed refusal is one
-      of them.
+      `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:167-216`
+      maps every exec error except `InvalidRequest` to its unavailable error
+      (`:198-202`), which port ingress returns as `BackendUnavailable`. A
+      confirmed refusal is one of them.
 - **Problem:** The adapter reads every exec reply of 404 with an InstaBox
   error envelope as a confirmed refusal with the cause `NotFound`, whatever
   its error code. The file writer exec and every terminal exec report it as
   `NotFound` for the sandbox. File reads, the bootstrap and assemble steps of
-  file writes, and process starts report the same reply as retryable
-  `BackendUnavailable`, and no doc states which result is correct.
+  file writes, process starts, the screen resize, and port ingress report
+  the same reply as retryable `BackendUnavailable`. The image scrub reports
+  its own failure. No doc states which result is correct.
 - **Impact if no action:** The same provider reply gives two different
   errors, so a caller cannot rely on either. When the machine is gone, a
   file or process caller retries, and only the machine read of the retry
@@ -198,7 +216,12 @@
       - the terminal module
       - `prepare` of the file routes, and `read_chunks`
       - the assemble step and the writer exec of `replace`
-      - `stream` of the process routes
+      - `execution::prepare` of the process routes
+      - the launch result of the screen resize (`resize_result`), which maps
+        a step error before `release`, or a refusal of `release`, with
+        `preparation_error` today
+      - `run_helper` of the image scrub
+      - `PortTokens::call` of port ingress
     - Keep the cleanup steps of each call site. The writer still runs
       `reconcile-resolved` and `clean` before it returns.
     - Where a step may have run, use the function only for a confirmed
@@ -208,8 +231,9 @@
     - Keep the rule of `Budget::classify` that a confirmed refusal keeps its
       cause after the deadline.
     - Keep `StepError::Expired` as `ProcessStreamOutcome::DeadlineExpired` in
-      `stream`. Keep `TransportFailure` after a process stream starts,
-      because the shared outcome type has no value for a missing sandbox.
+      `execution::prepare` and `LaunchLease::step_failure`. Keep
+      `TransportFailure` after a process stream starts, because the shared
+      outcome type has no value for a missing sandbox.
     - Add the rule to the section Processes And Files of
       `docs/instabox-runtime.md`. A confirmed exec refusal with a 404 gives
       `NotFound` for the sandbox in every runtime call.
@@ -224,6 +248,10 @@
         (`crates/sandbox-instabox/tests/instabox_control/support/file_actions.rs:54`)
         a refusal field, as `files.write_refusal` does at `:137-139`. Test a
         refused `read` exec with it.
+      - Refuse the `supervise` exec and the `release` exec of a screen resize
+        with `404 not_found` through `Fixture::reply_to_exec`, beside the
+        quota cases of `screen_resize_launch_tests.rs`. Each expects
+        `NotFound` for the sandbox.
     - Cost:
       - File reads, file writes, and process starts give new results for a
         refused exec with a 404. The file read and the assemble step also
@@ -243,7 +271,12 @@
         drops its record on that error can lose track of a live sandbox.
         `plans/follow-ups/boat-unknown-404-reports-missing-sandbox.md`
         records the same risk on Boat.
-      - The image and port branches must use the function when they merge.
+      - A screen resize whose step before `release`, or whose `release`,
+        InstaBox refuses with a confirmed 404 gives `NotFound` for the
+        sandbox, not retryable `BackendUnavailable`.
+      - The image scrub gives `NotFound` for the sandbox for a confirmed 404,
+        not `ImageScrubFailed` or `ImageSizeUnavailable`. Port ingress gives
+        it for a refused token-helper exec, not `BackendUnavailable`.
   - The options keep the letters of their source. The letters A and C named
     the first two approaches under **Left out**.
 - **Left out:**
@@ -326,6 +359,30 @@
     call sites. Under its option C, each exec gets one typed outcome. A
     confirmed refusal can be one more variant of that outcome, which the
     mapping of E here then matches. Neither item waits for the other.
+  - `plans/follow-ups/instabox-port-ingress-error-results-unspecified.md`:
+    the same function, `PortTokens::call`
+    (`crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:198-202`).
+    E here changes the result of a confirmed refusal of the token-helper
+    exec, and the answer there states the results of port ingress. If E
+    lands first, that answer states the result of E. Neither item waits for
+    the other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: the same
+    function, `run_helper` of the InstaBox scrub
+    (`crates/sandbox-instabox/src/backend/image_scrub.rs:124-175`). E here
+    changes its exec mapping, and option C there replaces the function with
+    a shared step runner that takes the failure error. Whichever change
+    lands second keeps the other. Neither item waits for the other.
+  - `plans/follow-ups/boat-resize-unstarted-launch-keeps-fence.md`: a weaker
+    link, the same mapping. Its option A copies the InstaBox resize result to
+    Boat, and that result maps a launch failure with `preparation_error`
+    (`crates/sandbox-instabox/src/backend/screens.rs:156`), which E here
+    merges into one mapping. If E lands first, Boat copies the one mapping.
+    Neither item waits for the other.
+  - `plans/follow-ups/instabox-file-reads-wake-paused-machine.md`: the same
+    function, `prepare` in `crates/sandbox-instabox/src/files/attempt.rs`.
+    Option B there gives it an access policy parameter, and E here changes
+    its error mapping (`:32-43`). The changes do not conflict. Neither item
+    waits for the other.
 - **Recommendation:** E. One function gives every exec call site the same
   result for a confirmed refusal, so a new call site cannot drift again.
 - **Action:** fix after merge, apply E, because E changes file and process

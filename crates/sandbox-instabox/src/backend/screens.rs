@@ -6,19 +6,22 @@ use async_trait::async_trait;
 use futures_util::StreamExt;
 use sandbox_interface::{
     BackendEnsureScreenStackRequest, BackendResizeScreenStackRequest, BackendRunProcessRequest,
-    BackendStreamProcessRequest, Error, ProcessEventStream, ProcessStreamEvent,
-    ProcessStreamOutcome, ProviderRef, Result, SandboxProcessOutput, SandboxScreens,
-    ScreenStackOutcome, ScreenViewportSize,
+    BackendStreamProcessRequest, Error, ProcessStreamEvent, ProcessStreamOutcome, ProviderRef,
+    Result, SandboxProcessOutput, SandboxScreens, ScreenStackOutcome, ScreenViewportSize,
 };
 use sandbox_runtime_assets::trusted_runtime::screen_resize::{self, Outcome};
 use tokio::time::Instant;
 
-use crate::process::{
-    collected,
-    execution::{self, ProcessMode},
+use crate::{
+    process::{
+        collected,
+        execution::{self, OutputAccounting, StreamOptions},
+        stream::{Completion, LaunchResult, RunEvent, TrustedProcessStream},
+    },
+    trusted_runtime::budget::preparation_error,
 };
 
-use super::configured::InstaboxSandboxBackend;
+use super::{access_gate::AccessPolicy, configured::InstaboxSandboxBackend};
 
 const STDOUT_LIMIT: usize = 4096;
 const STDERR_LIMIT: usize = 64 * 1024;
@@ -90,12 +93,15 @@ async fn resize(
     request: BackendResizeScreenStackRequest,
 ) -> Result<ScreenViewportSize> {
     let start = Instant::now();
-    let deadline = match request.deadline_at.map(SystemTime::from) {
-        Some(deadline) => deadline
-            .duration_since(SystemTime::now())
-            .unwrap_or_default()
-            .min(COMMAND_TIMEOUT + TERMINATION_ALLOWANCE),
-        None => COMMAND_TIMEOUT,
+    let (deadline, access) = match request.deadline_at.map(SystemTime::from) {
+        Some(deadline) => (
+            deadline
+                .duration_since(SystemTime::now())
+                .unwrap_or_default()
+                .min(COMMAND_TIMEOUT + TERMINATION_ALLOWANCE),
+            AccessPolicy::ReadyOnly,
+        ),
+        None => (COMMAND_TIMEOUT, AccessPolicy::WakeOnUse),
     };
     let execution = deadline
         .checked_sub(TERMINATION_ALLOWANCE)
@@ -103,7 +109,7 @@ async fn resize(
         .ok_or_else(|| backend.runtime_unavailable())?;
     let dispatch_deadline = start + execution;
     let viewport = request.viewport;
-    let events = execution::stream(
+    let events = execution::prepare(
         backend,
         BackendStreamProcessRequest {
             sandbox_provider_ref: request.sandbox_provider_ref,
@@ -116,7 +122,10 @@ async fn resize(
             deadline,
             idle_timeout: deadline,
         },
-        ProcessMode::Streaming,
+        StreamOptions {
+            access,
+            output: OutputAccounting::Independent,
+        },
     )
     .await?;
 
@@ -130,17 +139,31 @@ async fn resize(
 async fn resize_result(
     backend: &InstaboxSandboxBackend,
     viewport: ScreenViewportSize,
-    mut events: ProcessEventStream,
+    mut events: TrustedProcessStream,
 ) -> Result<ScreenViewportSize> {
     let mut stdout = Vec::new();
     let mut normal_exit = None;
     while let Some(event) = events.next().await {
         match event {
-            ProcessStreamEvent::Stdout(bytes) => stdout.extend(bytes),
-            ProcessStreamEvent::Exited { exit_code, exited } => {
+            RunEvent::Event(ProcessStreamEvent::Stdout(bytes)) => stdout.extend(bytes),
+            RunEvent::Event(ProcessStreamEvent::Exited { exit_code, exited }) => {
                 normal_exit = exited.then_some(exit_code);
             }
-            ProcessStreamEvent::Outcome(ProcessStreamOutcome::Completed) => {
+            RunEvent::Finished(Completion {
+                launch:
+                    LaunchResult::BeforeRelease(Some(error)) | LaunchResult::ReleaseRefused(error),
+                ..
+            }) => return Err(preparation_error(backend, error)),
+            RunEvent::Finished(Completion {
+                launch: LaunchResult::BeforeRelease(None),
+                ..
+            }) => {
+                return Err(backend.runtime_unavailable());
+            }
+            RunEvent::Finished(Completion {
+                outcome: ProcessStreamOutcome::Completed,
+                ..
+            }) => {
                 return match screen_resize::classify(normal_exit, viewport, &stdout) {
                     Outcome::Acknowledged => Ok(viewport),
                     Outcome::InvalidAcknowledgment
@@ -149,7 +172,7 @@ async fn resize_result(
                     Outcome::Unconfirmed => Err(Error::ScreenViewportResizeUnconfirmed),
                 };
             }
-            ProcessStreamEvent::Outcome(_) => break,
+            RunEvent::Finished(_) => break,
             _ => {}
         }
     }

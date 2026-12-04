@@ -15,11 +15,18 @@
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py:18-23`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:13-96`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:177-244`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:63-76`
+  (`action_arguments`),
+  `crates/sandbox-runtime-assets/src/trusted_runtime/screen_resize.rs:68-112`,
+  `crates/sandbox-boat/src/process/launch.rs:49-61` (`LaunchLease::release`),
   `crates/sandbox-boat/src/process/reader.rs:46-165`,
   `crates/sandbox-boat/src/process/cleanup.rs:32-39`,
-  `crates/sandbox-instabox/src/backend/screens.rs:88-127`,
-  `crates/sandbox-instabox/src/process/reader.rs:50-106` and `:142-149`,
-  `crates/sandbox-instabox/src/process/launch.rs:48-53`,
+  `crates/sandbox-instabox/src/backend/screens.rs:91-136`,
+  `crates/sandbox-instabox/src/process/reader.rs:54-114` and `:152-159`,
+  `crates/sandbox-instabox/src/process/wait.rs:59-79` (the release poll),
+  `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:156-161`
+  (`Attempt::prepare_action`),
+  `crates/sandbox-instabox/src/process/launch.rs:96-101`,
   `crates/sandbox-instabox/src/process/cleanup.rs:24-40`.
 - **Reason:** Both gaps are Medium and Rare in Boat and InstaBox, and the fix
   moves resize supervision into the shared trusted runner with new frames and
@@ -37,7 +44,7 @@
     child. `process.py` holds its `supervise` loop.
   - **Termination allowance:** the fixed 3 seconds, `TERMINATION_ALLOWANCE`
     at `crates/sandbox-boat/src/backend/screens.rs:25` and
-    `crates/sandbox-instabox/src/backend/screens.rs:27`. The adapter keeps
+    `crates/sandbox-instabox/src/backend/screens.rs:30`. The adapter keeps
     this time between the end of the helper's time and the caller's deadline
     for the group stop and its report.
   - **Proven outcomes:** a normal supervisor exit with status 0, 3, or 124.
@@ -59,22 +66,26 @@
     rule for E2B. The Boat adapter copies the E2B supervisor, and both
     deadline modes keep 3 seconds for cleanup.
     `docs/instabox-terminals-images-and-screens.md:90-92` states the same
-    rule for every InstaBox resize.
-  - `resize` at `screens.rs:137-174` takes the time left until
-    `deadline_at`, at most 18 seconds, as the call deadline. Without
-    `deadline_at`, the call deadline is 15 seconds. It subtracts the
-    allowance to get the execution budget (`screens.rs:148-152`). It sends
-    that budget in milliseconds as an argument of the supervisor
-    (`screens.rs:160`). The shared function `supervisor_arguments` builds
-    that argument list
+    rule for every InstaBox resize. Its next sentences (`:92-96`) say that a
+    resize that fails before the trusted supervisor can start the helper
+    returns the typed error of that failure and needs no cleanup.
+  - The Boat `resize` at `crates/sandbox-boat/src/backend/screens.rs:137-174`
+    takes the time left until `deadline_at`, at most 18 seconds, as the call
+    deadline. Without `deadline_at`, the call deadline is 15 seconds. It
+    subtracts the allowance to get the execution budget
+    (`screens.rs:148-152`). It sends that budget in milliseconds as an
+    argument of the supervisor (`screens.rs:160`). The shared function
+    `supervisor_arguments` builds that argument list
     (`crates/sandbox-runtime-assets/src/trusted_runtime/screen_resize.rs:68-85`).
     It puts the budget in milliseconds after the supervisor text (`:79`).
   - The call then runs the streaming process path: the access gate, the
     staging of the attempt, the detached start, the attach, and the
     `release` step (`crates/sandbox-boat/src/process/execution.rs:30-82`,
-    `reader.rs:46-165`). These steps can wait until the final deadline. The
-    check at `screens.rs:170-172` runs before the adapter polls the lazy
-    stream, so it does not bound the start, the attach, or the release.
+    `crates/sandbox-boat/src/process/reader.rs:46-165`). These steps can wait
+    until the final deadline. The check at
+    `crates/sandbox-boat/src/backend/screens.rs:170-172` runs before the
+    adapter polls the lazy stream, so it does not bound the start, the
+    attach, or the release.
   - The supervisor sets its cutoff to "now plus the budget" when Python
     starts (`screen_resize_supervisor.py:18`). It starts the helper with
     `start_new_session=True` (`screen_resize_supervisor.py:19-23`), so the
@@ -99,39 +110,54 @@
     checks found no path that gives a false proof.
   - Since 4 December 2026, InstaBox screens run the same shared supervisor
     through the same shared runner. `resize` in
-    `crates/sandbox-instabox/src/backend/screens.rs:88-127` takes the same
+    `crates/sandbox-instabox/src/backend/screens.rs:91-136` takes the same
     call deadline: the time left until `deadline_at`, at most 18 seconds, or
-    15 seconds without `deadline_at` (`:93-99`). It subtracts the same
-    allowance to get the execution budget (`:100-103`). It sends the shared
-    `supervisor_arguments` (`:111`) on the InstaBox streaming process path
-    (`:106-121`).
+    15 seconds without `deadline_at` (`:96-105`). With `deadline_at`, it
+    admits only a ready machine, so it wakes no suspended machine. It
+    subtracts the same allowance to get the execution budget (`:106-109`).
+    It sends the shared `supervisor_arguments` (`:117`) on the InstaBox
+    streaming process path (`:112-130`).
   - The InstaBox process path runs the access gate and the preparation of
     the attempt before it returns the stream
-    (`crates/sandbox-instabox/src/process/execution.rs:49-85`). Then `resize`
-    refuses the launch with `BackendUnavailable` when less than 1 ms of the
-    execution budget is left
-    (`crates/sandbox-instabox/src/backend/screens.rs:123-125`). The stream
+    (`crates/sandbox-instabox/src/process/execution.rs:61-98`). Then
+    `resize` refuses the launch with `BackendUnavailable` when less than
+    1 ms of the execution budget is left
+    (`crates/sandbox-instabox/src/backend/screens.rs:132-134`). The stream
     is lazy: the detached start, the attach, and the `release` step run only
     when the adapter polls it
-    (`crates/sandbox-instabox/src/process/stream.rs:65-73`,
-    `reader.rs:55-70`, and `reader.rs:142-149`). So that check does not
+    (`crates/sandbox-instabox/src/process/stream.rs:115-123`,
+    `reader.rs:58-74`, and `reader.rs:152-159`). So that check does not
     bound the start, the attach, or the release.
   - InstaBox starts the runner in its detached mode (`supervise_detached`,
     `process.py:99-129`). That mode starts a new session and then runs the
     same `supervise` loop, with the same timer and the same `finally` block.
+    The runner starts the supervisor only after `release`.
+  - Since fix round 1 of the InstaBox screens on 4 December 2026, a stop
+    before `release` keeps no fence. The stream carries a private launch
+    result (`crates/sandbox-instabox/src/process/stream.rs:20-36`), which
+    the launch lease sets (`crates/sandbox-instabox/src/process/launch.rs:38-77`).
+    When the adapter fails before it dispatches `release`, or when InstaBox
+    confirms that it refused the `release` exec, `resize` returns the typed
+    error of that failure, such as retryable `BackendUnavailable` for a full
+    exec pool (`crates/sandbox-instabox/src/backend/screens.rs:152-162`). No
+    helper runs in these cases. Before `release`, the launch lease also
+    sends `terminate` and then `clean` when the launch was opening
+    (`launch.rs:96-101`). So the two gaps of this item remain only for a
+    stop after the adapter dispatches `release`.
   - After the release, the InstaBox adapter sends `terminate` when the
     stream ends before the process end
     (`crates/sandbox-instabox/src/process/cleanup.rs:24-40`). It skips
     `terminate` only for a dropped call before the start event
-    (`cleanup.rs:26-28`). Before the release, the launch lease sends
-    `terminate` and then `clean` when the launch was opening
-    (`launch.rs:48-53`). The adapter deadline and a dropped call end the
-    stream (`wait.rs:41-57`). Each `terminate` stops the supervisor's group
-    through `terminate_group`, not the helper's group.
-  - InstaBox classifies the supervisor's exit only after the `Completed`
-    outcome (`crates/sandbox-instabox/src/backend/screens.rs:143-151`).
-    Every other outcome returns `ScreenViewportResizeUnconfirmed` (`:152`
-    and `:156`). So the InstaBox caller also keeps its fence.
+    (`cleanup.rs:26-28`). The adapter deadline and a dropped call end the
+    stream (`crates/sandbox-instabox/src/process/wait.rs:38-54`). Each
+    `terminate` stops the supervisor's group through `terminate_group`, not
+    the helper's group.
+  - After the release, InstaBox classifies the supervisor's exit only after
+    the `Completed` outcome
+    (`crates/sandbox-instabox/src/backend/screens.rs:163-174`). Every other
+    end returns `ScreenViewportResizeUnconfirmed` (`:175` and `:179`). So
+    the InstaBox caller keeps its fence whenever the helper can have
+    started.
   - A design call of 4 December 2026 for the InstaBox screens kept both gaps
     for InstaBox, because their fix changes the shared runner and Boat.
   - Status 124 stays valid proof. Every group member runs as the workload
@@ -145,10 +171,13 @@
     `crates/sandbox-boat/tests/boat_control/screen_resize_supervisor_tests.rs`.
     The InstaBox fake-server test
     `screen_resize_sends_the_exact_supervisor_in_both_deadline_modes`
-    (`crates/sandbox-instabox/tests/instabox_control/screen_resize_deadline_tests.rs:22`)
+    (`crates/sandbox-instabox/tests/instabox_control/screen_resize_deadline_tests.rs:78`)
     checks the same argument list. The InstaBox fake server finds the resize
     call by the shipped supervisor text in argument 3
     (`crates/sandbox-instabox/tests/instabox_control/support/screen_replies.rs:38`).
+    `crates/sandbox-instabox/tests/instabox_control/screen_resize_launch_tests.rs`
+    tests a quota refusal before `release`, a confirmed quota refusal of
+    `release`, and a lost `release` reply, which keeps the fence.
   - The fix gets harder with each new user of the supervisor script. Since
     4 December 2026, InstaBox is a second user, and B must also change its
     caller, its deadline test, and its fake-server match.
@@ -192,7 +221,7 @@
       cutoff. Its `attach_cutoff` (`:68-75`) is the closest model. Commit
       `49f4251` did the same for terminal input (`:51-60`).
     - InstaBox builds `release` in `Reader::deliver`
-      (`crates/sandbox-instabox/src/process/reader.rs:142-149`) through
+      (`crates/sandbox-instabox/src/process/reader.rs:152-159`) through
       `Attempt::prepare_action`
       (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:156-161`),
       with no argument today. Other InstaBox actions already pass a loader
@@ -209,6 +238,17 @@
         (`:67-121`).
     - B sends the budget with the InstaBox `release` in the same way, so one
       loader cutoff serves both adapters.
+    - Measure that budget at dispatch. Boat measures the time left right
+      before it sends `release`
+      (`crates/sandbox-boat/src/process/launch.rs:54-58`). InstaBox builds
+      the request earlier: `Reader::deliver` prepares it, and
+      `prepare_helper` reads the time left at that moment
+      (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:233`). The
+      adapter dispatches it later, at its first poll in `Reader::wait`
+      (`crates/sandbox-instabox/src/process/wait.rs:59-79`). So InstaBox must
+      compute the budget argument when it dispatches the request. Otherwise
+      the cutoff of the helper comes after the deadline by the time between
+      the build and the dispatch.
     - The runner refuses a launch after the cutoff. It starts the helper in
       a group that it owns, so each stop path stops the helper's group.
     - A slow access, staging, or launch then shortens the helper's time, and
@@ -274,8 +314,9 @@
     Boat and InstaBox with credentials can show it.
   - **D.** Make the runner's stop of the resize child a termination request.
     Effort: Medium.
-    - A resize-only `ProcessMode` (`execution.rs:21`) sets a manifest field.
-      With that field, `terminate_group` first sends `SIGTERM` to the
+    - A resize-only mode of the Boat `ProcessMode`
+      (`crates/sandbox-boat/src/process/execution.rs:21-28`) sets a manifest
+      field. With that field, `terminate_group` first sends `SIGTERM` to the
       supervisor's group. It waits about 300 ms on the pidfd, and then it
       sends `SIGKILL`.
     - The supervisor already turns `SIGTERM` into a group kill and status
@@ -283,14 +324,20 @@
       `screen_resize_supervisor.py:39-44`). The image helper already stops
       processes with a bounded TERM and then KILL
       (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_processes.py:139-144`).
-    - InstaBox has the same `ProcessMode`
-      (`crates/sandbox-instabox/src/process/execution.rs:25-32`) and the same
-      2-second cleanup call (`CLEANUP_TIMEOUT`,
+    - InstaBox has no `ProcessMode`. Its process entry takes
+      `StreamOptions`, with an access policy and an output accounting
+      (`crates/sandbox-instabox/src/process/execution.rs:24-38`), so D adds a
+      resize-only field there. InstaBox has the same 2-second cleanup call
+      (`CLEANUP_TIMEOUT`,
       `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:36`).
     - Costs: it needs a live supervisor that responds. The wait must keep
-      `terminate` and `wait_finished` inside the 2-second cleanup call
-      (`attempt.rs:148-157`). It does not fix the late start of the helper's
-      time, so a proven status can still arrive after the Rust deadline.
+      `terminate` and `wait_finished` inside the 2-second cleanup call of
+      each adapter: `Attempt::cleanup` in
+      `crates/sandbox-boat/src/trusted_runtime/attempt.rs:148-157`, and
+      `Attempt::cleanup` with `bounded_cleanup` in
+      `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:218-222` and
+      `:244-250`. It does not fix the late start of the helper's time, so a
+      proven status can still arrive after the Rust deadline.
   - **E.** Refuse the resize launch after the execution cutoff. Effort:
     Medium. It keeps the allowance only when the launch is late. The runner
     still stops the supervisor's group, so the dropped-call path still
@@ -430,7 +477,7 @@
     cleans an attempt that ends early. Whichever item lands second keeps the
     change of the other. Neither item waits for the other.
   - `plans/follow-ups/instabox-process-budget-start-untested.md`: a weaker
-    link, the same function, `stream` in
+    link, the same function, `prepare` in
     `crates/sandbox-instabox/src/process/execution.rs`. That item tests where
     the process budget starts, and option B here shortens the helper's time
     by the launch time. Neither item waits for the other.
@@ -448,6 +495,37 @@
     (`attempt.rs:36`), the 2-second limit that option D here must stay
     inside. Whichever item lands second keeps the change of the other.
     Neither item waits for the other.
+  - `plans/follow-ups/boat-resize-unstarted-launch-keeps-fence.md`: the same
+    Boat resize path. That item returns the typed error of a failure before
+    `release`, and this item covers stops after it. Its option A changes the
+    Boat launch lease and the reader result, and option B here sends a budget
+    with `release`. Whichever item lands second keeps the change of the
+    other. Neither item waits for the other.
+  - `plans/follow-ups/resize-deadline-cap-untested.md`: the same Boat
+    function, `resize`, and the same shared resize module. Its option B moves
+    the deadline cap of Boat, E2B, and InstaBox into that module, and
+    option B here sends the budget that is left with `release` and changes
+    `supervisor_arguments`. Whichever item lands second keeps the change of
+    the other. Neither item waits for the other.
+  - `plans/follow-ups/boat-refused-writer-reports-unconfirmed.md`: the same
+    function, `LaunchLease::release`
+    (`crates/sandbox-boat/src/process/launch.rs:49-61`). Option B here adds a
+    budget argument to the `release` command, and option B there makes a
+    refused `release` a typed refusal. Whichever item lands second keeps the
+    change of the other. Neither item waits for the other.
+  - `plans/follow-ups/workload-launchers-lack-shared-child-entry.md`: a
+    weaker link, the same function, `supervise` in
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py`.
+    Option B here makes the runner refuse a late launch and own the helper's
+    group, and option B there moves the child start of `supervise` into one
+    shared entry. Whichever change lands second keeps the other. Neither item
+    waits for the other.
+  - `plans/follow-ups/image-source-accepts-calls-until-capture.md`: a weaker
+    link, the same function, `supervise`. Options B and D there add a check
+    under `child_lock` before the child starts, and option B here adds the
+    refusal of a launch after the cutoff at the same point. Whichever change
+    lands second keeps the check of the other. Neither item waits for the
+    other.
 - **Recommendation:** B. It closes both gaps in Boat and InstaBox with one
   change of the shared runner, it needs no provider call at the cutoff, and
   it costs less than C. C best protects the codebase, because it also stops

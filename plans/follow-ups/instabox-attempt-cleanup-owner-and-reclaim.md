@@ -77,7 +77,7 @@
   - So each route arms its own cleanup:
     - The process route moves the attempt into `LaunchLease`. On drop before
       release dispatch, the lease runs `clean`, and it runs `terminate` first
-      only when `opening` is set (`launch.rs:48-53`).
+      only when `opening` is set (`launch.rs:96-101`).
       `Reader::wait` sets `opening` at the first provider poll.
     - The release fix of branch `calummoore/instabox-runtime-base-ip5a`
       polls the pending release in `Reader::wait`, and it disarms the lease
@@ -144,7 +144,7 @@
       stay.
     - The Terminals section of
       `docs/instabox-terminals-images-and-screens.md:41-46` and the
-      terminal bullet of `crates/sandbox-instabox/README.md:180-186` state
+      terminal bullet of `crates/sandbox-instabox/README.md:182-188` state
       the leftovers of staged input and of exported transcript ranges today.
       Neither page states the leftover bundle of a launch.
   - The trusted loader reads the bundle without the attempt lock
@@ -523,6 +523,11 @@
     sends a budget with the InstaBox `release`, and this item changes who
     cleans an attempt that ends early. Whichever item lands second keeps the
     change of the other. Neither item waits for the other.
+  - `plans/follow-ups/boat-resize-unstarted-launch-keeps-fence.md`: the same
+    proof. Option E here uses a proven pre-start refusal to restore the
+    cleanup plan before dispatch. That item ports the InstaBox launch result
+    to Boat, so that a Boat resize that fails before `release` returns its
+    typed error. Neither item waits for the other.
 - **Recommendation:** G. E closes drops and refused steps for every route
   while the adapter runs. C covers what E cannot: an adapter loss, refused
   cleanup calls, a workload that starts after the grace, and a terminal

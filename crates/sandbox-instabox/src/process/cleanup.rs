@@ -8,15 +8,15 @@ use super::reader::{Reader, Terminal};
 
 impl Reader {
     pub(super) async fn run(mut self) -> Terminal {
-        let outcome = self.read().await;
+        let completion = self.read().await;
         self.release = None;
         if self.launch.armed() {
             self.launch.cleanup().await;
         } else {
-            self.cleanup_released(outcome).await;
+            self.cleanup_released(completion.outcome).await;
         }
         Terminal {
-            outcome,
+            completion,
             prefix: self.prefix.take(),
         }
     }

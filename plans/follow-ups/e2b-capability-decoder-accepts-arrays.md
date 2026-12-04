@@ -43,7 +43,11 @@
     `"viewport":[320,3840,240,2160,8294400]` inside an object. The E2B test
     `malformed_or_unknown_capabilities_fall_back_to_static_screen`
     (`crates/sandbox-e2b/src/backend/_tests_/screen_stack/ensure_tests.rs:120`)
-    has no array case.
+    has no array case. Of the five viewport bounds, it changes only
+    `min_width` in a single-cause case (`:121`). Since 4 December 2026, the
+    shared decoder tests have one case for each bound
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/_tests_/screen_capabilities_tests.rs:52-71`),
+    so A, B, and C bring that cover to E2B.
   - The shared decoder takes only JSON objects at each level, and it accepts
     unknown fields. Its test `capabilities_refuse_unsupported_replies`
     (`crates/sandbox-runtime-assets/src/trusted_runtime/_tests_/screen_capabilities_tests.rs:30`)
@@ -70,7 +74,7 @@
   - Every option keeps the rule on the fields: `version` 1,
     `features.dynamic_resize` true, and the exact shared viewport bounds. All
     three adapters apply it today, and
-    `docs/instabox-terminals-images-and-screens.md:105-108` states the range
+    `docs/instabox-terminals-images-and-screens.md:109-112` states the range
     part for InstaBox.
   - The screen fixtures of all three adapters send the object form:
     `crates/sandbox-e2b/src/backend/_tests_/screen_stack/support.rs:14`,
@@ -131,9 +135,9 @@
   - `plans/follow-ups/e2b-split-output-normal-exit-helper.md`: the same
     function, `detect_capabilities` in
     `crates/sandbox-e2b/src/backend/screen_stack.rs`. That item changes the
-    `succeeded` check (`:121`) that runs before the decode (`:77`), and A,
-    B, and C here replace the decode. Whichever change lands second keeps
-    the other. Neither item waits for the other.
+    `succeeded` check (`:121`, called at `:77`) that runs before the decode
+    (`:80`), and A, B, and C here replace the decode. Whichever change lands
+    second keeps the other. Neither item waits for the other.
   - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same array
     difference in the other E2B screen reply, and the same kind of move. Its
     option C moves the E2B resize onto the shared module. If both items

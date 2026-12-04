@@ -2,13 +2,15 @@
 
 use std::time::{Duration, SystemTime};
 
+use sandbox_interface::{Error, SandboxState};
 use serde_json::json;
 
 use super::{
+    runtime_access_tests::{logged, logs},
     runtime_timing_tests::ManualClock,
     screen_support::{ACK, HELPER, ScreenFixture, assert_unavailable, viewport, with_stdout},
     support::{
-        resumable::MACHINE_PATH,
+        resumable::{MACHINE_PATH, call_targets, observation},
         state::MACHINE_ID,
         wire::{Body, Reply, ReplyHold},
     },
@@ -17,6 +19,60 @@ use super::{
 const SUPERVISOR: &str = include_str!(
     "../../../sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py"
 );
+
+#[tokio::test]
+async fn screen_resize_with_deadline_refuses_idle_suspension_without_exec() {
+    let fixture = ScreenFixture::start().await;
+    fixture
+        .api
+        .put_machine(observation("suspended", "idle_auto_pause"));
+    logs(
+        &fixture.api,
+        MACHINE_ID,
+        &[logged(MACHINE_ID, "suspend", "succeeded", Some("idle"))],
+    );
+    fixture
+        .api
+        .runtime(|runtime| runtime.screen.resize.push_back(with_stdout(ACK)));
+
+    let deadline = SystemTime::now() + Duration::from_secs(13);
+    let result = fixture.resize(Some(deadline)).await;
+    assert!(
+        matches!(
+            result,
+            Err(Error::SandboxStateConflict {
+                state: SandboxState::Paused
+            })
+        ),
+        "{result:?}"
+    );
+    assert_eq!(
+        call_targets(&fixture.api.captured()),
+        [("GET", MACHINE_PATH)]
+    );
+    assert_eq!(fixture.api.machine(MACHINE_ID)["state"], "suspended");
+}
+
+#[tokio::test]
+async fn screen_resize_caps_a_later_deadline_at_eighteen_seconds() {
+    let fixture = ScreenFixture::start().await;
+    fixture
+        .api
+        .runtime(|runtime| runtime.screen.resize.push_back(with_stdout(ACK)));
+
+    let deadline = SystemTime::now() + Duration::from_secs(60);
+    let result = fixture.resize(Some(deadline)).await;
+    assert!(
+        matches!(result, Ok(value) if value == viewport()),
+        "{result:?}"
+    );
+    fixture.api.runtime(|runtime| {
+        assert_eq!(runtime.manifests.len(), 1);
+        let manifest = &runtime.manifests[0];
+        assert_eq!(manifest["timeout_ms"], 18_000);
+        assert_eq!(manifest["args"][4], "15000");
+    });
+}
 
 #[tokio::test]
 async fn screen_resize_sends_the_exact_supervisor_in_both_deadline_modes() {

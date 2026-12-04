@@ -66,7 +66,7 @@
   - These tests run the complete harness: Boat
     (`crates/sandbox-boat/tests/boat_control/complete_conformance_tests.rs:26`),
     E2B (`crates/sandbox-e2b/src/backend/_tests_/backend_conformance/harness_tests.rs:196`),
-    InstaBox (`crates/sandbox-instabox/tests/instabox_control/complete_conformance_tests.rs:25`),
+    InstaBox (`crates/sandbox-instabox/tests/instabox_control/complete_conformance_tests.rs:30`),
     and the interface crate, five times
     (`crates/sandbox-interface/tests/backend_conformance/conformance_tests.rs:11`,
     `:44`, `:54`, `:64`, and `:76`). The tests at `:60` and `:72` inject a
@@ -159,6 +159,13 @@
     `docs/sandbox-conformance.md`. Options B and C here regroup that flow.
     Whichever change lands second keeps the other. Neither item waits for
     the other.
+  - `plans/follow-ups/conformance-harness-restored-cleanup-unchecked.md`: the
+    same restore checks (`conformance.rs:174-208`). Its option C makes the
+    alternate test backend check that the harness cleans each restored
+    sandbox once, and the public probe of B or C here must keep that guard.
+    Its option D, a harness that proves each cleanup, fits into the regroup
+    of C here. Whichever item lands second keeps the change of the other.
+    Neither item waits for the other.
 - **Recommendation:** C. The correction makes B a full fix for the checks of
   today, but B keeps the inline style of the harness, in which both the
   restore checks and the copy of the terminal checks grew. C removes that

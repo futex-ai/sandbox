@@ -25,7 +25,7 @@
   `crates/sandbox-instabox/tests/runtime_image/fixture.py:35-53`,
   `crates/sandbox-instabox/tests/runtime_port_tokens/fixture.py`,
   `crates/sandbox-instabox/tests/instabox_control/support/port_tokens.rs`,
-  `docs/instabox-runtime.md:139-193`, section Port Ingress, and
+  `docs/instabox-runtime.md:141-195`, section Port Ingress, and
   `docs/instabox-terminals-images-and-screens.md:67-70`, section Image
   Preparation.
 - **Reason:** The race needs a port publish during the preparation of the same
@@ -78,11 +78,11 @@
     helper gives retryable `BackendUnavailable`. `helper_result`
     (`crates/sandbox-instabox/src/backend/ingress/lease.rs:130-136`) maps
     every other helper failure, such as a nonzero exit, to `Internal`.
-  - `docs/instabox-runtime.md:161-163`, section Port Ingress, says: "A
+  - `docs/instabox-runtime.md:163-165`, section Port Ingress, says: "A
     30-second lease on the record locks each publish, so no other call
     publishes or rotates that port while the lease holds. A snapshot of the
     sandbox carries the record, and the image scrub removes it."
-    `:178-181` describes the store directory and its records.
+    `:180-183` describes the store directory and its records.
   - `docs/instabox-terminals-images-and-screens.md:67-70`, section Image
     Preparation, says that the scrub "stops every workload process before
     the measurement, because a live InstaBox snapshot does not pause the

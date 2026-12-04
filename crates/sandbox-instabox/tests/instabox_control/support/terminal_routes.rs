@@ -45,6 +45,8 @@ pub(crate) struct Terminals {
     pub(crate) close_reply: Option<Reply>,
     pub(crate) cleanup_reply: Option<Reply>,
     pub(crate) inputs: Vec<Vec<u8>>,
+    /// Machines that received a plain identity request with a terminal selector.
+    pub(crate) known_identity_reads: Vec<String>,
 }
 
 pub(crate) struct Record {
@@ -138,6 +140,12 @@ pub(super) fn handle(
         "terminal-supervise" => launch(state, machine, attempt, &manifest, argument.unwrap()),
         "terminal-identity" => {
             let range = argument.map(|argument| read_range(request, argument));
+            if range.is_none() && manifest["expected"].is_object() {
+                state
+                    .terminals
+                    .known_identity_reads
+                    .push(machine.to_owned());
+            }
             identify(state, machine, attempt, &manifest, range)
         }
         "terminal-input" => mutations::input(

@@ -23,7 +23,7 @@
   (`scrub_and_measure` and `run_helper`),
   `crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:61-79`
   (`root_command`), `crates/sandbox-instabox/src/process/cleanup.rs:24-40`
-  (`cleanup_released`), `crates/sandbox-instabox/src/process/reader.rs:150-157`
+  (`cleanup_released`), `crates/sandbox-instabox/src/process/reader.rs:160-172`
   (the `ack` exec), `docs/sandbox-image-contract.md:66-68`, section
   Preparation Safety, `docs/instabox-runtime.md`, section Workload Boundary,
   and `docs/instabox-terminals-images-and-screens.md`, section Image
@@ -125,7 +125,7 @@
   - Workload code runs on the source before the scrub, because setup and
     verification run as the workload. Each phase then ends with more execs.
     On a normal end, the reader sends the `ack` exec when it reads the
-    success event (`crates/sandbox-instabox/src/process/reader.rs:150-157`),
+    success event (`crates/sandbox-instabox/src/process/reader.rs:160-172`),
     and `cleanup_released` then sends only the `clean` exec
     (`crates/sandbox-instabox/src/process/cleanup.rs:30-39`). On another
     end, `cleanup_released` sends `ack` or `terminate`, and then `clean`.

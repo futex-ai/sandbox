@@ -270,6 +270,13 @@
   - `plans/follow-ups/instabox-process-budget-start-untested.md`: a weaker
     link, the same kind of gap: a budget rule with no test that can fail, in
     the InstaBox process path. Neither item waits for the other.
+  - `plans/follow-ups/instabox-exec-refusal-mapping-not-shared.md`: the same
+    function, `run_helper` of the InstaBox scrub
+    (`crates/sandbox-instabox/src/backend/image_scrub.rs:124-175`). Its
+    option E changes the exec mapping of that function, and C here replaces
+    the function with a shared step runner that takes the failure error.
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
 - **Recommendation:** C. It removes the copied loop and its weak tests in one
   change that waits for no other decision.
 - **Action:** fix after merge, apply C, because it changes Boat and the shared

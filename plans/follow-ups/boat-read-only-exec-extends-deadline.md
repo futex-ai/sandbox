@@ -126,8 +126,8 @@
   `calummoore/instabox-runtime-base-ip5a` gave InstaBox read-only exec its
   own ready-only access policy in commit `f8f7956`: `AccessPolicy::ReadyOnly`
   (`crates/sandbox-instabox/src/backend/access_gate.rs:17-23`), which
-  `crates/sandbox-instabox/src/process/execution.rs:46` chooses for
-  read-only exec. E2B uses a separate read-only access path.
+  `read_only` in `crates/sandbox-instabox/src/process/collected.rs:102-105`
+  chooses for read-only exec. E2B uses a separate read-only access path.
 - **Related:**
   - `plans/follow-ups/instabox-read-only-calls-count-as-activity.md`: the
     same class in InstaBox, where the provider counts each exec as activity.

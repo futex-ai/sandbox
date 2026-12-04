@@ -32,7 +32,7 @@
     failed, overflowing, or refused reply gives no dynamic resize.
   - On 4 December 2026, the InstaBox screens milestone added the shared
     decoder, and InstaBox uses it
-    (`crates/sandbox-instabox/src/backend/screens.rs:41-46`). Its unit tests
+    (`crates/sandbox-instabox/src/backend/screens.rs:44-49`). Its unit tests
     are in
     `crates/sandbox-runtime-assets/src/trusted_runtime/_tests_/screen_capabilities_tests.rs`.
   - Boat keeps its own copy in `crates/sandbox-boat/src/backend/screens.rs`:
@@ -49,6 +49,12 @@
     checks a malformed reply, a wrong version, a wrong area, an array
     envelope, an overflow, and a nonzero exit through the Boat caller. It
     keeps its expectations after a move.
+  - Of the five viewport bounds, that Boat test changes only `max_pixels`
+    in a single-cause case (`screen_stack_tests.rs:107`). No Boat test
+    narrows one width or height bound. Since 4 December 2026, the shared
+    decoder tests have one case for each of those four bounds
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/_tests_/screen_capabilities_tests.rs:56-71`).
+    So after A, those cases cover the decoder that Boat calls.
   - E2B keeps a third copy with a different rule.
     `plans/follow-ups/e2b-capability-decoder-accepts-arrays.md` holds that
     copy, because its move makes E2B refuse a reply that it accepts today.
