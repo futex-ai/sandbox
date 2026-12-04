@@ -239,3 +239,5 @@ the adapter.
 - [InstaBox runtime](../../docs/instabox-runtime.md).
 - [InstaBox adapter](../../docs/instabox-adapter.md).
 - [E2B adapter](../../docs/e2b-adapter.md).
+- [E2B files and processes](../../docs/e2b-files-and-processes.md).
+- [E2B terminals, images, and screens](../../docs/e2b-terminals-images-and-screens.md).

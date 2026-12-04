@@ -1,7 +1,7 @@
 # InstaBox Adapter
 
-Status: Active. On branch `calummoore/instabox-sandbox-provider-egfl`, no pull
-request yet. The pull request that completes the work deletes this plan, as
+Status: Active. [PR #34](https://github.com/futex-ai/sandbox/pull/34) is open
+as a draft. The pull request that completes the work deletes this plan, as
 the `plans` skill says.
 
 Add InstaBox (<https://instabox.sh>) as a third sandbox provider. A new
@@ -23,7 +23,9 @@ Contract owners:
 - [Sandbox contract](../docs/sandbox-contract.md) and the pages that it links.
 - The [InstaBox adapter contract](../docs/instabox-adapter.md), new in
   Milestone 1, and the [InstaBox runtime contract](../docs/instabox-runtime.md),
-  new in Milestone 15.
+  new in Milestone 15, and the
+  [InstaBox capacity and refusals](../docs/instabox-capacity-and-refusals.md)
+  page, split out on 4 December 2026.
 - The InstaBox crate README, `crates/sandbox-instabox/README.md`, new in
   Milestone 1.
 - The [runtime assets README](../crates/sandbox-runtime-assets/README.md).
@@ -269,11 +271,11 @@ Runtime base:
 - Trusted state lives in a root-owned `0700` directory on `/data`, because
   `GET /v1/snapshots/{id}/files` shows root-disk files to `images:read` keys.
 - Helpers start as `/usr/bin/sudo -n /usr/bin/env -i /usr/bin/python3 -I -S`.
-  Manifests travel as base64 on exec stdin, which is byte-exact. File
-  payloads that fit the stdin bound travel inline the same way, so they never
-  wait on disk, as decision 4 asks. Larger payloads travel through
-  `PUT /files` into private controller staging. Terminal input follows
-  decision 6.
+  Manifests travel as base64 on exec stdin, which is byte-exact. A bundle
+  that does not fit stdin stages through one verified upload. File payloads
+  that fit the stdin bound travel inline the same way, so they never wait on
+  disk, as decision 4 asks. Larger payloads travel through `PUT /files` into
+  private controller staging. Terminal input follows decision 6.
 - Processes use one detached supervisor path. An attach helper streams base64
   frames from an offset over SSE exec and reconnects before 600 seconds. A
   trusted helper kills by PID, start time, and boot ID. A closed SSE stream
@@ -445,9 +447,10 @@ Depends on: 4
 - [x] Implement create, recovery, inspection, managed inventory, and destroy
       for `IdleAutoPause` and one-shot sandboxes. Branch:
       `calummoore/instabox-control-plane-5t45`.
-- [ ] Map start refusals. The ambiguous codes get the mapping of decision 10
+- [x] Map start refusals. The ambiguous codes get the mapping of decision 10
       in Milestone 17. Branch:
       `calummoore/instabox-control-plane-5t45`.
+      Done in Milestone 17.
 - [x] Reject `Allowlist` before dispatch, unless item 8 says otherwise.
       Branch: `calummoore/instabox-control-plane-5t45`.
 - [x] Implement account capacity. Branch:

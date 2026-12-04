@@ -8,9 +8,8 @@ backend traits, mocks, and the backend conformance harness.
 APIs. `crates/sandbox-boat` implements the contract with the Boat API.
 `crates/sandbox-instabox` implements the contract with the InstaBox API. The
 `cargo xtask` task runner is under `xtask/`. The protocol docs are in
-`docs/`: `sandbox-contract.md` for the shared contract, `e2b-adapter.md`,
-`boat-adapter.md`, `boat-runtime.md`, `instabox-adapter.md`, and
-`instabox-runtime.md` for the adapter guarantees, and
+`docs/`: `sandbox-contract.md` for the shared contract, the `e2b-*.md`,
+`boat-*.md`, and `instabox-*.md` pages for the adapter guarantees, and
 `process-diagnostics.md` for process data and diagnostics. The repository
 has no `docs/protocol/` directory.
 
@@ -105,10 +104,9 @@ skill at that moment instead of guessing the rule.
   money.
 - Recovery and identity fencing: recovery after a sandbox or snapshot create
   with ambiguous delivery, and the identity checks of sandboxes, snapshots,
-  and terminals. `docs/sandbox-contract.md`, `docs/e2b-adapter.md`,
-  `docs/boat-adapter.md`, `docs/boat-runtime.md`,
-  `docs/instabox-adapter.md`, and `docs/instabox-runtime.md` state the
-  requirements.
+  and terminals. `docs/sandbox-contract.md`, `docs/sandbox-image-contract.md`,
+  and the `docs/e2b-*.md`, `docs/boat-*.md`, and `docs/instabox-*.md` pages
+  state the requirements.
 - Secret exposure: API keys, access tokens, and the contents of commands,
   environment entries, paths, file writes, and process output in logs,
   `Debug` formatting, and error text. `docs/process-diagnostics.md` says

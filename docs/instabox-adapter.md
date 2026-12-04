@@ -2,7 +2,7 @@
 
 Status: These parts are not built yet:
 [the complete conformance harness](../plans/instabox-adapter.md#milestone-13-screens),
-and [the live tests and the typed refusal of the daily start cap](../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
+and [the live tests](../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
 
 The InstaBox adapter implements lifecycle, resumable lifecycle, saved
 snapshots, image preparation, processes, files, terminals, port ingress,
@@ -12,7 +12,10 @@ InstaBox calls a sandbox a machine and a pause a suspend. The
 [crate README](../crates/sandbox-instabox/README.md) describes construction.
 The [InstaBox runtime contract](instabox-runtime.md) is part of this contract.
 It states the workload boundary and the requirements for suspend and resume,
-processes, files, terminals, port ingress, image preparation, and screens.
+processes, files, terminals, port ingress, image preparation, and screens. The
+[InstaBox capacity and refusal contract](instabox-capacity-and-refusals.md) is
+also part of this contract. It states account capacity and the refusals of a
+create or a resume.
 
 ## Remaining Gaps
 
@@ -85,10 +88,14 @@ multiple candidates fail closed. Managed inventory lists only machines whose
 deployment label equals the deployment ID that the caller gives.
 
 With `failFast`, InstaBox refuses a create at once when no host has room, and
-it creates nothing. When an accepted create fails before placement, InstaBox
-deletes its machine, and recovery stays in progress until the consumer's bound
-ends. A refusal that the [refusal rules](#account-capacity-and-refusals) type
-never enters recovery. Every other non-`202` answer is delivery-ambiguous, and
+it creates nothing. An accepted create can still fail before placement. When
+it started from a template or from a system-files-only snapshot, InstaBox
+deletes its machine. Recovery then stays in progress until the consumer's
+bound ends. When it started from a snapshot with storage, its machine stays
+`stopped`. Recovery adopts that machine and reports it as `Failed`, so that
+the caller can destroy it. A refusal that the
+[refusal rules](instabox-capacity-and-refusals.md#start-refusals) type never
+enters recovery. Every other non-`202` answer is delivery-ambiguous, and
 recovery reads run. The adapter also recovers after a duplicate machine name,
 `409 operation_conflict` with `retryable: false`, because only this operation
 can hold that name.
@@ -107,9 +114,10 @@ same format from the `sandbox.size` label.
 A template create sends the selected size, or the profile size when the
 request selects none. A snapshot create sends a size only when the request
 selects one. A create from a `sizeLocked` snapshot gets the size of its
-source, and InstaBox refuses another size with `spec_not_allowed`. The adapter
-does not read the snapshot before that create, because the shared contract
-forbids a fallible read before a create.
+source. InstaBox refuses another size with `400 spec_not_allowed`. It
+refuses the size of the source with `403 spec_not_allowed` while the plan does
+not offer that size. The adapter does not read the snapshot before that
+create, because the shared contract forbids a fallible read before a create.
 
 ## Lifetimes
 
@@ -133,7 +141,8 @@ create. The adapter checks this evidence instead of the create settings,
 because a server can ignore `deleteAfterSeconds` or apply its own idle suspend.
 
 Only a paid plan accepts `autoSuspendAfterSeconds: 0`. A Free account refuses
-a one-shot create with `spec_not_allowed`, which the refusal rules classify.
+a one-shot create with `spec_not_allowed`, which the
+[refusal rules](instabox-capacity-and-refusals.md#start-refusals) classify.
 The adapter does not change the request to fit the Free plan. An
 `IdleAutoPause` create sends the configured idle timeout as
 `autoSuspendAfterSeconds`, and InstaBox suspends the machine after that idle
@@ -157,56 +166,6 @@ machine cannot apply. InstaBox keeps every machine out of private, loopback,
 link-local, and reserved ranges, with or without a policy. For the reasons in
 [Remaining Gaps](#remaining-gaps), the adapter offers no IP or CIDR list for
 each request, no block-all profile, and no profile list of allowed addresses.
-
-## Account Capacity And Refusals
-
-Capacity reads `allowedSpecs` from `GET /v1/me`. The answer describes the
-workspace of the configured key, which pays for every create of the key. Each
-offer reports the vCPUs, the memory, and the `persistentDiskGiB` disk of the
-size. The hourly price in USD is the vCPU count times 0.004 plus the memory in
-GiB times 0.00225. Memory in GiB is `memMiB` divided by 1,024. No InstaBox
-route returns a price, so these unit prices come from the pricing page on 1
-December 2026. The price leaves out monthly credits, extra disk, egress, and
-the Free plan, which InstaBox does not bill. Capacity leaves out a size with
-GPUs, because an adapter create cannot select a GPU, and it never invents a
-price for such a size. See
-[pricing](https://instabox.sh/docs/account/pricing.md) and
-[limits](https://instabox.sh/docs/account/limits.md).
-
-InstaBox error codes decide the handled refusal of a create or a resume:
-
-| InstaBox result | Required shared behaviour |
-| --- | --- |
-| `rate_limited`, or a `429` with the reason `extra_starts_daily_cap` | Temporary refusal with the `RateLimited` reason. Keep `retryAfterSeconds` or `Retry-After`. |
-| `no_capacity` | Temporary refusal with the `OutOfCapacity` reason. Keep the supplied retry timing. |
-| `template_unavailable`, `kernel_unavailable` | Temporary refusal with the `NoReadyMachine` reason. Keep the supplied retry timing. |
-| `concurrency_limit` | Temporary refusal with the `AccountConcurrencyLimit` reason. Keep supplied retry timing, and invent no delay. |
-| `quota_exceeded` | Refusal with the shared reason for an account quota with an unspecified limit, because the code covers several limits, such as the machine count and stored data, and only its `message` names the limit. Keep the supplied retry timing. |
-| `credit_exhausted` | Billing refusal with the `TrialComputeLimitReached` reason. |
-| Every other `402` code | Billing refusal with the `BillingRequired` reason. |
-| `template_not_allowed`, `template_job_only` | Plan-size refusal with the `PlanRequired` reason. |
-| `template_limit` | Refusal with the shared reason for a template limit. |
-| `spec_not_allowed` | For a create, the classification below. |
-
-After a definitive `spec_not_allowed` refusal of a create, the adapter reads
-`GET /v1/me` once, and the snapshot when the create named one. It classifies
-the refusal with `allowedSpecs`, `alwaysOnAllowed`, and `idleChoicesSeconds`:
-
-- A size outside `allowedSpecs`, or other than the size of a `sizeLocked`
-  snapshot, gives a plan-size refusal with the `PlanRequired` reason.
-- A one-shot create with `alwaysOnAllowed: false` gives
-  `TrialAutoStopRequired`.
-- An idle timeout outside `idleChoicesSeconds` gives `TrialAutoStopRequired`,
-  the closest shared type.
-
-When a read fails, or the facts show no cause, the status rule applies. A
-`400` gives a plan-size refusal with `PlanRequired`. A `403` gives
-`TrialAutoStopRequired` for a one-shot create of 4 vCPUs and 8 GiB, and a
-plan-size refusal with `PlanRequired` otherwise. The reads come only after a
-definitive refusal, because the shared contract forbids a fallible read before
-a create. The adapter uses the plan facts instead of the request alone, one
-type for every code, or a delivery-ambiguous result, because sizes, admin
-grants, and size-locked snapshots change.
 
 ## Saved Snapshots
 

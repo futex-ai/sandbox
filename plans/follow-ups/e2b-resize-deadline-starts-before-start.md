@@ -32,7 +32,7 @@
   - On 2026-11-24 the user chose the rule for a resize with a deadline. Only
     three normal supervisor exits prove that the helper ended: 0, 3, and 124.
     Status 124 means that the supervisor killed the helper's process group
-    and reaped the helper. `docs/e2b-adapter.md:453-472` states the rule.
+    and reaped the helper. `docs/e2b-terminals-images-and-screens.md:117-136` states the rule.
   - A resize with a deadline gives the helper the time left minus the
     allowance, at most 15 seconds (`screen_resize.rs:152-158`,
     `screen_resize.rs:171`). The command runs the supervisor with that

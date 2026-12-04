@@ -31,7 +31,7 @@
   - On 2026-11-24 the user chose the rule for a resize with a deadline. Only
     three normal supervisor exits prove that the helper ended: 0, 3, and 124.
     Status 124 means that the supervisor killed the helper's process group
-    and reaped the helper. `docs/e2b-adapter.md:456-463` says that this proof
+    and reaped the helper. `docs/e2b-terminals-images-and-screens.md:120-127` says that this proof
     is that "the adapter stopped the helper and every process in its group".
   - After the cutoff or a watched signal, the supervisor calls
     `os.killpg(helper.pid, signal.SIGKILL)`, ignores `ProcessLookupError`,

@@ -41,7 +41,7 @@
     deadline into a TTL above the maximum.
   - Boat sets `archiveAfter` to its apply time plus `ttlSeconds`. Boat's
     auto-stop page, <https://docs.boat.dev/long-running-tasks/auto-stop.md>,
-    which `docs/boat-adapter.md:109` links, says that a new TTL gives a
+    which `docs/boat-adapter.md:112` links, says that a new TTL gives a
     deadline of now plus the TTL, and that each resume sets the deadline to
     the resume time plus the TTL. A live check of 2026-11-28 matched it.
     After `PATCH {"ttlSeconds":600}`, `archiveAfter` was the PATCH time plus

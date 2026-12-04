@@ -51,15 +51,15 @@
     this rule. `crates/sandbox-boat/README.md:138-145` says the same.
   - Boat's auto-stop page,
     <https://docs.boat.dev/long-running-tasks/auto-stop.md>, which
-    `docs/boat-adapter.md:109` links, says: "A sandbox with a 1 hour TTL
+    `docs/boat-adapter.md:112` links, says: "A sandbox with a 1 hour TTL
     stops one hour after it starts, even in the middle of your own commands."
     Commands in the sandbox do not move the deadline. Only a write such as
     `PATCH ttlSeconds` or a resume sets it.
   - The E2B adapter has the same rule. A stream connects with the greater of
     its deadline and the configured sandbox timeout, and other connection
-    paths use the configured timeout (`docs/e2b-adapter.md:261-265`). E2B
-    screen ensure also has a 300-second budget
-    (`crates/sandbox-e2b/src/backend/screen_stack.rs:18`).
+    paths use the configured timeout
+    (`docs/e2b-files-and-processes.md:76-80`). E2B screen ensure also has a
+    300-second budget (`crates/sandbox-e2b/src/backend/screen_stack.rs:18`).
   - With the default idle timeout of 900 seconds, ensure cannot outlast its
     reservation. Only an idle timeout below the ensure run time, which is at
     most 300 seconds, shows the problem.
@@ -67,7 +67,7 @@
     for the whole call, because the documented rule moves the deadline before
     the call runs. The adapter never turns auto-stop off, because Boat trials
     require auto-stop, and a trial refuses a null TTL with
-    `trial_auto_stop_required` (`docs/boat-adapter.md:106-107`).
+    `trial_auto_stop_required` (`docs/boat-adapter.md:109-110`).
 - **Problem:** Screen ensure has a 300-second budget, but it reserves only the
   idle timeout. When the idle timeout is shorter than the ensure run, Boat can
   stop the sandbox while the helper still runs.
@@ -106,7 +106,7 @@
     documented rule that moves the deadline before the call runs, and it adds
     a background task and more provider calls.
   - Send `ttlSeconds: null` for the call, then restore the TTL. Boat trials
-    refuse a null TTL (`docs/boat-adapter.md:106-107`), and a lost second
+    refuse a null TTL (`docs/boat-adapter.md:109-110`), and a lost second
     `PATCH` leaves the sandbox with no auto-stop.
   - Limit the ensure budget to the idle timeout. It fails the goal, because
     ensure then cannot finish on a sandbox with a short idle timeout.
@@ -142,8 +142,9 @@
   - `plans/follow-ups/e2b-image-preparation-outlives-timeout.md`: the same
     class in the E2B adapter, a long call that reserves only the configured
     timeout. Its option A changes the E2B rule at
-    `docs/e2b-adapter.md:264-265`, from which option C here departs. Answer
-    the two items together, so that the two adapters keep one rule.
+    `docs/e2b-files-and-processes.md:79-80`, from which option C here
+    departs. Answer the two items together, so that the two adapters keep
+    one rule.
   - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same
     reservation gap. Terminal close reserves only the idle timeout
     (`crates/sandbox-boat/src/backend/terminal_operations.rs:69`), and option

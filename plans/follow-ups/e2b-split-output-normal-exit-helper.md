@@ -82,7 +82,8 @@
     - Each such resize also starts `/usr/bin/python3`.
     - The expected command in
       `crates/sandbox-e2b/src/backend/_tests_/screen_stack/resize_tests.rs`,
-      the crate README, and `docs/e2b-adapter.md` change.
+      the crate README, and `docs/e2b-terminals-images-and-screens.md`
+      change.
     - It changes results on `origin/main`, so it needs the user's decision.
       `plans/follow-ups/e2b-resize-without-deadline-confirmation.md` asks
       that question.

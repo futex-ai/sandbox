@@ -45,8 +45,8 @@
     `unshare -r -p -f --mount-proc /bin/sh -c '/bin/sh -c "pkill -TERM -x -- sh || true; echo survived"; echo "inner exit=$?"'`
     printed `Terminated` and `inner exit=143`. The inner shell never printed
     `survived`.
-  - `docs/e2b-adapter.md:428-430` says that the scrub "fails unless both
-    names are gone before size measurement".
+  - `docs/e2b-terminals-images-and-screens.md:90-92` says that the scrub
+    "fails unless both names are gone before size measurement".
   - E2B already runs a trusted Python helper on the workload connection for
     cache cleanup, through `trusted_python::command_args`, at
     `crates/sandbox-e2b/src/backend/image_cache_cleanup.rs:12-26`.
@@ -115,10 +115,6 @@
     is in `sandbox-runtime-assets`, and E2B already depends on that crate
     (`crates/sandbox-e2b/Cargo.toml:12`). E2B does not run that stop today.
     One stop for both adapters would live in that crate.
-  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: the same
-    paragraph of `docs/e2b-adapter.md`. That item replaces the two recovery
-    sentences at lines 425-428, which end on the line where the scrub text
-    at lines 428-430 starts. The edits do not conflict.
   - `plans/follow-ups/helper-stop-paths-not-shared.md`: a weaker link. Its
     option E makes one stop routine for the shared helpers, and it keeps the
     descriptor stop of `image_processes.py` that option C here can reuse.

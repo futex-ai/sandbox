@@ -72,7 +72,7 @@
     G: "A one-shot machine is `Ready` only with a `deleteAt` no later than
     `createdAt` plus the maximum lifetime, `autoSuspendAfterSeconds: null`,
     and `maxRunMinutes: -1`, else `Failed` with its ID."
-    `docs/instabox-adapter.md:123-128` states that rule, with 60 more
+    `docs/instabox-adapter.md:131-136` states that rule, with 60 more
     seconds for the deadline. `docs/sandbox-contract.md:129-131` says that
     managed inventory keeps a missing, unknown, or malformed lifetime
     unknown. No doc and no decision gives the state of a machine with an
@@ -128,16 +128,13 @@
   - `plans/follow-ups/control-client-extends-one-shot-deadline.md`: the same
     cause in E2B, where the direct client decides that a sandbox is one-shot
     only from caller metadata. One shared rule does not fit, because
-    `docs/e2b-adapter.md:100-101` keeps an older E2B sandbox without lifetime
+    `docs/e2b-adapter.md:105-106` keeps an older E2B sandbox without lifetime
     metadata resumable: "An idle-auto-pause or legacy resource keeps the
     existing POST behavior."
   - `plans/follow-ups/instabox-joined-resume-loses-retry-timing.md`: the same
     `resume` function in `crates/sandbox-instabox/src/backend/resumable.rs`.
     Its fix keeps the `Failed` result of a machine without a usable
     lifetime. The changes do not conflict.
-  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: C adds a rule to
-    `docs/instabox-adapter.md`, and the first body edit of that doc splits
-    it, as that item says.
   - `plans/follow-ups/boat-control-create-lifetime-from-labels.md`: the same
     class in Boat, a lifetime that the adapter reads from labels. Neither
     item waits for the other.
@@ -152,9 +149,6 @@
     Its options B and E keep that check before any evidence result, so C
     here still gives `Failed` with no log read. Neither item waits for the
     other.
-  - `plans/follow-ups/instabox-inherited-size-refusal-misclassified.md` and
-    `plans/follow-ups/instabox-refusals-ignore-reason.md`: both also change
-    `docs/instabox-adapter.md`. The first change that lands splits it.
 - **Recommendation:** C. One rule closes every form of edited labels with a
   Small change and no new type.
 - **Action:** ask the user, because C adds a new rejection: a running machine
