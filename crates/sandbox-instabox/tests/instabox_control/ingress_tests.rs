@@ -180,6 +180,40 @@ async fn ingress_rejects_a_cached_token_after_the_publication_changes() {
 }
 
 #[tokio::test]
+async fn ingress_rejects_a_cached_token_read_under_the_lease_after_rotation() {
+    let fixture = ready().await;
+    let earlier = fixture.runtime(|runtime| {
+        let ports = &mut runtime.ports;
+        ports.install(MACHINE_ID, PORT, "pv-rotated", "private");
+        ports.tokens.records.insert(
+            (MACHINE_ID.to_owned(), PORT),
+            Record {
+                stored: Some(stored("pv-recorded", "ibp_recorded")),
+                lease: None,
+            },
+        );
+        [
+            ports.entry(MACHINE_ID, PORT, "pv-stale", "private"),
+            ports.entry(MACHINE_ID, PORT, "pv-recorded", "private"),
+        ]
+    });
+    for entry in earlier {
+        fixture.reply_once(
+            "GET",
+            &path(),
+            Reply::json(200, json!({"enabled": true, "ports": [entry]})),
+        );
+    }
+    let ingress = fixture.backend().port_ingress(request(PORT)).await.unwrap();
+    assert_eq!(credential(&ingress), "ibp_fixture-1");
+    assert_eq!(
+        posts(&fixture),
+        [json!({"port": 4173, "access": "private", "rotateToken": true})]
+    );
+    assert_eq!(actions(&fixture), ["claim", "claim", "claim", "store"]);
+}
+
+#[tokio::test]
 async fn ingress_reads_the_winning_record_after_a_lost_store() {
     let fixture = ready().await;
     fixture.runtime(|runtime| {

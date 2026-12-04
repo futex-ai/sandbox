@@ -219,6 +219,11 @@
     and the same cause: the fake reads only the last fields of each command.
     That item records that the same parse ignores the bundle digest. The
     changes do not conflict.
+  - `plans/follow-ups/instabox-ingress-fake-copies-token-store-rules.md`: a
+    weaker link, the same class in the InstaBox ingress tests: a test copy of
+    product code that misses product changes, there the rules of the
+    port-token helper. The items share no code. Neither item waits for the
+    other.
 - **Recommendation:** D. It removes the duplicate launcher and proves the
   product command once, for every trusted helper.
 - **Action:** fix after merge, apply D, because the problem is in launcher

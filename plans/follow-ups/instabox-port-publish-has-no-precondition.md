@@ -6,12 +6,16 @@
 - **Added:** 2026-12-04, from the branch
   `calummoore/instabox-port-ingress-86of`, review round 1, finding 7. The
   working agent raised it from the blocked wider fix of findings 2 and 3:
-  option C of finding 2 and option E of the check of finding 3.
+  option C of finding 2 and option E of the check of finding 3. Updated
+  2026-12-04 from the re-check of finding 2 in review round 2.
 - **Location:** `crates/sandbox-instabox/src/control/ports.rs:85-92`
   (`PublishBody`) and `:121-151` (`publish`),
   `crates/sandbox-instabox/src/backend/ingress/publication.rs:17-67`
-  (`publish_or_rotate` and `publish`), and the `PublishPortRequest` schema
-  of the InstaBox OpenAPI document
+  (`publish_or_rotate` and `publish`), the fake publish route
+  `crates/sandbox-instabox/tests/instabox_control/support/port_routes.rs:71-113`,
+  the publish body in the port-ingress bullet of
+  `crates/sandbox-instabox/README.md:170-172`, and the `PublishPortRequest`
+  schema of the InstaBox OpenAPI document
   (`https://instabox.sh/docs/api-reference/openapi.yaml`).
 - **Reason:** Option A needs a change to the InstaBox API and a request to
   InstaBox that only the user can send.
@@ -66,18 +70,24 @@
 - **Impact if no action:** In rare timing, a caller gets a token that a late
   rotation revokes, and the connections of that token close. Each fence in
   the adapter only narrows the window.
-- **Root question:** How does a returned token stay valid when an older
-  rotation reaches InstaBox late?
+- **Root question:** How does the adapter stop InstaBox from applying any
+  stale publish or rotation of a port, for every caller?
 - **Options:**
   - **A.** Ask InstaBox for a conditional publish. InstaBox then applies a
     publish or rotation only when the port still has an expected publication
     ID, or has no publication. The adapter sends the listed publication ID
     with each publish. It needs a change to the InstaBox API and a request to
-    InstaBox. Effort: Large.
-  - **B.** Keep only the fences in the adapter and the sandbox, such as the
-    bounded lease hold or the pending marker of
-    `plans/follow-ups/instabox-late-port-rotation-revokes-newer-token.md`.
-    A rotation that lands after such a fence ends can still revoke a token.
+    InstaBox. The same request can also ask InstaBox to support an
+    `Idempotency-Key` on `publishPort`. Option E of
+    `plans/follow-ups/instabox-late-port-rotation-revokes-newer-token.md`
+    needs that support when its live probe shows no replay of a repeated key.
+    Effort: Large.
+  - **B.** Keep only the fixes in the adapter and the sandbox, such as the
+    bounded lease hold, the pending marker, or the `Idempotency-Key` replay
+    of `plans/follow-ups/instabox-late-port-rotation-revokes-newer-token.md`,
+    its options D, A, and E. A rotation that lands after a hold ends can
+    still revoke a token. The marker can block a port until an operator acts.
+    E depends on a replay that InstaBox does not document for this route.
     Effort: Medium.
 - **Left out:** Each design that sends no rotation:
   - A trusted proxy behind a public port. The proxy checks its own
@@ -105,8 +115,10 @@
   applies an atomic maximum.
 - **Related:**
   - `plans/follow-ups/instabox-late-port-rotation-revokes-newer-token.md`:
-    this item is its wider fix, option C there. The fix in the adapter there
-    does not wait for this item.
+    this item is its wider fix, option C there. That item holds the choice of
+    the fix in the adapter and the sandbox. This item holds the question for
+    the whole class at InstaBox. The fix in the adapter there does not wait
+    for this item.
   - `plans/follow-ups/boat-late-deadline-write-shortens-reservation.md`: the
     same class on Boat, with a wider fix at the provider too. Neither item
     waits for the other.
@@ -115,7 +127,12 @@
     Option A here adds a provider refusal for a failed condition, and that
     item states the result of each publish status. Neither item waits for the
     other.
+  - `plans/follow-ups/instabox-ingress-publish-window-not-carried.md`: a
+    weaker link, the same function, `publish_or_rotate`. Option A here sends
+    the listed publication ID with each publish, and option C there changes
+    what `publish_or_rotate` takes from the claim. Neither item waits for the
+    other.
 - **Recommendation:** A. Only the provider can order a write that it already
   received.
-- **Action:** ask the user, because option A needs a request to InstaBox and a
-  change to its API.
+- **Action:** ask the user, because option A is blocked: only the user can ask
+  InstaBox for a change to its API.

@@ -582,8 +582,14 @@ its publication, an oversized record counts as missing, and root tests prove
 the store lock. Three items wait for the user as follow-up items: the scope of
 the desktop rule, a late rotation that revokes a newer token, and the missing
 publish precondition at InstaBox. The open item on port-ingress error results
-is a follow-up item too. Evidence: `.context/reviews/` in the port-ingress
-workspace.
+is a follow-up item too. Round 2 found three more findings, fixed in this
+branch: the claim step now confirms every stored token with a listing after
+its read, a root test sends a late store after a completed takeover, and a
+table test holds each late reply past the publish window. Two wider fixes are
+follow-up items: scripted helper replies in the TLS fake wait for a later
+branch, and a publish window carried in the claim result waits for the answer
+on the late rotation. Evidence:
+`.context/reviews/` in the port-ingress workspace.
 
 ## Milestone 13: Screens
 

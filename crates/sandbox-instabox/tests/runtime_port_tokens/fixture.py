@@ -103,6 +103,21 @@ def active(store):
     assert store.call('release') == {'state': 'released'}
     assert store.record.read_bytes() == before
 
+    store.seed(STORED)
+    assert store.call('claim', OTHER, publication=None) == {
+        'state': 'acquired', 'publication': PUBLICATION,
+    }
+    assert store.call('claim', now=1031.0, publication=None) == {
+        'state': 'acquired', 'publication': PUBLICATION,
+    }
+    winner = {'publication': 'pv-winner', 'token': 'ibp_winner'}
+    assert store.call('store', now=1031.0, **winner) == {'state': 'stored'}
+    assert store.read() == winner
+    before = store.record.read_bytes()
+    late = store.call('store', OTHER, now=1031.0, publication='pv-late', token='ibp_late')
+    assert late == {'state': 'lost'}, late
+    assert store.record.read_bytes() == before
+
 
 def reclaim(store, expiration):
     store.seed({**STORED, 'lease': store.lease(OTHER, expiration)})

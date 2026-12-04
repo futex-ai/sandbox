@@ -183,17 +183,17 @@ InstaBox reason for each.
   a command line, because the workload can read command lines.
 - A call returns the stored token while the record names the private
   publication ID that InstaBox lists for the port. InstaBox gives a port a new
-  publication ID after each rotation, access change, or unpublish. A call that
-  finds the stored token when it asks for the lease lists the ports again. It
-  returns the token only when InstaBox still lists the same private
-  publication ID. Otherwise it starts again with a new listing. When the
-  record is missing or names another publication, the call takes a 30-second
-  lease on the record and lists the ports again. It returns the stored token
-  when that listing names the publication of the record. Otherwise it rotates
-  the token of a port that InstaBox lists as private. It publishes a port that
-  InstaBox lists as public or does not list. It also rotates when a publish
-  returns no token. It stores the new token and publication ID only when the
-  record still names its lease.
+  publication ID after each rotation, access change, or unpublish. After each
+  read of a stored token, the call lists the ports again. It returns the token
+  only when InstaBox still lists the same private publication ID. Otherwise it
+  starts again with a new listing. When the record is missing or names another
+  publication, the call takes a 30-second lease on the record and lists the
+  ports again. When that listing names the publication of the record, the call
+  reads the stored token and makes the same check after the read. Otherwise it
+  rotates the token of a port that InstaBox lists as private. It publishes a
+  port that InstaBox lists as public or does not list. It also rotates when a
+  publish returns no token. It stores the new token and publication ID only
+  when the record still names its lease.
 - A call never starts a publish or a rotation more than 30 seconds after it
   asks for the lease. The root helper measures each lease on the monotonic
   clock of the machine and keeps the boot ID of the machine with it. So a

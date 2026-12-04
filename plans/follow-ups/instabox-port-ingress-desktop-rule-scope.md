@@ -202,6 +202,16 @@
     bounds the cleanup of the temporary attempt of option A here. Each option
     of that item keeps 2 seconds for `clean`. Neither item waits for the
     other.
+  - `plans/follow-ups/instabox-ingress-fake-copies-token-store-rules.md`: the
+    same file, `support/port_tokens.rs`. Option E here makes the fake token
+    store act out a new root entry, and option C there replaces the copied
+    rules of that fake with scripted replies. Whichever item lands second
+    keeps the change of the other. Neither item waits for the other.
+  - `plans/follow-ups/instabox-ingress-publish-window-not-carried.md`: a
+    weaker link. Option E here runs the desktop steps in the exec of the
+    first claim, which starts after the 30-second publish window starts. So
+    the desktop steps use part of that window. Neither item waits for the
+    other.
 - **Recommendation:** D. Every start of caller work already runs the check.
   Ingress starts no workload, refuses port 5901, and reaches only
   non-loopback listeners. A workload that reached the desktop already acts as

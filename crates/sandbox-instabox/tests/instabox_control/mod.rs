@@ -14,6 +14,7 @@ mod file_tests;
 mod ingress_support;
 mod ingress_tests;
 mod ingress_timing_tests;
+mod ingress_timing_transport;
 mod ingress_validation_tests;
 mod inventory_tests;
 mod one_shot_lifetime_tests;

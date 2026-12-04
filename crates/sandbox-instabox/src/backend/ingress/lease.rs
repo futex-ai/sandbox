@@ -17,6 +17,13 @@ const LEASE_DURATION: Duration = Duration::from_secs(30);
 const LEASE_POLL_INTERVAL: Duration = Duration::from_secs(1);
 const COOKIE_NAME: &str = "__Host-instabox_port_auth";
 
+enum ClaimOutcome {
+    Confirmed(String),
+    Leased,
+    Acquired(Option<String>),
+    Retry,
+}
+
 pub(super) struct PortLease<'a> {
     backend: &'a InstaboxSandboxBackend,
     tokens: PortTokens<'a>,
@@ -45,28 +52,21 @@ impl<'a> PortLease<'a> {
     pub(super) async fn resolve(&mut self) -> Result<PortIngress> {
         while Instant::now() < self.deadline {
             let entry = listing::checked(self.backend, self.tokens.machine(), &self.target).await?;
-            let listed = listing::private_id(entry.as_ref());
             let lease_end = self.deadline.min(Instant::now() + LEASE_DURATION);
-            let recorded = match self.claim(listed).await? {
-                ClaimReply::Current { token } => {
-                    let confirmed =
-                        listing::checked(self.backend, self.tokens.machine(), &self.target).await?;
-                    if listed.is_some() && listed == listing::private_id(confirmed.as_ref()) {
-                        return self.ingress(token);
-                    }
-                    continue;
-                }
-                ClaimReply::Leased {} => {
+            let recorded = match self.claim(listing::private_id(entry.as_ref())).await? {
+                ClaimOutcome::Confirmed(token) => return self.ingress(token),
+                ClaimOutcome::Leased => {
                     sleep(LEASE_POLL_INTERVAL.min(self.remaining()?)).await;
                     continue;
                 }
-                ClaimReply::Acquired { publication } => publication,
+                ClaimOutcome::Acquired(publication) => publication,
+                ClaimOutcome::Retry => continue,
             };
             let fresh = listing::checked(self.backend, self.tokens.machine(), &self.target).await?;
             if let Some(id) = listing::private_id(fresh.as_ref())
                 && recorded.as_deref() == Some(id)
             {
-                if let ClaimReply::Current { token } = self.claim(Some(id)).await? {
+                if let ClaimOutcome::Confirmed(token) = self.claim(Some(id)).await? {
                     return self.ingress(token);
                 }
                 continue;
@@ -98,12 +98,24 @@ impl<'a> PortLease<'a> {
         }
     }
 
-    async fn claim(&mut self, publication: Option<&str>) -> Result<ClaimReply> {
+    async fn claim(&mut self, publication: Option<&str>) -> Result<ClaimOutcome> {
         let remaining = self.remaining()?;
         self.may_hold_lease = true;
         let reply = self.helper_result(self.tokens.claim(publication, remaining).await)?;
         self.may_hold_lease = matches!(reply, ClaimReply::Acquired { .. });
-        Ok(reply)
+        Ok(match reply {
+            ClaimReply::Current { token } => {
+                let confirmed =
+                    listing::checked(self.backend, self.tokens.machine(), &self.target).await?;
+                if publication.is_some() && publication == listing::private_id(confirmed.as_ref()) {
+                    ClaimOutcome::Confirmed(token)
+                } else {
+                    ClaimOutcome::Retry
+                }
+            }
+            ClaimReply::Leased {} => ClaimOutcome::Leased,
+            ClaimReply::Acquired { publication } => ClaimOutcome::Acquired(publication),
+        })
     }
 
     fn remaining(&self) -> Result<Duration> {

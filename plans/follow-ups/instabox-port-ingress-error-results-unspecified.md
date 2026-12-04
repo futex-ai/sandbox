@@ -13,9 +13,10 @@
   (`port_ingress`) and `:105-118` (`control_result`),
   `crates/sandbox-instabox/src/backend/lifecycle.rs:136-151`
   (`read_machine`), `crates/sandbox-instabox/src/backend/access_gate.rs:45-60`
-  (`check_runtime`), `crates/sandbox-instabox/src/backend/ingress/listing.rs:9-38`
+  (`check_runtime`), `crates/sandbox-instabox/src/control/client.rs:46-51`
+  (`read`), `crates/sandbox-instabox/src/backend/ingress/listing.rs:9-38`
   (`checked`), `crates/sandbox-instabox/src/backend/ingress/publication.rs:38-67`
-  (`publish`), `crates/sandbox-instabox/src/backend/ingress/lease.rs:118-124`
+  (`publish`), `crates/sandbox-instabox/src/backend/ingress/lease.rs:130-136`
   (`helper_result`), `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:62-77`
   (`TokenStoreError`) and `:198-215` (the helper error mapping of `call`),
   `crates/sandbox-instabox/src/control/ports.rs:144-150` (the status map of
@@ -61,7 +62,10 @@
     backend without a runtime transport.
     - The machine read (`lifecycle.rs:136-151`) gives `Internal` for a
       machine ID that is not valid, and `NotFound` for the sandbox for a
-      `404`.
+      `404`. It gives `Internal` for a `400`, `401`, `402`, `403`, or `409`.
+      It gives retryable `BackendUnavailable` for any other status, such as
+      a `5xx`, for a lost reply, and for a reply that names another machine
+      (`control/client.rs:46-51`, `control/acknowledgment.rs:7-14`).
     - The access check (`access_gate.rs:45-57`) gives `SandboxStateConflict`
       with the mapped state for a machine that is not ready and has no
       suspend that wakes on use. An idle-suspended machine whose operation
@@ -88,7 +92,7 @@
       not decode. A helper exec that does not complete gives retryable
       `BackendUnavailable`. `TokenStoreError` (`port_tokens.rs:62-77`) holds
       these failures, `call` sorts them (`port_tokens.rs:198-215`), and
-      `helper_result` maps them (`lease.rs:118-124`).
+      `helper_result` maps them (`lease.rs:130-136`).
   - The InstaBox OpenAPI document
     (`https://instabox.sh/docs/api-reference/openapi.yaml`), as read on
     4 December 2026, gives one meaning for a `429` of
@@ -185,6 +189,20 @@
     `ingress_one_shot_and_unknown_machines_never_reach_port_or_exec_routes`
     (`ingress_validation_tests.rs:34`) then changes. Neither item waits for
     the other.
+  - `plans/follow-ups/instabox-ingress-fake-copies-token-store-rules.md`: a
+    weaker link. The `429` case of option B here runs on the fake token
+    store, and option C there converts it with the other ingress tests.
+    Neither item waits for the other.
+  - `plans/follow-ups/instabox-ingress-publish-window-not-carried.md`: a
+    weaker link, the same files. The end of the publish window gives
+    retryable `BackendUnavailable`, so the answer here must state that result
+    too. Neither item waits for the other.
+  - `plans/follow-ups/instabox-one-shot-idle-suspend-reads-failed.md`: the
+    same access check. Its option B reports `Paused` for a one-shot machine
+    that InstaBox suspended for `idle`. Port ingress then gives retryable
+    `BackendUnavailable` for such a machine instead of
+    `SandboxStateConflict { Failed }`. The results that the answer here
+    states must follow the answer there. Neither item waits for the other.
 - **Recommendation:** B. A retry cannot clear the limit, and
   `docs/boat-runtime.md` gives `InvalidPort` for a port that Boat refuses.
 - **Action:** ask the user, because option B adds requirements for boundary

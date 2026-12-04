@@ -142,6 +142,12 @@
     `WakeOnUse` also wakes a one-shot machine that InstaBox suspended for
     `idle`, unless that item moves file reads to `ReadyOnly`. Neither item
     waits for the other.
+  - `plans/follow-ups/instabox-port-ingress-error-results-unspecified.md`: the
+    same access check. That item states the result of each port-ingress
+    failure. Under B here, port ingress gives retryable `BackendUnavailable`
+    for a one-shot machine that InstaBox suspended for `idle`, instead of
+    `SandboxStateConflict { state: Failed }`. Neither item waits for the
+    other.
 - **Recommendation:** A. It keeps the code and the doc of today, and it
   needs no code change. The host-pause decision speaks of a suspend "for
   host reasons", while an `idle` suspend of a one-shot machine means that

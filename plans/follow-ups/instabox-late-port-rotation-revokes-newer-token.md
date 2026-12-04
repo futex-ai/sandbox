@@ -5,13 +5,15 @@
 - **Category:** Product bug.
 - **Added:** 2026-12-04, from the branch
   `calummoore/instabox-port-ingress-86of`, review round 1, finding 2, with
-  the option D of its finding check.
+  the option D of its finding check. Updated 2026-12-04 from the re-check of
+  review round 2, which added option E.
 - **Location:** `crates/sandbox-instabox/src/backend/ingress/publication.rs:38-67`
   (`publish`, with the lease check before dispatch at `:45-47`),
   `crates/sandbox-instabox/src/backend/ingress/mod.rs:60-69` (the call
   budget and the release after an error),
-  `crates/sandbox-instabox/src/backend/ingress/lease.rs:45-99` (`resolve`
-  and `release`),
+  `crates/sandbox-instabox/src/backend/ingress/lease.rs:52-99` (`resolve`
+  and `release`), `crates/sandbox-instabox/src/control/ports.rs:121-151`
+  (`publish`, which sends no `Idempotency-Key` at `:141`),
   `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:158-165`
   (`release`, with its 2-second bound),
   `crates/sandbox-instabox/src/trusted_runtime/helpers/port_tokens.py:202-246`
@@ -22,9 +24,13 @@
   (`LEASE_DURATION`), `crates/sandbox-instabox/src/transport/settings.rs:9`
   and `:33` (the 60-second request bound), the two fakes of the token store,
   `crates/sandbox-instabox/tests/instabox_control/support/port_tokens.rs`
-  and `crates/sandbox-instabox/tests/runtime_port_tokens/fixture.py`,
-  `docs/instabox-runtime.md`, section Port Ingress, and the port-ingress
-  bullets of `crates/sandbox-instabox/README.md`.
+  and `crates/sandbox-instabox/tests/runtime_port_tokens/fixture.py`, the
+  fake publish route
+  `crates/sandbox-instabox/tests/instabox_control/support/port_routes.rs:80`
+  (which asserts that a publish sends no `Idempotency-Key`),
+  `crates/sandbox-instabox/src/control/acknowledgment.rs:24-34`
+  (`confirmed_mutation_rejection`), `docs/instabox-runtime.md`, section Port
+  Ingress, and the port-ingress bullets of `crates/sandbox-instabox/README.md`.
 - **Reason:** The recommended option keeps later publications blocked beyond
   the 30-second lease that `docs/instabox-runtime.md` states, so it changes a
   requirement.
@@ -62,6 +68,17 @@
   - When a call fails while it can hold the lease, `port_ingress` releases
     the lease within a separate 2-second bound. It does this also after a
     publish that lost its reply. A cancelled call leaves its lease to expire.
+  - Today `publish` (`crates/sandbox-instabox/src/control/ports.rs:144-150`)
+    reads `200` and `201` as a reply. It maps `400` to a port refusal, `401`
+    and `403` to `Unauthorized`, and `404` to `NotFound`. It maps every other
+    status, such as a `429` or a `5xx`, to `Unavailable`. Port ingress then
+    gives the same retryable `BackendUnavailable` as for a lost reply.
+  - The adapter's rule for a definitive refusal of a mutation is
+    `confirmed_mutation_rejection`
+    (`crates/sandbox-instabox/src/control/acknowledgment.rs:24-34`): a status
+    from `400` to `404`, `409 machine_not_running`, or
+    `429 quota_exceeded`. `publish` does not use that rule. So options D and
+    E must say which publish replies count as definitive.
   - InstaBox applies each publish and rotation without a condition. The
     request body has no field for an expected publication ID.
     `plans/follow-ups/instabox-port-publish-has-no-precondition.md` records
@@ -76,6 +93,17 @@
     keeps its token and changes nothing. Only a late rotation revokes a
     token. The adapter rotates a port that InstaBox lists as private, and a
     port whose publish returns no token.
+  - Options A to D assume that a later call cannot learn from InstaBox what
+    happened to an earlier rotation. The adapter sends no `Idempotency-Key`
+    with a publish. A design call of 4 December 2026 chose that, because a
+    live check showed that a publish needs no key, and `publishPort` lists no
+    key. That reason covers the sending of a key, not its use for recovery.
+  - The section Idempotency of the same OpenAPI document says that mutating
+    POST and DELETE requests take an `Idempotency-Key` header. It also says:
+    "Same key with the same method, path and body hash returns the original
+    response (status and body) without performing the request again."
+    InstaBox keeps these records for 7 days. No evidence shows whether
+    `publishPort` honours a key. Option E drops the assumption.
 - **Problem:** A rotation request can still wait at InstaBox when its lease
   ends, because a request can run for 60 seconds and the lease lasts 30
   seconds. After a lost reply, the error path also releases the lease at once.
@@ -85,8 +113,8 @@
   the later call returned, and it closes the connections of that token. The
   caller has a credential that the endpoint refuses until it calls port
   ingress again.
-- **Root question:** When can a later call safely publish or rotate a port
-  after an earlier request for that port has an unknown outcome?
+- **Root question:** How does a credential that ingress returned stay valid
+  when InstaBox applies an earlier rotation of the same port late?
 - **Options:**
   - **A.** Record a pending publish in the token record before dispatch.
     Keep later writes blocked until the result is confirmed or an operator
@@ -111,7 +139,10 @@
     - The hold uses the lease rules of the root helper: the monotonic clock
       and the boot ID. It blocks the read of a stored token too. The check
       that treats a lease more than 31 seconds ahead as free must accept the
-      hold.
+      hold. So must the restart branch (`port_tokens.py:209-212`), which gives
+      another call's lease from before a restart only `LEASE_SECONDS`.
+    - Each new write of the record needs its own two-actor case in the
+      real-helper tests.
     - The helper cannot extend a lease today. It has three actions,
       `claim`, `store`, and `release` (`port_tokens.py:20-24`, and `Action`
       in `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:89-96`).
@@ -131,6 +162,29 @@
       rule of `docs/instabox-runtime.md` and of the README changes.
     - Risk: a rotation that InstaBox applies after the hold ends can still
       revoke a token.
+  - **E.** Use an `Idempotency-Key` to learn what happened to a rotation.
+    Effort: Medium.
+    - Under the lease, before a rotation, the helper writes a fresh key into
+      the token record, and the rotation sends that key. A plain publish
+      gets no key.
+    - A later call that finds a key with no stored token sends the same
+      request with the same key. InstaBox then returns the first reply, or it
+      performs the request once.
+    - The call stores the token and clears the key. A definitive refusal
+      clears the key too. The 30-second lease stays.
+    - First, a one-time live probe with an InstaBox API key in
+      `INSTABOX_API_KEY`, which the live tests read, must show that
+      `publishPort` replays a repeated key. A live test needs the
+      `live-instabox` feature and `#[ignore]`, and it can cost money.
+    - `valid_lease` and `valid_record` must accept the key field, or
+      `read_record` drops it. The new write needs its own two-actor case.
+    - Cost: a key field and a write in the helper, a replay path, both fakes
+      of the token store, the fake publish route, which asserts that no
+      `Idempotency-Key` is sent (`support/port_routes.rs:80`), the docs,
+      redaction of the key, and a reversal of the design call that a publish
+      sends no key.
+    - Risk: InstaBox does not document the replay for this route, and the
+      result of a repeat while the first request still runs is unknown.
 - **Left out:**
   - A shorter client timeout. InstaBox can still apply a request that it
     already received.
@@ -139,6 +193,9 @@
   - Keep the lease after a failed rotation, with no extension. It fails the
     goal alone, and D includes it.
   - A documented limit for this rare case. It fails the goal.
+  - Rotate at once, then wait until the earlier rotation can no longer land,
+    and list the ports again before the call returns. D is better on every
+    point.
 - **Wider fix:** C. It stops an older request from replacing a newer
   publication, for independent callers too. It needs a change to the
   InstaBox API, so it is blocked.
@@ -173,10 +230,22 @@
     link. That item lists the causes of `BackendUnavailable`, and option D
     here adds one: a call that waits for a hold until its budget ends.
     Neither item waits for the other.
-- **Recommendation:** D. Every hold of D ends without an operator. A can
-  block a port until an operator acts, and the helper has no action that
-  clears such a block. C best protects the codebase, because InstaBox can
-  then enforce the condition where it applies the write.
+  - `plans/follow-ups/instabox-ingress-publish-window-not-carried.md`: work
+    that waits for the answer here. Its option C carries the publish window
+    in the claim result, and that window type must also carry the extended
+    window of option D here. Choose the two changes together.
+  - `plans/follow-ups/instabox-ingress-fake-copies-token-store-rules.md`: the
+    same fakes. Options D and E here change the token helper and both fakes
+    of the token store, and option C there makes the change in the TLS fake
+    smaller. Neither item waits for the other.
+- **Recommendation:** D. When the one-time live probe shows that InstaBox
+  replays a repeated `Idempotency-Key` on `publishPort`, E replaces D,
+  because E keeps the 30-second lease and needs no hold. Every hold of D
+  ends without an operator. A can block a port until an operator acts, and
+  the helper has no action that clears such a block. No evidence shows yet
+  that InstaBox supports E, so the probe is part of the question. C best
+  protects the codebase, because InstaBox can then enforce the condition
+  where it applies the write.
 - **Action:** ask the user, because option D keeps later publications blocked
   beyond the 30-second lease that `docs/instabox-runtime.md` states, so it
   changes a requirement.
