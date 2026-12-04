@@ -347,6 +347,9 @@ orchestrator. Each follows the shared contract or a decision in force:
   code mapping of decision 18.
 - The screen template of Milestone 13 must not use display `:1`, which the
   desktop disable of decision 11 holds.
+- The port-token store of decision 7 is the `ports` child of the root-owned
+  trusted state directory on `/data`, mode `0700`. Milestone 12 writes it,
+  and the image scrub of Milestone 11 removes it. Call of 4 December 2026.
 
 Tests and docs:
 
