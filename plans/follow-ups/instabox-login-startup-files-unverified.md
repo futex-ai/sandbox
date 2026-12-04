@@ -7,7 +7,10 @@
   `calummoore/instabox-runtime-base-ip5a`, review round 1, finding 1, and
   review round 2, finding 63, a repeat of finding 1. Options D and E come
   from the check of finding 1. Option F is option D of the check of
-  finding 63.
+  finding 63. Extended on 2026-12-04 from branch
+  `calummoore/instabox-image-preparation-q24v`, review round 1, finding 1,
+  and its finding check: the image scrub, the cleanup exec after workload
+  code, the seal check in the first scrub step, and the SSH session hooks.
 - **Location:** `crates/sandbox-instabox/src/trusted_runtime/helpers/boundary.py`
   (`verify_workload` and `collect_profile_paths`),
   `crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs` (`command`,
@@ -16,7 +19,14 @@
   `crates/sandbox-instabox/tests/runtime_boundary.rs`
   (`writable_profile_file_or_parent_refuses_even_through_a_symlink`),
   `crates/sandbox-instabox/tests/runtime_boundary/fixture.py` (the `profile`
-  scenarios), and `docs/instabox-runtime.md`, section Workload Boundary.
+  scenarios), `crates/sandbox-instabox/src/backend/image_scrub.rs`
+  (`scrub_and_measure` and `run_helper`),
+  `crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:61-79`
+  (`root_command`), `crates/sandbox-instabox/src/process/cleanup.rs:24-40`
+  (`cleanup_released`), `crates/sandbox-instabox/src/process/reader.rs:150-157`
+  (the `ack` exec), `docs/sandbox-image-contract.md:66-68`, section
+  Preparation Safety, and `docs/instabox-runtime.md`, sections Workload
+  Boundary and Image Preparation.
 - **Reason:** The recommended option adds a refusal and a protocol rule, and
   it needs a live check on InstaBox with credentials.
 
@@ -29,6 +39,9 @@
     bootstrap runs before any caller work.
   - **Login startup:** the files that the controller's `bash -lc` login
     shell reads before each exec command.
+  - **Image scrub:** the trusted cleanup that InstaBox image preparation runs
+    as root on the source before it measures the size. `scrub_and_measure`
+    in `crates/sandbox-instabox/src/backend/image_scrub.rs` runs its steps.
 - **Background:**
   - InstaBox runs every exec as the controller with `bash -lc`. The login
     profile runs first, also for `argv`. InstaBox applies the `envs` and
@@ -76,19 +89,69 @@
     controller to remove the evidence before the check runs.
   - `bash -lc` also reads the file that `BASH_ENV` names, after the profile
     files. A local run of bash 5.2 showed this.
+  - InstaBox runs each exec through an SSH session as the controller, and
+    that session starts `bash -lc`. The InstaBox facts checked from 1 to 3
+    December 2026 show this. So OpenSSH session hooks can run before the
+    login startup. Examples: the controller's `~/.ssh/rc`, here
+    `/data/home/.ssh/rc`, when `PermitUserRC` allows it, and otherwise
+    `/etc/ssh/sshrc`. `~/.ssh/environment` can also set variables, such as
+    `BASH_ENV`, when `PermitUserEnvironment` allows it.
+  - The list of `bootstrap::command` (`bootstrap.rs:29-53`) and the options
+    below name only bash startup files. A live check must show which SSH
+    session hooks InstaBox runs.
+  - The image scrub has the same gap. `scrub_and_measure` runs each scrub
+    step and the measurement as root through `run_helper`. `run_helper`
+    reads the machine first, with `open_runtime` and the wake-on-use policy.
+    It then sends one InstaBox exec for each step, with the command of
+    `image::root_command`
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:61-79`). It
+    runs no boundary helper.
+  - The scrub steps run in this order: the shared scrub, the shared
+    quiescence, the port-token store removal, the port-agent check, the
+    swapfile step, the completed-staging removal, and the measurement of `/`
+    and `/data`.
+  - Each of these execs runs the login startup first. The isolation of
+    `root_command`, which is `sudo -n`, `env -i`, and `python3 -I -S`, takes
+    effect only after that startup. Code that the startup runs has the
+    passwordless sudo of the controller. It can print the acknowledgment of
+    a step, such as `__SANDBOX_IMAGE_SCRUBBED__`, without the step, or it
+    can skip a safety command. Preparation then reports success while
+    sensitive state stays on the source.
+  - `docs/sandbox-image-contract.md:66-68` says: "Provider-owned image
+    verification, scrub, and measurement must not load a user-controlled
+    login profile before executing; such a profile could otherwise skip a
+    safety command or forge its result."
+  - Workload code runs on the source before the scrub, because setup and
+    verification run as the workload. Each phase then ends with more execs.
+    On a normal end, the reader sends the `ack` exec when it reads the
+    success event (`crates/sandbox-instabox/src/process/reader.rs:150-157`),
+    and `cleanup_released` then sends only the `clean` exec
+    (`crates/sandbox-instabox/src/process/cleanup.rs:30-39`). On another
+    end, `cleanup_released` sends `ack` or `terminate`, and then `clean`.
+  - These execs run the login startup after workload code and before any
+    scrub step. So no check inside the machine can prove later that the
+    startup did not change, because changed startup code already ran with
+    sudo.
+  - Review round 1 of the image-preparation branch, on 4 December 2026,
+    recommended option D for the scrub and named D as the wider fix. Its
+    finding check recommended F, as this item does. The check named C as
+    the wider fix, because C also covers SSH and terminal logins.
   - All options keep the requirement that the adapter or the provider gives
     this guarantee, not the image owner. The protocol doc above states it.
   - The fix gets harder later. Each custom or restored image that consumers
     adopt adds to the images that a refusal, such as option A, refuses.
 - **Problem:** The boundary helper checks only the listed files, the entries
-  of `/etc/profile.d`, their parents, and their symlink targets. It misses a
-  file that one of these scripts loads with a shell command, such as
-  `. /workspace/env.sh`. Its check also runs after the login startup of its
-  own exec, so it cannot stop a startup that changed between two calls.
+  of `/etc/profile.d`, their parents, and their symlink targets, so it misses
+  a file that a script loads, such as `. /workspace/env.sh`. Its check runs
+  after the login startup of its own exec, so it cannot stop a startup that
+  changed between two calls. The image scrub runs every step and the
+  measurement through that startup with no boundary helper at all.
 - **Impact if no action:** The workload can write a file that the next
-  login startup loads, and InstaBox then runs it as the controller. The
-  controller has passwordless sudo, so the workload can get root, the
-  port-agent credential, and the trusted state.
+  login startup loads, and InstaBox then runs it as the controller, with
+  passwordless sudo, so the workload can get root, the port-agent
+  credential, and the trusted state. In image preparation, that code can
+  forge the acknowledgment of a scrub step, so preparation reports success
+  while sensitive state stays on the source.
 - **Root question:** How does the adapter keep each file that the login
   startup of an exec reads out of workload write access at the moment that
   this startup runs?
@@ -112,8 +175,11 @@
   - **B.** Install a minimal controller login startup through a trusted image
     preparation path. Bind it to the prepared image, and check it on create
     and restore. Effort: Large.
-    - Cost: each existing custom image needs a separate preparation, and the
-      image preparation of the InstaBox adapter is not built yet.
+    - Cost: each existing custom image needs a separate preparation. The
+      image preparation of the InstaBox adapter exists since 4 December
+      2026, but it has no step that installs a login startup. Each of its
+      steps also runs through the image's own login startup, so the install
+      step could trust only a startup that is already sealed.
   - **C.** Run the controller's login startup in a filesystem view that
     shows no location that the workload can write. Effort: Large.
     - Cost: it needs InstaBox support or a verified namespace design. No
@@ -137,6 +203,8 @@
     - E keeps custom images usable. The user decision of 3 December 2026 on
       a desktop started later made the same kind of choice. It chose a
       runtime disable of the desktop over a refusal of templates with it.
+    - If the live check shows that InstaBox runs SSH session hooks, E must
+      replace them too, for example with absent or empty root-owned files.
     - Cost: it changes the controller environment of SSH and terminal
       sessions, and it can stop InstaBox features that a startup script
       gives. It needs a live check that exec still works.
@@ -144,7 +212,7 @@
     - The InstaBox root step `boundary.py`
       (`crates/sandbox-instabox/src/trusted_runtime/helpers/boundary.py`)
       does this work. `bootstrap::command`
-      (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:18-67`)
+      (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:19-69`)
       runs it as root after the shared bootstrap. The shared `bootstrap.py`
       also runs on Boat, so the work does not go there.
     - When the InstaBox state root `/data/.sandbox-instabox`
@@ -158,6 +226,13 @@
       the seal does not hold. It does not repair them, because the startup
       of that exec already ran. The desktop rule refuses a running desktop
       and does not stop it, for the same reason.
+    - The first image scrub step must also check the seal, because
+      `run_helper` in `crates/sandbox-instabox/src/backend/image_scrub.rs`
+      runs no boundary helper before a scrub step.
+    - Today the first step is the shared `image::SCRUB`, which Boat also
+      runs. So the seal check must be an InstaBox-only step before it, for
+      example a new entry in the InstaBox extension `EXTENSION`
+      (`crates/sandbox-instabox/src/backend/image_scrub.rs:27-30`).
     - The seal can also follow A, when the user prefers to keep the image's
       startup.
     - Cost: the costs of E. Tools that replace a sealed file fail. A
@@ -188,6 +263,17 @@
     them after the login profile, so they cannot change the startup.
   - A sudo rule that permits only the adapter's commands. Workload code
     would still run as the controller, which owns the port-agent credential.
+    In the image scrub, startup code can also print the acknowledgment of a
+    step with no sudo at all.
+  - A trusted preparation service in the source image that takes requests
+    over a private channel and runs apart from provider logins. It fails the
+    goal unless every adapter command goes through it. Then it is a resident
+    root service, which two user decisions rejected. The decision of
+    1 December 2026 moved the trusted helpers into a shared crate instead of
+    a resident root service. The decision of 3 December 2026 runs terminals
+    through exec instead of a resident agent.
+  - Hold back image preparation on InstaBox until a fix lands. It fails the
+    goal, because it gives no safe preparation.
   - Private workload storage alone, for example `/workspace` at mode `0700`.
     It fails the goal, because a profile can still load workload files from
     `/tmp`, `/var/tmp`, and `/dev/shm`. Option C holds the complete form.
@@ -219,20 +305,55 @@
     the same real-account fixture. Its fix changes `vnc_running`, and this
     fix changes `verify_workload` or adds a seal step, so the changes do not
     conflict. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-removes-export-chunks-before-download.md`
+    and `plans/follow-ups/image-scrub-removes-unacknowledged-write-staging.md`:
+    the same InstaBox scrub path, `scrub_and_measure` in
+    `crates/sandbox-instabox/src/backend/image_scrub.rs`. Its staging step
+    runs through the login startup of this item. Option F here adds a seal
+    check to the first scrub step, and those items change what the staging
+    step removes. Whichever fix lands second keeps the rule of the other.
+    Neither item waits for the other.
   - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: the same
     command and the same test. `bootstrap::command` starts the boundary
     helper through `image::root_command`
-    (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:27-51`), and
+    (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:29-53`), and
     option D of that item changes the launch form of that command. `check`
     in `crates/sandbox-instabox/tests/runtime_boundary.rs` keeps its own
     launch form, which option C of that item can move to the product
     builder. This item changes the list of login files in that command and
-    the `profile` scenarios of that test. Whichever change lands second
-    keeps the other. Neither item waits for the other.
+    the `profile` scenarios of that test. This item also cites
+    `image::root_command` as evidence that the isolated Python of each image
+    scrub step starts after login startup. The launcher item tests the
+    launcher text. Whichever change lands second keeps the other. Neither
+    item waits for the other.
+  - `plans/follow-ups/instabox-swapfile-scrub-zeroes-swap-header.md`: the
+    same scrub path. The swapfile step runs through the login startup of
+    this item, as every scrub step does. A fix here changes how the step
+    starts, and a fix there changes what the step writes. The changes do not
+    conflict, and neither item waits for the other.
+  - `plans/follow-ups/instabox-image-scrub-races-port-publish.md`: the same
+    scrub path. The port-token step, which **Background** here lists, runs
+    through the login startup of this item. A fix here changes how the step
+    starts, and a fix there changes what the step locks. The changes do not
+    conflict, and neither item waits for the other.
+  - `plans/follow-ups/instabox-attempt-cleanup-owner-and-reclaim.md`: a
+    weaker link, the same file, `crates/sandbox-instabox/src/process/cleanup.rs`.
+    This item cites its cleanup execs only as evidence that the login
+    startup runs after workload code. That item changes who owns the
+    cleanup. The changes do not conflict, and neither item waits for the
+    other.
   - `plans/follow-ups/instabox-port-ingress-desktop-rule-scope.md`: the same
     helper. Its option E moves the desktop steps of `verify` into their own
     root entry, and this fix changes `verify_workload` or adds a seal step,
     so the changes do not conflict. Neither item waits for the other.
+  - `plans/follow-ups/image-source-accepts-calls-until-capture.md`: the same
+    scrub path and a second route. Its options B and D check inside the
+    machine, after the login startup of each exec, so they are only as strong
+    as the fix here. Its option C does not wait for this item.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: the seal
+    check of option F here is an InstaBox-only step before the shared steps,
+    which the shared runner of option C there must allow. Neither item waits
+    for the other.
 - **Recommendation:** F. The first recommendation was A. F closes both the
   files that startup loads and a change between two calls. It is the only
   option that does so without a provider change or a namespace design, and

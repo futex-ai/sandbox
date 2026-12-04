@@ -141,6 +141,11 @@
     of cause, real time that decides a test result. That item covers the
     real-UID recorder fixture, not this harness, so the fixes stay separate.
     Neither item waits for the other.
+  - `plans/follow-ups/instabox-tls-tests-read-wall-time.md`: the same cause in
+    the InstaBox TLS fixture. Its option C makes virtual time the default
+    there with a clock keeper like `FixedClockTransport`. The fixes stay
+    separate, because the two adapters have separate test fixtures. Neither
+    item waits for the other.
 - **Recommendation:** C. It removes wall time from the whole terminal
   harness, so the class cannot recur. The constructor and the clock keeper
   that it needs already exist.

@@ -1,8 +1,7 @@
 # InstaBox Runtime Contract
 
 Status: These parts are not built yet:
-[image preparation](../plans/instabox-adapter.md#milestone-11-image-preparation),
-[screens](../plans/instabox-adapter.md#milestone-13-screens),
+[screens](../plans/instabox-adapter.md#milestone-13-screens)
 and [the result of a failed resume operation for a call that joins another call's resume](../plans/follow-ups/instabox-joined-resume-loses-retry-timing.md).
 
 These requirements apply to InstaBox suspend and resume, processes, files,
@@ -241,15 +240,32 @@ machine hosts at most 16 ports. See [ports](https://instabox.sh/docs/access/port
 ## Image Preparation
 
 Preparation requires a platform owner and validates every staged file and
-command before provider access. Setup and verification run as the workload in
-non-login shells. The scrub runs every shared scrub step and stops the
-processes with the configured image process names. It removes every
-port-token record, so a prepared image holds no private-port token. The scrub
-fails when the workload can read the port-agent credential.
+command before provider access. Image sources are `IdleAutoPause` machines.
+The first provider request reads the source. A browser-session source fails
+first, with the same typed error that snapshot capture gives,
+`RuntimeConsumerRequired`, whatever its lifetime. Another source whose labels
+do not give the `IdleAutoPause` lifetime fails with a state conflict and the
+`Failed` state. Preparation sends no runtime request to a refused source.
+Setup and verification run as the workload in non-login shells.
 
-The scrub zeroes `/data/swapfile`, because a snapshot carries that file and it
-can hold paged-out secrets. Preparation fails when the scrub cannot zero the
-swapfile. The size measurement runs as root and never returns a partial total.
+The scrub runs every shared scrub step and stops the processes with the
+configured image process names. It stops every workload process before the
+measurement, because a live InstaBox snapshot does not pause the source and a
+later write can land in the snapshot. It removes every port-token record, so a
+prepared image holds no private-port token. The scrub fails when the workload
+can read or owns the port-agent credential. It removes only completed adapter
+staging.
+
+The scrub zeroes every byte of `/data/swapfile`, because a snapshot carries
+that file and it can hold paged-out secrets. When the file is active swap, the
+scrub turns it off before it zeroes the file, so that no later page-out writes
+memory into it. Preparation fails when the file stays active swap or when the
+scrub cannot zero it. A missing swapfile passes only when it is not active
+swap.
+
+The size measurement runs as root and never returns a partial total. It
+measures the root filesystem and `/data`, because a snapshot carries both. When
+`/data` is on the root filesystem, the measurement does not count it twice.
 
 ## Screens
 

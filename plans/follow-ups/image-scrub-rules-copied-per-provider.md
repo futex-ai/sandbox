@@ -211,6 +211,22 @@
     lets E2B run a shared asset, and both fixes make
     `crates/sandbox-runtime-assets/README.md:13-14` false. Update that text
     once if both land. Neither item waits for the other.
+  - `plans/follow-ups/boat-image-size-counts-bind-mounts-twice.md`: the same
+    E2B file, `image_realization.rs`, and the same cause. E2B keeps its own
+    copy of a rule that the shared helpers hold for Boat. In that item, the
+    rule is the size measurement. Its option D changes `SIZE_COMMAND` at
+    `:71-74`, and option B here replaces the rule lines at `:63-69`. The
+    changes do not conflict, and neither item waits for the other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: the same
+    kind of cause, image scrub logic copied per provider. Its option C puts
+    one step runner for Boat and InstaBox in `sandbox-runtime-assets`, where
+    option B here puts the shared file rules. Neither item waits for the
+    other.
+  - `plans/follow-ups/image-cache-refusal-test-accepts-late-failure.md`: a
+    weaker link, the same function, `image_clean_workload`. That function
+    runs the cache cleanup after the file rules that option B here moves into
+    a shared asset, and option B there keeps the cache cleanup from running
+    as a root entry of the image loader. Neither item waits for the other.
 - **Recommendation:** B. It removes the second copy and gives both providers
   one tested rule.
 - **Action:** fix after merge, apply B, because it changes the E2B scrub and

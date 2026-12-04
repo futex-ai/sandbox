@@ -180,6 +180,13 @@
     Option E there moves those results into one InstaBox function for every
     exec call site. If E lands first, copy that function. Neither item waits
     for the other.
+  - `plans/follow-ups/image-scrub-removes-unacknowledged-write-staging.md`:
+    a weaker link, the same writer step of the Boat write (`write.rs:77-118`)
+    and the same InstaBox function, `replace`. Both items report a false
+    `FileWriteUnconfirmed`. There an image scrub removes the bundle of a
+    committed write, and its option C adds a second reconcile call after the
+    writer. The changes do not conflict, and neither item waits for the
+    other.
 - **Recommendation:** B. It keeps the proof where Boat gives it, so the write
   result no longer depends on a cleanup call that the same refusal blocks,
   and it serves every Boat helper caller.

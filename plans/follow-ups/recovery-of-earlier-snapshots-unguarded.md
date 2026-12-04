@@ -205,6 +205,11 @@
     file, `crates/sandbox-boat/tests/boat_control/snapshot_recovery_tests.rs`,
     where that item adds a case and B and C change `:60` and `:158`. The
     changes do not conflict.
+  - `plans/follow-ups/image-probe-needs-unrelated-capabilities.md`: a weaker
+    link, the same file, `crates/sandbox-interface/src/conformance_image.rs`.
+    Its option A exports the image probe, with the earlier inventory read at
+    `:87-90` that this item cites, unchanged. Neither item waits for the
+    other.
 - **Recommendation:** C. One constructor for every create and recovery
   result stops the case for every adapter, also one without a snapshot
   probe, and it answers both halves of the root question. Its cost is a

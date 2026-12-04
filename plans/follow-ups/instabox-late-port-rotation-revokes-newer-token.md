@@ -238,6 +238,16 @@
     same fakes. Options D and E here change the token helper and both fakes
     of the token store, and option C there makes the change in the TLS fake
     smaller. Neither item waits for the other.
+  - `plans/follow-ups/instabox-port-token-store-name-defined-twice.md`: the
+    same helper and both fakes of the token store. Options D and E here
+    change `port_tokens.py` and both fakes, and option A there changes the
+    helper signature and both fakes. Whichever change lands second keeps the
+    other. Neither item waits for the other.
+  - `plans/follow-ups/instabox-image-scrub-races-port-publish.md`: the same
+    lease. Option D here holds a lease past 30 seconds, but the scrub wait of
+    option A there assumes a lease of at most 30 seconds. Whichever change
+    lands second makes the scrub wait cover the hold, within the scrub
+    budget. Neither item waits for the other.
 - **Recommendation:** D. When the one-time live probe shows that InstaBox
   replays a repeated `Idempotency-Key` on `publishPort`, E replaces D,
   because E keeps the 30-second lease and needs no hold. Every hold of D

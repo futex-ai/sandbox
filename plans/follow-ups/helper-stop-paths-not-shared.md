@@ -170,6 +170,11 @@
   - `plans/follow-ups/e2b-scrub-pkill-matches-own-shell.md`: a weaker link.
     Its option C can reuse the descriptor stop of `image_processes.py`, a
     path that E keeps. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-removes-unacknowledged-write-staging.md`:
+    a weaker link, the same `finally` block of `supervise` in `process.py`.
+    Its option D can change when a process attempt publishes `finished`, and
+    this item changes the group stop in the same block. Whichever item lands
+    second keeps the change of the other. Neither item waits for the other.
 - **Recommendation:** E. It removes every numeric group signal from the
   shared helpers with one routine that the orphan path already uses.
 - **Action:** fix after merge, apply E, because E changes the terminal stop

@@ -14,7 +14,7 @@
   (`publish_or_rotate` and `publish`), the fake publish route
   `crates/sandbox-instabox/tests/instabox_control/support/port_routes.rs:71-113`,
   the publish body in the port-ingress bullet of
-  `crates/sandbox-instabox/README.md:170-172`, and the `PublishPortRequest`
+  `crates/sandbox-instabox/README.md:196-198`, and the `PublishPortRequest`
   schema of the InstaBox OpenAPI document
   (`https://instabox.sh/docs/api-reference/openapi.yaml`).
 - **Reason:** Option A needs a change to the InstaBox API and a request to

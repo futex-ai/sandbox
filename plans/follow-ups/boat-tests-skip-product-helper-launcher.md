@@ -19,7 +19,7 @@
   `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:207`,
   `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_detached_tests.rs:51`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:61`,
-  `crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:24-51`,
+  `crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:26-53`,
   `crates/sandbox-instabox/tests/runtime_boundary.rs:8-33`,
   `crates/sandbox-instabox/tests/runtime_boundary/fixture.py:128-131`.
 - **Reason:** The review that found these problems covered the terminal
@@ -35,7 +35,7 @@
     - `crates/sandbox-boat/src/trusted_runtime/attempt.rs` calls those
       builders with Boat's layout.
     - `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:126-239` and
-      `crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:24-25` call
+      `crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:26-27` call
       them with the InstaBox layout on every attempt.
     - Only InstaBox calls `command::terminal_launch_detached`
       (`Attempt::prepare_terminal_launch` in
@@ -150,7 +150,7 @@
       (`image_scrub_tests.rs:84-88`, `_tests_/image_scrub_tests.rs:185-190`).
     - The InstaBox bootstrap uses it on every attempt to start the boundary
       helper, `boundary_entry` of `boundary.py`
-      (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:27-51`). The
+      (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:29-53`). The
       InstaBox fake finds the bootstrap by the text ` boundary_entry `
       (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:80-83`),
       and `runtime_process_tests.rs:157-162` checks parts of that command.
@@ -162,7 +162,7 @@
       `boundary.py`, and plain arguments.
     - The fixture then runs the helper with `/usr/bin/python3 -I -S -c`, the
       plain source, and a plain argument list in the order of
-      `bootstrap.rs:30-50`
+      `bootstrap.rs:32-52`
       (`crates/sandbox-instabox/tests/runtime_boundary/fixture.py:128-131`).
     - The product starts the same helper through `image::root_command`, with
       the image loader, a base64 source, and base64 arguments.
@@ -255,10 +255,10 @@
       `crates/sandbox-runtime-assets/tests/trusted_runtime/`. It covers the
       third launcher copy only if it also builds the command of `check` in
       `crates/sandbox-instabox/tests/runtime_boundary.rs` with
-      `image::root_command`, as `bootstrap.rs:27-51` does. The test then
+      `image::root_command`, as `bootstrap.rs:29-53` does. The test then
       must know the scenario paths before it builds the command, but
       `fixture.py` creates them today. The argument order still copies
-      `bootstrap.rs:30-50`, because `bootstrap::command` is private to its
+      `bootstrap.rs:32-52`, because `bootstrap::command` is private to its
       crate.
   - **D.** Use one product launcher builder for `command.rs` and
     `image.rs`, and test it once with the test of B. Effort: Medium.
@@ -277,7 +277,7 @@
       move to the shared builder.
     - Cost: the InstaBox bootstrap command changes shape too, because it
       starts the boundary helper through `image::root_command` on every
-      attempt (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:27-51`).
+      attempt (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:29-53`).
       The InstaBox fake finds that command by the text ` boundary_entry `
       (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:80-83`),
       and `runtime_process_tests.rs:157-162` checks parts of it. Both must
@@ -346,12 +346,15 @@
   - `plans/follow-ups/instabox-login-startup-files-unverified.md`: the same
     command and the same test. That item changes the list of login files
     that `bootstrap::command` passes to the boundary helper
-    (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:27-51`), and
+    (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:29-53`), and
     the `profile` scenarios of
     `crates/sandbox-instabox/tests/runtime_boundary.rs` and its fixture.
     Option D here changes the launch form of that command, and option C here
-    can move `check` of that test to the product builder. Whichever change
-    lands second keeps the other. Neither item waits for the other.
+    can move `check` of that test to the product builder. The login startup
+    item also cites the launcher `image::root_command` as evidence that the
+    isolated Python of each image scrub step starts after InstaBox login
+    startup. Whichever change lands second keeps the other. Neither item
+    waits for the other.
   - `plans/follow-ups/boat-restored-cleanup-drive-exit-untested.md`: a
     weaker link, the same test file. Its option A adds a restored-cleanup
     case, which
@@ -364,6 +367,15 @@
     product code that misses product changes, there the rules of the
     port-token helper. The items share no code. Neither item waits for the
     other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: a weaker
+    link, the same Boat scrub tests. Option D here moves their command text
+    checks to the shared builder, and option C there changes the same tests
+    for the shared runner. Neither item waits for the other.
+  - `plans/follow-ups/image-cache-refusal-test-accepts-late-failure.md`: a
+    weaker link, the same image loader. Its option B adds an entry rule to
+    `image_loader.py`, and option D here may change the loader for one shared
+    launcher builder. Whichever change lands second keeps the rule of the
+    other. Neither item waits for the other.
 - **Recommendation:** D. It removes the duplicate launcher and proves the
   product command once, for every trusted helper.
 - **Action:** fix after merge, apply D, because the problem is in launcher

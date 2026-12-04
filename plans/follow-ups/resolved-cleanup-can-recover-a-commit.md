@@ -14,7 +14,7 @@
   `crates/sandbox-instabox/src/files/write.rs` (`resolved_cleanup` and its
   callers), `crates/sandbox-boat/src/files/write.rs:62-118`,
   `crates/sandbox-e2b/src/process/regular_file_write.rs:71-75` and `:87-94`,
-  `crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:164`,
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:185`,
   and `docs/sandbox-file-safety.md:9-10` and `:21-28`.
 - **Reason:** The defect needs a proven pre-commit failure on a destination
   that already holds the exact requested bytes, and the fix changes the
@@ -33,7 +33,7 @@
     writer, or a writer exit that proves that no writer can commit.
   - **Real-account test:** a test that runs the trusted helpers through
     `sudo` with real Linux controller and workload accounts
-    (`crates/sandbox-runtime-assets/README.md:264` and `root_python` in
+    (`crates/sandbox-runtime-assets/README.md:230-234` and `root_python` in
     `crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:196-206`).
 - **Background:**
   - `docs/sandbox-file-safety.md:21-23` says that "definitive pre-commit
@@ -72,7 +72,7 @@
     side effect after a failed write, not wrong content or lost data.
   - The real-account test
     `image_staging_keeps_a_write_with_a_late_sync_failure_until_reconciled`
-    (`image_storage_tests.rs:164`) sends `reconcile-resolved` after an
+    (`image_storage_tests.rs:185`) sends `reconcile-resolved` after an
     uncertain writer exit 49 and expects 51. No adapter sends that pair: both
     send `reconcile` after exit 49.
   - Review round 1 of the same branch built `resolved_cleanup` with the rule

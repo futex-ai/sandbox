@@ -273,7 +273,11 @@
       poll: three Boat requests and the chunk downloads come before the
       cutoff, not seven.
     - The read form reports its state through `terminal_report_state` in
-      `terminal_identity.py`, so reads keep the capture outcome.
+      `terminal_identity.py`. Reuse `terminal_record::decode`
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/terminal_record.rs:67-106`)
+      so that reads and inspection share identity resolution, as the
+      contract requires (`docs/sandbox-terminal-screen-contract.md:62-63`).
+      Reads then keep the capture outcome.
     - The `finished` marker:
       - Today the transcript export runs the generic `read` action
         (`transcript.rs:47`). `dispatch()` writes the marker in one
@@ -297,8 +301,8 @@
         covers that race for the `read` action. The tests
         `image_staging_cleanup_removes_completed_file_reads_without_clean`
         and `image_staging_cleanup_removes_completed_file_write_without_clean`
-        (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:119-143`,
-        `:145-161`) cover the removal of completed reads and writes.
+        (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:140-164`,
+        `:166-182`) cover the removal of completed reads and writes.
       - The read form publishes no marker. So under C, a scrub cannot remove
         the chunks before the download. But the image staging step also never
         removes the chunks that the adapter failed to clean. When the `clean`
@@ -389,6 +393,13 @@
     read form of option C here also exits 49 on a lock timeout. Whichever
     change lands second maps the new lock-timeout code in the Boat read-form
     path. Neither item waits for the other.
+  - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same
+    storage lock. Restored cleanup holds it while it runs the drive steps, so
+    a concurrent read can wait more than 2 seconds. That item changes the
+    drive steps. Neither item waits for the other.
+  - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`: the
+    terminal lock-timeout item adds a cause of `BackendUnavailable` that
+    the shared doc comment needs to name.
   - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same code,
     and a weaker link, the same Boat terminal attempt cleanup. That item
     copies the cleanup guard of the transcript export (`transcript.rs:32`)

@@ -54,12 +54,21 @@ impl Fixture {
                         connections.spawn(async move {
                             let Ok(mut stream) = acceptor.accept(socket).await else { return; };
                             let Ok(Some(request)) = wire::read(&mut stream).await else { return; };
-                            let reply = {
+                            let (reply, hold) = {
                                 let mut state = state.lock().unwrap();
                                 let reply = routes::handle(&mut state, &request);
                                 state.requests.push(request);
-                                reply
+                                let hold = if matches!(&reply.body, wire::Body::Streaming { .. }) {
+                                    state.runtime.stream_headers_hold.take()
+                                } else {
+                                    None
+                                };
+                                (reply, hold)
                             };
+                            if let Some(hold) = hold {
+                                hold.received.notify_one();
+                                hold.resume.notified().await;
+                            }
                             let _ = wire::write(&mut stream, reply).await;
                         });
                     }

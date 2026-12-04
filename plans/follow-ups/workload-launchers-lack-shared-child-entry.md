@@ -117,6 +117,11 @@
     link. That item gives the helpers one directory API for root paths, and B
     changes how a child enters the caller's directory. The changes do not
     conflict.
+  - `plans/follow-ups/image-source-accepts-calls-until-capture.md`: a weaker
+    link, the same function, `supervise`. Option B here moves the child start
+    into one shared entry, and options B and D there add a check before the
+    child starts. Whichever change lands second keeps the check of the other.
+    Neither item waits for the other.
 - **Recommendation:** B. It keeps the order in one function that both
   launchers call, at the cost of a small change in three helper files.
 - **Action:** fix after merge, apply B, because B changes the terminal

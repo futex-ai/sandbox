@@ -71,7 +71,7 @@
   - The hook sets the pipe size with `fcntl.F_SETPIPE_SZ`
     (`terminal_recorder_faults.py:68`), a Python 3.10 constant. The real-UID
     tests run their fixtures with the host `/usr/bin/python3`.
-    `crates/sandbox-runtime-assets/README.md:224` sets Python 3.10 as their
+    `crates/sandbox-runtime-assets/README.md:234` sets Python 3.10 as their
     minimum, so a new hook must keep to Python 3.10. CI runs the gate on
     `ubuntu-22.04`, whose `/usr/bin/python3` is 3.10, so the gate fails a hook
     that needs a newer Python.
@@ -220,6 +220,10 @@
     of cause, real time that decides a test result. That item covers the
     fake-server terminal harness, and this item covers the real-UID fixture,
     so the fixes stay separate. Neither item waits for the other.
+  - `plans/follow-ups/instabox-tls-tests-read-wall-time.md`: a weaker link,
+    the same kind of cause, real time that decides a test result. That item
+    covers the InstaBox TLS fixture, so the fixes stay separate. Neither item
+    waits for the other.
 - **Recommendation:** A. It follows the fake-clock rule, and it builds the
   controls once for both cases. Take the close case of C only if the clock of
   A cannot be built.

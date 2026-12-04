@@ -63,7 +63,7 @@
     starts: the HTTPS hop through the InstaBox API to the machine, the
     controller's login shell, which `bash -lc` runs before every exec, and
     the start of `sudo` and Python. The local timeout ends the call at the
-    same time as the exec timeout, and `docs/instabox-runtime.md:118-119`
+    same time as the exec timeout, and `docs/instabox-runtime.md:117-118`
     says that InstaBox kills a command when its stream closes.
   - E2B runs the same reconciler with a limit of 30 seconds
     (`CLEANUP_TIMEOUT`,
@@ -96,7 +96,7 @@
     `:73`). A non-streaming exec asks InstaBox for keepalive bytes while it
     waits (the header `X-Instabox-Exec-Keepalive`,
     `crates/sandbox-instabox/src/transport/runtime.rs:185`, and
-    `crates/sandbox-instabox/README.md:260-261`). So an InstaBox reconcile
+    `crates/sandbox-instabox/README.md:284-285`). So an InstaBox reconcile
     limit above 35 seconds depends on those keepalive bytes.
   - The fix got harder. InstaBox copied the limit on 3 December 2026, which
     raised option B from Small to Medium.
@@ -146,7 +146,7 @@
     - The measurement needs a live Boat sandbox and a live InstaBox
       machine, so it needs the credentials `BOAT_API_KEY`
       (`crates/sandbox-boat/README.md:360-362`) and `INSTABOX_API_KEY`
-      (`crates/sandbox-instabox/README.md:395-397`), and it can cost money.
+      (`crates/sandbox-instabox/README.md:437-439`), and it can cost money.
       A live test for it needs the `live-boat` or `live-instabox` feature
       and `#[ignore]`, so that default tests and `cargo xtask check` never
       run it. A one-time manual run is enough to choose the value.
@@ -235,6 +235,11 @@
     cleans up a temporary attempt after each port-ingress call under that
     limit. Each option here keeps 2 seconds for `clean`, so the changes do
     not conflict.
+  - `plans/follow-ups/instabox-quiet-stream-needs-provider-keepalive.md`: the
+    same dependency for the other exec form. A quiet streamed exec lives past
+    the 35-second stall limit only through provider pings, as an InstaBox
+    reconcile limit above 35 seconds lives only through keepalive bytes here.
+    Neither item waits for the other.
 - **Recommendation:** B. It gives the largest allowed write enough time on
   all three adapters, and one value keeps them in step.
 - **Action:** fix after merge, apply B, because the case needs a writer with

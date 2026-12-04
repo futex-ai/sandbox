@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use sandbox_interface::{
     BackendCreateSnapshotRequest, BackendInspectSnapshotRequest, BackendSnapshot,
     BackendSnapshotCreateOutcome, BackendSnapshotInventory, BackendSnapshotRecovery, Error,
-    ProviderRef, ResourceKind, Result, SandboxConsumer, SandboxSnapshots, SnapshotState,
+    ProviderRef, ResourceKind, Result, SandboxSnapshots, SnapshotState,
 };
 
 use crate::{
@@ -46,17 +46,7 @@ impl SandboxSnapshots for InstaboxSandboxBackend {
             return Err(reconciliation());
         }
         let machine = self.read_machine(source).await?;
-        if machine
-            .metadata
-            .get(identity::CONSUMER)
-            .and_then(|value| SandboxConsumer::from_metadata(value))
-            == Some(SandboxConsumer::Browser)
-        {
-            return Err(Error::RuntimeConsumerRequired {
-                resource: ResourceKind::Snapshot,
-                consumer: SandboxConsumer::Browser,
-            });
-        }
+        identity::require_snapshot_consumer(&machine.metadata)?;
         match self
             .control
             .save_snapshot(source, name, request.operation_id)

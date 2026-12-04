@@ -6,7 +6,10 @@ use sandbox_runtime_assets::trusted_runtime::staged::digest;
 use serde_json::Value;
 use tokio::sync::Notify;
 
-use super::{file_state::FileState, port_routes::PortState, terminal_routes::Terminals};
+use super::{
+    file_state::FileState, image_routes::ImageState, port_routes::PortState,
+    terminal_routes::Terminals, wire::ReplyHold,
+};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum Fault {
@@ -50,6 +53,8 @@ pub(crate) struct RuntimeState {
     pub(crate) manifests: Vec<Value>,
     pub(crate) actions: Vec<&'static str>,
     pub(crate) files: FileState,
+    /// Configured image helper and workload phase replies.
+    pub(crate) image: ImageState,
     pub(crate) ports: PortState,
     pub(crate) terminals: Terminals,
     pub(crate) offsets: Vec<u64>,
@@ -59,6 +64,8 @@ pub(crate) struct RuntimeState {
     pub(crate) exited: bool,
     pub(crate) boundary_exit: i32,
     pub(crate) fault: Fault,
+    /// Holds the next streaming reply before the server writes its headers.
+    pub(crate) stream_headers_hold: Option<ReplyHold>,
     pub(crate) opened: Arc<Notify>,
     pub(crate) ended: Arc<Notify>,
     pub(crate) terminated: Arc<Notify>,
@@ -73,6 +80,7 @@ impl Default for RuntimeState {
             manifests: Vec::new(),
             actions: Vec::new(),
             files: FileState::default(),
+            image: ImageState::default(),
             ports: PortState::default(),
             terminals: Terminals::default(),
             offsets: Vec::new(),
@@ -82,6 +90,7 @@ impl Default for RuntimeState {
             exited: true,
             boundary_exit: 0,
             fault: Fault::None,
+            stream_headers_hold: None,
             opened: Arc::new(Notify::new()),
             ended: Arc::new(Notify::new()),
             terminated: Arc::new(Notify::new()),

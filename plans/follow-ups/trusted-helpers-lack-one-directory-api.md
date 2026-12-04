@@ -221,6 +221,11 @@
   - `plans/follow-ups/workload-launchers-lack-shared-child-entry.md`: a weaker
     link. It changes how a workload child enters the caller's directory. The
     changes do not conflict.
+  - `plans/follow-ups/image-cache-refusal-test-accepts-late-failure.md`: a
+    weaker link, the same helpers. The cache cleanup, `image_cache_cleanup`,
+    walks with `image_directory`, which option C here moves onto one
+    directory API. Option B there keeps that cleanup from running as a root
+    entry of the image loader. Neither item waits for the other.
 - **Recommendation:** C. It makes one checked walk the only way that a helper
   creates, opens, or removes a directory, before the InstaBox adapter adds
   callers.
