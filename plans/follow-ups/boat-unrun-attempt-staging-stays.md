@@ -349,6 +349,11 @@
     (`crates/sandbox-boat/src/transport/runtime.rs:66-71`). Option A here
     adds typed start refusals to its status mapping, and that item changes
     the client of the runtime requests. The changes do not conflict.
+  - `plans/follow-ups/instabox-workload-confinement-wider-fix.md`: the same
+    stop of an orphaned process attempt. The reclaim of option D here stops
+    a matching child through `terminate_group`, and option A there gives
+    that stop a process scope, so it also reaches processes that left the
+    group. Neither item waits for the other.
 - **Recommendation:** D. It covers every attempt kind that a stop can
   strand, not only detached starts.
 - **Action:** fix after merge, apply D, because the case is rare and the

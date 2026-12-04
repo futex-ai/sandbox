@@ -1,6 +1,6 @@
 # Doc and code differ on refused VNC listeners
 
-- **Severity:** High. **Effort:** Small. **Confidence:** Medium. **Harder later:** No.
+- **Severity:** High. **Effort:** Small. **Confidence:** Medium. **Harder later:** Yes.
 - **Kind:** Needs decision.
 - **Category:** Security.
 - **Added:** 2026-12-03, from branch
@@ -9,7 +9,8 @@
   same round found the gap between the doc and the code.
 - **Location:** `crates/sandbox-instabox/src/trusted_runtime/helpers/boundary.py`
   (`vnc_running` and `boundary_entry`), `docs/instabox-runtime.md`, section
-  Built-In Desktop, the bootstrap bullet of
+  Built-In Desktop, `docs/instabox-terminals-images-and-screens.md`, section
+  Screens, the bootstrap bullet of
   `crates/sandbox-instabox/README.md`, which names "loopback port 5901",
   `crates/sandbox-instabox/tests/runtime_boundary.rs:41-60` (the listener
   tests), and `crates/sandbox-instabox/tests/runtime_boundary/fixture.py:79-84`
@@ -66,13 +67,22 @@
   - The workload shares the network namespace of the controller. So it can
     connect to a listener on any address of the machine, not only on
     loopback.
-  - Two requirements of `docs/instabox-runtime.md` touch these ports. Port
-    ingress is built, and it refuses ports 5901 and 6768 with `InvalidPort`
-    before any provider request, because InstaBox reserves them. Screens are
-    not built yet, as the status line of that doc says. The screen helper
-    runs as the workload, and an orchestrator call of 3 December 2026 says
-    that the screen template must not use display `:1`. So a later screen
-    helper can run its own VNC server on another display.
+  - Two requirements touch these ports. Port ingress is built. The section
+    Port Ingress of `docs/instabox-runtime.md` refuses ports 5901 and 6768
+    with `InvalidPort` before any provider request, because InstaBox
+    reserves them. Screens are built too. The section Screens of
+    `docs/instabox-terminals-images-and-screens.md` says that the screen
+    helper runs as the workload and that a screen template must not use
+    display `:1`, as an orchestrator call of 3 December 2026 says. It also
+    says that the runtime refusal of the section Built-In Desktop applies to
+    the servers of a screen template too. So the answer to this item also
+    decides which VNC servers a screen template can run, for example on
+    display `:2`.
+  - The fix gets harder later. Screen templates can now run their own VNC
+    servers. A template that runs one as root or as the login user on a
+    port from 5900 to 5999, for example 5902, passes the check today. C or
+    D can then refuse every runtime call on that template. So each such
+    template that users adopt before the fix adds work to it.
   - No live InstaBox test exists yet. `crates/sandbox-instabox/Cargo.toml`
     declares only the empty `live-instabox` feature. A live test needs that
     feature, `#[ignore]`, and the `INSTABOX_API_KEY` credential.
@@ -96,13 +106,18 @@
     an active `tigervncserver@` unit, or a listener on port 5901 on a
     loopback or wildcard address. Change the section Built-In Desktop and
     the README bullet to that rule. Effort: Small.
+    - The Screens section of `docs/instabox-terminals-images-and-screens.md`
+      does not change, because it links the section Built-In Desktop and
+      does not restate its rule.
     - Cost: it narrows the words of the user decision of 1 December 2026. A
       VNC server on another port, or on a non-loopback address, stays
       reachable.
   - **B.** Refuse every listener on port 5901, whatever its address. Change
-    the doc and the README to "listens on any address of the machine".
-    Change the expected result of the `192.0.2.1` row to a refusal. Effort:
-    Small.
+    the section Built-In Desktop and the README bullet to "listens on any
+    address of the machine". Change the expected result of the `192.0.2.1`
+    row to a refusal. Effort: Small.
+    - The Screens section does not change, as in A. Port ingress already
+      refuses port 5901, so no bridge of a screen template uses it.
     - Cost: a VNC server on another port still passes.
     - Risk: an InstaBox service on port 5901 at a non-loopback address would
       make the check refuse every runtime call.
@@ -110,9 +125,13 @@
     address when root or the login user owns it. Effort: Small.
     - Take the owner from the UID field of each row. Make the fixture write
       full kernel rows with that field.
-    - A VNC server of the workload, such as a later screen helper on display
-      `:2`, then does not block runtime calls.
-    - Change the doc and the README to that rule.
+    - A VNC server of the workload, such as one that a screen helper starts
+      on display `:2`, then does not block runtime calls.
+    - Change the section Built-In Desktop and the README bullet to that
+      rule.
+    - Add one sentence to the Screens section of
+      `docs/instabox-terminals-images-and-screens.md`: a VNC server that the
+      screen helper starts as the workload does not block runtime calls.
     - Cost: a listener on a non-loopback address still passes.
     - Risk: a root-owned InstaBox service on such a port would make the check
       refuse every runtime call.
@@ -122,7 +141,8 @@
     - Take the owner from the UID field, and make the fixture write full
       kernel rows. Change the expected result of the `192.0.2.1` row, and add
       rows for another port, another owner, and a workload-owned listener.
-    - Change the doc and the README to that rule.
+    - Change the section Built-In Desktop and the README bullet to that
+      rule, and add the sentence of C to the Screens section.
     - Risk: a root-owned InstaBox service on such a port, on any address,
       would make the check refuse every runtime call.
   - Before B, C, or D lands, a live run should show whether such a service
@@ -173,6 +193,13 @@
     moves the desktop steps, `vnc_running` included, into their own root
     entry. Make the doc changes of the two items together. Neither item waits
     for the other.
+  - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: the same
+    test files, `crates/sandbox-instabox/tests/runtime_boundary.rs` and its
+    `fixture.py`. Its option C can move `check` (`runtime_boundary.rs:8-33`)
+    to the product launcher, and options B, C, and D here change the
+    listener tests (`:41-60`) and the `tcp-` scenarios (`fixture.py:79-84`).
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
 - **Recommendation:** D. It refuses each controller listener that the
   workload can reach on the usual VNC ports. It ignores the workload's own
   servers, and it costs as little as B or C.

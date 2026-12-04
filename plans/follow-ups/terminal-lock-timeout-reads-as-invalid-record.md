@@ -257,7 +257,7 @@
   - Terminal actions without the storage lock. The lock orders a read
     against restored cleanup. So the state, the size, and the bytes of one
     read come from one check, as the section Terminals of
-    `docs/instabox-runtime.md` requires.
+    `docs/instabox-terminals-images-and-screens.md` requires.
 - **Wider fix:** A. One exit code for a lock timeout in both adapters, so
   that no caller can take a lock timeout for a record fault.
 - **Previous examples:** `terminal_input` already gives the timeout of its

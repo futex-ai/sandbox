@@ -8,7 +8,7 @@ use tokio::sync::Notify;
 
 use super::{
     file_state::FileState, image_routes::ImageState, port_routes::PortState,
-    terminal_routes::Terminals, wire::ReplyHold,
+    screen_replies::ScreenReplies, terminal_routes::Terminals, wire::ReplyHold,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -55,6 +55,8 @@ pub(crate) struct RuntimeState {
     pub(crate) files: FileState,
     /// Configured image helper and workload phase replies.
     pub(crate) image: ImageState,
+    /// Replies selected by the screen workload's manifest.
+    pub(crate) screen: ScreenReplies,
     pub(crate) ports: PortState,
     pub(crate) terminals: Terminals,
     pub(crate) offsets: Vec<u64>,
@@ -81,6 +83,7 @@ impl Default for RuntimeState {
             actions: Vec::new(),
             files: FileState::default(),
             image: ImageState::default(),
+            screen: ScreenReplies::default(),
             ports: PortState::default(),
             terminals: Terminals::default(),
             offsets: Vec::new(),

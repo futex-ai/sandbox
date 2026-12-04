@@ -1,6 +1,7 @@
 //! Offline controls exercised through the production HTTPS transport.
 
 mod capacity_tests;
+mod complete_conformance_tests;
 mod config_tests;
 mod conformance_tests;
 mod control_tests;
@@ -11,7 +12,6 @@ mod file_drop_tests;
 mod file_fault_tests;
 mod file_reconcile_tests;
 mod file_tests;
-mod image_conformance_tests;
 mod image_phase_failure_tests;
 mod image_prepare_tests;
 mod image_source_tests;
@@ -41,6 +41,11 @@ mod runtime_read_only_tests;
 mod runtime_timing_tests;
 mod runtime_transport_tests;
 mod runtime_wake_tests;
+mod screen_conformance_tests;
+mod screen_resize_deadline_tests;
+mod screen_resize_tests;
+mod screen_stack_tests;
+mod screen_support;
 mod snapshot_capture_tests;
 mod snapshot_list_limit_tests;
 mod snapshot_probe_tests;

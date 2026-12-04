@@ -25,8 +25,9 @@
   (`root_command`), `crates/sandbox-instabox/src/process/cleanup.rs:24-40`
   (`cleanup_released`), `crates/sandbox-instabox/src/process/reader.rs:150-157`
   (the `ack` exec), `docs/sandbox-image-contract.md:66-68`, section
-  Preparation Safety, and `docs/instabox-runtime.md`, sections Workload
-  Boundary and Image Preparation.
+  Preparation Safety, `docs/instabox-runtime.md`, section Workload Boundary,
+  and `docs/instabox-terminals-images-and-screens.md`, section Image
+  Preparation.
 - **Reason:** The recommended option adds a refusal and a protocol rule, and
   it needs a live check on InstaBox with credentials.
 

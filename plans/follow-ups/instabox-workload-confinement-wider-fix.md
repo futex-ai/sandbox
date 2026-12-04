@@ -63,10 +63,12 @@
     normal end. The shared process contract stops no process after a
     decoded process end: "A decoded process end prevents a kill even if its
     event was not delivered" (`docs/sandbox-process-contract.md:80-81`).
-    The status line of `docs/instabox-runtime.md` says that InstaBox
-    terminals are not built yet. Until they exist, a process call that
-    leaves a process running is the only way to keep a server running after
-    the end of one call.
+    InstaBox terminals and screens are built. So a terminal shell can also
+    keep a server running after the end of one call. The screen stack relies
+    on a process call that leaves processes running: `ensure_screen_stack`
+    runs the template helper as a collected process call
+    (`crates/sandbox-instabox/src/backend/screens.rs:32-48`), and the screen
+    bridges that the helper starts must keep running after that call ends.
   - The setup for each sandbox in B, C, and D runs once as root. The shared
     `bootstrap.py` creates the workload account and the workspace
     (`initialize`), and it also runs on Boat. The InstaBox-only root step is
@@ -128,7 +130,8 @@
       - The scope kills its group at each supervisor exit. The adapter docs
         then state that a process call stops every process that it started.
         This breaks a caller that starts a background server with a process
-        call.
+        call. It also breaks InstaBox screens, because the screen bridges
+        that `ensure_screen_stack` starts must outlive that call.
       - The scope kills its group only when the attempt ends without a
         normal end: at the deadline, at `terminate`, or when the supervisor
         is lost. A process that a caller leaves after a normal end keeps
@@ -168,9 +171,10 @@
 - **Wider fix:** D. It closes the three classes with one boundary.
 - **Previous examples:**
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md` proposes a
-    cgroup for each Boat resize helper as its option C. A missing live check
-    of cgroup v2 control blocks it too, but that check runs in a Boat
-    sandbox.
+    cgroup for each Boat and InstaBox resize helper as its option C. A
+    missing live check of cgroup v2 control blocks it too. That check runs
+    in a Boat sandbox and on an InstaBox machine, so the InstaBox live check
+    of this item also serves that option.
   - `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md`
     proposes a cgroup for the E2B resize helper as its option D. It needs a
     live check of cgroup v2 control in an E2B sandbox. A check on one
@@ -186,9 +190,9 @@
     does not wait for this item.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md` and
     `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md`: the
-    same process scope for the resize helpers of Boat and E2B. One shared
-    process-scope helper can serve all of them. Neither item waits for the
-    other.
+    same process scope for the resize helpers of Boat, InstaBox, and E2B.
+    One shared process-scope helper can serve all of them. Neither item
+    waits for the other.
   - `plans/follow-ups/helper-stop-paths-not-shared.md`: the shared helpers
     stop process groups with several separate loops. Option A here gives
     each of them one stop target. Neither item waits for the other.
@@ -199,6 +203,11 @@
   - `plans/follow-ups/instabox-attempt-cleanup-owner-and-reclaim.md`: its
     reclaim can stop an orphaned workload through the process scope of
     option A. Neither item waits for the other.
+  - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: its option D
+    reclaims an orphaned process attempt and stops its child through
+    `terminate_group`, by the same reclaim rule as the InstaBox lease.
+    Option A here gives that stop a process scope. Neither item waits for
+    the other.
   - `plans/follow-ups/instabox-port-ingress-desktop-rule-scope.md`: its
     option C, a workload namespace, is this item and the wider fix of that
     item. The direct fix of that item does not wait for this item.

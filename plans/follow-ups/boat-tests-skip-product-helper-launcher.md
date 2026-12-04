@@ -376,6 +376,13 @@
     `image_loader.py`, and option D here may change the loader for one shared
     launcher builder. Whichever change lands second keeps the rule of the
     other. Neither item waits for the other.
+  - `plans/follow-ups/instabox-desktop-listener-rule.md`: the same test
+    files, `crates/sandbox-instabox/tests/runtime_boundary.rs` and its
+    `fixture.py`. Its options B, C, and D change the listener tests
+    (`runtime_boundary.rs:41-60`) and the `tcp-` scenarios
+    (`fixture.py:79-84`), and option C here can move `check` (`:8-33`) to
+    the product launcher. Whichever change lands second keeps the other.
+    Neither item waits for the other.
 - **Recommendation:** D. It removes the duplicate launcher and proves the
   product command once, for every trusted helper.
 - **Action:** fix after merge, apply D, because the problem is in launcher

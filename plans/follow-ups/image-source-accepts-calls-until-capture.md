@@ -19,7 +19,8 @@
   (`supervise`),
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:108`
   (`initialization_lock`), `crates/sandbox-interface/src/consumer.rs:16-24`
-  (`SandboxConsumer`), `docs/instabox-runtime.md:226-229`,
+  (`SandboxConsumer`),
+  `docs/instabox-terminals-images-and-screens.md:67-69`,
   `docs/boat-runtime.md:207-210` and `:223-225`,
   `docs/sandbox-image-contract.md:34-52`, and `docs/juno-adoption.md`,
   section Durable Image Orchestration.
@@ -43,9 +44,10 @@
     call (`docs/sandbox-image-contract.md:34-52`, section Durable Image
     Phases).
   - The scrub stops the workload before the measurement.
-    `docs/instabox-runtime.md:226-229` says that it "stops every workload
-    process before the measurement, because a live InstaBox snapshot does not
-    pause the source and a later write can land in the snapshot".
+    `docs/instabox-terminals-images-and-screens.md:67-69` says that it "stops
+    every workload process before the measurement, because a live InstaBox
+    snapshot does not pause the source and a later write can land in the
+    snapshot".
     `docs/boat-runtime.md:223-225` says the same for Boat.
   - The workload stop covers only the processes that run when it runs. Nothing
     stops a new call after it. On InstaBox, `stream` in

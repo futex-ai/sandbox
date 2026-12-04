@@ -11,14 +11,11 @@
 - **Location:** `crates/sandbox-interface/src/conformance_image.rs:13-33`
   (`exercise`), `crates/sandbox-interface/src/conformance.rs:19-23` and
   `:261-268`, `crates/sandbox-interface/src/lib.rs:86-87`,
-  `crates/sandbox-interface/README.md:218-228`,
-  `crates/sandbox-instabox/tests/instabox_control/image_conformance_tests.rs`
-  (`shared_image_probe_passes_in_the_backend_harness_with_stub_terminals_and_ingress`
-  and `stubs`), `crates/sandbox-instabox/README.md:364-368` and `:447`, and
+  `crates/sandbox-interface/README.md:218-228`, and
   `docs/sandbox-conformance.md:25-30`.
-- **Reason:** The fix changes the shared interface crate, outside the
-  InstaBox image-preparation change, and its InstaBox part belongs to the
-  milestone Screens of the InstaBox adapter plan.
+- **Reason:** The fix adds a public function to the shared interface crate,
+  and no adapter in this repository needs it, because each one runs the image
+  probe in the complete harness with its own capabilities.
 
 - **Terms:**
   - **Conformance probe:** a shared test in `sandbox-interface` that checks
@@ -42,16 +39,20 @@
     `exercise_resumable_lifecycle`, and `exercise_terminals`
     (`conformance.rs:19-23`), and `exercise_port_ingress` and
     `exercise_screens` (`crates/sandbox-interface/src/lib.rs:86-87`).
-  - The InstaBox adapter has no terminals yet. So
-    `shared_image_probe_passes_in_the_backend_harness_with_stub_terminals_and_ingress`
-    in `image_conformance_tests.rs` runs the complete harness with scripted
-    stand-ins from `stubs`, as `crates/sandbox-instabox/README.md:364-368`
-    says.
-  - The milestone Screens of `plans/instabox-adapter.md` runs "the screen
-    probe and the complete conformance harness on the fake server". It runs
-    before the InstaBox adapter merges, and by then the adapter has terminals
-    and port ingress. So the stand-ins go there, and this item starts after
-    that.
+  - On 4 December 2026, the screens milestone of the InstaBox adapter applied
+    option B. The InstaBox test
+    `instabox_adapter_satisfies_the_shared_conformance_harness`
+    (`crates/sandbox-instabox/tests/instabox_control/complete_conformance_tests.rs:11`)
+    runs the complete harness with the InstaBox backend for every capability.
+    No stand-in remains. `crates/sandbox-instabox/README.md:405-407` and
+    `:491` say this.
+  - Boat
+    (`crates/sandbox-boat/tests/boat_control/complete_conformance_tests.rs:26`)
+    and E2B
+    (`crates/sandbox-e2b/src/backend/_tests_/backend_conformance/harness_tests.rs:196`)
+    also run the complete harness with their own capabilities. So no adapter
+    in this repository needs stand-ins today. Option A serves a later adapter
+    that prepares images without terminals or port ingress.
   - The complete harness also runs the restore checks, which no public probe
     exposes: two independent restores of one snapshot, each with
     `clean_restored_terminals` (`conformance.rs:174-208`). Its terminal checks
@@ -64,14 +65,18 @@
     real backend.
   - `conformance.rs` has 293 lines, and `cargo xtask rust-file-length-lint`
     allows 300. So a public image probe belongs in `conformance_image.rs`,
-    with one `pub use` line where the other probes are exported.
+    with one `pub use` line.
+  - The crate exports probes in two places: the `conformance` module
+    (`conformance.rs:19-23`, with `exercise_snapshots`) and the crate root
+    (`crates/sandbox-interface/src/lib.rs:86-88`, with
+    `exercise_port_ingress`, `exercise_screens`, and `exercise_terminals`).
   - `crates/sandbox-interface/README.md:218-221` lists the probes for
     providers without every capability: `exercise_lifecycle`,
     `exercise_one_shot_lifetime`, `exercise_processes`, and `exercise_files`.
     The same paragraph then names `exercise_snapshots` and
     `exercise_network_allowlist`. It leaves out the public resumable,
     terminal, port ingress, and screen probes.
-  - The harm is small: the stand-in run still drives the real image probe,
+  - The harm is small: no adapter in this repository needs stand-ins today,
     and the fix costs the same later.
 - **Problem:** The image probe has no public entry point. So an adapter that
   prepares images without terminals or port ingress must run the complete
@@ -85,18 +90,23 @@
 - **Options:**
   - **A.** Export the image probe. Effort: Small.
     - Make `exercise` in `conformance_image.rs` public under a clear name,
-      for example `exercise_image_preparation`, and export it with one
-      `pub use` line.
+      for example `exercise_image_preparation`. Export it with one `pub use`
+      line in `conformance.rs:19-23`, beside `exercise_snapshots`, which
+      also needs snapshots.
     - Add it and the four left-out probes to the list in
       `crates/sandbox-interface/README.md`, and say that the restore checks
       run only in the complete harness.
-    - A needs no change of the InstaBox test, because B runs first and keeps
+    - Add image preparation to the independent probes that
+      `docs/sandbox-conformance.md:29-31` lists: "Port ingress, resumable
+      lifecycle, terminals, and screens each have an independent probe."
+    - A needs no change of the InstaBox test, because option B already keeps
       that test on the complete harness.
     - Cost: one new public function in the interface crate.
-  - **B.** In the milestone Screens of `plans/instabox-adapter.md`, pass the
-    InstaBox backend for terminals and port ingress in
-    `image_conformance_tests.rs`, delete the stand-ins, and update
+  - **B.** Pass the InstaBox backend for terminals and port ingress in the
+    InstaBox image conformance test, delete the stand-ins, and update
     `crates/sandbox-instabox/README.md`. Effort: Small.
+    - Applied on 4 December 2026 by the screens milestone of the InstaBox
+      adapter. The test file is now `complete_conformance_tests.rs`.
     - Cost: it helps InstaBox only. Another adapter without terminals or
       port ingress still needs stand-ins.
   - **C.** Make every capability of `BackendConformance` optional except
@@ -134,5 +144,6 @@
 - **Recommendation:** A. It gives every adapter the image probe alone with
   the smallest shared change. D best protects the codebase, because every
   check of the harness can then run alone.
-- **Action:** fix after merge, apply A, because it changes the shared
-  interface crate, outside the InstaBox image-preparation change.
+- **Action:** fix after merge, apply A, because it adds a public function to
+  the shared interface crate, and no adapter in this repository needs it
+  today.

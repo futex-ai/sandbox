@@ -118,7 +118,7 @@
       (`crates/sandbox-instabox/tests/instabox_control/image_source_tests.rs:69`)
       does.
     - `docs/boat-runtime.md`, section Image Preparation, states the refusal,
-      as `docs/instabox-runtime.md` does.
+      as `docs/instabox-terminals-images-and-screens.md` does.
     - `docs/instabox-adapter.md:204` says that capture accepts any source that
       InstaBox accepts, except a browser-session source.
     - E2B: unchanged. Its preparation, capture, and create from a snapshot

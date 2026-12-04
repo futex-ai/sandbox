@@ -33,7 +33,7 @@
     writer, or a writer exit that proves that no writer can commit.
   - **Real-account test:** a test that runs the trusted helpers through
     `sudo` with real Linux controller and workload accounts
-    (`crates/sandbox-runtime-assets/README.md:230-234` and `root_python` in
+    (`crates/sandbox-runtime-assets/README.md:237-241` and `root_python` in
     `crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:196-206`).
 - **Background:**
   - `docs/sandbox-file-safety.md:21-23` says that "definitive pre-commit

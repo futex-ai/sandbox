@@ -122,6 +122,12 @@
     next to their own checks for a confirmed exit. Its option C matches
     option C here. The adapters have separate types, so the fixes are
     separate. Neither item waits for the other.
+  - `plans/follow-ups/e2b-capability-decoder-accepts-arrays.md`: the same
+    function, `detect_capabilities` in
+    `crates/sandbox-e2b/src/backend/screen_stack.rs`. Its options replace
+    the decode that runs after the `succeeded` check (`screen_stack.rs:77`),
+    and option B here changes that check (`:121`). Whichever change lands
+    second keeps the other. Neither item waits for the other.
 - **Recommendation:** B. It gives the rule one home with a small change, and
   it keeps every result. C best protects the code, but it changes a public
   type on `origin/main`.

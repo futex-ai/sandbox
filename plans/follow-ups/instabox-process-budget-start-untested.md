@@ -123,6 +123,12 @@
     budget-start case to it, and options B and C there regroup it. Whichever
     change lands second keeps the cases of the other. Neither item waits for
     the other.
+  - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: a weaker
+    link, the same function, `stream` in
+    `crates/sandbox-instabox/src/process/execution.rs`. Its option B sends
+    the budget that is left with the InstaBox `release`, so the helper's time
+    then shrinks by the launch time. This item tests where the process budget
+    starts. Neither item waits for the other.
 - **Recommendation:** A. It checks the rule where the timing logic runs, on a
   paused clock, with one held exec.
 - **Action:** fix after merge, apply A, because the code under test is the

@@ -247,11 +247,11 @@
     and E2B use 3 seconds.
   - An outer poll of short execs. Each poll sends several requests to the
     shared exec pool, which the Terminals section of
-    `docs/instabox-runtime.md` rejects.
+    `docs/instabox-terminals-images-and-screens.md` rejects.
   - An idle `Ready` result after a missed reply. The read would report a
     state and a size that it did not observe. The Terminals section of
-    `docs/instabox-runtime.md` requires that the state, the size, and the
-    bytes of one read come from one check of the terminal.
+    `docs/instabox-terminals-images-and-screens.md` requires that the state,
+    the size, and the bytes of one read come from one check of the terminal.
   - A clock offset from the bootstrap reply, which gives the helper an
     absolute end time. The latency of each reply is unknown and changes, so
     the offset cannot protect a later reply.
@@ -306,6 +306,14 @@
     example with a smaller budget from `Attempt::prepare_terminal_read`,
     which `terminal_arguments` turns into the cutoff of the wait. The
     changes do not conflict. Neither item waits for the other.
+  - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
+    InstaBox attempt functions. Its option B sends a budget with the
+    InstaBox `release`, which runs through `Attempt::prepare_helper` and
+    `Attempt::run_prepared`
+    (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:211-235`) that
+    option B here changes. Its option D must stay inside the 2-second
+    `CLEANUP_TIMEOUT` (`attempt.rs:36`). Whichever item lands second keeps
+    the change of the other. Neither item waits for the other.
 - **Recommendation:** B. It keeps the read budget and the provider's
   execution limit, and it lets the adapter take a finished helper's reply
   inside the return window.

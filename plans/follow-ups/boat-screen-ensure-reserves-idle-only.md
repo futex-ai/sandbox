@@ -159,6 +159,11 @@
   - `plans/follow-ups/tests-miss-argv-forwarding.md`: a weaker link,
     the same file, `crates/sandbox-boat/src/process/collected.rs`. Its option
     D changes the request conversions there. The changes do not conflict.
+  - `plans/follow-ups/boat-capability-decoder-not-shared.md`: a weaker link,
+    the same file, `crates/sandbox-boat/src/backend/screens.rs`. That item
+    moves the decoder that ensure calls onto the shared decoder, and this
+    item changes the deadline reservation of ensure. The changes do not
+    conflict. Neither item waits for the other.
 - **Recommendation:** C. It gives every ordinary call its own deadline, as
   trusted maintenance already has. B is the smallest change that covers
   ensure alone.

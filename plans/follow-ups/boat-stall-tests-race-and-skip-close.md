@@ -71,7 +71,7 @@
   - The hook sets the pipe size with `fcntl.F_SETPIPE_SZ`
     (`terminal_recorder_faults.py:68`), a Python 3.10 constant. The real-UID
     tests run their fixtures with the host `/usr/bin/python3`.
-    `crates/sandbox-runtime-assets/README.md:234` sets Python 3.10 as their
+    `crates/sandbox-runtime-assets/README.md:241` sets Python 3.10 as their
     minimum, so a new hook must keep to Python 3.10. CI runs the gate on
     `ubuntu-22.04`, whose `/usr/bin/python3` is 3.10, so the gate fails a hook
     that needs a newer Python.

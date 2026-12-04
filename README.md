@@ -173,13 +173,14 @@ live writer discard their resolved fence, while uncertain writers keep it. The
 interactive shell runs as an explicitly configured non-root account.
 
 The
-[InstaBox adapter contract](docs/instabox-adapter.md) and the
-[InstaBox runtime contract](docs/instabox-runtime.md) state its requirements
-for the same ten capabilities that Boat implements. Under that contract,
-InstaBox one-shot lifetimes accept 60 to 86,400 seconds on paid plans. Caller
-work runs as a restricted workload account, because the InstaBox login user
-has passwordless sudo. InstaBox port ingress returns a
-`__Host-instabox_port_auth` cookie credential. The
+[InstaBox adapter contract](docs/instabox-adapter.md), the
+[InstaBox runtime contract](docs/instabox-runtime.md), and the
+[InstaBox terminals, images, and screens](docs/instabox-terminals-images-and-screens.md)
+page state its requirements for the same ten capabilities that Boat
+implements. Under that contract, InstaBox one-shot lifetimes accept 60 to
+86,400 seconds on paid plans. Caller work runs as a restricted workload
+account, because the InstaBox login user has passwordless sudo. InstaBox port
+ingress returns a `__Host-instabox_port_auth` cookie credential. The
 [remaining InstaBox gaps](docs/instabox-adapter.md#remaining-gaps) are the
 egress allowlist, size selection by resource amounts, a pause that is sure to
 keep memory, and one-shot port ingress.
@@ -298,7 +299,9 @@ copy application orchestration or provider template infrastructure.
   [`docs/instabox-capacity-and-refusals.md`](docs/instabox-capacity-and-refusals.md)
   defines InstaBox's account capacity and start refusals.
 - [`docs/instabox-runtime.md`](docs/instabox-runtime.md) defines InstaBox's
-  workload boundary and its suspend, process, file, terminal, port-ingress,
-  image, and screen requirements.
+  workload boundary and its suspend, process, file, and port-ingress
+  requirements.
+  [`docs/instabox-terminals-images-and-screens.md`](docs/instabox-terminals-images-and-screens.md)
+  defines its terminal, image, and screen requirements.
 - [`docs/juno-adoption.md`](docs/juno-adoption.md) describes the separate
   consumer cutover.

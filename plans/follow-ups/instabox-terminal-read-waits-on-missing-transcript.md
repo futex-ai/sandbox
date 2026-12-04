@@ -16,7 +16,8 @@
   (`terminal_serve` and `terminal_supervise`, for option D),
   `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_wait_tests.rs`
   (`terminal_read_refuses_missing_and_nonregular_logs_with_a_present_record`),
-  and the section Terminals of `docs/instabox-runtime.md`.
+  and the section Terminals of
+  `docs/instabox-terminals-images-and-screens.md`.
 - **Reason:** Only an outside removal of the transcript while the supervisor
   stays ready causes the delay, and the read still ends with the correct
   error.
@@ -82,10 +83,11 @@
   - The InstaBox read maps exit 44 with empty stdout to `NotFound` for the
     terminal (`read_range` in
     `crates/sandbox-instabox/src/terminal/transcript.rs`).
-  - The section Terminals of `docs/instabox-runtime.md` says: "A read whose
-    transcript is gone fails with `NotFound` for the terminal, in every
-    terminal state." It also says that a read exec holds one slot of the
-    shared request pool for up to the wait, at most 30 seconds.
+  - The section Terminals of `docs/instabox-terminals-images-and-screens.md`
+    says: "A read whose transcript is gone fails with `NotFound` for the
+    terminal, in every terminal state." It also says that a read exec holds
+    one slot of the shared request pool for up to the wait, at most 30
+    seconds.
   - Only events outside the product leave a record without its transcript
     while the supervisor stays ready:
     - A root process outside the adapter removes the transcript.

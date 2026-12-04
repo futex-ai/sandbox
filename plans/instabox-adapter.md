@@ -25,7 +25,9 @@ Contract owners:
   Milestone 1, and the [InstaBox runtime contract](../docs/instabox-runtime.md),
   new in Milestone 15, and the
   [InstaBox capacity and refusals](../docs/instabox-capacity-and-refusals.md)
-  page, split out on 4 December 2026.
+  page, split out on 4 December 2026, and the
+  [InstaBox terminals, images, and screens](../docs/instabox-terminals-images-and-screens.md)
+  page, split out in Milestone 13.
 - The InstaBox crate README, `crates/sandbox-instabox/README.md`, new in
   Milestone 1.
 - The [runtime assets README](../crates/sandbox-runtime-assets/README.md).
@@ -643,13 +645,53 @@ on the late rotation. Evidence:
 
 Depends on: 10, 12
 
-- [ ] Implement the screen stack and resize.
-- [ ] Run the screen probe and the complete conformance harness on the fake
-      server.
-- [ ] Replace the stand-in terminals and ingress in the image conformance
+- [x] Implement the screen stack and resize.
+      Branch: `calummoore/instabox-screens-orzl`.
+- [x] Run the screen probe and the complete conformance harness on the fake
+      server. Branch: `calummoore/instabox-screens-orzl`.
+- [x] Replace the stand-in terminals and ingress in the image conformance
       test with the real capabilities.
-- [ ] Split `docs/instabox-runtime.md`, which passed 250 lines, into linked
-      pages.
+      Branch: `calummoore/instabox-screens-orzl`.
+- [x] Split `docs/instabox-runtime.md`, which passed 250 lines, into linked
+      pages. Branch: `calummoore/instabox-screens-orzl`.
+
+Milestone completed after the lane orchestrator checked the code and the
+docs. Evidence: `.context/instabox-adapter/reports/milestone-13-code.md`,
+`milestone-13-docs.md`, and `milestone-13-docs-phase-2.md` in the screens
+workspace.
+
+Design calls of 4 December 2026 for this milestone, made by the lane
+orchestrator. Move them to "Design" when this lane merges:
+
+- Screens follow the Boat design. The collected process path runs the
+  template helper's `ensure` and `capabilities` as the workload, and the
+  streaming process path runs each resize under the shared resize supervisor.
+  The budgets are those of Boat and E2B: 300 seconds for ensure, 15 seconds
+  for capabilities, and 15 seconds of resize execution plus a 3-second
+  termination allowance. Reason: the runtime contract names this design, and
+  the same budgets keep the three adapters in step.
+- One shared decoder of the capability reply of the screen helper goes into
+  `sandbox-runtime-assets` as an additive item, and InstaBox uses it. Boat
+  keeps its own copy, because this milestone does not change Boat. Reason:
+  decision 1 moved the wire codecs into the shared crate because copies drift,
+  and the E2B and Boat copies already differ on a JSON array.
+- The InstaBox resize keeps the gap of
+  `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: a stop by the
+  trusted runner kills the group of the resize supervisor, not the group of
+  the helper. Every such path returns `ScreenViewportResizeUnconfirmed`, so the
+  caller keeps its fence. Reason: the fix changes the shared runner and Boat,
+  which is outside this milestone, so that item records InstaBox too.
+- `docs/instabox-runtime.md` keeps the workload boundary, the built-in
+  desktop, suspend and resume, processes and files, and port ingress. The new
+  `docs/instabox-terminals-images-and-screens.md` holds terminals, image
+  preparation, and screens. Reason: it mirrors the E2B page names, and each
+  page stays far under 250 lines.
+- The Screens section states the template rules that follow from the
+  requirements in force: the runtime refusal of the built-in desktop applies
+  to the template's servers, display `:1` stays free of the template, and the
+  bridges use ports that port ingress accepts, on a non-loopback address.
+  Reason: each rule follows a requirement in force, so none is a new
+  requirement.
 
 ## Milestone 14: Live tests and docs
 

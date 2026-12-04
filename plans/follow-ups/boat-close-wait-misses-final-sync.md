@@ -225,9 +225,11 @@
     separate, and neither item waits for the other.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     command path. Its option B and option A here each add a budget argument
-    to an action through `command::loader` (`command.rs:69-71`) and
-    `terminal_arguments` (`loader.py:34-60`). Whichever item lands second
-    must extend the same check. Neither item waits for the other.
+    to an action through `command::loader` (`command.rs:69-71`). Its option B
+    extends `action_arguments` (`loader.py:63-76`) for `release`, and option
+    A here extends `terminal_arguments` (`loader.py:34-60`) for
+    `terminal-close`. Whichever item lands second keeps the change of the
+    other. Neither item waits for the other.
   - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: a weaker
     link. Option A here adds a budget argument to the `terminal-close`
     command, and the launcher test of option B there must cover it. Neither
