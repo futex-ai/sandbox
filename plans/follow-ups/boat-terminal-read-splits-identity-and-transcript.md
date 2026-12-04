@@ -20,6 +20,9 @@
   `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md`, which
   owns the shared fix for both adapters, by an orchestrator call of that day.
   Option C now names the Boat steps that skip `TerminalAccess::step_error`.
+  Updated 2026-12-05, from branch `calummoore/instabox-terminal-budgets-8jhk`,
+  review round 1, finding 3: the InstaBox read budget is the wait plus 20
+  seconds since a design call of that day. Boat keeps its values.
 - **Location:** `crates/sandbox-boat/src/backend/terminal_output.rs:48-68`,
   `crates/sandbox-boat/src/backend/terminal_output.rs:99`,
   `crates/sandbox-boat/src/backend/terminal_record.rs:45-57`,
@@ -58,7 +61,8 @@
   - **Helper call:** one trusted attempt. It costs four Boat requests: a
     bootstrap, an upload, a run, and a cleanup.
   - **Execution cutoff:** the completion deadline of a call less the 3-second
-    termination reserve, after which no helper work may start or run.
+    termination reserve, after which no helper may start or run. Only the
+    cleanup of an attempt runs after it, until the completion deadline.
   - **Cleanup guard:** an armed `AbandonAttempt`
     (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:169-190`). When it
     drops, it runs the abandon helper, which removes the staging of its
@@ -357,8 +361,12 @@
     helper: C is better on every point. That export needs new helper work,
     while C reuses the read form, and C needs one helper call for each poll
     instead of two.
-  - A longer read budget. The wait plus 5 seconds is the read budget of Boat
-    and InstaBox, and a longer timeout is the user's choice.
+  - A longer read budget. It fails the goal, which keeps the read budget
+    fixed, and one poll still reads two storage states. The Boat read budget
+    stays the wait plus 5 seconds, and a longer Boat timeout is the user's
+    choice. InstaBox has had the wait plus 20 seconds since a design call of
+    5 December 2026, which sized its budgets on the exec latency of a live
+    InstaBox run.
   - A shorter limit on the identity cleanup. The round trip of the cleanup
     request still stays inside the window.
   - Ending the wait earlier. A read without a wait has no wait to shorten.
@@ -395,8 +403,9 @@
     path. Neither item waits for the other.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same
     storage lock. Restored cleanup holds it while it runs the drive steps, so
-    a concurrent read can wait more than 2 seconds. That item changes the
-    drive steps. Neither item waits for the other.
+    a concurrent read can wait the whole 2 seconds of its lock wait and then
+    fail with exit 49 (`terminal_storage_lock` in `terminal_storage.py`).
+    That item changes the drive steps. Neither item waits for the other.
   - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`: the
     terminal lock-timeout item adds a cause of `BackendUnavailable` that
     the shared doc comment needs to name.
@@ -445,9 +454,10 @@
     cleanup of the read-form attempt of option C, on it. Neither item waits
     for the other.
   - `plans/follow-ups/instabox-exec-reply-cut-at-execution-cutoff.md`: a
-    weaker link, the same read window on InstaBox. Boat also stops the wait
-    for a helper reply at the execution cutoff (`terminals.rs:84`). Neither
-    item waits for the other.
+    weaker link, the same kind of read window on InstaBox, whose cutoff is
+    the wait end plus 13.9 seconds since 5 December 2026. Boat also stops
+    the wait for a helper reply at the execution cutoff (`terminals.rs:84`).
+    Neither item waits for the other.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: a weaker
     link, the same Boat attempt code. Its option B sends a budget argument
     with `release`, and option C here sends the read argument. Both pass an

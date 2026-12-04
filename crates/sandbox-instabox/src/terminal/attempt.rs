@@ -28,7 +28,7 @@ use super::identity;
 /// Input uses 12 s for identity + 6 s access + 3 s delivery + 6 s cleanup = 27 s,
 /// plus any native upload. Close uses 6 s access + 3 s helper + 6 s cleanup = 15 s.
 pub(super) const COMMAND_BUDGET: Duration = Duration::from_secs(45);
-/// Allow 5 s for one cleanup exec and 1 s for its reply to return.
+/// Allow one cleanup exec under the 5 s `CLEANUP_TIMEOUT`, reply included, plus 1 s margin.
 pub(super) const TERMINATION_RESERVE: Duration = Duration::from_secs(6);
 
 pub(super) struct TerminalAccess<'a> {

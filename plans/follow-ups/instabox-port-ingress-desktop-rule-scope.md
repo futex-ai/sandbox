@@ -7,22 +7,25 @@
   `calummoore/instabox-port-ingress-86of`, review round 1, finding 1, with
   the options D and E of its finding check. It also holds the open
   implementation item B of the lane orchestrator of Milestone 12, on the
-  words of the desktop rule, which asks the same question.
+  words of the desktop rule, which asks the same question. Updated
+  2026-12-05, from branch `calummoore/instabox-terminal-budgets-8jhk`,
+  review round 1, finding 3: `CLEANUP_TIMEOUT` is 5 seconds since a design
+  call of that day.
 - **Location:** `docs/instabox-runtime.md`, section Built-In Desktop,
   `crates/sandbox-instabox/src/backend/ingress/mod.rs:24-70`
-  (`port_ingress`), `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:167-216`
+  (`port_ingress`), `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:168-217`
   (`PortTokens::call`, the only exec of port ingress),
-  `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:54-117`
+  `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:60-123`
   (`Attempt::prepare`),
   `crates/sandbox-instabox/src/trusted_runtime/helpers/boundary.py:241-268`
-  (`verify`), `crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:26-51`
+  (`verify`), `crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:28-53`
   (the bootstrap lock path and the arguments of the boundary helper),
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:107-119`
   (`initialization_lock`),
   `crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:20-114`
   (`Manifest`), and the TLS fixture that parses the helper commands:
-  `crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:60-101`,
-  `crates/sandbox-instabox/tests/instabox_control/support/runtime_state.rs:57`
+  `crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:81-122`,
+  `crates/sandbox-instabox/tests/instabox_control/support/runtime_state.rs:73`
   (`boundary_exit`), and
   `crates/sandbox-instabox/tests/instabox_control/support/port_tokens.rs`.
 - **Reason:** Option D changes the words of a requirement in
@@ -77,20 +80,20 @@
     `x_running`, `vnc_running`, `inactive_units`, `hold_display`, and
     `mask_units`, need neither the workload account nor an attempt.
   - The bootstrap lock is `/data/.sandbox-instabox/bootstrap-lock`
-    (`bootstrap.rs:26`). The shared bootstrap creates it as a root-owned
+    (`bootstrap.rs:28`). The shared bootstrap creates it as a root-owned
     file with mode `0600` (`bootstrap.py:110-111`). `verify` opens it
     without creating it, checks that root owns it, and holds it with `flock`
     through the desktop steps (`boundary.py:252-268`).
   - The desktop steps get their arguments from the boundary command of
-    `bootstrap.rs:27-51`: `/tmp`, `/proc/net/tcp`, `/proc/net/tcp6`,
+    `bootstrap.rs:29-53`: `/tmp`, `/proc/net/tcp`, `/proc/net/tcp6`,
     `/proc/net/unix`, and `/usr/bin/systemctl`.
   - The TLS fixture is the local HTTPS fake server of the integration tests.
     It acts out each helper from the exact exec command. It routes a command
     that contains ` port_token_entry ` to its fake token store. It routes a
     command that contains ` boundary_entry ` to its fake bootstrap, which
-    expects the bootstrap form and an attempt ID (`runtime_routes.rs:79-101`).
+    expects the bootstrap form and an attempt ID (`runtime_routes.rs:100-122`).
   - The fake bootstrap exits with the code in `boundary_exit`
-    (`runtime_state.rs:57`, `runtime_routes.rs:100`). A test sets it to a
+    (`runtime_state.rs:73`, `runtime_routes.rs:121`). A test sets it to a
     refusal code. For example,
     `crates/sandbox-instabox/tests/instabox_control/file_fault_tests.rs:18`
     sets `60` and expects `Internal` for a file call.
@@ -116,7 +119,7 @@
     the new command. A refusal test sets `boundary_exit` and checks that
     ingress then sends no publish request. Effort: Medium.
     - The attempt must carry a manifest, because `Attempt::prepare` takes a
-      `Manifest` (`attempt.rs:59`). Its variants are process, file, and
+      `Manifest` (`attempt.rs:64`). Its variants are process, file, and
       terminal operations, and none fits port ingress.
     - So A also needs a new variant that starts no work in
       `crates/sandbox-runtime-assets`, which Boat uses too, or a prepare path
@@ -142,7 +145,7 @@
     lease. Create the bootstrap lock as the shared bootstrap does: a
     root-owned `0600` file at the same path. Hold it with `flock` through the
     desktop steps, as `verify` does. Pass the desktop arguments of
-    `bootstrap.rs:27-51`. It needs no workload account, no attempt directory,
+    `bootstrap.rs:29-53`. It needs no workload account, no attempt directory,
     and no cleanup exec. The fake token store must act out the new entry, and
     a refusal test can reuse `boundary_exit`. Costs: several `systemctl` runs
     inside the 60-second ingress budget, an ingress refusal whose error no
@@ -200,8 +203,8 @@
   - `plans/follow-ups/reconcile-limits-too-short.md`: a weaker link, the same
     limit, `CLEANUP_TIMEOUT` of `bounded_cleanup` in `attempt.rs`. That limit
     bounds the cleanup of the temporary attempt of option A here. Each option
-    of that item keeps 2 seconds for `clean`. Neither item waits for the
-    other.
+    of that item keeps the 5 seconds of InstaBox for `clean`. Neither item
+    waits for the other.
   - `plans/follow-ups/instabox-ingress-fake-copies-token-store-rules.md`: the
     same file, `support/port_tokens.rs`. Option E here makes the fake token
     store act out a new root entry, and option C there replaces the copied
@@ -214,8 +217,9 @@
     other.
   - `plans/follow-ups/instabox-port-token-store-name-defined-twice.md`: the
     same exec, `PortTokens::call`. Option E here runs a new root entry in the
-    same exec as the token helper, and option A there adds an argument to the
-    token helper in that exec. Whichever change lands second keeps the other.
+    same exec as the token helper. Option D there, which includes its option
+    A, passes the store name as an argument to every entry of the token
+    helper in that exec. Whichever change lands second keeps the other.
     Neither item waits for the other.
 - **Recommendation:** D. Every start of caller work already runs the check.
   Ingress starts no workload, refuses port 5901, and reaches only

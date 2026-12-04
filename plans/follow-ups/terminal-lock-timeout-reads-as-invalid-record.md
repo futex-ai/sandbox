@@ -11,7 +11,11 @@
   `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`. An
   orchestrator call of 4 December 2026 chose one owner for both adapters,
   because the helper exit code and the mapping of both adapters must land in
-  one change.
+  one change. Updated 2026-12-05, from branch
+  `calummoore/instabox-terminal-budgets-8jhk`, review round 1, finding 3:
+  the InstaBox lines that the branch moved, and the fake reply fields
+  without `init_reply`, which the branch removed with the `terminal-init`
+  helper call of create and recovery.
 - **Location:**
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:46-56`
   (`terminal_storage_lock`) and `:59-89` (`terminal_storage`),
@@ -20,16 +24,16 @@
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:77-105`
   (`terminal_restore_cleanup`),
   `crates/sandbox-runtime-assets/src/trusted_runtime/exit_codes.rs`,
-  `crates/sandbox-instabox/src/terminal/record.rs:53-61` (`read`),
+  `crates/sandbox-instabox/src/terminal/record.rs:54-62` (`read`),
   `crates/sandbox-instabox/src/terminal/transcript.rs` (`read_range`),
   `crates/sandbox-instabox/src/terminal/input.rs:108-120` (`deliver`),
-  `crates/sandbox-instabox/src/terminal/operations.rs:56-66` (`close`) and
-  `:70-93` (`clean_restored`),
+  `crates/sandbox-instabox/src/terminal/operations.rs:58-68` (`close`) and
+  `:72-95` (`clean_restored`),
   `crates/sandbox-boat/src/backend/terminal_record.rs:58-78` (`read`),
   `crates/sandbox-boat/src/runtime/configured/terminals.rs:158-174`
   (`TerminalAccess::input`),
   `crates/sandbox-boat/src/backend/terminal_operations.rs:81-92` (`close`)
-  and `:95-117` (`clean_restored`), and
+  and `:95-118` (`clean_restored`), and
   `crates/sandbox-boat/src/backend/terminals.rs:172-182` (`initialize`).
 - **Reason:** The fix changes the shared helpers and the terminal calls of
   both adapters in one change, and the Boat calls are outside the InstaBox
@@ -109,12 +113,12 @@
   - The supervisor start runs detached, so no adapter reads its exit. When
     it times out, it publishes no record, and create reports
     `BackendUnavailable` when its record poll ends (`create` in
-    `crates/sandbox-instabox/src/terminal/create.rs:50-63` and in
+    `crates/sandbox-instabox/src/terminal/create.rs:51-64` and in
     `crates/sandbox-boat/src/backend/terminals.rs:122-135`).
   - The terminal calls of both adapters give internal errors for exit 49:
     - The record read gives "InstaBox terminal identity record is invalid or
       conflicts", or the same Boat text, for exits 46 and 49 (`read` in
-      `crates/sandbox-instabox/src/terminal/record.rs:53-61` and in
+      `crates/sandbox-instabox/src/terminal/record.rs:54-62` and in
       `crates/sandbox-boat/src/backend/terminal_record.rs:58-78`).
       Inspection, input, create, and recovery read the record through it.
       The Boat output read also reads it in each poll
@@ -129,7 +133,7 @@
     - Close gives "InstaBox terminal close could not confirm the selector",
       or the same Boat text, for every result except a clean exit 0 and a
       normal exit 44 with empty stdout (`close` in
-      `crates/sandbox-instabox/src/terminal/operations.rs:56-66` and in
+      `crates/sandbox-instabox/src/terminal/operations.rs:58-68` and in
       `crates/sandbox-boat/src/backend/terminal_operations.rs:81-92`).
     - The Boat storage setup of create and recovery gives an internal error
       for every result except a clean exit 0 (`initialize` in
@@ -138,8 +142,8 @@
       identity read creates terminal storage.
     - Restored cleanup gives an internal error for every result except a
       clean exit 0 (`clean_restored` in
-      `crates/sandbox-instabox/src/terminal/operations.rs:70-93` and in
-      `crates/sandbox-boat/src/backend/terminal_operations.rs:95-117`).
+      `crates/sandbox-instabox/src/terminal/operations.rs:72-95` and in
+      `crates/sandbox-boat/src/backend/terminal_operations.rs:95-118`).
   - An exit that a call does not know gives other results. The record read
     and the InstaBox output read give `BackendUnavailable`. Input delivery
     gives `DeliveryUnknown` on both adapters. Close, the storage setup, and
@@ -147,7 +151,7 @@
   - `exit_codes.rs` lists the shared exit codes 44 to 53. InstaBox also
     reads exits 60 to 70 of its boundary helper as a refusal
     (`Attempt::prepare` in
-    `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:96-103`).
+    `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:98-105`).
 - **Problem:** A terminal helper that waits more than 2 seconds for the
   storage lock exits 49, the exit of a record fault. So on both adapters,
   the terminal read, inspection, input, close, create, recovery, and
@@ -184,7 +188,7 @@
     - Map the code to `BackendUnavailable` at each of these call sites. Keep
       exits 46 and 49 for real record faults.
       - The record read: `read` in
-        `crates/sandbox-instabox/src/terminal/record.rs:53-61` and `read` in
+        `crates/sandbox-instabox/src/terminal/record.rs:54-62` and `read` in
         `crates/sandbox-boat/src/backend/terminal_record.rs:58-78`. Inspection,
         input, create, recovery, and the Boat output read use it.
       - The InstaBox output read: `read_range` in
@@ -197,14 +201,14 @@
         `TerminalAccess::input` in
         `crates/sandbox-boat/src/runtime/configured/terminals.rs:158-174`.
       - Close: `close` in
-        `crates/sandbox-instabox/src/terminal/operations.rs:56-66` and `close`
+        `crates/sandbox-instabox/src/terminal/operations.rs:58-68` and `close`
         in `crates/sandbox-boat/src/backend/terminal_operations.rs:81-92`.
       - The Boat storage setup: `initialize` in
         `crates/sandbox-boat/src/backend/terminals.rs:172-182`.
       - Restored cleanup: `clean_restored` in
-        `crates/sandbox-instabox/src/terminal/operations.rs:70-93` and
+        `crates/sandbox-instabox/src/terminal/operations.rs:72-95` and
         `clean_restored` in
-        `crates/sandbox-boat/src/backend/terminal_operations.rs:95-117`.
+        `crates/sandbox-boat/src/backend/terminal_operations.rs:95-118`.
     - The detached supervisor start needs no new mapping, because no adapter
       reads its exit.
     - One shared exit code serves both adapters. Change the helpers and the
@@ -225,13 +229,13 @@
         checks it.
       - Fake-server cases answer each terminal action with the new code and
         expect `BackendUnavailable`, on both adapters. The InstaBox fake
-        terminal routes have a reply field for each action: `init_reply`,
+        terminal routes have a reply field for each action:
         `identity_reply`, `input_reply`, `close_reply`, and `cleanup_reply`
-        (`crates/sandbox-instabox/tests/instabox_control/support/terminal_routes.rs:28-50`).
-        The Boat fake server has the same fields except a close reply
-        (`Terminals` in
-        `crates/sandbox-boat/tests/boat_control/support/terminal_routes.rs:19-31`),
-        so its close case needs a new field.
+        (`crates/sandbox-instabox/tests/instabox_control/support/terminal_routes.rs:28-49`).
+        The Boat fake server has the same fields, and also `init_reply` for
+        its storage setup, but no close reply (`Terminals` in
+        `crates/sandbox-boat/tests/boat_control/support/terminal_routes.rs:19-32`).
+        So its close case needs a new field.
     - Cost: the shared helpers and both adapters change together.
   - **B.** Keep exit 49 for a lock timeout, and map exit 49 to
     `BackendUnavailable` in the terminal calls of both adapters. Effort:
@@ -292,9 +296,9 @@
     there checks for exit 49, so the new code here must not catch that
     exception. Neither item waits for the other.
   - `plans/follow-ups/instabox-exec-result-exit-code-public.md`: the same
-    `exit_code` matches. Option A here adds an exit case to the raw matches
-    of `read` (`record.rs:56`), `read_range` (`transcript.rs:62`), `deliver`
-    (`input.rs:108`), and `close` (`operations.rs:59`). Option E there moves
+    `exit_code` checks. Option A here adds an exit case to the raw checks of
+    `read` (`record.rs:57`), `read_range` (`transcript.rs:62`), `deliver`
+    (`input.rs:108`), and `close` (`operations.rs:61`). Option E there moves
     these reads to `confirmed_exit_code` or to a quiet-status accessor.
     Whichever change lands second writes the new case in the form of the
     other. Neither item waits for the other.

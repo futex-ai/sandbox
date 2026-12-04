@@ -6,7 +6,9 @@
 - **Added:** 2026-12-04, from the branch
   `calummoore/instabox-port-ingress-86of`, review round 1, finding 2, with
   the option D of its finding check. Updated 2026-12-04 from the re-check of
-  review round 2, which added option E.
+  review round 2, which added option E. Updated 2026-12-05, from branch
+  `calummoore/instabox-terminal-budgets-8jhk`, review round 1, finding 3:
+  the release bound is 5 seconds since a design call of that day.
 - **Location:** `crates/sandbox-instabox/src/backend/ingress/publication.rs:38-67`
   (`publish`, with the lease check before dispatch at `:45-47`),
   `crates/sandbox-instabox/src/backend/ingress/mod.rs:60-69` (the call
@@ -14,17 +16,18 @@
   `crates/sandbox-instabox/src/backend/ingress/lease.rs:52-99` (`resolve`
   and `release`), `crates/sandbox-instabox/src/control/ports.rs:121-151`
   (`publish`, which sends no `Idempotency-Key` at `:141`),
-  `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:158-165`
-  (`release`, with its 2-second bound),
+  `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:159-166`
+  (`release`, with its 5-second bound),
   `crates/sandbox-instabox/src/trusted_runtime/helpers/port_tokens.py:202-246`
   (`evaluate_lease`, `claim`, and `apply`), `:19-24` (`LEASE_SECONDS` and the
   three actions), and `:144-160` (`valid_lease` and `valid_record`),
-  `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:89-96`
+  `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:90-97`
   (`Action`), `crates/sandbox-instabox/src/backend/ingress/lease.rs:16`
   (`LEASE_DURATION`), `crates/sandbox-instabox/src/transport/settings.rs:9`
-  and `:33` (the 60-second request bound), the two fakes of the token store,
-  `crates/sandbox-instabox/tests/instabox_control/support/port_tokens.rs`
-  and `crates/sandbox-instabox/tests/runtime_port_tokens/fixture.py`, the
+  and `:33` (the 60-second request bound), the TLS fake of the token store,
+  `crates/sandbox-instabox/tests/instabox_control/support/port_tokens.rs`,
+  and the real-helper fixture with a fixed clock,
+  `crates/sandbox-instabox/tests/runtime_port_tokens/fixture.py`, the
   fake publish route
   `crates/sandbox-instabox/tests/instabox_control/support/port_routes.rs:80`
   (which asserts that a publish sends no `Idempotency-Key`),
@@ -66,7 +69,7 @@
     publish loses its reply, the adapter cannot know whether InstaBox applied
     it. Port ingress then returns retryable `BackendUnavailable`.
   - When a call fails while it can hold the lease, `port_ingress` releases
-    the lease within a separate 2-second bound. It does this also after a
+    the lease within a separate 5-second bound. It does this also after a
     publish that lost its reply. A cancelled call leaves its lease to expire.
   - Today `publish` (`crates/sandbox-instabox/src/control/ports.rs:144-150`)
     reads `200` and `201` as a reply. It maps `400` to a port refusal, `401`
@@ -145,7 +148,7 @@
       real-helper tests.
     - The helper cannot extend a lease today. It has three actions,
       `claim`, `store`, and `release` (`port_tokens.py:20-24`, and `Action`
-      in `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:89-96`).
+      in `crates/sandbox-instabox/src/trusted_runtime/port_tokens.rs:90-97`).
       Each lease lasts the fixed `LEASE_SECONDS` of 30 (`port_tokens.py:19`).
       The adapter measures its own window with `LEASE_DURATION`
       (`crates/sandbox-instabox/src/backend/ingress/lease.rs:16`). So D adds
@@ -239,10 +242,12 @@
     of the token store, and option C there makes the change in the TLS fake
     smaller. Neither item waits for the other.
   - `plans/follow-ups/instabox-port-token-store-name-defined-twice.md`: the
-    same helper and both fakes of the token store. Options D and E here
-    change `port_tokens.py` and both fakes, and option A there changes the
-    helper signature and both fakes. Whichever change lands second keeps the
-    other. Neither item waits for the other.
+    same helper, its TLS fake, and its real-helper fixture. Options D and E
+    here change `port_tokens.py` and both test fixtures. Option D there,
+    which includes its option A, passes the store name to every entry of
+    `port_tokens.py`, adds a remove entry, and changes both fixtures.
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
   - `plans/follow-ups/instabox-image-scrub-races-port-publish.md`: the same
     lease. Option D here holds a lease past 30 seconds, but the scrub wait of
     option A there assumes a lease of at most 30 seconds. Whichever change
