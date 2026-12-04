@@ -335,6 +335,11 @@
     runs the bootstrap before each port-ingress call and cleans up the
     temporary attempt. So it adds one more owner of attempt cleanup, which
     the fix here must cover. Neither item waits for the other.
+  - `plans/follow-ups/image-source-accepts-calls-until-capture.md`: a weaker
+    link, the same shared attempt storage. Option C here reclaims abandoned
+    attempts, and option D there cancels the attempts that have not started
+    their child during the image scrub. Build both on one rule for finding
+    unstarted attempts. Neither item waits for the other.
 - **Recommendation:** G. E closes drops and refused steps for every route
   while the adapter runs. C covers what E cannot: an adapter loss, refused
   cleanup calls, and a workload that starts after the grace.

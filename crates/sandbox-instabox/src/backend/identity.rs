@@ -1,6 +1,8 @@
 //! Durable create identity in InstaBox machine metadata.
 
-use sandbox_interface::{BackendCreateSandboxRequest, SandboxLifetime};
+use sandbox_interface::{
+    BackendCreateSandboxRequest, Error, ResourceKind, Result, SandboxConsumer, SandboxLifetime,
+};
 
 use crate::{control::machine::MachineMetadata, size::InstaboxSize};
 
@@ -14,6 +16,21 @@ const LIFETIME: &str = "sandbox.lifetime";
 const TTL: &str = "sandbox.ttl";
 /// Label for the size sent with the create or inherited from a snapshot.
 pub(super) const SIZE: &str = "sandbox.size";
+
+/// Refuses browser sandboxes as sources for snapshot preparation and capture.
+pub(super) fn require_snapshot_consumer(labels: &MachineMetadata) -> Result<()> {
+    if labels
+        .get(CONSUMER)
+        .and_then(|value| SandboxConsumer::from_metadata(value))
+        == Some(SandboxConsumer::Browser)
+    {
+        return Err(Error::RuntimeConsumerRequired {
+            resource: ResourceKind::Snapshot,
+            consumer: SandboxConsumer::Browser,
+        });
+    }
+    Ok(())
+}
 
 /// Create identity derived from the original request and backend ID.
 pub(super) struct CreateIdentity<'a> {

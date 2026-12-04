@@ -212,6 +212,11 @@
     first claim, which starts after the 30-second publish window starts. So
     the desktop steps use part of that window. Neither item waits for the
     other.
+  - `plans/follow-ups/instabox-port-token-store-name-defined-twice.md`: the
+    same exec, `PortTokens::call`. Option E here runs a new root entry in the
+    same exec as the token helper, and option A there adds an argument to the
+    token helper in that exec. Whichever change lands second keeps the other.
+    Neither item waits for the other.
 - **Recommendation:** D. Every start of caller work already runs the check.
   Ingress starts no workload, refuses port 5901, and reaches only
   non-loopback listeners. A workload that reached the desktop already acts as

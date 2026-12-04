@@ -230,6 +230,15 @@
     product code that misses product changes, there the rules of the
     port-token helper. The items share no code. Neither item waits for the
     other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: a weaker
+    link, the same Boat scrub tests. Option D here moves their command text
+    checks to the shared builder, and option C there changes the same tests
+    for the shared runner. Neither item waits for the other.
+  - `plans/follow-ups/image-cache-refusal-test-accepts-late-failure.md`: a
+    weaker link, the same image loader. Its option B adds an entry rule to
+    `image_loader.py`, and option D here may change the loader for one shared
+    launcher builder. Whichever change lands second keeps the rule of the
+    other. Neither item waits for the other.
 - **Recommendation:** D. It removes the duplicate launcher and proves the
   product command once, for every trusted helper.
 - **Action:** fix after merge, apply D, because the problem is in launcher

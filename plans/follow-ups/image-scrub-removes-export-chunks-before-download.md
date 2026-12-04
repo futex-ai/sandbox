@@ -126,7 +126,7 @@
       (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:129-144`) does
       over `InstaboxRuntimeTransport::stream`
       (`crates/sandbox-instabox/src/transport/runtime.rs:133`).
-      `docs/instabox-runtime.md:38-39` says that every exec sends
+      `docs/instabox-runtime.md:37-38` says that every exec sends
       `noHistory: true`, so InstaBox keeps no command text or output in its
       history. A run of the existing `live-instabox` suite can confirm it.
     - With no chunks on disk, the scrub has nothing to remove, and no copy
@@ -215,6 +215,14 @@
     check to the first scrub step, and this item changes what the staging
     step removes. Whichever fix lands second keeps the rule of the other.
     Neither item waits for the other.
+  - `plans/follow-ups/image-source-accepts-calls-until-capture.md`: the same
+    cause for process calls. Option I here is option A there, so one user
+    decision covers both. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: a weaker
+    link, the same staging step, `image::STAGING`, and the same scrub budget.
+    The shared runner of option C there runs that step under one 300-second
+    deadline, and the wait of option D here spends that budget. Neither item
+    waits for the other.
 - **Recommendation:** F. It removes the race and the exported copy on disk.
   If the transport proof of F fails, apply B. If the user wants the overlap
   rule written first, add I, which needs the user.

@@ -339,6 +339,14 @@
     helper. Its option E moves the desktop steps of `verify` into their own
     root entry, and this fix changes `verify_workload` or adds a seal step,
     so the changes do not conflict. Neither item waits for the other.
+  - `plans/follow-ups/image-source-accepts-calls-until-capture.md`: the same
+    scrub path and a second route. Its options B and D check inside the
+    machine, after the login startup of each exec, so they are only as strong
+    as the fix here. Its option C does not wait for this item.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: the seal
+    check of option F here is an InstaBox-only step before the shared steps,
+    which the shared runner of option C there must allow. Neither item waits
+    for the other.
 - **Recommendation:** F. The first recommendation was A. F closes both the
   files that startup loads and a change between two calls. It is the only
   option that does so without a provider change or a namespace design, and

@@ -15,8 +15,8 @@
   of `swap_erase`), `crates/sandbox-instabox/tests/runtime_image.rs`
   (`image_swap_scrub_zeroes_every_byte_including_a_swap_header`),
   `crates/sandbox-instabox/src/backend/_tests_/image_scrub_tests.rs:45`,
-  `crates/sandbox-instabox/README.md:372`, and
-  `docs/instabox-runtime.md:215-220`, section Image Preparation.
+  `crates/sandbox-instabox/README.md:434`, and
+  `docs/instabox-runtime.md:234-239`, section Image Preparation.
 - **Reason:** The recommended option changes a requirement of
   `docs/instabox-runtime.md`, and nobody has checked what a machine created
   from a snapshot does with the swapfile.
@@ -50,7 +50,7 @@
   - `docs/instabox-runtime.md`, section Image Preparation, says: "The scrub
     zeroes every byte of `/data/swapfile`, because a snapshot carries that
     file and it can hold paged-out secrets."
-    `crates/sandbox-instabox/README.md:372` says that `image_swap.py`
+    `crates/sandbox-instabox/README.md:434` says that `image_swap.py`
     "zeroes every byte of it in place".
   - A Linux swap area keeps its header in page 0. Page 0 holds the boot
     bits, the version, the last page, the bad-page count, the UUID, the
@@ -108,7 +108,7 @@
       to its new outcome, for example
       `image_swap_scrub_keeps_the_swap_header_and_zeroes_every_later_byte`.
     - Change the doc sentence to say that the scrub zeroes every page after
-      the swap header. Change `crates/sandbox-instabox/README.md:372` in the
+      the swap header. Change `crates/sandbox-instabox/README.md:434` in the
       same way.
     - Page 0 keeps the UUID and the label that `mkswap` wrote. They hold no
       paged-out data.
@@ -154,6 +154,11 @@
     startup, as every scrub step does. A fix there changes how the step
     starts, and a fix here changes what the step writes. The changes do not
     conflict, and neither item waits for the other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: a weaker
+    link, the same InstaBox step list and the same unit test. The shared
+    runner of its option C takes over the loop that runs the swapfile step.
+    Whichever change lands second keeps the steps of the other. Neither item
+    waits for the other.
 - **Recommendation:** B. Page 0 holds no paged-out data, so B keeps the
   security goal. Machines created from the image keep a valid swap area,
   whatever InstaBox does at boot.

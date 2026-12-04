@@ -217,6 +217,16 @@
     rule is the size measurement. Its option D changes `SIZE_COMMAND` at
     `:71-74`, and option B here replaces the rule lines at `:63-69`. The
     changes do not conflict, and neither item waits for the other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: the same
+    kind of cause, image scrub logic copied per provider. Its option C puts
+    one step runner for Boat and InstaBox in `sandbox-runtime-assets`, where
+    option B here puts the shared file rules. Neither item waits for the
+    other.
+  - `plans/follow-ups/image-cache-refusal-test-accepts-late-failure.md`: a
+    weaker link, the same function, `image_clean_workload`. That function
+    runs the cache cleanup after the file rules that option B here moves into
+    a shared asset, and option B there keeps the cache cleanup from running
+    as a root entry of the image loader. Neither item waits for the other.
 - **Recommendation:** B. It removes the second copy and gives both providers
   one tested rule.
 - **Action:** fix after merge, apply B, because it changes the E2B scrub and

@@ -2,7 +2,7 @@
 
 use sandbox_interface::{
     Error, IMAGE_COMMAND_OUTPUT_MAX_BYTES, PROCESS_RUN_MAX_ARGV_BYTES, RealizeImageFileInput,
-    ResourceOwner, SandboxImagePreparation, SandboxState,
+    ResourceKind, ResourceOwner, SandboxConsumer, SandboxImagePreparation, SandboxState,
 };
 use sandbox_runtime_assets::trusted_runtime::image;
 use serde_json::json;
@@ -66,16 +66,27 @@ async fn image_preparation_rejects_an_oversized_last_verification_before_provide
 }
 
 #[tokio::test]
-async fn image_preparation_refuses_all_sources_without_a_complete_idle_auto_pause_label() {
-    for (case, metadata) in [
+async fn image_preparation_refuses_ineligible_sources_before_runtime_access() {
+    for (case, metadata, refused_consumer) in [
         (
             "one-shot",
             json!({"sandbox.lifetime":"one_shot", "sandbox.ttl":"60"}),
+            None,
         ),
-        ("unknown lifetime", json!({"sandbox.lifetime":"unknown"})),
+        (
+            "unknown lifetime",
+            json!({"sandbox.lifetime":"unknown"}),
+            None,
+        ),
         (
             "incomplete one-shot",
             json!({"sandbox.lifetime":"one_shot"}),
+            None,
+        ),
+        (
+            "browser",
+            json!({"sandbox.lifetime":"idle_auto_pause", "sandbox.consumer":"browser"}),
+            Some(SandboxConsumer::Browser),
         ),
     ] {
         let fixture = image_fixture::start().await;
@@ -86,15 +97,23 @@ async fn image_preparation_refuses_all_sources_without_a_complete_idle_auto_paus
             .backend()
             .prepare_image(image_fixture::request())
             .await;
-        assert!(
-            matches!(
-                result,
+        let refused = match (refused_consumer, &result) {
+            (
+                None,
                 Err(Error::SandboxStateConflict {
-                    state: SandboxState::Failed
-                })
-            ),
-            "{case}: {result:?}"
-        );
+                    state: SandboxState::Failed,
+                }),
+            ) => true,
+            (
+                Some(expected),
+                Err(Error::RuntimeConsumerRequired {
+                    resource: ResourceKind::Snapshot,
+                    consumer,
+                }),
+            ) => *consumer == expected,
+            _ => false,
+        };
+        assert!(refused, "{case}: {result:?}");
         assert_eq!(
             call_targets(&fixture.captured()),
             [("GET", MACHINE_PATH)],

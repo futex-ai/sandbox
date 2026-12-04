@@ -156,6 +156,10 @@
     link, the same kind of cause, real time that decides a test result.
     That item covers the real-UID recorder fixture, so the fixes stay
     separate. Neither item waits for the other.
+  - `plans/follow-ups/instabox-quiet-stream-needs-provider-keepalive.md`: its
+    option B needs a test of a quiet stream past 35 seconds on virtual time,
+    with a keeper that lives as long as the stream. Option C here must provide
+    that keeper. Neither item waits for the other.
 - **Recommendation:** C. It removes wall time from every InstaBox TLS test,
   so the class cannot recur. Boat's clock keeper shows the design for
   requests, and C must extend it to open streams.

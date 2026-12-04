@@ -151,6 +151,15 @@
     `docs/e2b-terminals-images-and-screens.md`, where option A here adds
     rules. If both doc changes land, make them in one branch. Neither item
     waits for the other.
+  - `plans/follow-ups/image-cache-refusal-test-accepts-late-failure.md`: the
+    same rule. This item documents that the scrub file steps run as the
+    workload, and that item keeps the cache step from running as a root entry.
+    Neither item waits for the other.
+  - `plans/follow-ups/image-contract-omits-source-class-rule.md`: the same
+    section, Preparation Safety of `docs/sandbox-image-contract.md`. Option B
+    here states the scrub file rules there, and option B there adds a
+    sentence on the source class there. Make the doc changes of both items in
+    one branch. Neither item waits for the other.
 - **Recommendation:** B. The image contract already holds the other shared
   scrub rules, and one statement there binds both adapters and each later
   adapter. A states each rule twice, in two adapter docs that can drift

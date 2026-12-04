@@ -24,7 +24,7 @@
   `crates/sandbox-interface/src/error.rs:13-15`,
   `crates/sandbox-boat/tests/boat_control/image_prepare_tests.rs:9`,
   `crates/sandbox-instabox/tests/instabox_control/image_source_tests.rs:45`,
-  `docs/boat-runtime.md:216-217`, `docs/instabox-runtime.md:200-201`.
+  `docs/boat-runtime.md:216-217`, `docs/instabox-runtime.md:217-218`.
 - **Reason:** No variant of the shared `Error` enum fits the early refusal,
   and a new interface error is a choice for the user. One answer settles
   Boat and InstaBox.
@@ -80,7 +80,7 @@
     error. The phase stream ends without a start, and `run` returns
     `BackendUnavailable` (`image_phase.rs:92-125`).
   - InstaBox has the same order and the same gap.
-    `docs/instabox-runtime.md:200-201` says: "Preparation requires a platform
+    `docs/instabox-runtime.md:217-218` says: "Preparation requires a platform
     owner and validates every staged file and command before provider
     access."
   - The InstaBox `ImagePhaseRequest::new`
@@ -149,7 +149,7 @@
   Boat and of InstaBox. Image preparation then writes the staged files and
   runs the earlier phases before the trusted runner fails, and the caller
   gets `BackendUnavailable`. This breaks the promises in
-  `docs/boat-runtime.md:216-217` and `docs/instabox-runtime.md:200-201`.
+  `docs/boat-runtime.md:216-217` and `docs/instabox-runtime.md:217-218`.
 - **Impact if no action:** A request that can never succeed still changes the
   source sandbox, and the caller sees a provider outage instead of an error
   in its own input. The case stays rare, because it needs a malformed
@@ -284,6 +284,30 @@
   - `plans/follow-ups/tests-miss-argv-forwarding.md`: a weaker link,
     the same file, `crates/sandbox-interface/src/process_run.rs`. Its option D
     adds a request conversion there. The changes do not conflict.
+  - `plans/follow-ups/browser-session-image-sources-pass-preparation.md`: the
+    same function, `prepare_source`, and the same kind of defect: preparation
+    accepts input that a later step refuses, after it has changed the source.
+    That item uses `RuntimeConsumerRequired`, so it does not wait for the
+    error choice here.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: its option
+    D adds one shared builder of the image phase request, and option D here
+    puts one validator of image commands in the interface crate. The two must
+    choose one place for the phase rules, so option D there waits for the
+    answer here.
+  - `plans/follow-ups/image-probe-needs-unrelated-capabilities.md`: the same
+    function. Option D here adds a conformance case to the shared image probe,
+    which option A there exports. Neither item waits for the other.
+  - `plans/follow-ups/image-contract-omits-source-class-rule.md`: the same
+    section, Preparation Safety of `docs/sandbox-image-contract.md`, and the
+    same image probe. Option D here adds a rule to that section and a NUL
+    case to the probe. Option B there adds a sentence to that section, and
+    option D there adds a browser-session case to the probe. Make the doc
+    changes of both items in one branch. Neither item waits for the other.
+  - `plans/follow-ups/conformance-harness-holds-private-checks.md`: a weaker
+    link, the same harness flow. Option D here adds a case to the image probe
+    that `exercise_backend` calls, and option C there regroups that call.
+    Whichever change lands second keeps the case. Neither item waits for the
+    other.
 - **Recommendation:** A. It moves the existing failure before provider access
   in both adapters, with an error that names the caller's input, and it
   changes no shared rule. D best protects the codebase, because one

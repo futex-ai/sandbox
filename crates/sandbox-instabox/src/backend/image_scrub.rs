@@ -175,6 +175,10 @@ async fn run_helper(
 }
 
 #[cfg(test)]
+#[path = "_tests_/image_scrub_budget_tests.rs"]
+mod image_scrub_budget_tests;
+
+#[cfg(test)]
 #[path = "_tests_/image_scrub_support.rs"]
 mod image_scrub_support;
 

@@ -146,6 +146,21 @@
     `docs/e2b-terminals-images-and-screens.md`, where option B here adds a
     sentence. If both doc changes land, make them in one branch. Neither
     item waits for the other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: a weaker
+    link, the same Boat function, `scrub_and_measure`. The shared runner of
+    its option C takes over the Boat measurement call
+    (`crates/sandbox-boat/src/backend/image_scrub.rs:68`), which option C here
+    changes to pass explicit roots. Option D here changes the shared helper
+    `image_measure` and the E2B `SIZE_COMMAND`, not that call. Whichever
+    change lands second keeps the measurement arguments of the other.
+    Neither item waits for the other.
+  - `plans/follow-ups/image-cache-refusal-test-accepts-late-failure.md`: a
+    weaker link, the same fixture file, `image_storage_fixture.py`, and the
+    same entry. Its option B adds `image_measure` to the set of step entries
+    that the image loader runs, with no rename. Option A here changes the
+    arguments that `image_measure` passes to `du` and adds a measure case to
+    that fixture. The changes do not conflict, and neither item waits for
+    the other.
 - **Recommendation:** D. It fixes both callers that measure one root, with
   the change that a run already shows.
 - **Action:** fix after merge, apply D, because the Boat and E2B measurements

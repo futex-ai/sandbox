@@ -74,14 +74,29 @@ pub(super) fn fixture(
 ) -> (InstaboxSandboxBackend, Arc<Mutex<Vec<Call>>>) {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let control = control(calls.clone(), unavailable_after);
-    let recorded = calls.clone();
+    let runtime = mock_runtime(calls.clone(), scripted);
+    (
+        InstaboxSandboxBackend::with_runtime_transport(
+            config(),
+            Arc::new(control),
+            Arc::new(runtime),
+        ),
+        calls,
+    )
+}
+
+/// Records each exec and returns its acknowledgment or the configured override.
+pub(super) fn mock_runtime(
+    calls: Arc<Mutex<Vec<Call>>>,
+    scripted: Option<ScriptedReply>,
+) -> Unimock {
     let scripted = Mutex::new(scripted);
-    let runtime = Unimock::new(
+    Unimock::new(
         InstaboxRuntimeTransportMock::exec
             .each_call(matching!(_, _))
             .answers_arc(Arc::new(move |_, request, response_limit| {
                 let (entry, arguments) = decode_command(request.command.cmd());
-                recorded.lock().unwrap().push(Call::Exec(Execution {
+                calls.lock().unwrap().push(Call::Exec(Execution {
                     request,
                     response_limit,
                     entry: entry.clone(),
@@ -97,14 +112,6 @@ pub(super) fn fixture(
                     .map(|(_, ack)| encode(reply(ack)))
                     .ok_or(Error::InvalidRequest)
             })),
-    );
-    (
-        InstaboxSandboxBackend::with_runtime_transport(
-            config(),
-            Arc::new(control),
-            Arc::new(runtime),
-        ),
-        calls,
     )
 }
 
@@ -190,7 +197,8 @@ pub(super) fn assert_calls(calls: &[Call], count: usize) -> Vec<&Execution> {
         .collect()
 }
 
-fn decode_command(command: &str) -> (String, Vec<String>) {
+/// Checks the helper source and decodes its entry and arguments.
+pub(super) fn decode_command(command: &str) -> (String, Vec<String>) {
     let mut words = command.split_once("' ").unwrap().1.split_ascii_whitespace();
     let source = STANDARD.decode(words.next().unwrap()).unwrap();
     assert_eq!(

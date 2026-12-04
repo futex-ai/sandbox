@@ -115,6 +115,14 @@
     terminal input boundary to the terminal steps of that function, and
     option C here adds a budget-start case. The changes do not conflict, and
     neither item waits for the other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: a weaker
+    link, the same kind of gap: a budget rule with no test that can fail,
+    there in the image scrub. Neither item waits for the other.
+  - `plans/follow-ups/conformance-harness-holds-private-checks.md`: a weaker
+    link, the same function, `exercise_backend`. Option C here adds a
+    budget-start case to it, and options B and C there regroup it. Whichever
+    change lands second keeps the cases of the other. Neither item waits for
+    the other.
 - **Recommendation:** A. It checks the rule where the timing logic runs, on a
   paused clock, with one held exec.
 - **Action:** fix after merge, apply A, because the code under test is the

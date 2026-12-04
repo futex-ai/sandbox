@@ -216,10 +216,12 @@ machine hosts at most 16 ports. See [ports](https://instabox.sh/docs/access/port
 
 Preparation requires a platform owner and validates every staged file and
 command before provider access. Image sources are `IdleAutoPause` machines.
-The first provider request reads the source. A source whose labels do not give
-the `IdleAutoPause` lifetime fails with a state conflict and the `Failed`
-state. Preparation sends no runtime request to such a source. Setup and
-verification run as the workload in non-login shells.
+The first provider request reads the source. A browser-session source fails
+first, with the same typed error that snapshot capture gives,
+`RuntimeConsumerRequired`, whatever its lifetime. Another source whose labels
+do not give the `IdleAutoPause` lifetime fails with a state conflict and the
+`Failed` state. Preparation sends no runtime request to a refused source.
+Setup and verification run as the workload in non-login shells.
 
 The scrub runs every shared scrub step and stops the processes with the
 configured image process names. It stops every workload process before the

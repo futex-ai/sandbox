@@ -162,6 +162,11 @@
     link, the same function, `exercise_backend`. Option C here adds the argv
     boundary there, and its option C adds a budget-start case there. The
     changes do not conflict, and neither item waits for the other.
+  - `plans/follow-ups/conformance-harness-holds-private-checks.md`: a weaker
+    link, the same function, `exercise_backend`. Option C here adds the argv
+    boundary to it, and options B and C there regroup it. Whichever change
+    lands second keeps the cases of the other. Neither item waits for the
+    other.
 - **Recommendation:** B, with A in the same change. B puts the comparison in
   one place with one literal boundary test. A keeps an accept case and a
   refusal case on each adapter path, also on the Boat process path that has

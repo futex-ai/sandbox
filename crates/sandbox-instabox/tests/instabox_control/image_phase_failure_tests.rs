@@ -150,15 +150,14 @@ async fn image_setup_deadline_preserves_the_source_with_no_observed_exit_code() 
     let request = image_fixture::request();
     let source = retained(&request);
     let backend = fixture.backend();
+    let _clock = ManualClock::pause();
     let mut work = tokio::spawn(async move { backend.prepare_image(request).await });
     tokio::select! {
         () = opened.notified() => {}
         result = &mut work => panic!("setup settled before opening its attach stream: {result:?}"),
     }
-    let clock = ManualClock::pause();
     assert!(!work.is_finished());
     tokio::time::advance(Duration::from_secs(300)).await;
-    drop(clock);
 
     let result = work.await.unwrap();
     assert!(

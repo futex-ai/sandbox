@@ -275,6 +275,14 @@
     `plans/follow-ups/boat-unrun-attempt-staging-stays.md`, which option D
     here also needs. Build both on one lease. Neither item waits for the
     other.
+  - `plans/follow-ups/image-source-accepts-calls-until-capture.md`: the same
+    cause for process calls. Option G here is option A there, so one user
+    decision covers both. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: a weaker
+    link, the same staging step, `image::STAGING`, and the same scrub budget.
+    The shared runner of option C there changes how the step runs, and
+    option D here changes which attempts the step removes. Neither item waits
+    for the other.
 - **Recommendation:** D. It keeps the choice of 1 December 2026, because one
   completion rule still covers process, read, and write attempts, and it
   keeps each write until its adapter has resolved it.

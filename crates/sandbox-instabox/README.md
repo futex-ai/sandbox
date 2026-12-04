@@ -170,11 +170,13 @@ InstaBox reason for each.
   file write. It also checks that setup and each verification command, with
   the capture wrapper, fit the shared argv limit of 128 KiB. A larger command
   returns `CommandTooLarge`. The source must be an `IdleAutoPause` machine. The
-  first provider request reads the source. A source whose labels do not give
-  that lifetime returns `SandboxStateConflict` with the `Failed` state. Such a
-  source gets no runtime request. The adapter writes the input files in request
-  order with its own `write_file`. Then setup and each verification command run
-  in order as the workload in a non-login `/bin/sh`, with 300 seconds each. A
+  first provider request reads the source. A browser-session source returns
+  `RuntimeConsumerRequired` first, as capture does, whatever its lifetime.
+  Another source whose labels do not give that lifetime returns
+  `SandboxStateConflict` with the `Failed` state. A refused source gets no
+  runtime request. The adapter writes the input files in request order with
+  its own `write_file`. Then setup and each verification command run in order
+  as the workload in a non-login `/bin/sh`, with 300 seconds each. A
   failure returns `ImageSetupFailed` or `ImageVerificationFailed` with only the
   exit and capture facts and with the source in `retained_sandbox`. The scrub
   steps and the measurement run as root and share one 300-second budget. Each

@@ -1,5 +1,7 @@
 //! Ordered file staging, workload execution, and runtime access over TLS.
 
+use std::time::Duration;
+
 use sandbox_interface::{
     BackendPreparedImage, Error, IMAGE_COMMAND_OUTPUT_MAX_BYTES, RealizeImageFileInput,
     SandboxImagePreparation, SandboxState,
@@ -113,6 +115,34 @@ async fn image_preparation_writes_files_before_running_ordered_capture_wrappers(
     }) {
         assert_eq!(call.body["timeoutSeconds"], 300);
     }
+}
+
+#[tokio::test]
+async fn image_setup_accepts_a_silent_attach_until_just_before_its_deadline() {
+    let fixture = image_fixture::start().await;
+    let hold = ReplyHold::default();
+    fixture.runtime(|runtime| runtime.stream_headers_hold = Some(hold.clone()));
+    let backend = fixture.backend();
+    let _clock = ManualClock::pause();
+    let preparation = backend.prepare_image(image_fixture::request());
+    tokio::pin!(preparation);
+    tokio::select! {
+        () = hold.received.notified() => {}
+        result = &mut preparation => panic!("setup settled before the attach reply: {result:?}"),
+    }
+    tokio::time::advance(Duration::from_millis(299_999)).await;
+    hold.resume.notify_one();
+    let result = preparation.await;
+    assert!(
+        matches!(
+            result,
+            Ok(BackendPreparedImage {
+                size_bytes: SIZE,
+                ..
+            })
+        ),
+        "{result:?}"
+    );
 }
 
 #[tokio::test]
