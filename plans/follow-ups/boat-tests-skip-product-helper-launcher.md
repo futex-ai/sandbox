@@ -8,7 +8,7 @@
   scope that the finding check of review finding 6 of round 1 found on
   2026-11-28. The lane merged into
   `calummoore/boat-adapter-capability-parity-v3l7`.
-- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:97`,
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:118`,
   `crates/sandbox-runtime-assets/tests/trusted_runtime/race_tests.rs:88`,
   `crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:196`,
   `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:202`,
@@ -18,7 +18,7 @@
 
 - **Terms:**
   - **Product launcher:** the function `python` in
-    `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:97-106`. It
+    `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:118-127`. It
     builds the shell command that Boat runs for every trusted attempt:
     `/usr/bin/sudo -n /usr/bin/env -i /usr/bin/python3 -I -S -c` with the
     base64-encoded source and the arguments. The public builders of
@@ -71,7 +71,7 @@
   - The product builders are public: `command::bootstrap`,
     `command::loader`, `command::terminal_launch`, and `command::abandon`
     (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:21`,
-    `:38`, `:64`, `:87`), and `image::root_command`
+    `:49`, `:85`, `:108`), and `image::root_command`
     (`crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:61`). The
     tests can call them with the layout of the fixture (`fixture.rs:72-84`).
     This lowers the cost of options B and C.
@@ -155,7 +155,7 @@
       `push_argument`. It adds an argument as it is when the argument is not
       empty and has only ASCII letters, digits, `.`, `_`, `-`, and `/`. It
       puts any other argument in single quotes
-      (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:97-121`).
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:118-142`).
       `root_command` sends the base64 helper source as an argument. It adds
       the entry through `push_argument`, without base64, and it
       base64-encodes only the other arguments
@@ -183,7 +183,7 @@
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     launcher. `attempt.rs` builds the `release` command through
     `command::loader`
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:38-61`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:49-72`).
     Its option B adds a budget argument to the `release` command, so the
     launcher test of B here must cover it.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: its option B
@@ -208,6 +208,17 @@
     Its option A adds a budget argument to the `terminal-close` command. The
     launcher test of option B here must cover that argument too, as it must
     cover the `release` budget. Neither item waits for the other.
+  - `plans/follow-ups/bundle-digest-not-bound-to-sent-bytes.md`: the same
+    file, `command.rs`. Its option D changes the signatures of the loader
+    builders, and option D here replaces the launcher builder `python`.
+    Whichever item lands second keeps the change of the other. Neither item
+    waits for the other.
+  - `plans/follow-ups/boat-fake-accepts-wrong-bundle-digest.md`: a weaker
+    link, the same fake lines
+    (`crates/sandbox-boat/tests/boat_control/support/runtime_routes.rs:31-34`)
+    and the same cause: the fake reads only the last fields of each command.
+    That item records that the same parse ignores the bundle digest. The
+    changes do not conflict.
 - **Recommendation:** D. It removes the duplicate launcher and proves the
   product command once, for every trusted helper.
 - **Action:** fix after merge, apply D, because the problem is in launcher

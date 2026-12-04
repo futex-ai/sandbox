@@ -79,6 +79,12 @@
   the same file, `crates/sandbox-boat/src/process/execution.rs`. That item
   changes the reservation at `execution.rs:40-47`, and this item reads the
   manifest `cwd` at `execution.rs:65`. The fixes do not conflict.
+  `plans/follow-ups/tests-miss-argv-forwarding.md` has the same
+  cause, a fake that answers without a read of the manifest. Its option D
+  asserts the whole Boat manifests, which also covers the cwd, so one branch
+  can fix both. `plans/follow-ups/boat-fake-accepts-wrong-bundle-digest.md`
+  records that the same fake ignores the bundle digest of each loader
+  command. Neither item waits for this one.
 - **Recommendation:** B. It closes the gap for each caller of the fake with a
   small change in one file.
 - **Action:** fix after merge, apply B, because the same gap is on

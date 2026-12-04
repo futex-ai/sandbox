@@ -131,6 +131,9 @@
     files. Its option B changes the `control_result` calls of the two write
     paths, at `access_gate.rs:76` and `resumable.rs:70`. The changes do not
     conflict.
+  - `plans/follow-ups/boat-read-only-exec-extends-deadline.md`: a weaker link,
+    the same reservation writes of the Boat access gate. Its option A sends no
+    write for read-only exec. The changes do not conflict.
 - **Recommendation:** A. It closes the rest with work only when a write has
   no reply, so normal calls send no extra provider request. C best protects
   the codebase, because Boat then enforces the rule for every write order and

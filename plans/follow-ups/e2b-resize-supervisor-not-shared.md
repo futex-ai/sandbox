@@ -161,6 +161,12 @@
     fix also lets E2B run a shared asset, and both fixes make
     `crates/sandbox-runtime-assets/README.md:9-11` false. Update that text
     once if both land. Neither item waits for the other.
+  - `plans/follow-ups/helper-stop-paths-not-shared.md`: a weaker link, the
+    same shared resize supervisor. Its option E changes the group kill of
+    that script
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py:39-42`).
+    Whichever item lands second keeps the change of the other. Neither item
+    waits for the other.
 - **Recommendation:** C. It gives both adapters one supervisor and one
   acknowledgment rule, and it removes the array case.
 - **Action:** fix after merge, apply C, because the InstaBox plan keeps E2B

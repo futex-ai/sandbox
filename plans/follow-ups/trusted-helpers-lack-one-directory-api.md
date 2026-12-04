@@ -12,9 +12,10 @@
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:14`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/abandon.py:9`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:6`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:1`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:4`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_paths.py:21`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:172-181`.
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py`
+  (`clean_attempt`).
 - **Reason:** Commit `e463cdb` already protects the bootstrap paths that the
   review found, and one API changes the directory handling of every helper
   beyond the reviewed diff.
@@ -48,12 +49,12 @@
       below `/` must belong to root, and no group or other account may write
       it, unless it is sticky (`:18-21`).
     - `open_path` in `loader.py:14-27`, `directory` in `abandon.py:9-19`,
-      `confined_file` in `files.py:1-17`, and `image_directory` in
+      `confined_file` in `files.py:4-20`, and `image_directory` in
       `image_paths.py:21-37`. These four check no ancestor. They only refuse
       symlinks, and their callers check the leaf where they need to.
   - `clean_attempt` removes the two attempt directories by full path:
     `os.rmdir(staging_root + '/' + attempt)` and
-    `os.rmdir(state_root + '/' + attempt)` (`common.py:180-181`). Today the
+    `os.rmdir(state_root + '/' + attempt)`, its last two lines. Today the
     parents are private: the controller owns the staging root with mode
     `0700`, and root owns the root state.
   - Two removals through descriptors already exist: `remove` in
@@ -69,8 +70,9 @@
     - The shared writer and reconciler have their own walks
       (`crates/sandbox-runtime-assets/src/regular_file_write.py:46`, `:55`,
       `crates/sandbox-runtime-assets/src/regular_file_cleanup.py:38`, `:51`).
-      Both adapters run them as whole scripts in their own namespace. Boat
-      runs them at `files.py:81-86`, and E2B runs them too.
+      All three adapters run them as whole scripts in their own namespace.
+      Boat and InstaBox run them through `writer` (`files.py:100-117`), and
+      E2B runs them too.
   - Review round 1 of this branch found that bootstrap called `mkdir` and
     `chown` on full paths before it checked them. A symlink in a parent
     directory could redirect both calls. A local test on the base branch
@@ -202,6 +204,17 @@
     option F streams the read bytes, so the export then writes no chunks for
     the API of option C here to remove. The changes do not conflict, and
     neither item waits for the other.
+  - `plans/follow-ups/instabox-attempt-cleanup-owner-and-reclaim.md`: its
+    option C adds a trusted deletion path for expired attempts to bootstrap.
+    Build it on the API of option C here if this item lands first. Neither
+    item waits for the other.
+  - `plans/follow-ups/boat-rejected-write-skips-clean.md` and
+    `plans/follow-ups/resolved-cleanup-can-recover-a-commit.md`: weaker links,
+    the same reconciler, `regular_file_cleanup.py`. Each changes what the
+    reconciler does after its directory opens. The changes do not conflict.
+  - `plans/follow-ups/workload-launchers-lack-shared-child-entry.md`: a weaker
+    link. It changes how a workload child enters the caller's directory. The
+    changes do not conflict.
 - **Recommendation:** C. It makes one checked walk the only way that a helper
   creates, opens, or removes a directory, before the InstaBox adapter adds
   callers.

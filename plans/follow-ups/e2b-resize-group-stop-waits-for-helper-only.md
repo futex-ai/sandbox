@@ -1,4 +1,4 @@
-# E2B resize group stop waits only for the helper
+# E2B resize group stop waits for helper only
 
 - **Severity:** High. **Likelihood:** Rare. **Effort:** Medium. **Confidence:** Low. **Harder later:** No.
 - **Kind:** Outside the scope.
@@ -142,6 +142,21 @@
     script. That item moves E2B onto the shared resize supervisor. If it
     lands first, the fix here goes into the shared script, which Boat also
     runs. Neither item waits for the other.
+  - `plans/follow-ups/instabox-workload-confinement-wider-fix.md`: the same
+    process scope. Its option A gives each attempt a cgroup, as option D here
+    does for the resize helper. Each needs its own live check: option D here
+    needs cgroup v2 control inside an E2B sandbox, and that item needs a
+    check on InstaBox. One check does not unblock the other. Neither item
+    waits for the other.
+  - `plans/follow-ups/helper-stop-paths-not-shared.md`: the same stop. If
+    `e2b-resize-supervisor-not-shared.md` lands first, the fix here goes into
+    the shared
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py:39-42`,
+    the lines that option E of that item changes. Option C here adds a
+    numeric `os.killpg(helper.pid, 0)` poll, and option E there allows no
+    numeric group signal. If both land, the empty-group check of C uses the
+    member routine of that item instead of the numeric poll. Neither item
+    waits for the other.
 - **Recommendation:** C. It makes status 124 true for every process that
   stays in the helper's group, whatever user ID it gains, and it changes no
   template rule. D best protects the codebase, because it also confirms

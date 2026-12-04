@@ -104,7 +104,7 @@
       attempt, less a 1-second return reserve. It gives them to
       `command::loader`, which appends them to the helper command
       (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:131-141`, `:26`,
-      `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:57-59`).
+      `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:68-70`).
     - The loader turns that number into a local `time.monotonic()` cutoff,
       and it refuses a number above 27,000 milliseconds
       (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:11`,
@@ -207,7 +207,7 @@
     record of the close decision of 22 September 2026, which **Left out**
     here depends on. Its fix adds that decision to the terminal identity
     paragraph of the contract. Neither item waits for the other.
-  - `plans/follow-ups/boat-reconcile-limit-shorter-than-e2b.md`: the same
+  - `plans/follow-ups/reconcile-limits-too-short.md`: the same
     kind of cause, a fixed Boat helper wait that is shorter than the work it
     waits for. There Boat stops the shared reconciler after 2 seconds. Its
     option C takes the limit from the budget of the attempt, as option A here
@@ -215,7 +215,7 @@
     separate, and neither item waits for the other.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     command path. Its option B and option A here each add a budget argument
-    to an action through `command::loader` (`command.rs:57-59`) and
+    to an action through `command::loader` (`command.rs:68-70`) and
     `terminal_arguments` (`loader.py:30-43`). Whichever item lands second
     must extend the same check. Neither item waits for the other.
   - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: a weaker
