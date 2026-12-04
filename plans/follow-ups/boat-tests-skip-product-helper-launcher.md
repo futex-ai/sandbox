@@ -54,8 +54,8 @@
       (`fixture.rs:88-97`), and `loader_args` repeats the argument order of
       the loader (`fixture.rs:161-170`).
     - The bootstrap tests repeat the argument list of bootstrap
-      (`crates/sandbox-runtime-assets/tests/trusted_runtime/bootstrap_tests.rs:108-119`,
-      `:163-169`) and of abandonment (`bootstrap_tests.rs:145-147`).
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/bootstrap_tests.rs:115-126`,
+      `:202-208`) and of abandonment (`bootstrap_tests.rs:184-186`).
     - Three tests repeat the terminal launch form, the action and the tag:
       `terminal_fixture.rs:171-172`,
       `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_supervisor_tests.rs:150-151`,
@@ -133,8 +133,8 @@
   - **C.** Build every real-UID fixture command from the product builder,
     so that every real-UID test runs the product launcher. Effort: Large.
     - The product builders already take the paths as inputs. Each builder
-      takes a validated `RuntimeLayout` (`command.rs:21`, `:38-44`,
-      `:64-69`, `:87`). Boat passes its fixed `LAYOUT`, with the paths
+      takes a validated `RuntimeLayout` (`command.rs:21`, `:49-55`,
+      `:85-90`, `:108`). Boat passes its fixed `LAYOUT`, with the paths
       `/home/user` and `/var/lib/sandbox-boat`
       (`crates/sandbox-boat/src/trusted_runtime/layout.rs:6-18`). The
       fixtures use temporary paths. The real-account fixture already builds
@@ -143,7 +143,7 @@
     - The builders are public, so the fixtures can call them directly. C
       then replaces the copied argument lists of `fixture.rs:88-97`,
       `:161-170`, `terminal_fixture.rs:193-198`, `image_fixture.rs:43-50`,
-      and `bootstrap_tests.rs:108-119`, `:145-147`, and `:163-169`. It also
+      and `bootstrap_tests.rs:115-126`, `:184-186`, and `:202-208`. It also
       replaces the copies of the terminal launch form at
       `terminal_fixture.rs:171-172`, `terminal_supervisor_tests.rs:150-151`,
       and `terminal_restore_tests.rs:38-39`. C needs no new public function.

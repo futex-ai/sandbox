@@ -6,11 +6,11 @@
 - **Added:** 2026-12-03, from the branch
   `calummoore/instabox-shared-types-and-control-fixes-hp8m`, review round 2
   finding 75: the wider fix C that the final call split off.
-- **Location:** `crates/sandbox-instabox/src/backend/mapping.rs:89-101`
-  (`has_lifetime_evidence`, with the unknown lifetime at `:97-99`),
+- **Location:** `crates/sandbox-instabox/src/backend/mapping.rs:100-112`
+  (`has_lifetime_evidence`, with the unknown lifetime at `:108-110`),
   `crates/sandbox-instabox/src/backend/identity.rs:104-132`
   (`MachineLifetime` and `lifetime`), and the test at
-  `crates/sandbox-instabox/tests/instabox_control/resumable_tests.rs:169-190`.
+  `crates/sandbox-instabox/tests/instabox_control/resumable_tests.rs:172-193`.
 - **Reason:** C adds a new rejection, and only the user adds one.
 
 - **Terms:**
@@ -31,29 +31,31 @@
     as `idle_auto_pause` with a `sandbox.ttl` label.
   - The evidence check accepts `IdleAutoPause`, accepts a complete one-shot
     lifetime only with its evidence, refuses an incomplete one-shot
-    declaration, and accepts an unknown lifetime (`mapping.rs:89-101`). A
+    declaration, and accepts an unknown lifetime (`mapping.rs:100-112`). A
     machine that fails the check is `Failed` in every state
-    (`mapping.rs:66-67`).
+    (`mapping.rs:67-68`).
   - So a running and ready machine with an unknown lifetime is `Ready` in
     inspection and managed inventory, and resume returns it as `Ready`,
     because resume only reads a machine that is not `IdleAutoPause`. A
-    suspended one gives `Failed`, because only an `IdleAutoPause` machine
-    can be `Paused`. The test `one_shot_and_unknown_lifetimes_only_verify_a_ready_machine`
-    pins this with the label value `unrecognized` (`resumable_tests.rs:169-190`).
+    suspended one gives `Failed`, because only an `IdleAutoPause` machine,
+    or a one-shot machine with wake evidence, can be `Paused`
+    (`mapping.rs:80-84`). The test
+    `one_shot_and_unknown_lifetimes_only_verify_a_ready_machine` pins this
+    with the label value `unrecognized` (`resumable_tests.rs:172-193`).
     Managed inventory reports its lifetime as unknown
-    (`crates/sandbox-instabox/src/backend/lifecycle.rs:256-259`).
+    (`crates/sandbox-instabox/src/backend/lifecycle.rs:268-271`).
   - Recovery compares the parsed lifetime with the request, so a candidate
-    without a complete lifetime fails closed (`lifecycle.rs:227`).
+    without a complete lifetime fails closed (`lifecycle.rs:239`).
   - On 3 December 2026 this branch made an incomplete one-shot declaration
     `Failed` on every read path. The test
     `incomplete_one_shot_labels_fail_inspection_inventory_and_resume`
-    (`crates/sandbox-instabox/tests/instabox_control/one_shot_lifetime_tests.rs:67`)
+    (`crates/sandbox-instabox/tests/instabox_control/one_shot_lifetime_tests.rs:70`)
     pins it.
   - The adapter has written the `sandbox.lifetime` label on each create
     since commit `95f3f6d` of 1 December 2026, which added create. So a
     machine that the adapter created gets an unknown lifetime only from an
     outside edit of its labels. Inspection and resume also read any machine
-    ID that a caller passes (`crates/sandbox-instabox/src/backend/lifecycle.rs:107-111`,
+    ID that a caller passes (`crates/sandbox-instabox/src/backend/lifecycle.rs:108-113`,
     `crates/sandbox-instabox/src/backend/resumable.rs:77-84`), and a machine
     that the adapter did not create has an unknown lifetime too.
   - Boat reads a sandbox whose labels give no lifetime by its state alone,
@@ -96,7 +98,7 @@
     lifetime stays unknown, and recovery does not change. Add tests with a
     running and ready machine: no lifetime label, and `idle_auto_pause` with
     `sandbox.ttl`. Change the `unrecognized` row of
-    `resumable_tests.rs:169-190`. Add the rule to the section "Lifetimes" of
+    `resumable_tests.rs:172-193`. Add the rule to the section "Lifetimes" of
     `docs/instabox-adapter.md` and to the crate README. Cost: an
     `IdleAutoPause` machine whose labels someone replaced becomes `Failed`
     while it runs, and so does a machine that the adapter did not create,
@@ -141,8 +143,15 @@
     item waits for the other.
   - `plans/follow-ups/instabox-pause-retries-after-concurrent-stop.md`: the
     same `resume` function. Its option C runs the first-read decision, and
-    so `mapping::sandbox_state`, again after a conflict, and C here changes
-    the evidence rule of that function. The changes do not conflict.
+    so `InstaboxSandboxBackend::machine_state`, again after a conflict, and
+    C here changes the evidence rule that `machine_state` applies
+    (`has_lifetime_evidence`). The changes do not conflict.
+  - `plans/follow-ups/instabox-wake-evidence-outage-reports-failed.md`: the
+    same lifetime check, which `wake::read` runs before its log read, and the
+    same test, `one_shot_and_unknown_lifetimes_only_verify_a_ready_machine`.
+    Its options B and E keep that check before any evidence result, so C
+    here still gives `Failed` with no log read. Neither item waits for the
+    other.
   - `plans/follow-ups/instabox-inherited-size-refusal-misclassified.md` and
     `plans/follow-ups/instabox-refusals-ignore-reason.md`: both also change
     `docs/instabox-adapter.md`. The first change that lands splits it.

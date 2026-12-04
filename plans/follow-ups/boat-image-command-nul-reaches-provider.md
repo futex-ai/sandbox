@@ -12,7 +12,7 @@
 - **Location:** `crates/sandbox-boat/src/backend/image_phase.rs:52-88`,
   `crates/sandbox-boat/src/backend/image_phase.rs:92-125`,
   `crates/sandbox-boat/src/backend/images.rs:43-48`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:17`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:38`,
   `crates/sandbox-interface/src/error.rs:13-15`,
   `docs/boat-runtime.md:216-217`.
 - **Reason:** No variant of the shared `Error` enum fits the early refusal,
@@ -30,7 +30,7 @@
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_capture.py`.
   - **Trusted runner:** the root Python runtime under
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/`. It starts each
-    workload process with `subprocess.Popen` (`process.py:17`).
+    workload process with `subprocess.Popen` (`process.py:38`).
   - **Provider access:** the first Boat request of a call. For image
     preparation it is the source read in `image_source::require_ready`
     (`images.rs:48`).
@@ -175,7 +175,7 @@
     here would add the NUL rule to that function. Neither item waits for the
     other.
   - `plans/follow-ups/boat-old-python-image-fails-after-caller-command.md`:
-    a weaker link, the same runner start, `process.py:17`. Here
+    a weaker link, the same runner start, `process.py:38`. Here
     `subprocess.Popen` refuses a NUL byte, so the phase fails before its
     command starts. There the supervisor fails after the command started, on
     an image with an old Python. The fixes do not conflict, and neither item

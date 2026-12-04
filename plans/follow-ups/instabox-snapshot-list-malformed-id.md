@@ -6,7 +6,7 @@
   `calummoore/instabox-control-plane-5t45`, review finding 7, widened by
   the finding check of review finding 12.
 - **Location:** `crates/sandbox-instabox/src/control/snapshots.rs:27-86`
-  (`Snapshot`, `SnapshotStatus`, and `SnapshotList`) and `:155-158`
+  (`Snapshot`, `SnapshotStatus`, and `SnapshotList`) and `:158-161`
   (`list`), `crates/sandbox-instabox/src/backend/snapshots.rs:153-164`
   (`snapshots_by_name`), `:173-175` (`matches_identity`), and its callers:
   inventory at `:27-33`, create at `:65-68`, recovery at `:100-109`, and
@@ -79,7 +79,7 @@
     and `:51`) a same-name row with a bad ID, and a row with another name and
     an unknown status; expect `BackendUnavailable` for the first and a normal
     result for the second. Cost: the public `InstaboxControlApi::list_snapshots`
-    (`crates/sandbox-instabox/src/control/api.rs:45`) must take the name or
+    (`crates/sandbox-instabox/src/control/api.rs:46`) must take the name or
     return partly decoded rows, so its mock changes too; two more test cases;
     and the create check must keep its ID test. Effort: Small.
 - **Left out:** Skipping a bad same-name row can hide a second candidate or

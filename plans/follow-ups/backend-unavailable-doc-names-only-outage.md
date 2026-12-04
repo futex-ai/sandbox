@@ -42,7 +42,7 @@
     (`crates/sandbox-instabox/src/control/transition.rs:108-123`).
   - InstaBox also returns it when the snapshot list is larger than its own
     reply limit, `InstaboxHttpSettings::max_snapshot_list_response_bytes`, 8
-    MiB by default (`crates/sandbox-instabox/src/transport/http.rs:147-153`).
+    MiB by default (`crates/sandbox-instabox/src/transport/http.rs:161-167`).
     No retry clears that cause while the list stays that large.
 - **Problem:** The doc comment names only a temporary control-plane outage.
   Adapters also return the variant for a local deadline, a proven helper
@@ -103,11 +103,10 @@
   - `plans/follow-ups/instabox-snapshot-list-malformed-id.md`: its option D
     adds three InstaBox causes of `BackendUnavailable` for bad snapshot
     rows.
-  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md` and
-    `plans/follow-ups/instabox-suspend-trigger-reads-lack-budget.md`:
-    they add two InstaBox causes of `BackendUnavailable`, a failed read of a
-    suspend trigger and the end of a call budget. They are a failed provider
-    read and a local deadline, which option A here names.
+  - `plans/follow-ups/instabox-suspend-trigger-reads-lack-budget.md`: it
+    adds an InstaBox cause of `BackendUnavailable`, the end of a call budget
+    of a path that reads wake evidence. That is a local deadline, which
+    option A here names.
 - **Recommendation:** A. It aligns the shared definition with the behaviour
   in force, and it changes no result. C best protects callers, but it
   changes results on `origin/main`.

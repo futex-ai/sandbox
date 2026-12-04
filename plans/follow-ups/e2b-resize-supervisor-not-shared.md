@@ -110,7 +110,7 @@
       run the shared script with no move. The shared script also has its own
       tests in
       `crates/sandbox-runtime-assets/tests/trusted_runtime/screen_resize_deadline_tests.rs`.
-    - Update `crates/sandbox-runtime-assets/README.md:9-11`, which says that
+    - Update `crates/sandbox-runtime-assets/README.md:13-14`, which says that
       `sandbox-e2b` uses only the writer and its reconciler. E2B already
       depends on that crate (`crates/sandbox-e2b/Cargo.toml:12`), so C adds
       no dependency.
@@ -135,7 +135,7 @@
     E2B resize code, and a conflict. Its option C gives the supervisor its
     budget on stdin. After C here, that change goes into the shared script.
     Boat starts the supervisor with no stdin
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:19`),
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:40`),
     and its exec request documents no stdin (`docs/boat-runtime.md:19-20`).
     So a budget on stdin in the shared script needs a Boat change, or that
     change stays out of the shared script. Whichever item lands second must
@@ -159,7 +159,7 @@
   - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: a weaker
     link, the same kind of cause: a rule is copied for each provider. Its
     fix also lets E2B run a shared asset, and both fixes make
-    `crates/sandbox-runtime-assets/README.md:9-11` false. Update that text
+    `crates/sandbox-runtime-assets/README.md:13-14` false. Update that text
     once if both land. Neither item waits for the other.
   - `plans/follow-ups/helper-stop-paths-not-shared.md`: a weaker link, the
     same shared resize supervisor. Its option E changes the group kill of

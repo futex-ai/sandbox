@@ -86,14 +86,14 @@
   - The create refusal test `capacity_and_start_limit_codes_keep_their_typed_reasons`
     (`crates/sandbox-instabox/tests/instabox_control/refusal_tests.rs:17-72`)
     sends no `reason`. Its helper `provider_error`
-    (`crates/sandbox-instabox/tests/instabox_control/support/state.rs:117-123`)
+    (`crates/sandbox-instabox/tests/instabox_control/support/state.rs:120-126`)
     has no `reason` parameter. `resumable_error_tests.rs:31-37` already sends
     `extra_starts_daily_cap` as a `machine_cooldown` reason and expects
     `RateLimited`.
   - No live InstaBox test exists yet. The `live-instabox` feature
     (`crates/sandbox-instabox/Cargo.toml:9`) compiles the live tests. Each
     live test is also `#[ignore]` and reads `INSTABOX_API_KEY`
-    (`crates/sandbox-instabox/README.md:227-228`).
+    (`crates/sandbox-instabox/README.md:308-309`).
 - **Problem:** Nobody has seen the daily-cap refusal, so its code is
   unknown. The adapter gives `RateLimited` for it only when the code is
   `rate_limited` (`control/refusal.rs:28`). With `concurrency_limit` it
@@ -143,7 +143,7 @@
   `UnspecifiedAccountQuota`
   (`crates/sandbox-interface/src/start_refusal.rs:63-64`) now carries it for
   a create (`control/refusal.rs:34`), a resume, and a capture
-  (`crates/sandbox-instabox/src/control/snapshots.rs:147-150`).
+  (`crates/sandbox-instabox/src/control/snapshots.rs:145-150`).
 - **Related:**
   - `plans/follow-ups/instabox-pause-retries-after-concurrent-stop.md`
     changes the dispatch loop of `control/transition.rs`. A resume also uses

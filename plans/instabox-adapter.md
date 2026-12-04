@@ -579,9 +579,11 @@ Depends on: 15
       snapshot recovery, and delete
       `plans/follow-ups/snapshot-recovery-trusts-absence-from-before.md`.
       Branch: `calummoore/instabox-shared-types-and-control-fixes-hp8m`.
-- [ ] Pin CI to `ubuntu-22.04` (decision 19), see the gate pass there, and
+- [x] Pin CI to `ubuntu-22.04` (decision 19), see the gate pass there, and
       delete `plans/follow-ups/ci-python-newer-than-test-minimum.md`.
       Branch: `calummoore/instabox-shared-types-and-control-fixes-hp8m`.
+      Evidence: CI run `47254621791` of pull request #33 passed on the
+      `ubuntu-22.04` image on 4 December 2026.
 - [x] Run the Boat desktop live check, record the result in
       `docs/boat-runtime.md`, and resolve
       `plans/follow-ups/boat-desktop-start-reaches-running-workloads.md`.

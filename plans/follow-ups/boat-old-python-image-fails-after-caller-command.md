@@ -7,7 +7,7 @@
   `calummoore/instabox-shared-helpers-and-fixes-n11o`, a problem outside the
   scope that the finding check of review round 1 finding 6 found.
 - **Location:** `crates/sandbox-boat/README.md:211-213`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:17-41`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:38-68`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:137`.
 - **Reason:** The README sentence and the helpers are older than the reviewed
   diff, and the case needs an image whose Python is older than 3.9.
@@ -32,12 +32,13 @@
     image.
   - The shared helpers use Python 3.9 features. Python added each of these
     in 3.9:
-    - `os.pidfd_open`, at `process.py:41`, `common.py:163`,
+    - `os.pidfd_open`, at `process.py:68`, `common.py:190` and `:229`,
       `terminal.py:41` and `:124`, `terminal_pty.py:69` and `:105`,
       `terminal_identity.py:157`, `terminal_cleanup.py:92`, and
       `image_processes.py:66` and `:93`
-    - `signal.pidfd_send_signal`, at `terminal_pty.py:74`,
-      `terminal_control.py:179`, and `image_processes.py:121`
+    - `signal.pidfd_send_signal`, at `common.py:201` and `:208`,
+      `terminal_pty.py:74`, `terminal_control.py:179`, and
+      `image_processes.py:121`
     - `os.waitstatus_to_exitcode`, at `terminal.py:138` and
       `terminal_pty.py:188`
     - `bytes.removesuffix`, at `image_scrub.py:18`
@@ -47,12 +48,13 @@
   - Bootstrap uses none of these features, so it succeeds on an image whose
     `/usr/bin/python3` is 3.8.
   - The process supervisor then starts the caller command with
-    `subprocess.Popen` (`process.py:17-21`) and copies its output
-    (`:26-40`). After the output ends, it calls `os.pidfd_open` (`:41`).
+    `subprocess.Popen` (`process.py:38-42`) and copies its output
+    (`:48-67`). After the output ends, it calls `os.pidfd_open` (`:68`).
     Python 3.8 has no such function, so the call raises `AttributeError`.
-  - The cleanup path calls `terminate_group`, which calls `os.pidfd_open`
-    again (`common.py:163`). The loader turns the error into exit 49
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:100-105`).
+  - The `finally` block of the supervisor then kills the process group with
+    `os.killpg` and reaps the child (`process.py:82-96`). The loader turns
+    the error into exit 49
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:125-130`).
     The stream then ends without a success event.
   - A streamed process then gets `ProcessStreamOutcome::TransportFailure`
     from the Boat stream reader
@@ -73,7 +75,7 @@
   - The real-account tests of `sandbox-runtime-assets` run the helpers with
     the host `/usr/bin/python3`. CI runs the gate on `ubuntu-22.04`, whose
     `/usr/bin/python3` is 3.10, the test minimum of
-    `crates/sandbox-runtime-assets/README.md:144`. So the gate never runs a
+    `crates/sandbox-runtime-assets/README.md:191`. So the gate never runs a
     helper on a Python older than 3.9, and it cannot find this problem.
 - **Problem:** On an image whose `/usr/bin/python3` is older than 3.9, a
   process, an image phase, or a terminal fails only after caller code has
@@ -133,13 +135,13 @@
     start. The changes do not conflict, and neither item waits for the
     other.
   - `plans/follow-ups/boat-image-command-nul-reaches-provider.md`: a weaker
-    link, the same runner start, `process.py:17`. There `subprocess.Popen`
+    link, the same runner start, `process.py:38`. There `subprocess.Popen`
     refuses a NUL byte, so the phase fails before its command starts. Here
     the supervisor fails after the command started. The fixes do not
     conflict, and neither item waits for the other.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: a weaker
     link, the same file, `process.py`. Its option B changes the runner,
-    which holds the failing call at `process.py:41`. A check in bootstrap
+    which holds the failing call at `process.py:68`. A check in bootstrap
     does not depend on that change, and neither item waits for the other.
   - `plans/follow-ups/instabox-attempt-cleanup-owner-and-reclaim.md`: a weaker
     link, the same file, `bootstrap.py`. Its option C adds the reclaim of

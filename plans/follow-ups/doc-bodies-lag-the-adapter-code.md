@@ -9,9 +9,10 @@
   found. The fixes of findings 1 to 3 of the same round added entries 5 to
   9. Review round 2 of the same branch and day changed entry 6 with the fix
   of finding 55, and added entries 10 and 11 from two problems outside its
-  scope.
-- **Location:** `docs/instabox-runtime.md:97-104` and `:106-113`,
-  `docs/instabox-adapter.md:88-90`, `:109-110`, `:199-200`, and `:202-205`,
+  scope. The merge of the primary branch on 4 December 2026 removed entries
+  1 and 2.
+- **Location:** `docs/instabox-adapter.md:88-90`, `:109-110`, `:199-200`,
+  and `:202-205`,
   `docs/boat-adapter.md:221-226`, `docs/e2b-adapter.md:157-163` and
   `:425-428`, `docs/sandbox-conformance.md:69-70`, and
   `docs/juno-adoption.md:101-109`.
@@ -20,9 +21,6 @@
   bodies wait for a later change.
 
 - **Terms:**
-  - **Suspend trigger:** the `trigger` field of an InstaBox operation, such
-    as `memory_pressure` or `idle`, which InstaBox sets when it starts the
-    operation itself.
   - **One-shot machine:** an InstaBox machine with the shared one-shot
     lifetime, which InstaBox deletes at its `deleteAt` deadline.
   - **Status rule:** the fallback that classifies a definitive
@@ -46,82 +44,15 @@
     the correlation name itself as the name or the alias, for example on
     `origin/main` at commit `2a2ac83`. This item calls that the earlier
     name form.
-  - The adapter creates a one-shot machine with idle suspend off. It
-    requires this lifetime evidence on every read: `autoSuspendAfterSeconds:
-    null`, `maxRunMinutes: -1`, and a `deleteAt` no later than `createdAt`
-    plus the maximum lifetime and 60 seconds
-    (`crates/sandbox-instabox/src/backend/mapping.rs:89-108`). A machine
-    without it is `Failed` (`mapping.rs:66-67`).
-  - Entry 1, InstaBox host suspend in inspection.
-    - Home: `docs/instabox-runtime.md`, section "Suspend And Resume",
-      lines 97-104, the paragraph that starts "Inspection maps every
-      machine state". Replace the paragraph.
-    - Today it says that InstaBox suspends a one-shot machine by itself
-      only for low host memory, and that inspection reports `Failed` for
-      every other cause.
-    - The code reads the trigger for a one-shot machine with its lifetime
-      evidence that is `suspending`, `suspended`, or `resuming`
-      (`crates/sandbox-instabox/src/backend/observation.rs:26-45`).
-      `memory_pressure` or `idle` wakes on use, so the machine is `Paused`,
-      or `Creating` while it resumes (`mapping.rs:75-76`). Any other
-      trigger, no trigger, or no suspend operation gives `Failed`. A failed
-      read gives retryable `BackendUnavailable` (`observation.rs:37-39`).
-    - Decision 9 of 3 December 2026, the host pause of a one-shot sandbox,
-      chose option C. It says that "a provider may suspend one for host
-      reasons and wake it on use when the processes and the original
-      deadline stay", and that "InstaBox reports a memory-pressure pause as
-      `Paused` and a pause that does not wake as `Failed`."
-    - A design call of the same day, by the orchestrator, applies that
-      wake rule to InstaBox: "Only `memory_pressure` and `idle` count as a
-      suspend that wakes on use. An unknown or unreadable trigger counts as
-      a suspend that does not wake, so a one-shot machine is `Failed`." The
-      InstaBox OpenAPI document
-      (`https://instabox.sh/docs/api-reference/openapi.yaml`) says that use
-      requests may resume a sandbox paused for idleness, and that after
-      `memory_pressure` "the next use wakes it, as after `idle`".
-    - Commit `b6cb0f4` of 3 December 2026 built this code. Its message
-      gives two more design calls of that day. A failed read of the trigger
-      gives retryable `BackendUnavailable`, not `Failed`, "because `Failed`
-      makes the caller destroy a machine that may be healthy". And
-      "'Unreadable trigger' means a list that was read but holds no usable
-      trigger."
-    - Text:
-
-      ```text
-      Inspection maps every machine state to a shared state, and a suspended
-      `IdleAutoPause` machine is `Paused`. InstaBox can also suspend a one-shot
-      machine by itself, when its host runs low on memory or for idleness. It
-      keeps the processes and the `deleteAt` deadline, and the next use wakes
-      it, as the [shared lifetime rule](sandbox-contract.md#sandbox-lifetimes)
-      allows. A machine read does not show the cause, so the adapter reads the
-      trigger of the newest suspend operation. With the trigger
-      `memory_pressure` or `idle`, inspection reports the machine as `Paused`
-      while it suspends or is suspended, and as `Creating` while it resumes. A
-      failed read of the trigger gives retryable `BackendUnavailable`, because
-      `Failed` makes the caller destroy a machine that can be healthy.
-      Inspection reports `Failed` for a one-shot machine that InstaBox
-      suspended or stopped for another reason, such as a spend cap or an abuse
-      check, or with no trigger. Such a suspend does not wake on use.
-      ```
-
-  - Entry 2, InstaBox host suspend in runtime access.
-    - Home: the same section, lines 106-113, the paragraph that starts
-      "Every runtime call reads the machine first". Replace the paragraph.
-    - Runtime access is not built yet. The status line of
-      `docs/instabox-runtime.md` names it. Its gate can reuse
-      `observed_state` of `backend/observation.rs`.
-    - Text:
-
-      ```text
-      Every runtime call reads the machine first. A call on a manually suspended
-      machine fails with a typed state error and sends no runtime request.
-      InstaBox answers exec on such a machine with `409 machine_not_running`
-      and does not wake it. A call on a one-shot machine that InstaBox
-      suspended or stopped for another reason than low host memory or
-      idleness fails in the same way. InstaBox wakes a machine that it
-      suspended for idleness or for low host memory when a runtime call uses
-      it. The adapter never sends `wake` or `resume` by itself.
-      ```
+  - Entries 1 and 2 were removed on 4 December 2026. They held the text of
+    `docs/instabox-runtime.md` for a one-shot machine that InstaBox suspends
+    by itself, in inspection and in runtime access. The merge of the primary
+    branch on that day kept its rule in
+    `crates/sandbox-instabox/src/backend/wake.rs`, under which only
+    `memory_pressure` wakes a one-shot machine, so the code follows the
+    section "Suspend And Resume" of that doc on these points again. The open
+    choice for the trigger `idle` is in
+    `plans/follow-ups/instabox-one-shot-idle-suspend-reads-failed.md`.
 
   - Entry 3, InstaBox idle-timeout refusal.
     - Home: `docs/instabox-adapter.md`, section "Account Capacity And
@@ -338,7 +269,7 @@
     - So recovery finds the `stopped` machine of such a failed create from a
       snapshot with storage, and it reports the machine as `Failed`, because
       the adapter maps `stopped` to `Failed`
-      (`crates/sandbox-instabox/src/backend/mapping.rs:77-82`).
+      (`crates/sandbox-instabox/src/backend/mapping.rs:88-93`).
     - Text:
 
       ```text
@@ -375,22 +306,19 @@
       offer that size.
       ```
 
-- **Problem:** Eleven passages of six docs disagree with the code, or miss a
-  rule that it follows. For example, `docs/instabox-runtime.md:102-104`
-  gives `Failed` for a one-shot machine that InstaBox suspended for
-  idleness, and the code gives `Paused`. `docs/instabox-adapter.md:203-205`
+- **Problem:** Nine passages of five docs disagree with the code, or miss a
+  rule that it follows. For example, `docs/instabox-adapter.md:203-205`
   gives `TrialAutoStopRequired` for a `403` of a one-shot snapshot create of
-  4 vCPUs and 8 GiB, and the code gives `PlanRequired`.
-- **Impact if no action:** A runtime access gate that follows the runtime
-  doc refuses a machine that inspection reports as `Paused`. Callers that
-  follow the other docs expect wrong refusals, wrong snapshot names, and
-  the adoption of a snapshot from the earlier inventory. The fix grows
-  while it waits, because the InstaBox runtime gate, which is not built
-  yet, and each consumer that adopts the adapters, such as Juno, can copy
-  the wrong rules.
+  4 vCPUs and 8 GiB, and the code gives `PlanRequired`. `docs/boat-adapter.md:221-226`
+  says that a Boat capture dispatches with the correlation name, and the
+  code sends a derived name.
+- **Impact if no action:** Callers that follow the docs expect wrong
+  refusals, wrong snapshot names, and the adoption of a snapshot from the
+  earlier inventory. The fix grows while it waits, because each consumer
+  that adopts the adapters, such as Juno, can copy the wrong rules.
 - **Root question:** How do the doc bodies and the code come to state the
-  same rules for host suspends of one-shot machines, InstaBox create
-  refusals and failures, and snapshot names and recovery?
+  same rules for InstaBox create refusals and failures, and for snapshot
+  names and recovery?
 - **Options:**
   - **A.** Apply the text of each entry above. Effort: Medium.
     - In the same change, split each doc that then passes the 250-line
@@ -404,18 +332,11 @@
       hit. Some hits give lines without a colon, such as "lines 418-443" or
       "at lines 24-27 and 145-147", and some store a doc line count, such
       as "has 493 lines".
-  - **B.** Change the code so that only `memory_pressure` wakes a one-shot
-    machine, and `idle` gives `Failed` (`observation.rs:45`). Then apply A,
-    with entries 1 and 2 naming only low host memory and the trigger
-    `memory_pressure`. Change the `idle` cases of
-    `crates/sandbox-instabox/tests/instabox_control/one_shot_suspend_tests.rs`
-    and `one_shot_transition_tests.rs`. Reason: `idle` reaches a valid
-    one-shot machine only after an outside change, because the lifetime
-    evidence requires `autoSuspendAfterSeconds: null`. The words of decision
-    9 name host reasons and a memory-pressure pause. Cost: it reverses the
-    design call of 3 December 2026 that the built code and its tests
-    follow. Effort: Medium.
 - **Left out:**
+  - Changing the code to the doc text instead: entries 3 to 9 state rules
+    that a decision of the owner or a review fix of 3 December 2026 set, and
+    entries 10 and 11 state InstaBox behaviour that its OpenAPI document
+    gives, which the code cannot change.
   - Rules only in the crate READMEs: the protocol docs stay wrong, and the
     `documentation` skill requires them to match the code.
   - A lifetime refusal for a `403` of a snapshot create: it reverses the
@@ -452,13 +373,6 @@
   - `plans/follow-ups/follow-ups-cite-pre-split-contract.md`: the same
     cause, doc edits and splits that make item citations stale. Option A
     here stores no doc line count, as its option A asks.
-  - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`: its
-    option A names the main causes of `BackendUnavailable`. Entry 1 adds a
-    failed trigger read, which is a failed provider read. Neither item waits
-    for the other.
-  - `plans/follow-ups/instabox-suspend-trigger-reads-lack-budget.md`: the
-    same trigger read. A change of the trigger source there keeps the
-    trigger set that this item settles. Neither item waits for the other.
   - `plans/follow-ups/recovery-of-earlier-snapshots-unguarded.md`: entry 8
     states the rule of the shared capture step. If the user chooses its
     option A, `docs/sandbox-conformance.md` also states the new check.
@@ -473,13 +387,16 @@
     C adds a rule to the section "Lifetimes" of `docs/instabox-adapter.md`,
     the doc of entries 3, 4, 10, and 11. The first body edit splits that
     doc.
-  - `plans/follow-ups/instabox-joined-resume-loses-retry-timing.md`: both
-    items edit `docs/instabox-runtime.md`. That item ends the entry of its
-    status line, and entries 1 and 2 here replace two body paragraphs. The
-    edits do not conflict.
-- **Recommendation:** A. It keeps the built and tested code, which applies
-  the wake rule of decision 9 to `idle` through the design call of the same
-  day, so it needs no new user decision. B also fits decision 9, whose words
-  name host reasons and a memory-pressure pause.
+  - `plans/follow-ups/instabox-one-shot-idle-suspend-reads-failed.md`: the
+    note on the removed entries 1 and 2 points there. Under its option B,
+    the fix of that item changes `docs/instabox-runtime.md`. Neither item
+    waits for the other.
+  - `plans/follow-ups/instabox-read-only-calls-count-as-activity.md`: a
+    weaker link, the same doc, `docs/instabox-adapter.md`. The first change
+    that edits its body splits it.
+- **Recommendation:** A. Entries 3 to 9 state the code that the decisions
+  of the owner and the review fixes of 3 December 2026 set, and entries 10
+  and 11 state InstaBox behaviour that its OpenAPI document gives, so A
+  needs no new user decision.
 - **Action:** fix after merge, apply A, because the owner's brief for the
   branch that changed the code allowed only status-line edits in `docs/`.

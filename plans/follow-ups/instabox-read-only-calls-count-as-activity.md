@@ -70,7 +70,7 @@
     `docs/instabox-adapter.md`: read-only exec and file reads on a running
     machine count as InstaBox activity, because InstaBox exec has no mode
     without activity. Effort: Small, without the split of the doc.
-    - `docs/instabox-adapter.md` has 266 lines. The `documentation` skill
+    - `docs/instabox-adapter.md` has 264 lines. The `documentation` skill
       keeps each doc to about 250 lines, and a change that touches a longer
       doc splits it into linked pages in the same change. So the first
       change that edits the body of that doc also splits it. If this change
@@ -125,11 +125,12 @@
     weaker link, the same file, `crates/sandbox-instabox/src/files/read.rs`.
     That item changes the cleanup of a dropped read, and option B here sends
     the flag on the requests of the read. The changes do not conflict.
-  - `plans/follow-ups/instabox-large-snapshot-inventory.md` and
-    `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`: a weaker
-    link, the same doc, `docs/instabox-adapter.md`. Their fixes also change
-    that doc. The first change that edits its body splits it, and the later
-    changes edit the split pages.
+  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: a weaker link,
+    the same doc, `docs/instabox-adapter.md`. Its fix also changes that doc.
+    The first change that edits its body splits it, and the later changes
+    edit the split pages. The two items that this line named before, about
+    the snapshot list size and the one-shot lifetime evidence, were fixed
+    and deleted on 3 December 2026.
 - **Recommendation:** B. It is the only option that keeps the promise, and
   its record of the gap tells consumers the truth until InstaBox ships the
   flag.

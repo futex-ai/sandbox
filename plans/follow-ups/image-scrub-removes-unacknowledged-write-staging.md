@@ -54,8 +54,8 @@
   - If an image scrub on the same source runs between the write and the
     reconciliation, it removes the bundle. The loader then cannot open the
     attempt
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:74`),
-    so it exits 49 before the reconciler runs (`:100-105`). Boat then returns
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:93`),
+    so it exits 49 before the reconciler runs (`:125-130`). Boat then returns
     `FileWriteUnconfirmed` (`write.rs:115-118`).
   - `docs/sandbox-file-safety.md:23-25` says: "If no outcome can be proven,
     the backend returns `FileWriteUnconfirmed`; the caller must not retry on

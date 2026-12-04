@@ -98,12 +98,12 @@
   must keep these mappings on each dispatch.
   `plans/follow-ups/instabox-refusals-ignore-reason.md` changes the
   `start_refusal` mapping that resume also uses, so C must keep that change
-  too. `mapping::sandbox_state` reports a one-shot machine without its
-  lifetime evidence as `Failed`, and the first-read decision of C runs it
-  again (`backend/resumable.rs:52`, `:78`).
+  too. `InstaboxSandboxBackend::machine_state` reports a one-shot machine
+  without its lifetime evidence as `Failed`, and the first-read decision of
+  C runs it again (`backend/resumable.rs:52`, `:78`).
   `plans/follow-ups/instabox-suspend-trigger-reads-lack-budget.md`
-  gives the other paths that read a suspend trigger a call budget, as pause
-  and resume have here. C runs its first-read decision again only after a
+  gives the other paths that read wake evidence a call budget, as pause and
+  resume have here. C runs its first-read decision again only after a
   `409` conflict on a dispatch, which a one-shot machine never reaches, so
   the two changes do not conflict.
   `plans/follow-ups/instabox-joined-resume-loses-retry-timing.md` changes
@@ -112,8 +112,13 @@
   resume. The options conflict: C here must not send the resume again after
   a named resume operation fails. Build both together.
   `plans/follow-ups/instabox-unknown-lifetime-stays-usable.md` changes the
-  evidence rule of `mapping::sandbox_state`, which the first-read decision
-  of C runs again. The changes do not conflict.
+  evidence rule of `mapping::has_lifetime_evidence`, which the first-read
+  decision of C runs again through `machine_state`. The changes do not
+  conflict.
+  `plans/follow-ups/instabox-wake-evidence-outage-reports-failed.md`, a
+  weaker link, changes the result of `machine_state` when a log read fails,
+  and the first-read decision of C uses that result. The changes do not
+  conflict.
 - **Recommendation:** C. It also covers the conflict without an operation
   ID, and it puts each mutation decision after a fresh read.
 - **Action:** fix after merge, apply C, because the defect needs a stop that

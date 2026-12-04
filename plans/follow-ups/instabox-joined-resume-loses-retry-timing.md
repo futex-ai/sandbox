@@ -24,7 +24,7 @@
   - **`operationId`:** the machine field that names its active operation,
     or null.
 - **Background:**
-  - `docs/instabox-runtime.md:79-95` says: a resume that InstaBox refuses
+  - `docs/instabox-runtime.md:77-93` says: a resume that InstaBox refuses
     before it runs gives a typed start refusal that keeps any supplied retry
     timing. When an accepted resume operation fails, its error gets the same
     mapping, so the same refusal gives the same result and timing.
@@ -45,14 +45,14 @@
   - The OpenAPI document does not say which state a failed resume leaves.
     The fake server keeps the machine `resuming` after a failed resume
     other than `restore_failed`, which leaves it `stopped`
-    (`crates/sandbox-instabox/tests/instabox_control/support/resumable.rs:104-125`).
+    (`crates/sandbox-instabox/tests/instabox_control/support/resumable.rs:95-116`).
     So each join test of a fix sets the machine state that it needs.
   - The adapter does not decode the machine's `operationId` today
     (`crates/sandbox-instabox/src/control/machine.rs:13-43`). The InstaBox
     OpenAPI document (`https://instabox.sh/docs/api-reference/openapi.yaml`)
     describes it as "The active operation, if any." The control client can
     read an operation by its ID with `GET /v1/operations/{id}?wait=30`
-    (`crates/sandbox-instabox/src/control/client.rs:81`).
+    (`crates/sandbox-instabox/src/control/client.rs:78`).
   - The tests of failed resume operations start with a `suspended` machine,
     so the call under test always sends the resume
     (`crates/sandbox-instabox/tests/instabox_control/resumable_error_tests.rs:208-210`).
@@ -69,10 +69,15 @@
   its failure and retry timing?
 - **Options:**
   - **A.** After a readiness conflict, look up the observed `operationId` in
-    the recent operations of the machine, which `recent_machine_operations`
-    reads (`crates/sandbox-instabox/src/control/client.rs:73-79`), and
-    classify its failure. Cost: a read on the failure path, which depends on
-    retained history. Effort: Medium.
+    the recent operations of the machine, which `machine_logs` reads
+    (`crates/sandbox-instabox/src/control/client.rs:74-76`), and classify its
+    failure. The wake rule in `crates/sandbox-instabox/src/backend/wake.rs`
+    already reads this log: it holds the last 20 operations, oldest first.
+    Each entry decodes only the machine ID, the type, the state, and the
+    trigger (`crates/sandbox-instabox/src/control/logs.rs:20-30`), so A must
+    also decode the machine's `operationId`, and the `id` and the `error` of
+    each entry, with its code and `retryAfterSeconds`. Cost: a read on the
+    failure path, which depends on retained history. Effort: Medium.
   - **B.** Poll the exact active resume operation by its ID. Check its
     machine and its operation type, then use the completion mapping of a
     newly accepted resume. Add a regression case for a machine that is
@@ -114,11 +119,8 @@
     operation that it joins through the same mapping, so C keeps that
     change.
   - `plans/follow-ups/instabox-suspend-trigger-reads-lack-budget.md`: it
-    covers the trigger read of `resume` and its budget of 180 seconds. The
+    covers the log read of `resume` and its budget of 180 seconds. The
     waits of C fit in that budget.
-  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: both items edit
-    `docs/instabox-runtime.md`, this one its status line. The edits do not
-    conflict.
 - **Recommendation:** C. The fix rule ranks the structural wider fix first,
   and C makes the change that the pause item plans for the same wait in one
   pass.

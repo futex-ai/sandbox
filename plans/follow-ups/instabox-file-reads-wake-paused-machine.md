@@ -134,6 +134,12 @@
     same access gate. Under B, a refused file read takes its state from the
     evidence result that that item decides. Neither item waits for the
     other.
+  - `plans/follow-ups/instabox-one-shot-idle-suspend-reads-failed.md`: a
+    weaker link, the same `WakeOnUse` gate rule and the same paragraph of
+    `docs/instabox-runtime.md`. Under its option B, `WakeOnUse` also admits
+    a one-shot machine that InstaBox suspended for `idle`, so a file read
+    can wake it unless file reads get `ReadyOnly`. Neither item waits for
+    the other.
 - **Recommendation:** B. It keeps the promise of `read_only_file` with one
   policy value in a file that the gate already serves, and it matches E2B and
   Boat.

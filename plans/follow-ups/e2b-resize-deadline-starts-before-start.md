@@ -130,7 +130,7 @@
     supervisor. Option C here gives the supervisor its budget on stdin, so
     after that move the change goes into the shared script. Boat starts the
     supervisor with no stdin
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:19`),
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:40`),
     and its exec request documents no stdin (`docs/boat-runtime.md:19-20`).
     So a budget on stdin in the shared script needs a Boat change, or that
     change stays out of the shared script. Whichever item lands second must

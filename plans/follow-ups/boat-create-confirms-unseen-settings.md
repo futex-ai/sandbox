@@ -129,7 +129,7 @@
   reports a one-shot machine as `Failed` unless InstaBox reports a
   `deleteAt` within the maximum lifetime plus 60 seconds, a null
   `autoSuspendAfterSeconds`, and `maxRunMinutes: -1`
-  (`crates/sandbox-instabox/src/backend/mapping.rs:89-108`). Its create
+  (`crates/sandbox-instabox/src/backend/mapping.rs:100-119`). Its create
   keeps the `Creating` result and sends no extra read.
 - **Related:**
   - `plans/follow-ups/boat-create-identity-uses-current-config.md`: the same

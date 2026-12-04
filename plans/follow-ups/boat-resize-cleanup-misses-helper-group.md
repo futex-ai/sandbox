@@ -13,8 +13,8 @@
   finding 2. The options keep these letters, so they are not in effort order.
 - **Location:** `crates/sandbox-boat/src/backend/screens.rs:137-174`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py:18-23`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:1-33`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:141-169`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:13-96`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:177-244`,
   `crates/sandbox-boat/src/process/reader.rs:46-165`,
   `crates/sandbox-boat/src/process/cleanup.rs:32-39`.
 - **Reason:** Both findings are Medium and Rare, and the fix moves resize
@@ -73,14 +73,16 @@
     `start_new_session=True` (`screen_resize_supervisor.py:19-23`), so the
     helper has its own session and process group.
   - The trusted runner also starts the supervisor in a new session
-    (`process.py:17-21`). The runner's own timer counts the request deadline
-    from the start of the runner (`process.py:3`, with `timeout_ms` from
+    (`process.py:38-42`). The runner's own timer counts the request deadline
+    from the start of the runner (`process.py:15`, with `timeout_ms` from
     `execution.rs:67`). The runner starts the child only after `release`
-    (`process.py:8`).
-  - Each stop by the runner calls `terminate_group`
-    (`common.py:141-169`), which sends `SIGKILL` to the supervisor's group
-    (`common.py:167`). The runner stops the child at its own timer
-    (`process.py:31-33`) and on `terminate` (`process.py:70-74`). The adapter
+    (`process.py:28`).
+  - The runner stops the child at its own timer (`process.py:53-54`). Its
+    `finally` block then sends `SIGKILL` to the supervisor's group with
+    `os.killpg` (`process.py:82-96`). On `terminate` (`process.py:180-183`),
+    the runner calls `terminate_group` (`common.py:211-244`). It sends
+    `SIGKILL` to each member of the supervisor's group and then to the
+    supervisor (`signal_group_members`, `common.py:177-208`). The adapter
     sends `terminate` when the stream ends before the process end. This
     includes the adapter deadline and a dropped call (`cleanup.rs:32-39`,
     `crates/sandbox-boat/src/process/wait.rs:34-50`).
@@ -89,8 +91,8 @@
     dropped call returns nothing. So the caller keeps its fence. The finding
     checks found no path that gives a false proof.
   - Status 124 stays valid proof. Every group member runs as the workload
-    account with no new privileges (`process.py:21`,
-    `common.py:184-191`). So the `SIGKILL` reaches every member, and no
+    account with no new privileges (`process.py:8-10` and `:42`,
+    `common.py:259-266`). So the `SIGKILL` reaches every member, and no
     process can catch it.
   - Commit `f38453e` added a real-UID test of the shipped supervisor, now
     `crates/sandbox-runtime-assets/tests/trusted_runtime/screen_resize_deadline_tests.rs`,
@@ -125,7 +127,7 @@
       (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:68-70`).
       The loader turns the budget into one monotonic cutoff in the sandbox,
       as commit `49f4251` did for terminal input
-      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:30-43`).
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:32-45`).
       The staged manifest cannot carry it, because the manifest fixes the
       supervisor's arguments before access and staging end.
     - The runner refuses a launch after the cutoff. It starts the helper in
@@ -156,7 +158,7 @@
       blocks. `terminate` must end both processes. A late launch must still
       stop the group inside the allowance.
     - Keep the `finished` marker of the process supervisor
-      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:52-61`).
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:82-96`).
       B changes `process.py`, and the image staging step needs that marker.
       - Since 1 December 2026, read, write, and reconcile attempts write the
         root-owned `finished` marker, as process attempts do. They write it
@@ -268,13 +270,13 @@
     at `:49-72`, `python` at `:118-127`). Option B here adds a budget to the
     `release` command, so the launcher tests of that item must cover it.
   - `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md`: it
-    compares the E2B supervisor with this Boat runner (`process.py:21`,
-    `common.py:184-191`), and its option B copies the runner's no new
+    compares the E2B supervisor with this Boat runner (`process.py:42`,
+    `common.py:259-266`), and its option B copies the runner's no new
     privileges into the E2B supervisor. Option B here moves the 0, 3, and 124
     rule into the runner and removes the Boat supervisor script, so update
     that comparison when B lands. Neither item waits for the other.
   - `plans/follow-ups/boat-image-command-nul-reaches-provider.md`: it cites
-    `process.py:17` only as evidence. The fixes do not conflict.
+    `process.py:38` only as evidence. The fixes do not conflict.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same loader,
     `loader.py`. Its option B adds a module to the source lists at
     `loader.py:106-118`, and option B here adds the release cutoff to the same
@@ -287,7 +289,7 @@
     for the other.
   - `plans/follow-ups/boat-old-python-image-fails-after-caller-command.md`:
     a weaker link, the same file, `process.py`. That item records that the
-    runner fails at `process.py:41` on an image with Python older than 3.9,
+    runner fails at `process.py:68` on an image with Python older than 3.9,
     after the caller command started. Its fix is a check in bootstrap, so
     option B here does not change it. Neither item waits for the other.
   - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same shared
@@ -304,7 +306,7 @@
     command path. Its option A and option B here each add a budget argument
     to an action through `command::loader`
     (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:68-70`)
-    and `terminal_arguments` (`loader.py:30-43`). Today `terminal_arguments`
+    and `terminal_arguments` (`loader.py:32-45`). Today `terminal_arguments`
     accepts an argument only for `terminal-supervise` and `terminal-input`,
     so it refuses one for `release` and for `terminal-close`. Whichever item
     lands second must extend the same check. Neither item waits for the

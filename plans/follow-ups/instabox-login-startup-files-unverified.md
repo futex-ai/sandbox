@@ -181,7 +181,7 @@
   - A check through another InstaBox route before the startup of an exec.
     The file routes read files the same way as exec, their reply gives no
     owner, and they cannot test access as the workload.
-  - A check at create time. `docs/sandbox-contract.md:223-225` forbids a
+  - A check at create time. `docs/sandbox-contract.md:219-221` forbids a
     fallible read before a create, and the snapshot file route refuses
     `/data` paths, which hold the controller home.
   - Exec request fields, such as a `HOME` value in `envs`. InstaBox applies

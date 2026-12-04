@@ -155,7 +155,7 @@
       (`crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:11-26`).
     - Update the README of `sandbox-runtime-assets`. It says that
       `sandbox-e2b` uses only the atomic file writer and its reconciler
-      (`crates/sandbox-runtime-assets/README.md:9-11`). With B, E2B also runs
+      (`crates/sandbox-runtime-assets/README.md:13-14`). With B, E2B also runs
       the new asset.
     - One fuller fixture runs the asset for both adapters. It holds a
       non-hidden and a hidden workload entry in each temporary directory, a
@@ -209,7 +209,7 @@
   - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: a weaker link,
     the same kind of cause: a rule is copied for each provider. Its fix also
     lets E2B run a shared asset, and both fixes make
-    `crates/sandbox-runtime-assets/README.md:9-11` false. Update that text
+    `crates/sandbox-runtime-assets/README.md:13-14` false. Update that text
     once if both land. Neither item waits for the other.
 - **Recommendation:** B. It removes the second copy and gives both providers
   one tested rule.

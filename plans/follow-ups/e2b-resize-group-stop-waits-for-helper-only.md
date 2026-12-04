@@ -47,8 +47,9 @@
     Boat runs it through `stream_process`
     (`crates/sandbox-boat/src/backend/screens.rs:155-168`). Every Boat group
     member runs as the same workload account with no new privileges
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:21`,
-    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:184-191`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:8-10`
+    and `:42`,
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:259-266`).
     So the `SIGKILL` reaches every member, and `signal(7)` says that no
     process can catch, block, or ignore it. A member that is still alive
     when 124 is reported cannot run more code.

@@ -32,7 +32,7 @@
     (`crates/sandbox-boat/src/trusted_runtime/attempt.rs`,
     `crates/sandbox-instabox/src/trusted_runtime/attempt.rs`).
   - **`FileWriteUnconfirmed`:** the shared error for a write whose outcome
-    cannot be proven (`crates/sandbox-interface/src/error.rs:206`).
+    cannot be proven (`crates/sandbox-interface/src/error.rs:209`).
 - **Background:**
   - A Boat write uploads the bytes
     (`crates/sandbox-boat/src/files/write.rs:52-67`), runs `assemble`, and
@@ -93,10 +93,10 @@
     (`crates/sandbox-instabox/src/transport/http.rs:91`). Its body reader
     still stops a reply after 35 seconds without a body chunk (`BODY_STALL`,
     `crates/sandbox-instabox/src/transport/runtime_response.rs:17` and
-    `:72`). A non-streaming exec asks InstaBox for keepalive bytes while it
+    `:73`). A non-streaming exec asks InstaBox for keepalive bytes while it
     waits (the header `X-Instabox-Exec-Keepalive`,
     `crates/sandbox-instabox/src/transport/runtime.rs:185`, and
-    `crates/sandbox-instabox/README.md:169-170`). So an InstaBox reconcile
+    `crates/sandbox-instabox/README.md:183-184`). So an InstaBox reconcile
     limit above 35 seconds depends on those keepalive bytes.
   - The fix got harder. InstaBox copied the limit on 3 December 2026, which
     raised option B from Small to Medium.
@@ -145,8 +145,8 @@
       `crates/sandbox-instabox/Cargo.toml:17`), so B adds no dependency.
     - The measurement needs a live Boat sandbox and a live InstaBox
       machine, so it needs the credentials `BOAT_API_KEY`
-      (`crates/sandbox-boat/README.md:346-348`) and `INSTABOX_API_KEY`
-      (`crates/sandbox-instabox/README.md:289-291`), and it can cost money.
+      (`crates/sandbox-boat/README.md:360-362`) and `INSTABOX_API_KEY`
+      (`crates/sandbox-instabox/README.md:307-309`), and it can cost money.
       A live test for it needs the `live-boat` or `live-instabox` feature
       and `#[ignore]`, so that default tests and `cargo xtask check` never
       run it. A one-time manual run is enough to choose the value.
