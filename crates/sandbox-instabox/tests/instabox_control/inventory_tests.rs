@@ -43,19 +43,23 @@ async fn inspection_maps_every_state_for_both_lifetimes() {
     let mut missing_deadline = one_shot_machine.clone();
     missing_deadline.as_object_mut().unwrap().remove("deleteAt");
     let mut mismatches = Vec::new();
-    for (state, ready, idle, one_shot) in [
-        ("creating", false, Creating, Creating),
-        ("starting", false, Creating, Creating),
-        ("running", false, Creating, Creating),
-        ("running", true, Ready, Ready),
-        ("stopping", false, Failed, Failed),
-        ("stopped", false, Failed, Failed),
-        ("suspending", false, Paused, Failed),
-        ("suspended", false, Paused, Failed),
-        ("resuming", false, Creating, Failed),
-        ("deleting", false, Destroying, Destroying),
-        ("deleted", false, Destroyed, Destroyed),
-        ("error", false, Failed, Failed),
+    for (state, toward, ready, idle, one_shot) in [
+        ("creating", None, false, Creating, Creating),
+        ("starting", None, false, Creating, Creating),
+        ("running", None, false, Creating, Creating),
+        ("running", None, true, Ready, Ready),
+        ("stopping", None, false, Failed, Failed),
+        ("stopping", Some("running"), false, Creating, Creating),
+        ("stopped", None, false, Failed, Failed),
+        ("stopped", Some("running"), false, Creating, Creating),
+        ("stopped", Some("stopped"), false, Failed, Failed),
+        ("suspending", None, false, Paused, Failed),
+        ("suspended", None, false, Paused, Failed),
+        ("suspended", Some("running"), false, Paused, Failed),
+        ("resuming", None, false, Creating, Failed),
+        ("deleting", None, false, Destroying, Destroying),
+        ("deleted", None, false, Destroyed, Destroyed),
+        ("error", None, false, Failed, Failed),
     ] {
         for (case, mut row, expected) in [
             ("idle auto-pause", idle_machine.clone(), idle),
@@ -72,12 +76,16 @@ async fn inspection_maps_every_state_for_both_lifetimes() {
         ] {
             row["state"] = json!(state);
             row["runtime"]["ready"] = json!(ready);
+            if let Some(desired) = toward {
+                row["desiredState"] = json!(desired);
+                row["operationId"] = json!("op_fixture-active");
+            }
             fixture.put_machine(row);
             let result = backend.inspect_sandbox(ProviderRef::new(CREATED_ID)).await;
             if !matches!(result, Ok(ref sandbox) if sandbox.state == expected && sandbox.provider_ref.as_str() == CREATED_ID)
             {
                 mismatches.push(format!(
-                    "{case}, {state}, ready={ready}: expected {expected:?}, got {result:?}"
+                    "{case}, {state}, operation toward {toward:?}, ready={ready}: expected {expected:?}, got {result:?}"
                 ));
             }
         }
