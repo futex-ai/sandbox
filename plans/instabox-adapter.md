@@ -646,6 +646,10 @@ Depends on: 10, 12
 - [ ] Implement the screen stack and resize.
 - [ ] Run the screen probe and the complete conformance harness on the fake
       server.
+- [ ] Replace the stand-in terminals and ingress in the image conformance
+      test with the real capabilities.
+- [ ] Split `docs/instabox-runtime.md`, which passed 250 lines, into linked
+      pages.
 
 ## Milestone 14: Live tests and docs
 
@@ -654,6 +658,11 @@ Depends on: 6, 7, 9, 10, 11, 12, 13
 - [ ] Add the ignored `live-instabox` tests for every capability.
 - [ ] Run them once with the `instabox` secret, and save the results under
       `.context/instabox/`.
+- [ ] Check live, and record: the terminal time budgets, the code of the
+      daily start cap (`extra_starts_daily_cap`), the one-shot fields
+      `deleteAt`, `autoSuspendAfterSeconds`, and `maxRunMinutes`, and a
+      failed resume operation, as far as each can be reached without extra
+      cost.
 - [ ] Bring the three docs in line with the code.
 
 ## Milestone 15: Documentation of the decisions of 3 December 2026
