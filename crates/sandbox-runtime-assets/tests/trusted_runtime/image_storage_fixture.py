@@ -54,4 +54,55 @@ def measure_size():
     expect_output(image_helper('image_measure', measured, prefix=limited), 49)
 
 
-{'cache': clean_caches, 'cache-entry-refused': cache_entry_refused, 'size': measure_size}[case]()
+def measure_distinct_devices():
+    directory = make_workload_home()
+    separate = directory / 'separate mount'
+    separate.mkdir()
+    subprocess.run(['/usr/bin/mount', '-t', 'tmpfs', 'tmpfs', separate],
+                   check=True, capture_output=True, timeout=10)
+    first, second = directory / 'first', separate / 'second'
+    make_file(first, b'12345', workload)
+    make_file(second, b'12345678', workload)
+    assert first.stat().st_dev != second.stat().st_dev
+    expect_output(image_helper('image_measure', first, second), 0, b'__SANDBOX_IMAGE_SIZE__=13')
+
+
+def measure_root_coverage():
+    directory = make_workload_home()
+    first, second = directory / 'first', directory / 'second'
+    make_file(first, b'12345', workload)
+    make_file(second, b'12345678', workload)
+    expect_output(image_helper('image_measure', first, second), 49)
+    expect_output(image_helper('image_measure', first, first), 0, b'__SANDBOX_IMAGE_SIZE__=5')
+
+    measured = subprocess.run(['/usr/bin/du', '-sbx', '--', directory], check=True,
+                              capture_output=True, timeout=10, env={'LC_ALL': 'C'})
+    total, separator, path = measured.stdout.partition(b'\t')
+    assert not measured.stderr and separator and path == os.fsencode(directory) + b'\n'
+    expect_output(image_helper('image_measure', directory, first), 0,
+                  b'__SANDBOX_IMAGE_SIZE__=' + total)
+
+    alias = directory.with_name('image-link')
+    alias.symlink_to(directory, target_is_directory=True)
+    expect_output(image_helper('image_measure', alias / first.name), 49)
+    expect_output(image_helper('image_measure', os.path.relpath(first)), 49)
+
+
+def measure_symlink():
+    directory = make_workload_home()
+    first, link = directory / 'first', directory / 'link'
+    make_file(first, b'12345', workload)
+    link.symlink_to(first)
+    expect_output(image_helper('image_measure', first, link), 49)
+
+
+def measure_missing():
+    directory = make_workload_home()
+    first = directory / 'first'
+    make_file(first, b'12345', workload)
+    expect_output(image_helper('image_measure', first, directory / 'missing'), 49)
+
+
+{'cache': clean_caches, 'cache-entry-refused': cache_entry_refused, 'size': measure_size,
+ 'size-distinct-devices': measure_distinct_devices, 'size-root-coverage': measure_root_coverage,
+ 'size-symlink': measure_symlink, 'size-missing': measure_missing}[case]()

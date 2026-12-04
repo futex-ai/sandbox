@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use url::Url;
 
 use super::{
-    file_actions, runtime_frames,
+    file_actions, image_routes, runtime_frames,
     runtime_state::{Process, RuntimeState},
     state::{State, error, provider_error},
     wire::{CapturedRequest, Reply},
@@ -94,6 +94,9 @@ fn runtime(
         .headers
         .get("accept")
         .is_some_and(|value| value == "text/event-stream");
+    if !stream && let Some(reply) = image_routes::handle(&mut state.image, machine, command) {
+        return reply;
+    }
     let [.., last] = words.as_slice() else {
         return error(400, "bad_request");
     };
