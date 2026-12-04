@@ -2,9 +2,10 @@
 
 use std::io;
 
+use sandbox_instabox::control::ports::PortAccess;
 use sandbox_interface::{
     BackendPortIngressRequest, BackendPrepareImageRequest, BackendReadFileRequest, PortIngress,
-    PortIngressCredential, RealizeImageFileInput, ResourceOwner, SandboxFiles,
+    PortIngressCredential, ProviderRef, RealizeImageFileInput, ResourceOwner, SandboxFiles,
     SandboxImagePreparation, SandboxLifetime, SandboxPortIngress,
 };
 use uuid::Uuid;
@@ -14,6 +15,7 @@ use super::support::{LiveCase, LiveResult, LiveStage, WORKSPACE, run_live};
 const INPUT: &str = "instabox-live-input.txt";
 const PREPARED: &str = "instabox-live-prepared.txt";
 const CONTENT: &[u8] = b"instabox-live-image";
+const PORT: u16 = 49152;
 
 #[tokio::test]
 #[ignore = "requires INSTABOX_API_KEY and incurs live provider usage"]
@@ -28,7 +30,7 @@ async fn run(case: &mut LiveCase) -> LiveResult<()> {
     let source = case.create_ready(request).await?.provider_ref;
     let ingress_request = BackendPortIngressRequest {
         sandbox_provider_ref: source.clone(),
-        port: 49152,
+        port: PORT,
     };
     let ingress = case
         .backend
@@ -49,6 +51,7 @@ async fn run(case: &mut LiveCase) -> LiveResult<()> {
         credential_value(&repeated)? == original_credential,
         "resolving the same port changed its credential before preparation"
     );
+    let original_publication_id = private_publication_id(case, &source).await?;
 
     let prepared = case
         .backend
@@ -77,6 +80,11 @@ async fn run(case: &mut LiveCase) -> LiveResult<()> {
     eprintln!("InstaBox image measured {} bytes", prepared.size_bytes);
 
     let snapshot = case.capture_snapshot(source.clone()).await?;
+    let current_publication_id = private_publication_id(case, &source).await?;
+    assert!(
+        current_publication_id == original_publication_id,
+        "the private port publication changed before the credential check"
+    );
     let after_capture = case
         .backend
         .port_ingress(ingress_request)
@@ -104,6 +112,26 @@ async fn run(case: &mut LiveCase) -> LiveResult<()> {
         "image restore did not preserve the prepared file bytes"
     );
     Ok(())
+}
+
+/// Reads the identity of the only private publication for the test port.
+async fn private_publication_id(case: &LiveCase, source: &ProviderRef) -> LiveResult<String> {
+    let inventory = case
+        .control
+        .list_ports(source.as_str())
+        .await
+        .stage("read private port inventory")?;
+    let mut publications = inventory
+        .ports
+        .into_iter()
+        .filter(|entry| entry.port == PORT && entry.access == PortAccess::Private);
+    let publication = publications
+        .next()
+        .ok_or_else(|| io::Error::other("private port publication is missing"))?;
+    if publications.next().is_some() {
+        return Err(io::Error::other("private port has multiple publications"));
+    }
+    Ok(publication.id)
 }
 
 fn credential_value(ingress: &PortIngress) -> LiveResult<&str> {

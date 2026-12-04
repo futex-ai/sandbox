@@ -757,6 +757,21 @@ orchestrator. Move them to "Design" when this lane merges:
   of the Boat test that runs the screen test without its variable. Reason:
   the brief of this lane requires `#[ignore]` on every test.
 
+Review of 4 December 2026 against the primary branch, two rounds, each with
+one finding check per finding. Round 1 found four findings. Its checks removed
+one: cleanup by inventory labels can delete only machines with the run's own
+random labels. Three are fixed in this branch: pending snapshot cleanup
+requires the exact operation marker, the live logger prints only known
+provider codes, and the image test proves through port ingress that the scrub
+removed the token record. Round 2 found five more. Its checks removed the
+repeat of the cleanup finding. Three are fixed in this branch: an unreadable
+setting fails the setup, cleanup reports each create whose result stays
+unknown, and the image test also requires the same private publication. The
+fifth, the stale status line of `docs/instabox-adapter.md`, waits for the
+primary orchestrator, because this lane may not change `docs/`. The wider
+fixes and the Boat and E2B copies are follow-up items. Evidence:
+`.context/reviews/` in the live-tests workspace.
+
 ## Milestone 15: Documentation of the decisions of 3 December 2026
 
 Depends on: none

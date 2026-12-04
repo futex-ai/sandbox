@@ -6,8 +6,8 @@
   review round 1, finding 2 (its wider fix).
 - **Location:**
   - Live cleanup:
-    `crates/sandbox-instabox/tests/live_instabox/snapshot.rs:113-172`
-    (`recover_pending_snapshot`) and `:226-229`
+    `crates/sandbox-instabox/tests/live_instabox/snapshot.rs:113-181`
+    (`recover_pending_snapshot`) and `:235-238`
     (`snapshot_operation_marker`).
   - InstaBox adapter: `crates/sandbox-instabox/src/control/snapshots.rs:49-59`
     (`has_operation_marker` and `has_operation_marker_for`, both
@@ -33,7 +33,7 @@
 - **Background:**
   - The ignored live InstaBox tests capture snapshots. When exact recovery
     still returns `InProgress` at cleanup, `recover_pending_snapshot`
-    (`crates/sandbox-instabox/tests/live_instabox/snapshot.rs:113-172`) reads
+    (`crates/sandbox-instabox/tests/live_instabox/snapshot.rs:113-181`) reads
     `snapshot_inventory(source, correlation name)` to find the pending
     snapshot. It does so because `BackendSnapshotRecovery::InProgress`
     carries no reference (`crates/sandbox-interface/src/backend.rs:129`).
@@ -44,7 +44,7 @@
     exact marker of the capture before it deletes the snapshot. On a mismatch
     it reports the snapshot and deletes nothing.
   - The test builds the marker with its own copy of the format,
-    `snapshot_operation_marker` (`snapshot.rs:226-229`). The adapter's exact
+    `snapshot_operation_marker` (`snapshot.rs:235-238`). The adapter's exact
     check, `Snapshot::has_operation_marker_for`, is `pub(crate)`
     (`crates/sandbox-instabox/src/control/snapshots.rs:57-59`). The adapter
     proves the pending capture by that check inside `recover_snapshot_create`
@@ -134,6 +134,14 @@
     (`crates/sandbox-instabox/src/backend/snapshots.rs:143-153` and
     `:163-165`), which B and C here use. Whichever change lands second keeps
     the other. Neither item waits for the other.
+  - `plans/follow-ups/boat-live-cleanup-hides-unresolved-creates.md`: the
+    same live snapshot cleanup. Its option A copies the unresolved report of
+    `recover_pending_snapshot`
+    (`crates/sandbox-instabox/tests/live_instabox/snapshot.rs:140-149`) into
+    the Boat live cleanup, which keeps `find_pending`. C here makes recovery
+    return the reference of a pending capture, which would let the Boat
+    `find_pending` fallback go. Whichever change lands second keeps the
+    other. Neither item waits for the other.
 - **Recommendation:** C. Recovery then proves a pending capture once for
   every adapter, and the copied check of InstaBox and the name rule of the
   Boat live suite both go. A is the cheapest choice, because the copy is a

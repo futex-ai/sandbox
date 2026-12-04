@@ -495,6 +495,10 @@ The tests read these environment variables:
   path, `/usr/local/bin/sandbox-screen`. Without the variable, the screen test
   fails with a configuration error before any InstaBox call.
 
+A variable that is set but is not valid UTF-8 fails the setup with an error
+that names the variable, before any InstaBox call. The tests never print the
+value of a variable.
+
 The tests use one profile with the smallest size, `2vcpu-4096mib`: 2 vCPUs and
 4,096 MiB of memory. `IdleAutoPause` machines have an idle timeout of 600
 seconds. The one-shot machines of the shared probes have a lifetime of 60
@@ -518,9 +522,10 @@ The general command covers these behaviours:
 - Image preparation on a source with a private port, then a capture and a
   restore that keep the prepared file. Before the preparation, a second
   port-ingress call returns the same credential, so a token record exists.
-  After the capture, a port-ingress call on the source returns a new
-  credential. So the scrub removed the record, and the snapshot holds no
-  port token.
+  After the capture, InstaBox still lists the same private publication for
+  the port, and a port-ingress call on the source returns a new credential.
+  So no record named that publication: the scrub removed the record, and
+  the snapshot holds no port token.
 - The shared process probe with collected and streaming processes, and the
   shared file probe.
 - A file of 5 MiB and 17 bytes that uses the staged upload and chunked reads,
@@ -543,12 +548,14 @@ the given snapshot.
 Each test records each create before it sends it. So cleanup can also find a
 machine or a snapshot when the result of its create is unknown. Cleanup
 deletes such a snapshot only when it carries the exact operation marker of its
-capture. After a pass or a failure, the test deletes its machines and
-snapshots. A `404` or the `Destroyed` state proves the deletion of a machine.
-A `404` proves the deletion of a snapshot. Then the test checks that the
-managed inventory of its deployment ID holds no machine in a state other than
-`Destroyed`. A cleanup failure also fails the test. Terminals and port
-publications end with the deletion of their machine.
+capture. When cleanup cannot find the result of such a create, it fails. It
+prints the correlation name of the capture or the operation ID of the machine
+create, so that a person can look for it. After a pass or a failure, the test
+deletes its machines and snapshots. A `404` or the `Destroyed` state proves
+the deletion of a machine. A `404` proves the deletion of a snapshot. Then the
+test checks that the managed inventory of its deployment ID holds no machine
+in a state other than `Destroyed`. A cleanup failure also fails the test.
+Terminals and port publications end with the deletion of their machine.
 
 The adapter sends a deletion deadline only for a one-shot machine. InstaBox
 deletes a one-shot machine at that deadline. An `IdleAutoPause` test machine

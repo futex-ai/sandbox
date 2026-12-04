@@ -137,7 +137,16 @@ impl LiveCase {
             .await
             .stage("list pending saved snapshot")?;
         match inventory.snapshots.as_slice() {
-            [] => Ok(()),
+            [] => {
+                eprintln!(
+                    "InstaBox saved snapshot capture stays unresolved for correlation {}",
+                    capture.request.correlation_name
+                );
+                Err(Error::SnapshotReconciliationRequired {
+                    retained_sandbox: None,
+                })
+                .stage("saved snapshot capture stays unresolved")
+            }
             [candidate] => {
                 let snapshot = self
                     .control

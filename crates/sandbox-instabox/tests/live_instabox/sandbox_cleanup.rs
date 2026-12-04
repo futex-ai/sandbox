@@ -1,6 +1,6 @@
 //! Machine cleanup with exact correlation and deletion proofs.
 
-use std::{io, mem, sync::PoisonError};
+use std::{collections::HashSet, io, mem, sync::PoisonError};
 
 use sandbox_interface::{
     BackendManagedSandbox, Error, ProviderRef, ResourceKind, SandboxLifecycle, SandboxState,
@@ -38,12 +38,26 @@ impl LiveCase {
         if !unresolved.is_empty() {
             match self.inventory().await {
                 Ok(rows) => {
+                    let mut matched = HashSet::new();
                     for row in rows {
                         if unresolved.iter().any(|request| {
                             row.operation_id == Some(request.operation_id)
                                 && row.sandbox_id == Some(request.sandbox_id)
                         }) {
                             ledger.track(&row.provider_ref);
+                            matched.insert((row.operation_id, row.sandbox_id));
+                        }
+                    }
+                    for request in unresolved {
+                        if !matched
+                            .contains(&(Some(request.operation_id), Some(request.sandbox_id)))
+                        {
+                            let message = format!(
+                                "InstaBox machine create {} stays unresolved",
+                                request.operation_id
+                            );
+                            eprintln!("{message}");
+                            errors.push(io::Error::other(message));
                         }
                     }
                 }

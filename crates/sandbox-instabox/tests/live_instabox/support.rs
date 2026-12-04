@@ -59,11 +59,11 @@ pub(super) struct LiveCase {
 
 impl LiveCase {
     fn new() -> LiveResult<Self> {
-        let key = env::var("INSTABOX_API_KEY")
-            .map_err(|_| io::Error::other("INSTABOX_API_KEY is required"))?;
-        let base =
-            env::var("INSTABOX_API_BASE").unwrap_or_else(|_| "https://api.instabox.sh".to_owned());
-        let template = env::var("INSTABOX_TEMPLATE").unwrap_or_else(|_| "agent-browser".to_owned());
+        let key = optional_setting("INSTABOX_API_KEY")?
+            .ok_or_else(|| io::Error::other("INSTABOX_API_KEY is required"))?;
+        let base = optional_setting("INSTABOX_API_BASE")?;
+        let template =
+            optional_setting("INSTABOX_TEMPLATE")?.unwrap_or_else(|| "agent-browser".to_owned());
         let conventions = InstaboxRuntimeConventions::new(template)
             .and_then(|conventions| conventions.with_idle_timeout_seconds(600))
             .stage("configure live runtime conventions")?;
@@ -76,8 +76,13 @@ impl LiveCase {
             },
         )]);
         let config = InstaboxAdapterConfig::new("instabox-live", key, profiles, conventions)
-            .and_then(|config| config.with_api_origin(base))
             .stage("configure live adapter")?;
+        let config = match base {
+            Some(base) => config
+                .with_api_origin(base)
+                .stage("configure live API origin")?,
+            None => config,
+        };
         let transport = Arc::new(LiveTransport(
             ReqwestInstaboxHttpTransport::new(config.clone()).stage("build live HTTPS client")?,
         ));
@@ -93,6 +98,17 @@ impl LiveCase {
             sandboxes: Mutex::default(),
             snapshot: None,
         })
+    }
+}
+
+/// Reads an optional live setting and reports an encoding error without its value.
+fn optional_setting(name: &'static str) -> LiveResult<Option<String>> {
+    match env::var(name) {
+        Ok(value) => Ok(Some(value)),
+        Err(env::VarError::NotPresent) => Ok(None),
+        Err(env::VarError::NotUnicode(_)) => {
+            Err(io::Error::other(format!("{name} must be valid UTF-8")))
+        }
     }
 }
 

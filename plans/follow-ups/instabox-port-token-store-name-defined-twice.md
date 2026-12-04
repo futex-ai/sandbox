@@ -30,7 +30,7 @@
   `:63`, and `:94`,
   `crates/sandbox-instabox/tests/runtime_port_tokens/fixture.py:34` and
   `:38`, `crates/sandbox-instabox/tests/runtime_image/fixture.py:34-52`, and
-  `crates/sandbox-instabox/README.md:12-17`, `:610`, and `:612`.
+  `crates/sandbox-instabox/README.md:12-17`, `:617`, and `:619`.
 - **Reason:** Option D changes the image scrub, the port-token helper, and
   their tests, and the branch that found D,
   `calummoore/instabox-live-tests-7gkj`, changes none of them.
@@ -89,9 +89,11 @@
     (`crates/sandbox-instabox/tests/live_instabox/image_tests.rs`) publishes
     port 49152 on the image source. A second port-ingress call before the
     preparation must return the same credential, so a token record exists.
-    A port-ingress call after the capture must return a new credential, so
-    the scrub removed the record. That test runs only by hand, with an
-    InstaBox key, so it does not guard the gate against a drift.
+    After the capture, InstaBox must still list the same private publication
+    for the port, and a port-ingress call must return a new credential. So
+    no record named that publication, and the scrub removed the record. That
+    test runs only by hand, with an InstaBox key, so it does not guard the
+    gate against a drift.
   - The orchestrator of the primary branch decided on 4 December 2026 to keep
     `PORT_TOKEN_STORE` and to record this fix as a follow-up item.
 - **Problem:** The store name is the literal `'ports'` in `port_tokens.py`
@@ -161,8 +163,8 @@
         `image_port_tokens_entry` (`:23`, `:94`)
       - the file list of the crate README: the paragraph that names the four
         InstaBox helpers (`crates/sandbox-instabox/README.md:12-17`) and the
-        Key Code lines of `image_ports.py` (`:610`) and `port_tokens.py`
-        (`:612`)
+        Key Code lines of `image_ports.py` (`:617`) and `port_tokens.py`
+        (`:619`)
     - The Image Preparation section
       (`docs/instabox-terminals-images-and-screens.md:55`) and the Port
       Ingress section (`docs/instabox-runtime.md:141`) name no helper. Both
@@ -235,6 +237,11 @@
     image source and replaces `image_port_tokens_entry` with a new remove
     entry. Whichever change lands second puts the new remove entry in the
     InstaBox set and keeps `port_token_entry` out of it. Neither item waits
+    for the other.
+  - `plans/follow-ups/live-image-test-skips-restored-token-search.md`: the
+    same store and the same live image test. Its option B searches the
+    restored image for the original token in a paid run. D here gives the
+    store one owner, which guards the store in the gate. Neither item waits
     for the other.
   - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: a weaker
     link, the same InstaBox step list and the same unit test
