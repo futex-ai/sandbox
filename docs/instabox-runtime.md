@@ -1,7 +1,6 @@
 # InstaBox Runtime Contract
 
 Status: These parts are not built yet:
-[terminals](../plans/instabox-adapter.md#milestone-10-terminals),
 [image preparation](../plans/instabox-adapter.md#milestone-11-image-preparation),
 [port ingress with its token store](../plans/instabox-adapter.md#milestone-12-port-ingress),
 [screens](../plans/instabox-adapter.md#milestone-13-screens),
@@ -40,7 +39,9 @@ output in its history.
 
 Trusted state lives in a root-owned `0700` directory on `/data`. It stays off
 the root disk, because any `images:read` key can read the root-disk files of a
-snapshot. These rules also hold on restored machines.
+snapshot. The login user owns `/data`. So the trusted helpers accept a
+login-user directory above the trusted state only when no group and no other
+user can write it. These rules also hold on restored machines.
 
 ## Built-In Desktop
 
@@ -146,16 +147,26 @@ or mosh, because each logs in as the controller and gives no input
 acknowledgment. It does not use a resident root agent, because it uses the
 trusted helpers that it shares with Boat instead of a resident root service.
 
-Exec stdin takes at most 1 MiB. So input of up to a little under 768 KiB
-travels inline as base64 in the stdin manifest of the trusted input helper.
-Such input never waits on disk before delivery. Larger input, up to the shared
-4 MiB, travels through private controller staging. The adapter does not stage
-every input, because InstaBox stdin removes the reason to stage, and typed
-input can hold passwords. It keeps the shared 4 MiB limit instead of a lower
-InstaBox limit, so that consumers meet the same limit as on E2B and Boat.
+Exec stdin takes at most 1 MiB. So input of at most 786,432 bytes (768 KiB)
+travels inline as base64 on the stdin of the trusted input helper. That is the
+largest input whose base64 form fits the 1 MiB stdin limit. Such input never
+waits on disk before delivery. Larger input, up to the shared 4 MiB, travels
+through private controller staging. The adapter does not stage every input,
+because InstaBox stdin removes the reason to stage, and typed input can hold
+passwords. It keeps the shared 4 MiB limit instead of a lower InstaBox limit,
+so that consumers meet the same limit as on E2B and Boat.
+
+An output read with a wait waits for new output inside one exec. That exec
+holds one slot of the shared pool for up to the wait, at most 30 seconds. The
+adapter does not poll with a series of short execs, because each poll sends
+several requests to the shared pool.
 
 After a resume that boots fresh, an old terminal reports `Exited` with its
 retained transcript, and no new process can match its identity.
+
+Restored cleanup stops the terminal supervisors and removes all terminal
+storage. It also stops `sandbox-drive-*` helpers, unmounts `/drives/me`, and
+removes `/tmp/sandbox-drive`, as on E2B and Boat.
 
 ## Port Ingress
 

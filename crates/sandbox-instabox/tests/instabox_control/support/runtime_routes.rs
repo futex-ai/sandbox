@@ -9,6 +9,7 @@ use super::{
     file_actions, runtime_frames,
     runtime_state::{Process, RuntimeState},
     state::{State, error, provider_error},
+    terminal_routes,
     wire::{CapturedRequest, Reply},
 };
 
@@ -97,6 +98,9 @@ fn runtime(
     let [.., last] = words.as_slice() else {
         return error(400, "bad_request");
     };
+    if !stream && let Some(reply) = terminal_routes::handle(state, request, machine, &words) {
+        return reply;
+    }
     if let Some((attempt, digest)) = loader_identity(&words)
         && state
             .attempts
@@ -172,10 +176,10 @@ fn loader_identity<'a>(words: &[&'a str]) -> Option<(&'a str, &'a str)> {
     }
 }
 
-pub(super) fn exit(code: i32) -> Value {
+pub(crate) fn exit(code: i32) -> Value {
     json!({"stdout": "", "stderr": "", "exitCode": code, "timedOut": false, "truncated": false})
 }
 
-pub(super) fn finished(code: i32) -> Reply {
+pub(crate) fn finished(code: i32) -> Reply {
     Reply::json(200, exit(code))
 }

@@ -136,6 +136,8 @@ pub struct Bundle<'a> {
     write_temp_prefix: &'a str,
     terminal_schema: &'a str,
     terminal_process_name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    terminal_controller_ancestor: Option<bool>,
 }
 
 impl<'a> Bundle<'a> {
@@ -157,7 +159,15 @@ impl<'a> Bundle<'a> {
             write_temp_prefix: layout.write_temp_prefix,
             terminal_schema: layout.terminal_schema,
             terminal_process_name: layout.terminal_process_name,
+            terminal_controller_ancestor: None,
         }
+    }
+
+    /// Allows private controller-owned ancestors above the root terminal state.
+    #[must_use]
+    pub fn with_terminal_controller_ancestor(mut self) -> Self {
+        self.terminal_controller_ancestor = Some(true);
+        self
     }
 }
 

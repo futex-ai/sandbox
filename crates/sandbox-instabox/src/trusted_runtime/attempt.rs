@@ -30,6 +30,9 @@ use super::{
     layout,
 };
 
+mod terminal;
+pub(crate) use terminal::LaunchResult;
+
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(2);
 const HELPER_TIMEOUT: Duration = Duration::from_secs(300);
 const HELPER_REPLY_LIMIT: usize = 64 * 1024;
@@ -67,7 +70,8 @@ impl Attempt {
             id.clone(),
             DEFAULT_WORKLOAD_USER.to_owned(),
             manifest,
-        );
+        )
+        .with_terminal_controller_ancestor();
         let Ok(bytes) = serde_json::to_vec(&bundle) else {
             return Err(StepError::Failed(Error::InvalidRequest));
         };
@@ -86,7 +90,7 @@ impl Attempt {
             budget,
         };
         let remaining = budget.remaining()?.min(HELPER_TIMEOUT);
-        let mut guard = BootstrapGuard(Some(attempt.clone()));
+        let mut guard = attempt.abandon_on_drop();
         let prepared = async {
             let output = budget.classify(attempt.exec(bootstrap, remaining).await)?;
             if !output.succeeded() {
@@ -111,7 +115,7 @@ impl Attempt {
         if result.is_err() {
             attempt.abandon().await;
         }
-        guard.0 = None;
+        guard.disarm();
         result?;
         Ok(attempt)
     }
@@ -270,9 +274,10 @@ fn checked_layout(controller: &str) -> Result<RuntimeLayout<'_>> {
     }
 }
 
-struct BootstrapGuard(Option<Attempt>);
+/// Removes a private attempt if its owner is cancelled.
+pub(crate) struct AbandonAttempt(Option<Attempt>);
 
-impl Drop for BootstrapGuard {
+impl Drop for AbandonAttempt {
     fn drop(&mut self) {
         if let Some(attempt) = self.0.take()
             && let Ok(runtime) = tokio::runtime::Handle::try_current()

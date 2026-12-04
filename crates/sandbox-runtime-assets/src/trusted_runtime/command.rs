@@ -8,6 +8,7 @@ use super::layout::RuntimeLayout;
 const BOOTSTRAP: &str = include_str!("helpers/bootstrap.py");
 const LOADER: &str = include_str!("helpers/loader.py");
 const ABANDON: &str = include_str!("helpers/abandon.py");
+const SUDO_PREFIX: &str = "/usr/bin/sudo -n ";
 
 /// A request that cannot form a trusted helper command.
 #[derive(Debug, Error)]
@@ -104,6 +105,19 @@ pub fn terminal_launch(
     ))
 }
 
+/// Starts a terminal supervisor with null standard descriptors.
+pub fn terminal_launch_detached(
+    layout: &RuntimeLayout<'_>,
+    attempt: &str,
+    digest: &str,
+    tag: &str,
+) -> Result<String, CommandError> {
+    let mut command = terminal_launch(layout, attempt, digest, tag)?;
+    command.insert_str(SUDO_PREFIX.len(), "/usr/bin/setsid -f ");
+    command.push_str(" < /dev/null > /dev/null 2>&1");
+    Ok(command)
+}
+
 /// Removes staging and root state even if bundle upload did not complete.
 pub fn abandon(layout: &RuntimeLayout<'_>, attempt: &str) -> String {
     let layout = layout.parameters();
@@ -118,7 +132,7 @@ pub fn staged_path(layout: &RuntimeLayout<'_>, attempt: &str, name: &str) -> Str
 fn python(source: &str, args: &[&str]) -> String {
     let encoded = STANDARD.encode(source);
     let mut command = format!(
-        "/usr/bin/sudo -n /usr/bin/env -i /usr/bin/python3 -I -S -c 'import base64;exec(base64.b64decode(\"{encoded}\"))'"
+        "{SUDO_PREFIX}/usr/bin/env -i /usr/bin/python3 -I -S -c 'import base64;exec(base64.b64decode(\"{encoded}\"))'"
     );
     for arg in args {
         push_argument(&mut command, arg);
@@ -140,3 +154,7 @@ pub(super) fn push_argument(command: &mut String, argument: &str) {
         command.push('\'');
     }
 }
+
+#[cfg(test)]
+#[path = "_tests_/terminal_command_tests.rs"]
+mod terminal_command_tests;

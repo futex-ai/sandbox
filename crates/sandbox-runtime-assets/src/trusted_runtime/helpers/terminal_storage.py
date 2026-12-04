@@ -3,7 +3,7 @@
 import socket
 
 
-def terminal_path_parent(path):
+def terminal_path_parent(path, *, controller_ancestor=None):
     if not isinstance(path, str) or not path.startswith('/'):
         raise ValueError()
     parts = path[1:].split('/')
@@ -11,13 +11,17 @@ def terminal_path_parent(path):
         raise ValueError()
     fd = os.open('/', DIRECTORY_FLAGS)
     try:
-        for part in parts[:-1]:
+        for index, part in enumerate(parts[:-1]):
             child = os.open(part, DIRECTORY_FLAGS, dir_fd=fd)
             os.close(fd)
             fd = child
             info = os.fstat(fd)
             mode = stat.S_IMODE(info.st_mode)
-            if info.st_uid != 0 or (mode & 0o022 and not mode & stat.S_ISVTX):
+            if info.st_uid == 0:
+                if mode & 0o022 and not mode & stat.S_ISVTX:
+                    raise ValueError()
+            elif (index == len(parts) - 2 or info.st_uid != controller_ancestor
+                  or mode & 0o022):
                 raise ValueError()
         return fd, parts[-1]
     except BaseException:
@@ -57,8 +61,13 @@ def terminal_storage(*, create=False, exclusive=False, absent=False):
     """Lock the parent so removal cannot race initialization or a terminal mutation."""
     with contextlib.ExitStack() as held:
         try:
-            parent, name = terminal_path_parent(state_root + '/terminals')
+            allow_controller = bundle.get('terminal_controller_ancestor') is True
+            parent, name = terminal_path_parent(
+                state_root + '/terminals',
+                controller_ancestor=controller_uid if allow_controller else None)
             held.callback(os.close, parent)
+            if allow_controller and stat.S_IMODE(os.fstat(parent).st_mode) != 0o700:
+                raise ValueError()
             terminal_storage_lock(parent, exclusive)
             held.callback(fcntl.flock, parent, fcntl.LOCK_UN)
             if create:

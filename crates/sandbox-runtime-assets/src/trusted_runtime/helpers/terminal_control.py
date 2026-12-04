@@ -115,6 +115,12 @@ def terminal_deliver(directory, record, pidfd, data, cutoff, dispatching):
 
 @contextlib.contextmanager
 def terminal_input_payload():
+    if input_stdin:
+        expected = manifest['expected_size']
+        if not 0 <= expected <= CHUNK:
+            raise SystemExit(STAGED_PAYLOAD_INVALID)
+        yield read_inline_payload(expected)
+        return
     try:
         if not 0 <= manifest['expected_size'] <= CHUNK:
             raise SystemExit(STAGED_PAYLOAD_INVALID)
@@ -162,14 +168,36 @@ def terminal_init():
         pass
 
 
+def terminal_transcript_pending(directory, terminal_id, offset):
+    try:
+        info = os.stat(terminal_id + '.log', dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return True
+    return stat.S_ISREG(info.st_mode) and info.st_size <= offset
+
+
 def terminal_identity():
-    with terminal_storage(create=True) as (_, _, directory):
-        record = terminal_request_record(directory)
-        with terminal_selector(record) as (selection, _):
-            if selection is TerminalSelection.CONFLICT:
-                raise ValueError()
-            state = terminal_report_state(directory, record, selection)
-            terminal_write_all(1, terminal_json({**record, 'state': state}))
+    while True:
+        with terminal_storage(create=True) as (_, _, directory):
+            record = terminal_request_record(directory)
+            with terminal_selector(record) as (selection, _):
+                if selection is TerminalSelection.CONFLICT:
+                    raise ValueError()
+                state = terminal_report_state(directory, record, selection)
+                if identity_wait is not None and state == 'ready':
+                    offset, cutoff = identity_wait
+                    remaining = cutoff - time.monotonic()
+                    if remaining > 0 and terminal_transcript_pending(
+                            directory, record['terminal_id'], offset):
+                        waiting = min(0.25, remaining)
+                    else:
+                        waiting = 0
+                else:
+                    waiting = 0
+                if not waiting:
+                    terminal_write_all(1, terminal_json({**record, 'state': state}))
+                    return
+        time.sleep(waiting)
 
 
 def terminal_stop_supervisors(pidfds):

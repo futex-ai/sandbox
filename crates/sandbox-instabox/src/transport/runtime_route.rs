@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use sandbox_interface::FILE_TRANSFER_MAX_BYTES;
+use sandbox_interface::{FILE_TRANSFER_MAX_BYTES, TERMINAL_INPUT_MAX_BYTES};
 use sandbox_runtime_assets::trusted_runtime::staged::CHUNK_BYTES;
 use url::form_urlencoded;
 
@@ -44,6 +44,7 @@ pub struct StagedFile {
 enum StagedFileKind {
     Chunk(usize),
     Bundle,
+    TerminalInput,
 }
 
 impl StagedFile {
@@ -58,6 +59,11 @@ impl StagedFile {
     /// Names the attempt's private bundle.
     pub(crate) fn bundle(machine: &str, attempt: &str) -> Result<Self> {
         Self::new(machine, attempt, StagedFileKind::Bundle)
+    }
+
+    /// Names one verified terminal input payload in private staging.
+    pub(crate) fn terminal_input(machine: &str, attempt: &str) -> Result<Self> {
+        Self::new(machine, attempt, StagedFileKind::TerminalInput)
     }
 
     fn new(machine: &str, attempt: &str, kind: StagedFileKind) -> Result<Self> {
@@ -100,12 +106,13 @@ impl StagedFileView<'_> {
         &self.0.attempt
     }
 
-    /// Base name of the bundle or chunk.
+    /// Base name of the private staging file.
     #[must_use]
     pub fn file_name(&self) -> String {
         match self.0.kind {
             StagedFileKind::Chunk(index) => format!("chunk-{index}"),
             StagedFileKind::Bundle => "bundle.json".to_owned(),
+            StagedFileKind::TerminalInput => "terminal-input".to_owned(),
         }
     }
 
@@ -121,6 +128,7 @@ impl StagedFileView<'_> {
         match self.0.kind {
             StagedFileKind::Chunk(_) => CHUNK_BYTES,
             StagedFileKind::Bundle => 2 * 1024 * 1024,
+            StagedFileKind::TerminalInput => TERMINAL_INPUT_MAX_BYTES,
         }
     }
 
@@ -140,7 +148,7 @@ impl StagedFileView<'_> {
 
     /// Returns the chunk download route and the exact expected reply path.
     pub fn download_route(&self) -> Result<(String, String)> {
-        if matches!(self.0.kind, StagedFileKind::Bundle) {
+        if !matches!(self.0.kind, StagedFileKind::Chunk(_)) {
             return Err(Error::InvalidRequest);
         }
         let path = self.native_path();

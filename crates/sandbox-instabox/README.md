@@ -1,7 +1,7 @@
 # sandbox-instabox
 
 Status: These parts are not built yet:
-[terminals](../../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../../plans/instabox-adapter.md#milestone-11-image-preparation),
+[image preparation](../../plans/instabox-adapter.md#milestone-11-image-preparation),
 [port ingress](../../plans/instabox-adapter.md#milestone-12-port-ingress), [screens and the complete harness](../../plans/instabox-adapter.md#milestone-13-screens),
 and [the live tests](../../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
 
@@ -39,7 +39,7 @@ desktop.
 
 `InstaboxSandboxBackend` implements `SandboxLifecycle`,
 `SandboxResumableLifecycle`, `SandboxSnapshots`, `SandboxProcesses`,
-`SandboxFiles`, and `SandboxAccountCapacity`.
+`SandboxFiles`, `SandboxTerminals`, and `SandboxAccountCapacity`.
 Composition roots share one backend with `Arc` and give each service only the
 capability objects that it needs. The
 [InstaBox adapter contract](../../docs/instabox-adapter.md) and the
@@ -99,15 +99,15 @@ InstaBox reason for each.
   without recovery.
 - Destroy sends `X-Confirm-Delete` with the exact machine ID. It waits up to
   120 seconds for the delete operation to succeed or for a `404`.
-- Before any runtime request, each process and file call reads the machine by
-  its exact ID. A ready machine goes on. A suspended machine goes on only when
-  its newest operation in `GET /v1/machines/{id}/logs` is a succeeded
-  `suspend` with the trigger `memory_pressure`, or with the trigger `idle` on
-  an `IdleAutoPause` machine. InstaBox wakes such a machine when the call uses
-  it. In every other state, the call returns `SandboxStateConflict` and sends
-  no runtime request. A read-only exec accepts only a ready machine, so it
-  never wakes a suspended one. The adapter never sends `wake` or `resume` by
-  itself.
+- Before any runtime request, each process, file, and terminal call reads the
+  machine by its exact ID. A ready machine goes on. A suspended machine goes
+  on only when its newest operation in `GET /v1/machines/{id}/logs` is a
+  succeeded `suspend` with the trigger `memory_pressure`, or with the trigger
+  `idle` on an `IdleAutoPause` machine. InstaBox wakes such a machine when the
+  call uses it. In every other state, the call returns `SandboxStateConflict`
+  and sends no runtime request. A read-only exec accepts only a ready machine,
+  so it never wakes a suspended one. The adapter never sends `wake` or
+  `resume` by itself.
 - Inspection, inventory, and recovery report a one-shot machine that InstaBox
   suspended for low host memory as `Paused`, and as `Creating` while a call
   wakes it. They report a one-shot machine that InstaBox suspended or stopped
@@ -121,20 +121,20 @@ InstaBox reason for each.
   before any runtime request. The
   [workload boundary](../../docs/instabox-runtime.md#workload-boundary) gives
   the rules.
-- One exec prepares each process and file call. It runs the shared bootstrap
-  and the InstaBox boundary helper. A private request bundle whose base64 fits
-  the 1 MiB stdin limit of InstaBox exec travels on the stdin of that exec. A
-  larger bundle travels in one verified `PUT /v1/machines/{id}/files` into
-  private staging after that exec. The helper refuses work while the built-in
-  desktop runs: display
-  `:1` has an X socket, a server listens on loopback port 5901, or a
+- One exec prepares each process call, each file call, and each trusted helper
+  that a terminal call runs. It runs the shared bootstrap and the InstaBox
+  boundary helper. A private request bundle whose base64 fits the 1 MiB stdin
+  limit of InstaBox exec travels on the stdin of that exec. A larger bundle
+  travels in one verified `PUT /v1/machines/{id}/files` into private staging
+  after that exec. The helper refuses work while the built-in desktop runs:
+  display `:1` has an X socket, a server listens on loopback port 5901, or a
   `tigervncserver@` unit is active. It does not stop a running desktop. Then
   it holds display `:1` with root-owned X lock files and masks the
   `tigervncserver@` units. It also refuses work when the controller home is
   not private, or when the workload can write a login profile file, read the
   port-agent credential, or read or enter the secrets directory. A refusal
-  returns `Error::Internal` for processes and for files. Never start the
-  built-in desktop on a sandbox of this adapter.
+  returns `Error::Internal` for processes, files, and terminals. Never start
+  the built-in desktop on a sandbox of this adapter.
 - Processes run under the shared detached supervisor, so neither the
   600-second exec limit of InstaBox nor a closed exec stream ends them. An
   attach helper streams the event log as base64 frames over SSE exec. It
@@ -157,6 +157,28 @@ InstaBox reason for each.
   never get a caller path. Trusted helpers do the final read and the atomic
   replacement, and the workload owns the final file. A write whose result the
   adapter cannot prove returns `FileWriteUnconfirmed`.
+- Each terminal has one detached root supervisor, which the adapter starts
+  through exec. The shell runs as `sandbox-workload`. Each terminal has a
+  versioned identity record with the PID, start time, and boot ID of its
+  supervisor. Input accepts at most 4 MiB in one call. Larger input fails with
+  `Error::InputTooLarge` before provider access. Input of at most 786,432
+  bytes (768 KiB) travels as base64 on the stdin of the input helper's exec.
+  Such input never waits on disk before delivery. Input above 786,432 bytes
+  travels in one verified `PUT /v1/machines/{id}/files` upload into private
+  controller staging. Input succeeds only after the exact acknowledgment of
+  the input helper. An uncertain result returns `Error::DeliveryUnknown`. An
+  output read with a wait waits for new output inside one exec. That exec
+  holds one slot of the InstaBox pool of exec and file requests for up to the
+  wait, at most 30 seconds. Then one verified export reads the transcript
+  range. Create, recovery, input, and close each have a 30-second budget. An
+  inspection has 10 seconds. An output read has the wait plus 5 seconds.
+  Restored cleanup has 300 seconds. The transcript path, `provider_log_path`,
+  is `/data/.sandbox-instabox/terminals/<terminal ID>.log`. After a resume
+  that boots fresh, an old terminal reports `Exited` and keeps its
+  transcript. Restored cleanup stops the terminal supervisors and removes all
+  terminal storage. It also stops `sandbox-drive-*` helpers, unmounts
+  `/drives/me`, and removes `/tmp/sandbox-drive`.
+  [Terminals](../../docs/instabox-runtime.md#terminals) gives the rules.
 - A full InstaBox pool of exec and file requests (`429 quota_exceeded`) gives
   retryable `BackendUnavailable`. So does a machine that stops running after
   the state check (`409 machine_not_running`). During a stream, either reply
@@ -188,8 +210,8 @@ server in tests. An invalid value returns `InstaboxAdapterError::InvalidRequest`
   implements both `InstaboxHttpTransport` and `InstaboxRuntimeTransport`, so
   one transport can serve the control client and the runtime.
 - `InstaboxSandboxBackend::with_clients(config, control)` takes an injected
-  `Arc<dyn InstaboxControlApi>` and no runtime transport. So its process and
-  file calls return `BackendUnavailable`.
+  `Arc<dyn InstaboxControlApi>` and no runtime transport. So its process,
+  file, and terminal calls return `BackendUnavailable`.
 - `ReqwestInstaboxControlApi::with_transport(transport)` decodes the control
   API over an injected `Arc<dyn InstaboxHttpTransport>`.
 - `ReqwestInstaboxHttpTransport::with_settings(config, settings, extra_root_pem)`
@@ -290,12 +312,12 @@ cargo xtask smoke-test
 
 The integration tests use the production HTTPS client and a local TLS fake
 server. On that server, they run the shared lifecycle, one-shot, resumable,
-snapshot, process, and file probes. The fake server also answers exec, SSE
-exec, the operation log, and the private file routes. It acts out the trusted
-helper actions from the exact commands and bundles that the adapter sends.
-Default tests need no provider key and contact no InstaBox, Boat, or E2B
-service. `cargo xtask smoke-test` constructs the backend with placeholder
-credentials and sends no provider request.
+snapshot, process, file, and terminal probes. The fake server also answers
+exec, SSE exec, the operation log, and the private file routes. It acts out
+the trusted helper actions from the exact commands and bundles that the
+adapter sends. Default tests need no provider key and contact no InstaBox,
+Boat, or E2B service. `cargo xtask smoke-test` constructs the backend with
+placeholder credentials and sends no provider request.
 
 The `runtime_boundary` target runs the InstaBox boundary helper as root on the
 local host. The current user is the controller and must not be root. The
@@ -326,7 +348,9 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/backend/wake.rs` reads the newest operations of a machine to prove a suspend that wakes on use.
 - `src/backend/processes.rs` and `src/process/` run collected, streaming, and read-only processes over the detached supervisor, with SSE framing, output bounds, and cleanup.
 - `src/backend/files.rs` and `src/files/` check file requests and run bounded reads and atomic writes with inline or chunked payloads.
+- `src/backend/terminals.rs` and `src/terminal/` create, recover, inspect, and close terminals, deliver exact input, read transcript ranges, and run restored cleanup.
 - `src/trusted_runtime/` builds the checked layout of each login user, prepares each attempt with one bootstrap exec and, for a large bundle, one staged upload, and owns bounded attempt cleanup.
+- `src/trusted_runtime/attempt/terminal.rs` builds the detached supervisor launch, the waiting identity read, and the inline or staged input delivery of a terminal attempt.
 - `src/trusted_runtime/helpers/boundary.py` refuses a running desktop, disables the desktop, and checks the workload's access to the login profiles and credentials.
 - `src/runtime/` decodes the exec result and keeps only sizes and exit facts in `Debug` output.
 - `src/control/api.rs` defines the typed, injectable control boundary, `InstaboxControlApi`.
@@ -338,8 +362,11 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/transport/runtime.rs` defines `InstaboxRuntimeTransport` and sends bounded exec and SSE exec requests with no replay. `src/transport/runtime_files.rs` transfers private staging chunks and verifies each acknowledgment and length.
 - `tests/instabox_control/mod.rs` runs the HTTP contracts and the shared probes.
 - `tests/instabox_control/runtime_process_tests.rs` and `file_tests.rs` run the shared process and file probes. The other `runtime_*` and `file_*` test files cover runtime access, wake evidence, faults, timing, and reconciliation.
+- `tests/instabox_control/terminal_lifecycle_tests.rs` runs the shared terminal probe and tests create, recovery, the launch, and restored cleanup.
+- The other `tests/instabox_control/terminal_*_tests.rs` files test the machine gate, input bounds and delivery, output waits, failed capture, cancellation, record checks, and timing.
 - `tests/instabox_control/support/fixture.rs` points the production clients at the local TLS fake server.
 - `tests/instabox_control/support/runtime_routes.rs` and `file_routes.rs` act out exec, the operation log, and the private file routes on the fake server.
+- `tests/instabox_control/support/terminal_routes.rs` and `terminal_routes/` act out the terminal helpers on the fake server from the exact bundle and argv.
 - `tests/runtime_boundary.rs` runs the boundary helper as root against disposable desktop, profile, and credential paths.
 
 ### Related Docs
