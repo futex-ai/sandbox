@@ -126,6 +126,11 @@
   `docs/boat-runtime.md:212-216`. Commit `58a6a3a` of 2026-11-28 added the
   shared matcher and kept the presence rules of the create reply.
 - **Related:**
+  - `plans/follow-ups/boat-deletion-replies-accept-json-arrays.md`: the same
+    decoder, `payload::decode` in `control/payload.rs`, which reads the
+    create reply through `decode_mutation`. Its option A makes that reply
+    refuse a JSON array. The changes do not conflict. Neither item waits for
+    the other.
   - `plans/follow-ups/boat-create-identity-uses-current-config.md`: the same
     matcher. Its option B keeps the presence rules that the answer to this
     item sets.

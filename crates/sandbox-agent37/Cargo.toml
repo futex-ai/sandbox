@@ -1,0 +1,45 @@
+[package]
+name = "sandbox-agent37"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[features]
+live-agent37 = []
+
+[[test]]
+name = "agent37_control"
+path = "tests/agent37_control/mod.rs"
+
+[[test]]
+name = "live_agent37"
+path = "tests/live_agent37.rs"
+required-features = ["live-agent37"]
+
+[[test]]
+name = "trusted_runtime"
+path = "tests/trusted_runtime/entry.rs"
+
+[dependencies]
+sandbox-interface.workspace = true
+sandbox-runtime-assets.workspace = true
+async-trait = "0.1.92"
+base64 = "0.23.1"
+chrono = "0.4.45"
+futures-util = "0.3.34"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "rt", "sync", "time"] }
+url = "2.5.8"
+uuid = { version = "1.29.0", features = ["v4"] }
+
+[dev-dependencies]
+rcgen = "0.14.10"
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util", "test-util"] }
+tokio-rustls = "0.26.6"
+unimock = "0.6.8"

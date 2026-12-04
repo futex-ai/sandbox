@@ -95,6 +95,10 @@
     only on the general rule at `docs/sandbox-transport-safety.md:25-26` and
     on `docs/e2b-adapter.md:143-145`, which stay. Make both changes in one
     branch.
+  - `plans/follow-ups/shared-deletion-proof-rule.md`: its option A adds a
+    deletion rule to the same paragraph of
+    `docs/sandbox-transport-safety.md`, lines 24-29. The changes do not
+    conflict. Neither item waits for the other.
 - **Recommendation:** A, because the current rules already hold each fact,
   and the adapter doc already holds the E2B rule.
 - **Action:** fix after merge, apply A, because the fix touches

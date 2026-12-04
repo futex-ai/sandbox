@@ -124,6 +124,11 @@
     D add work to the bootstrap and abandon helpers. Both helpers start
     through `python` (`attempt.rs:74-77`, `attempt.rs:178`), the builder that
     option D here replaces. The changes do not conflict.
+  - `plans/follow-ups/agent37-offline-tests-skip-sent-commands.md`: the same
+    class in the Agent37 tests. Its fake server answers commands by helper
+    name, and its real-account tests build their own inputs. An offline
+    executor for one adapter could serve both. Neither item waits for the
+    other.
 - **Recommendation:** D. It removes the duplicate launcher and proves the
   product command once, for every trusted helper.
 - **Action:** fix after merge, apply D, because the problem is in launcher

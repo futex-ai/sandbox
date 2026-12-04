@@ -141,6 +141,10 @@
   `58a6a3a` of 2026-11-28 fixed it at the call site. Commit `037fbd7` of
   2026-11-17 tied each deletion confirmation to its exact sandbox target.
 - **Related:**
+  - `plans/follow-ups/contract-sandbox-absence-not-found.md`: the other half
+    of the same rule. That item proposes that a proven sandbox absence
+    returns `NotFound { resource: Sandbox }`, and this item keeps an answer
+    that proves nothing from claiming it. Neither item waits for the other.
   - `plans/follow-ups/boat-create-identity-uses-current-config.md`: both
     change `crates/sandbox-boat/src/backend/lifecycle.rs`. The changes do not
     conflict.
@@ -171,6 +175,10 @@
     files. Option B here changes the calls at `access_gate.rs:76`,
     `access_gate.rs:180`, and `resumable.rs:70`, which those items also
     change. The changes do not conflict.
+  - `plans/follow-ups/shared-deletion-proof-rule.md`: its option A makes a
+    provider not-found answer complete a deletion. A fix here that decides
+    what a Boat delete 404 proves must keep that rule. Neither item waits
+    for the other.
 - **Recommendation:** B. It removes the default that caused the stop-record
   defect and the capacity defect, with no public API change. C protects the
   codebase best, but it needs the user.

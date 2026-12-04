@@ -7,14 +7,18 @@
   `calummoore/boat-adapter-capability-parity-v3l7`, a problem outside the
   scope that the finding check of final review round 4 finding 503 found.
   The Boat terminal code is new on that branch, so the problem is only
-  outside the scope of that review round.
+  outside the scope of that review round. On 2026-12-02 the branch
+  `calummoore/agent37-sandbox-provider-jnf8` added the Agent37 facts.
 - **Location:** `crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:198-202`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:168`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_storage.py:133-139`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:10`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:175-194`,
   `crates/sandbox-boat/src/trusted_runtime/attempt.rs:147-158`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/loader.py:30-43`.
+  `crates/sandbox-boat/src/trusted_runtime/helpers/loader.py:30-43`,
+  `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_control.py:10`,
+  `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_control.py:175-195`,
+  `crates/sandbox-agent37/src/backend/terminal_operations.rs:118-149`.
 - **Reason:** The review round that found it did not change this wait, and
   the false error needs a slow disk during a close.
 
@@ -82,6 +86,18 @@
     failure (`crates/sandbox-interface/src/conformance_resources/ledger.rs:187-198`).
   - No test relies on the close wait to time out. The real-UID close tests
     that expect exit 49 cover identity conflicts.
+  - The Agent37 adapter runs a copy of the same helpers. Its copy waits the
+    same 2.75 seconds
+    (`crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_control.py:10`,
+    `:175-184`). The Agent37 close reports every result except an empty
+    success and a clean exit 44 as the internal error "Agent37 terminal close
+    could not confirm the selector"
+    (`crates/sandbox-agent37/src/backend/terminal_operations.rs:118-149`).
+  - An Agent37 root wrapper already gives each terminal action a remote
+    budget from the call deadline
+    (`crates/sandbox-agent37/src/runtime/helpers/terminal_action.py:31-66`).
+    So option A in the shared helper can take its cutoff from that budget on
+    Agent37 too.
 - **Problem:** After a close, the supervisor exits only after the final
   transcript writes and sync and the two syncs of the capture publication. One
   more directory sync follows when its control socket closes. On a slow disk,
@@ -167,6 +183,10 @@
   bounded terminal input by one sandbox-local cutoff from the attempt budget.
   Option A copies that pattern for close.
 - **Related:**
+  - `plans/follow-ups/agent37-copied-trusted-runtime.md` and
+    `plans/follow-ups/copied-helper-defects-found-by-agent37.md`: the Agent37
+    copy has this defect, and a shared fix reaches it only through that
+    swap. Neither item waits for the other.
   - `plans/follow-ups/boat-stall-tests-race-and-skip-close.md`: the same close
     path. Its close case catches a regression because the 2.75-second close
     wait is shorter than the supervisor fallback. Option A here makes the

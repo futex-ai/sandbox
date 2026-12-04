@@ -6,13 +6,16 @@
 - **Added:** 2026-11-30, from the lane branch
   `calummoore/boat-parity-terminals-b25n`, PR #22, review finding 11 of round
   3 and its finding check of 2026-11-29. The lane merged into
-  `calummoore/boat-adapter-capability-parity-v3l7`.
+  `calummoore/boat-adapter-capability-parity-v3l7`. On 2026-12-02 the branch
+  `calummoore/agent37-sandbox-provider-jnf8` added the Agent37 facts.
 - **Location:** `crates/sandbox-boat/src/backend/terminal_output.rs:57`,
   `crates/sandbox-boat/src/backend/terminal_output.rs:96`,
   `crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:19`,
   `crates/sandbox-boat/src/backend/terminal_record.rs:74`,
   `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_storage.py:42`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:79`.
+  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:79`,
+  `crates/sandbox-agent37/src/backend/terminal_output.rs:92-178`,
+  `crates/sandbox-agent37/src/runtime/helpers/terminal_action.py:15-66`.
 - **Reason:** The false result needs a rare interleaving with restored
   cleanup, and the private helper protocol keeps the fix as cheap later.
 
@@ -70,6 +73,24 @@
     input was refused" (`crates/sandbox-boat/src/runtime/configured/terminals.rs:165-167`).
     Close maps every exit except 0 and 44 to "Boat terminal close could not
     confirm the selector" (`crates/sandbox-boat/src/backend/terminal_operations.rs:86-96`).
+  - The Agent37 adapter runs a copy of the same helpers
+    (`crates/sandbox-agent37/src/trusted_runtime/`), and its read has the same
+    split. Each poll runs the identity action and then a separate `read`
+    export (`crates/sandbox-agent37/src/backend/terminal_output.rs:92-131`,
+    `:140-178`).
+    - Its export answers a missing transcript with `NotFound { Terminal }`
+      (`terminal_output.rs:168`), which is option A below. So the false
+      `Ready` does not occur on Agent37, but one poll still reads two storage
+      states.
+    - A root wrapper runs each collected Agent37 terminal action
+      (`crates/sandbox-agent37/src/runtime/helpers/terminal_action.py`). For
+      init, identity, input, and close, it takes the shared storage lock
+      within the remote budget of the call (`:15-24`, `:41-44`). When that
+      wait ends, it exits 85, which the adapter reports as
+      `BackendUnavailable`
+      (`crates/sandbox-agent37/src/runtime/terminal_action.rs:44-49`).
+    - Restored cleanup has no such wait, so its 2-second lock timeout still
+      exits 49, and the adapter reports an internal error.
 - **Problem:**
   - Restored cleanup can remove the storage between the two helper calls of
     one poll. A zero-wait read then returns `Ok` with the state `Ready` and
@@ -150,6 +171,14 @@
   (`:163-172`). `plans/follow-ups/e2b-terminal-read-reports-removed-transcript.md`
   holds the E2B case. This item covers only Boat.
 - **Related:**
+  - `plans/follow-ups/agent37-copied-trusted-runtime.md`: the Agent37 copy
+    of these helpers gets a shared fix only through that swap. Option C here
+    also changes the Agent37 read in `terminal_output.rs`, and a distinct
+    lock-timeout code lets the Agent37 wrapper drop its own lock wait.
+    Neither item waits for the other.
+  - `plans/follow-ups/copied-helper-defects-found-by-agent37.md`: it lists
+    the lock-timeout exit code among the defects of the Agent37 copy and
+    points here for the fix.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same code.
     Restored cleanup runs its drive steps while it holds the exclusive
     storage lock, so a concurrent read can wait past 2 seconds. That item
