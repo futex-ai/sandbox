@@ -30,8 +30,8 @@
     helper's process group and reaped the helper.
   - The adapter returns `BackendUnavailable` for a proven failure. Every
     other outcome returns `ScreenViewportResizeUnconfirmed`, so the caller
-    keeps its session fence. The section "Files, Processes, Terminals, And
-    Screens" of `docs/e2b-adapter.md` states this rule.
+    keeps its session fence. The section "Screens" of
+    `docs/e2b-terminals-images-and-screens.md` states this rule.
   - An error that the script does not catch makes Python exit with status 1.
     The adapter then returns `ScreenViewportResizeUnconfirmed`, which is
     correct.

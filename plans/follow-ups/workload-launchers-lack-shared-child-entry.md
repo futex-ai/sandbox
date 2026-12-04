@@ -15,7 +15,7 @@
   (`handoff`),
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_accounts.py:24-30`
   (`image_handoff`), `docs/instabox-runtime.md`, section Workload Boundary,
-  and `docs/boat-adapter.md:154-155`.
+  and `docs/boat-adapter.md:157-158`.
 - **Reason:** The shared entry changes the terminal launcher, which Boat
   terminals use and which is outside the milestones of the branch that found
   the defect.
@@ -30,7 +30,7 @@
 - **Background:**
   - The section Workload Boundary of `docs/instabox-runtime.md` says that
     caller processes, terminal shells, image setup, and screen helpers run as
-    a restricted non-root workload account. `docs/boat-adapter.md:154-155`
+    a restricted non-root workload account. `docs/boat-adapter.md:157-158`
     says: "The workload cannot traverse the controller home or trusted
     state."
   - Python's `Popen` applies its `cwd` argument before it calls

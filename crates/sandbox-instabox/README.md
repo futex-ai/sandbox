@@ -57,7 +57,7 @@ InstaBox reason for each.
   label and by machine name.
 - A create that fails local validation returns `Error::SandboxCreateNotSent`
   with the typed cause in `source`. That create sends no request. A refusal
-  that the [refusal table](../../docs/instabox-adapter.md#account-capacity-and-refusals)
+  that the [refusal table](../../docs/instabox-capacity-and-refusals.md#start-refusals)
   maps returns `Error::SandboxStartRefused`. Every other failure after
   dispatch returns `Error::BackendUnavailable`. That create is
   delivery-ambiguous and needs `recover_sandbox_create` with the original
@@ -346,6 +346,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 
 - [InstaBox adapter contract](../../docs/instabox-adapter.md).
 - [InstaBox runtime contract](../../docs/instabox-runtime.md).
+- [InstaBox capacity and refusal contract](../../docs/instabox-capacity-and-refusals.md).
 - [Shared sandbox contract](../../docs/sandbox-contract.md).
 - [Processes](../../docs/sandbox-process-contract.md).
 - [File safety](../../docs/sandbox-file-safety.md).

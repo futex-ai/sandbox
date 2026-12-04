@@ -37,7 +37,8 @@
     helper's process group.
   - In that mode, a proven failure returns `BackendUnavailable`. Every other
     outcome returns `ScreenViewportResizeUnconfirmed`. This includes a signal
-    end of the supervisor. `docs/e2b-adapter.md` states this rule.
+    end of the supervisor. The section "Screens" of
+    `docs/e2b-terminals-images-and-screens.md` states this rule.
   - Without a deadline, the adapter runs the helper directly through envd,
     with a 15-second transport deadline. A normal exit with status zero and
     the exact acknowledgment gives success.
@@ -72,14 +73,16 @@
   resize without a deadline as a proven failure?
 - **Options:**
   - **A.** Accept the gap. Keep the current results, and record the gap as
-    accepted in the resize paragraph of `docs/e2b-adapter.md`. Effort: Small.
+    accepted in the resize paragraph of
+    `docs/e2b-terminals-images-and-screens.md`. Effort: Small.
   - **B.** Map a signal end, `exited: false`, of a resize without a deadline
     to `ScreenViewportResizeUnconfirmed`. Effort: Small.
     - Keep a normal non-zero exit as `BackendUnavailable`.
     - Change the expected result of
       `resize_rejects_acknowledgment_from_a_signalled_helper` to
       `ScreenViewportResizeUnconfirmed`.
-    - Update the resize paragraph of `docs/e2b-adapter.md`.
+    - Update the resize paragraph of
+      `docs/e2b-terminals-images-and-screens.md`.
     - A hung helper still gives `ScreenViewportResizeUnconfirmed`. Resize
       keeps two modes with two status rules.
   - **C.** Run every resize under the supervisor. Use the 15-second budget
@@ -94,8 +97,9 @@
       `BackendUnavailable`.
     - Each resize starts `/usr/bin/python3`. The trusted file, terminal, and
       image helpers already need it, so the template needs nothing new.
-    - Update the resize paragraph of `docs/e2b-adapter.md` and the screen
-      paragraph of `crates/sandbox-e2b/README.md`.
+    - Update the resize paragraph of
+      `docs/e2b-terminals-images-and-screens.md` and the screen paragraph of
+      `crates/sandbox-e2b/README.md`.
 - **Left out:**
   - Use envd's end-of-file wait as the evidence. envd skips that wait after
     its own `SendSignal`.

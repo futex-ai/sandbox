@@ -63,7 +63,7 @@
     starts: the HTTPS hop through the InstaBox API to the machine, the
     controller's login shell, which `bash -lc` runs before every exec, and
     the start of `sudo` and Python. The local timeout ends the call at the
-    same time as the exec timeout, and `docs/instabox-runtime.md:117-118`
+    same time as the exec timeout, and `docs/instabox-runtime.md:118-119`
     says that InstaBox kills a command when its stream closes.
   - E2B runs the same reconciler with a limit of 30 seconds
     (`CLEANUP_TIMEOUT`,

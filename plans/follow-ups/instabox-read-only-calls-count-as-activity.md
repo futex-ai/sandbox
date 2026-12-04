@@ -69,19 +69,17 @@
   - **A.** Record the gap. Add a row to the Remaining Gaps table of
     `docs/instabox-adapter.md`: read-only exec and file reads on a running
     machine count as InstaBox activity, because InstaBox exec has no mode
-    without activity. Effort: Small, without the split of the doc.
-    - `docs/instabox-adapter.md` has 264 lines. The `documentation` skill
-      keeps each doc to about 250 lines, and a change that touches a longer
-      doc splits it into linked pages in the same change. So the first
-      change that edits the body of that doc also splits it. If this change
-      comes first, its effort is Medium.
+    without activity. Effort: Small.
+    - The `documentation` skill keeps each doc to about 250 lines, and a
+      change that touches a longer doc splits it into linked pages in the
+      same change. Measure the doc with `wc -l docs/instabox-adapter.md`.
     - Cost: it records that the adapter does not meet a promise of the
       shared interface, and the gap stays.
   - **B.** Ask InstaBox for an exec flag that refuses a machine that is not
     running and records no activity, as the `disk` route already behaves.
     Send the flag on read-only exec and on file reads, and record the gap as
     in A until InstaBox ships the flag. Effort: Large. The record of the gap
-    needs the same split of the doc as A.
+    is the same row as in A, with the same check of the doc length.
     - The flag also closes the window between the gate read and the exec, in
       which a suspend can still let the exec wake the machine.
     - Cost: a provider dependency with unknown timing, and a live check
@@ -125,12 +123,6 @@
     weaker link, the same file, `crates/sandbox-instabox/src/files/read.rs`.
     That item changes the cleanup of a dropped read, and option B here sends
     the flag on the requests of the read. The changes do not conflict.
-  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: a weaker link,
-    the same doc, `docs/instabox-adapter.md`. Its fix also changes that doc.
-    The first change that edits its body splits it, and the later changes
-    edit the split pages. The two items that this line named before, about
-    the snapshot list size and the one-shot lifetime evidence, were fixed
-    and deleted on 3 December 2026.
 - **Recommendation:** B. It is the only option that keeps the promise, and
   its record of the gap tells consumers the truth until InstaBox ships the
   flag.

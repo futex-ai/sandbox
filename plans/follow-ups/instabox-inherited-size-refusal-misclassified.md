@@ -10,7 +10,7 @@
   (`classify`), `:49-84` (`from_facts`, with the size check at `:54-71`),
   and `:90-101` (`from_status`),
   `crates/sandbox-instabox/tests/instabox_control/spec_refusal_tests.rs:77-85`,
-  and `docs/instabox-adapter.md:191-205`.
+  and `docs/instabox-capacity-and-refusals.md:42-59`.
 - **Reason:** The best option changes the rule order of a decision of the
   owner, and only the owner can change it.
 
@@ -49,8 +49,9 @@
     timeout outside the range from the first to the last entry of
     `idleChoicesSeconds`, gives `TrialAutoStopRequired` (`:73-83`).
   - A snapshot create sends a size only when the request selects one
-    (`docs/instabox-adapter.md:107-110`). `docs/instabox-adapter.md:191-205`
-    states the classification and the status rule.
+    (`docs/instabox-adapter.md:114-119`).
+    `docs/instabox-capacity-and-refusals.md:42-59`, section "Start
+    Refusals", states the classification and the status rule.
   - The InstaBox OpenAPI document
     (`https://instabox.sh/docs/api-reference/openapi.yaml`) says that a
     create from a `sizeLocked` snapshot gets the size of its source and "is
@@ -91,18 +92,21 @@
   - **D.** Apply B. Change the case at `spec_refusal_tests.rs:77-85` to the
     status `403` and the result `PlanRequired`, and add a `403` case with an
     inherited size that the plan offers. State in
-    `docs/instabox-adapter.md:195-196` that the size is the sent size, or the
-    `defaultSpec` of a size-locked snapshot when the create sends none, and
-    that the size rules come before the lifetime rules. Cost: the cost of B,
-    and a `400` with a lifetime fact still gives `TrialAutoStopRequired`.
-    Effort: Small.
+    `docs/instabox-capacity-and-refusals.md:46-47` that the size is the sent
+    size, or the `defaultSpec` of a size-locked snapshot when the create
+    sends none, and that the size rules come before the lifetime rules.
+    Cost: the cost of B, and a `400` with a lifetime fact still gives
+    `TrialAutoStopRequired`. Effort: Small.
   - **E.** Apply D, and use the status as evidence: a `400 spec_not_allowed`
     gives `PlanSize { PlanRequired }` before the lifetime rules, because
     InstaBox sends it only for a named size. A `403` still uses the plan
     facts. Change the cases at `spec_refusal_tests.rs:50-58`, `:68-76`, and
     `:86-94` from `400` to `403`, and add a `400` case with a lifetime fact.
-    Cost: it changes the rule order of decision 10, in which the plan facts
-    come first and the status rule is only a fallback. Effort: Small.
+    Also change the sentence of `docs/instabox-capacity-and-refusals.md:53`
+    that starts "When a read fails, or the facts show no cause", because a
+    `400` then no longer waits for the plan facts. Cost: it changes the rule
+    order of decision 10, in which the plan facts come first and the status
+    rule is only a fallback. Effort: Small.
   - **F.** Let one refusal carry each plan limit that the facts show. Cost:
     a breaking change of `SandboxStartRefusal`, of the mappings of all
     three adapters, and of the consumers. Effort: Large.
@@ -116,15 +120,9 @@
 - **Previous examples:** Commit `0f4c0a3` of 1 December 2026 fixed a
   related size error: recovery checks the size that the create recorded.
 - **Related:**
-  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: its entries 3 and
-    4 hold the doc text of the refusal rules. D adds a sentence next to the
-    passage of entry 3, and E also changes the first sentence of entry 4.
-  - `plans/follow-ups/instabox-refusals-ignore-reason.md`: the same section
-    of `docs/instabox-adapter.md`, "Account Capacity And Refusals". The first
-    body edit splits the doc. The changes do not conflict.
-  - `plans/follow-ups/instabox-unknown-lifetime-stays-usable.md`: its option
-    C also changes `docs/instabox-adapter.md`. The first change that lands
-    splits the doc.
+  - `plans/follow-ups/instabox-refusals-ignore-reason.md`: the same section,
+    "Start Refusals" of `docs/instabox-capacity-and-refusals.md`. The changes
+    do not conflict.
 - **Recommendation:** E on the merits, because it fixes the inherited size
   and the `400` case with one Small change. Without the user's approval, D,
   because it is the best option that keeps the rule order of decision 10.

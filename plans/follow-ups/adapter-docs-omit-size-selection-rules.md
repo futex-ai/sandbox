@@ -5,9 +5,9 @@
 - **Added:** 2026-12-01, from the branch
   `calummoore/instabox-control-plane-5t45`, the finding check of review
   finding 15.
-- **Location:** `docs/e2b-adapter.md:193-196` (create validation) and
-  `docs/boat-adapter.md:60-69` (the Boat create list, with "The selected
-  provider size." at line 67).
+- **Location:** `docs/e2b-adapter.md:213-216` (create validation) and
+  `docs/boat-adapter.md:63-72` (the Boat create list, with "The selected
+  provider size." at line 70).
 - **Reason:** The two protocol docs are outside the branch that found the
   gap, and stating a refusal rule in a protocol doc makes it a requirement
   that the user reviews.
@@ -32,11 +32,13 @@
   refuses both kinds), `crates/sandbox-boat/README.md:105-108` (Boat picks
   the smallest published size that meets all amounts), the workspace
   `README.md:63-64` ("E2B rejects explicit sizing."), and
-  `docs/boat-adapter.md:166` ("An unknown size fails explicitly.").
-- **Problem:** `docs/e2b-adapter.md:193-196` lists the create validation but
+  `docs/boat-capacity-and-refusals.md:12` ("An unknown size fails
+  explicitly.").
+- **Problem:** `docs/e2b-adapter.md:213-216` lists the create validation but
   does not say that E2B refuses every size selection. `docs/boat-adapter.md`
-  states the selected provider size (line 67) and the refusal of an unknown
-  size (line 166), but not the result of a resource-amount selection. The
+  states the selected provider size (line 70), and
+  `docs/boat-capacity-and-refusals.md` states the refusal of an unknown size
+  (line 12), but neither states the result of a resource-amount selection. The
   protocol docs are the home of these requirements, and the crate READMEs
   hold them now.
 - **Impact if no action:** A caller that reads only a protocol doc can send a
@@ -51,8 +53,7 @@
     picks the first catalogue machine type that meets each requested amount
     and refuses an unmet request or an unknown name. Keep the one-line
     summary of the workspace `README.md`. Cost: two protocol docs gain a
-    requirement each, and `docs/e2b-adapter.md` must be split first.
-    Effort: Small.
+    requirement each. Effort: Small.
   - **B.** State in `docs/sandbox-contract.md` that each adapter protocol doc
     must name the selections that it accepts, and apply A. Cost: a new
     requirement on every adapter doc. Effort: Small.
@@ -66,16 +67,11 @@
   Size Selection section and a Remaining Gaps row now state which selections
   an InstaBox create accepts and what each other selection returns.
 - **Related:**
-  - `plans/follow-ups/docs-miss-decisions-in-force.md` owns the split of
-    `docs/e2b-adapter.md`, which has 493 lines, past the 250-line target of
-    the `documentation` skill. The first change that lands splits it.
+  - `plans/follow-ups/docs-miss-decisions-in-force.md`: both change
+    `docs/e2b-adapter.md`. The edits do not conflict.
   - `plans/follow-ups/boat-create-confirms-unseen-settings.md` changes the
-    same Boat create list (`docs/boat-adapter.md:60-69`) and records that
-    the doc has 250 lines, the target. A change that makes it longer splits
-    it into linked pages in the same change.
-  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: it makes
-    `docs/boat-adapter.md` longer than its 250-line target, and it edits
-    `docs/e2b-adapter.md` too. The first change that lands splits each doc.
+    same Boat create list (`docs/boat-adapter.md:63-72`). The edits do not
+    conflict.
 - **Recommendation:** B. It closes the gap in the two docs and in each later
   adapter doc.
 - **Action:** ask the user, because B adds a requirement to the shared

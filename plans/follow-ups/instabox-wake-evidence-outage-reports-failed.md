@@ -62,7 +62,7 @@
     and `memory_pressure` as suspends that the next use wakes. An absent
     trigger means a client request, such as a manual suspend.
   - An orchestrator design call of 3 December 2026, in
-    `plans/instabox-adapter.md:334-338`, set this rule: "Only
+    `plans/instabox-adapter.md:336-340`, set this rule: "Only
     `memory_pressure` and `idle` count as a suspend that wakes on use. An
     unknown or unreadable trigger counts as a suspend that does not wake, so
     a one-shot machine is `Failed`." It is not a user decision. The code

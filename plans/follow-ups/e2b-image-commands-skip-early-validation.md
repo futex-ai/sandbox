@@ -8,7 +8,7 @@
   scope that the finding check of final review round 1 finding 5 found.
 - **Location:** `crates/sandbox-e2b/src/backend/image_realization.rs:113-145`,
   `crates/sandbox-e2b/src/backend/image_command_diagnostic.rs:20-54`,
-  `docs/e2b-adapter.md:418-423`.
+  `docs/e2b-terminals-images-and-screens.md:77-82`.
 - **Reason:** The code is unchanged from `origin/main`, and the E2B doc
   promises the early check for staged files only, so no E2B requirement is
   broken.
@@ -35,9 +35,10 @@
     (`image_command_diagnostic.rs:49`). The 128 KiB argument check of the
     E2B direct-process API (`crates/sandbox-e2b/src/backend/process_run.rs:56-63`)
     does not run on this path.
-  - `docs/e2b-adapter.md:421-423` promises only this: "It validates every
-    staged file's path and size before connecting to the source, so one
-    invalid later file cannot leave earlier files written." The shared image
+  - `docs/e2b-terminals-images-and-screens.md:80-82` promises only this: "It
+    validates every staged file's path and size before connecting to the
+    source, so one invalid later file cannot leave earlier files written."
+    The shared image
     contract requires the early check for staged files only
     (`docs/sandbox-image-contract.md:46`).
   - The Boat adapter promises more: "Every image command is validated before
@@ -96,22 +97,21 @@
     runner, `run_phase` in `image_command_diagnostic.rs`, and the same file,
     `image_realization.rs`. The changes do not conflict.
   - `plans/follow-ups/image-scrub-file-steps-undocumented.md`: the same
-    paragraph of `docs/e2b-adapter.md`, lines 418-443. That item changes
-    lines 428-442, and option B here changes the promise at lines 421-423.
+    paragraph, section "Image Preparation" of
+    `docs/e2b-terminals-images-and-screens.md`, lines 77-105. That item
+    changes lines 90-104, and option B here changes the promise at lines
+    80-82.
     Its option B also adds rules under "Preparation Safety" in
     `docs/sandbox-image-contract.md`, where option C here adds a rule. Make
     the doc changes of both items in one branch.
-  - `plans/follow-ups/docs-miss-decisions-in-force.md`: it owns the split of
-    `docs/e2b-adapter.md`, which has 493 lines. Option B here changes lines
-    421-423 of that doc. The first change that lands splits it.
+  - `plans/follow-ups/docs-miss-decisions-in-force.md`: both change the E2B
+    protocol pages. Option B here changes
+    `docs/e2b-terminals-images-and-screens.md:80-82`. The edits do not
+    conflict.
   - `plans/follow-ups/argv-limit-tests-use-the-constant.md`: the same check.
     Its option B moves the 128 KiB argv size check into one interface-owned
     function. The size check of option B here can call that function. Neither
     item waits for the other.
-  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: the same
-    paragraph of `docs/e2b-adapter.md`, lines 418-443. That item replaces
-    the two recovery sentences at lines 425-428, and option B here changes
-    the promise at lines 421-423. The edits do not conflict.
 - **Recommendation:** C. It gives both adapters one rule for every image
   command, so they cannot drift apart again. B is the smallest change on
   E2B alone.

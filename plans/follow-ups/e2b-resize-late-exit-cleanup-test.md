@@ -33,8 +33,8 @@
   - When the supervisor sees the exit only at or after the cutoff, it kills
     the helper's group, reaps the helper, and exits with status 124. The
     adapter then returns `BackendUnavailable`. Commit `8f9a785` chose this
-    rule. The section "Files, Processes, Terminals, And Screens" of
-    `docs/e2b-adapter.md` states it.
+    rule. The section "Screens" of
+    `docs/e2b-terminals-images-and-screens.md` states it.
   - The Linux test `crates/sandbox-e2b/tests/screen_resize_deadline.rs`
     runs the real script with `/usr/bin/python3`. Since 2026-11-25 its
     shared child fixture shows that the child survives an exit that the

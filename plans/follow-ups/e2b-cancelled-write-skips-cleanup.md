@@ -50,7 +50,7 @@
     preparation.
   - The writer creates a root-owned `0700` temporary directory
     `.sandbox-e2b-write-<nonce>` beside the destination, and a fence below
-    `/var/lib/sandbox-e2b/write-fences` (`docs/e2b-adapter.md:221-232`). When
+    `/var/lib/sandbox-e2b/write-fences` (`docs/e2b-files-and-processes.md:33-44`). When
     it runs to its end, its own cleanup removes the staged payload and the
     temporary directory.
   - `docs/sandbox-file-safety.md:13-16` says: "Failed replacement attempts

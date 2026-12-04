@@ -45,7 +45,8 @@
     `docs/sandbox-image-contract.md:22-37` run no other step on the source
     during its preparation." The doc range still lists the image phases.
   - On 1 December 2026, Cal decided to fix the three High helper defects in
-    the shared helpers (`plans/instabox-adapter.md:63-68`). Commit `f42721a`
+    the shared helpers, in the plan decision "Inherited helper defects: B and
+    C" (`plans/instabox-adapter.md:67-72`). Commit `f42721a`
     applied the recommended option B of that deleted item, as its message
     says: "Each fix applies the recommended option of its follow-up item."
     Option A of that item was "a completion record for reads only", and it
@@ -98,7 +99,7 @@
       carries caller output
       (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:59`),
       with monitoring off.
-      `docs/boat-adapter.md:130-131` says that monitoring off prevents
+      `docs/boat-adapter.md:133-134` says that monitoring off prevents
       retained command and output history. F rests on the same documented
       guarantee that the process path relies on today, so it needs no new
       credential. A run of the existing `live-boat` suite can confirm it.

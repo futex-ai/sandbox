@@ -33,7 +33,7 @@
   - Boat's write sets the deadline to its apply time plus the TTL. It has no
     form that only extends the deadline or that compares first. Boat's
     auto-stop page, <https://docs.boat.dev/long-running-tasks/auto-stop.md>,
-    which `docs/boat-adapter.md:109` links, says that a new TTL gives a
+    which `docs/boat-adapter.md:112` links, says that a new TTL gives a
     deadline of "now plus the TTL".
   - Since commit `f38453e`, each deadline write sends the largest of the
     call's reservation, the latest deadline that this process reserved, and

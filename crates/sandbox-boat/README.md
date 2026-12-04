@@ -106,7 +106,7 @@ Profiles select a default published Boat size. Explicit sizing can select a
 published name or minimum vCPU, memory, and disk amounts. Resource selection
 chooses the smallest published size that meets all amounts, using explicit
 decimal or binary units. Create performs no inventory or capacity preflight.
-Account capacity filters the [published catalogue](../../docs/boat-adapter.md#account-capacity-and-refusals)
+Account capacity filters the [published catalogue](../../docs/boat-capacity-and-refusals.md#account-capacity)
 through `/limits`. The catalogue was checked on 4 November 2026.
 Capacity is advisory. An eligible unknown machine type fails explicitly.
 Definitive start refusals preserve typed temporary, plan, billing, and trial
@@ -407,6 +407,7 @@ every live test cleans up what it creates.
 
 - [Boat adapter contract](../../docs/boat-adapter.md).
 - [Boat runtime contract](../../docs/boat-runtime.md).
+- [Boat capacity and refusal contract](../../docs/boat-capacity-and-refusals.md).
 - [Shared sandbox contract](../../docs/sandbox-contract.md).
 - [Terminals and screens](../../docs/sandbox-terminal-screen-contract.md).
 - [Snapshots and image preparation](../../docs/sandbox-image-contract.md).
