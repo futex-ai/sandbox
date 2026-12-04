@@ -756,6 +756,10 @@ orchestrator. Move them to "Design" when this lane merges:
 - The live target has no test without `#[ignore]`, so it has no counterpart
   of the Boat test that runs the screen test without its variable. Reason:
   the brief of this lane requires `#[ignore]` on every test.
+- The documented live commands pass `--nocapture`. Reason: the test harness
+  shows the output of a test only when it fails, so without it the IDs of a
+  killed run, and the terminal times and the one-shot deadline of a passing
+  run, never appear.
 
 Review of 4 December 2026 against the primary branch, two rounds, each with
 one finding check per finding. Round 1 found four findings. Its checks removed
