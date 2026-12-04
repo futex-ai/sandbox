@@ -12,7 +12,7 @@
   `crates/sandbox-boat/src/backend/identity.rs:48`,
   `crates/sandbox-boat/src/backend/lifecycle.rs:72-74`,
   `crates/sandbox-boat/src/control/types.rs:20-40`,
-  `docs/boat-adapter.md:135-146`, `docs/sandbox-contract.md:116-118`,
+  `docs/boat-adapter.md:138-149`, `docs/sandbox-contract.md:116-118`,
   `docs/sandbox-contract.md:152-155`.
 - **Reason:** The recommended fix adds a create refusal, and the always-on
   rules keep a new refusal for the user.
@@ -42,7 +42,7 @@
     each request with an admin key, Boat environments that the deployment
     owns, and a firewall in the sandbox. Reason: egress is an admin setting,
     not a request for each sandbox, and no consumer passes anything but
-    `Open` today. `docs/boat-adapter.md:135-146` states this rule.
+    `Open` today. `docs/boat-adapter.md:138-149` states this rule.
   - On 2026-11-27 the user also decided the adapter configuration: no key
     kinds, and one key with the actions of the exposed capabilities. So the
     adapter's key normally does not hold `network.write`.
@@ -52,7 +52,7 @@
     compares only that label (`lifecycle.rs:72-74`).
   - Boat's network policy reference,
     <https://docs.boat.dev/network-policy/reference.md>, which
-    `docs/boat-adapter.md:145` links, says: a sandbox from a saved snapshot
+    `docs/boat-adapter.md:148` links, says: a sandbox from a saved snapshot
     "starts with the policy that the saved sandbox had at capture". A create
     that follows an environment takes the environment's policy. "A policy in
     the create or fork request applies instead." A key without
@@ -65,12 +65,12 @@
     `GET /network` then reported `mode: open` and `source: default`. Nobody
     tested a restricted environment.
   - Boat says that hosted ports and the desktop work in every outbound mode
-    (`docs/boat-adapter.md:143-144`). So a restricted policy does not stop
+    (`docs/boat-adapter.md:146-147`). So a restricted policy does not stop
     port ingress or screens.
   - The control API can read the effective policy (`get_network_policy`,
     `crates/sandbox-boat/src/control/client.rs:90`), but no backend path
     calls it.
-  - Restoration accepts a secret share code (`docs/boat-adapter.md:206-210`).
+  - Restoration accepts a secret share code (`docs/boat-adapter.md:169-173`).
     The doc text does not say where a share code comes from, but its link
     points to Boat's section "Share a saved snapshot with another account".
     So a share code can come from another Boat account, whose policy the

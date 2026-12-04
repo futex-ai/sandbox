@@ -30,7 +30,7 @@
   - The rule is E2B's: "Both image scrub and restored-terminal cleanup also
     stop inherited `sandbox-drive-*` credential helpers with bounded
     TERM/KILL polling and fail unless their exit is confirmed"
-    (`docs/e2b-adapter.md:430-432`). Boat applies it "as on E2B"
+    (`docs/e2b-terminals-images-and-screens.md:92-94`). Boat applies it "as on E2B"
     (`docs/boat-runtime.md:200-202`).
   - The real-UID script `terminal_restore.py` runs restored cleanup in a
     mount and PID namespace. Its normal run makes the drive helper ignore

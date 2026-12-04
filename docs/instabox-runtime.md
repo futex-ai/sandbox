@@ -9,8 +9,9 @@ and [the result of a failed resume operation for a call that joins another call'
 These requirements apply to InstaBox suspend and resume, processes, files,
 terminals, port ingress, image preparation, and screens. They are part of the
 [InstaBox adapter contract](instabox-adapter.md). That page states the
-configuration, creation, lifetimes, refusals, and snapshots that these
-capabilities use.
+configuration, creation, lifetimes, and snapshots that these capabilities use.
+The [InstaBox capacity and refusal contract](instabox-capacity-and-refusals.md)
+states the refusals.
 
 ## Workload Boundary
 
@@ -77,7 +78,7 @@ Pause fails on a one-shot sandbox before any mutation. Resume never sends
 
 A resume that InstaBox refuses before it runs gives a typed start refusal that
 keeps any supplied retry timing, as the
-[refusal rules](instabox-adapter.md#account-capacity-and-refusals) say. A
+[refusal rules](instabox-capacity-and-refusals.md#start-refusals) say. A
 `409 machine_cooldown` gives a temporary refusal with the `RateLimited`
 reason. With an `abuse_` reason, it gives the shared reason for a provider
 abuse lock instead, because the lock is a security signal about the
@@ -226,7 +227,7 @@ A template helper at the configured screen-helper path runs as the workload.
 Consumers reach the screen through port ingress, so a template must put its
 bridges on ports that port ingress does not refuse. Every resize runs under
 the trusted supervisor and accepts only the three proven outcomes of the
-[E2B contract](e2b-adapter.md#files-processes-terminals-and-screens).
+[E2B contract](e2b-terminals-images-and-screens.md#screens).
 
 The adapter never uses the built-in desktop for screens. Its VNC server has no
 password and runs as the controller. Its sizes of 800 to 2,560 by 600 to 1,600

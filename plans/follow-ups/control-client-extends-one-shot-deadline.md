@@ -38,7 +38,7 @@
     pause, or any other access operation must not move its destruction
     deadline beyond the original `max_lifetime`." Lines 213-214 say:
     "one-shot sandboxes retain their original destruction deadline."
-  - The adapter promise. `docs/e2b-adapter.md:100-104` says that the concrete
+  - The adapter promise. `docs/e2b-adapter.md:105-109` says that the concrete
     control client reads sandbox detail before connect or pause. For a
     running one-shot sandbox, "it never sends connect, resume, pause, or
     timeout updates". `crates/sandbox-e2b/README.md:79-82` and the trait docs
@@ -154,11 +154,12 @@
     - Add regressions from create to connect and from create to pause, for
       both public paths. Add `lifecycle` with `onTimeout` to the test details
       that rely on the marker.
-    - Update `docs/e2b-adapter.md:100-104`, `crates/sandbox-e2b/README.md:79-82`,
-      and the trait docs at `api.rs:28-43`. `docs/e2b-adapter.md` has 493
-      lines. The `documentation` skill from `futex-ai/skills` says: "When you
-      touch a doc that passes the target, split it into linked pages in the
-      same change." The target is about 250 lines.
+    - Update `docs/e2b-adapter.md:105-109`, `crates/sandbox-e2b/README.md:79-82`,
+      and the trait docs at `api.rs:28-43`. Measure the doc with
+      `wc -l docs/e2b-adapter.md`. The `documentation` skill from
+      `futex-ai/skills` says: "When you touch a doc that passes the target,
+      split it into linked pages in the same change." The target is about
+      250 lines.
     - A also fixes sandboxes that already exist without the marker, and it
       fixes the reverse case.
     - Risk: a sandbox that another tool created with `autoPause: false` also
@@ -178,7 +179,7 @@
     from E2B, or it writes and trusts its own marker. Each other approach
     below fails the goal or breaks a requirement that stays.
   - Make the direct client crate-private. It removes a public API that
-    `docs/e2b-adapter.md:24-31` documents. A decision of 2026-09-22, in
+    `docs/e2b-adapter.md:29-36` documents. A decision of 2026-09-22, in
     commit `dcebe8a`, kept the client public. That decision made the public
     constructor repeat the safety checks instead.
   - Add a one-shot guard to the backend. It fixes only path two, because a
@@ -198,7 +199,7 @@
   constructor repeat the configuration checks of the backend.
 - **Related:**
   - `plans/follow-ups/docs-miss-decisions-in-force.md`. Both change
-    `docs/e2b-adapter.md`, so the first change that lands splits that doc.
+    `docs/e2b-adapter.md`. The edits do not conflict.
     That item also adds the sentence that the control client stays public,
     which supports the first approach under **Left out**.
   - `plans/follow-ups/boat-control-create-lifetime-from-labels.md`: the same
@@ -212,7 +213,7 @@
   - `plans/follow-ups/instabox-unknown-lifetime-stays-usable.md`: the same
     cause in InstaBox, where a machine whose labels give no lifetime is
     treated as usable while it runs. One shared rule does not fit, because
-    `docs/e2b-adapter.md:100-101` keeps an older E2B sandbox without
+    `docs/e2b-adapter.md:105-106` keeps an older E2B sandbox without
     lifetime metadata resumable. Neither item waits for the other.
 - **Recommendation:** A, because provider detail stays correct across process
   restarts and custom metadata prefixes, without making safety depend on

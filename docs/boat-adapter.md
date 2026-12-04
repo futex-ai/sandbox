@@ -10,7 +10,10 @@ the capabilities available in the current implementation.
 
 The [Boat runtime contract](boat-runtime.md) is part of this contract. It
 states the requirements for processes, files, port ingress, stop and resume,
-terminals, image preparation, and screens.
+terminals, image preparation, and screens. The
+[Boat capacity and refusal contract](boat-capacity-and-refusals.md) is also
+part of this contract. It states account capacity, the published size
+catalogue, and the handled start refusals.
 
 ## Remaining Gaps
 
@@ -157,46 +160,6 @@ The default controller alone cannot provide the
 [shared file-safety boundary](sandbox-file-safety.md).
 See [sandbox isolation](https://docs.boat.dev/security.md#isolation-between-sandboxes).
 
-## Account Capacity And Refusals
-
-Capacity reads `GET /limits` for the same configured account or organization
-that create will bill. Its `machineTypes` entries contain `type`, `available`,
-and `reason`. The adapter filters the published size catalogue through entries
-whose `available` value is true. `/limits` does not supply the full resource
-and hourly-price catalogue. An unknown size fails explicitly.
-See [account limits](https://docs.boat.dev/api/reference/account/get-boat-limits.md).
-
-The published catalogue below was checked on 4 November 2026.
-Memory and disk use Boat's published GB units. Hourly rates use USD.
-
-| Size | vCPU | Memory | Disk | USD per hour |
-| --- | --- | --- | --- | --- |
-| `small` | 2 | 4 GB | 51 GB | 0.018 |
-| `default` | 4 | 8 GB | 51 GB | 0.036 |
-| `large` | 8 | 16 GB | 111 GB | 0.072 |
-| `xlarge` | 16 | 32 GB | 251 GB | 0.200 |
-
-Boat bills running machine time per second. Eligibility can change with the
-account, plan, and trial state. The adapter must not invent resource or price
-values for a size that this catalogue does not recognize.
-See [Boat pricing](https://docs.boat.dev/pricing.md).
-
-Provider error codes determine the handled refusal. HTTP status alone does not
-distinguish temporary start, plan-size, lifetime-trial, and billing refusals.
-
-| Provider result | Required shared behavior |
-| --- | --- |
-| `rate_limited`, `no_ready_machine`, `out_of_capacity` | Temporary start refusal. Preserve `retryAfterSeconds` and `nextStartAt` when supplied. |
-| `limit_reached`, `member_limit_reached` | Account or member concurrency refusal. Preserve supplied retry timing without inventing a delay. |
-| `machine_class_plan_required`, `trial_machine_class_not_allowed` | Plan-size refusal. |
-| `billing_required`, `team_member_cap_reached`, `trial_compute_limit_reached` | Billing or account-allowance refusal with its typed reason. |
-| `trial_auto_stop_required` | Typed trial lifetime refusal. |
-
-A refused start does not queue for later execution. A transport failure after
-dispatch remains ambiguous and uses recovery. It must not become a temporary
-refusal that falsely proves no resource exists.
-See [limits and errors](https://docs.boat.dev/limits.md).
-
 ## Saved Snapshots
 
 Saved snapshots use `/saved-snapshots`. Automatic sandbox snapshots are a
@@ -218,9 +181,23 @@ reference of the source. The adapter does not enable snapshots on a one-shot
 sandbox or create a hidden capture source.
 See [snapshots and monitoring off](https://docs.boat.dev/data-retention/snapshots-and-monitoring-off.md).
 
-Snapshot create dispatches once with a stable correlation name. It must not
-replace a saved snapshot from an unrelated operation. Recovery reads the exact
-name and verifies its source. `saving` remains in progress. Only `ready`
+Snapshot create dispatches once. The saved-snapshot name derives from the
+correlation name and the operation ID, so only that operation can hold it.
+Boat stores no marker with a saved snapshot, so this name is the proof of
+creation that the
+[snapshot contract](sandbox-image-contract.md#snapshot-identity-and-sources)
+requires. A capture never sends the correlation name itself to Boat, so any
+nonempty correlation name is valid. The earlier inventory is the snapshot
+inventory that the caller read before dispatch. Before dispatch, a nonempty
+earlier inventory or an existing saved snapshot with the derived name requires
+reconciliation, so capture never replaces a saved snapshot. Inventory returns
+only the saved snapshots of the requested source with a name derived from the
+requested correlation name. Recovery requires reconciliation for a nonempty
+earlier inventory, because create sends no capture for such a request.
+Otherwise it reads only the name of its own operation and verifies its source.
+Inspection accepts a name derived from the requested correlation name, and
+also the correlation name itself, so that snapshots saved under that name stay
+readable. It verifies the source. `saving` remains in progress. Only `ready`
 confirms successful completion. A uniquely identified failed capture returns
 its name with `Failed` state so cleanup can delete it. It must not look
 successful or cause redispatch.

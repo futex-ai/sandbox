@@ -313,7 +313,7 @@ accepts only the exact version, width, and height response with no extra fields.
 A resize with a deadline, which bounded initialization uses, runs the helper
 under a trusted supervisor on the template's `/usr/bin/python3`. The adapter
 reserves cleanup time within that one absolute deadline. The resize rule in
-[E2B adapter guarantees](../../docs/e2b-adapter.md#files-processes-terminals-and-screens)
+[E2B screen requirements](../../docs/e2b-terminals-images-and-screens.md#screens)
 says which results prove that the helper ended and when callers must retain
 their session fence. Compatible custom template publication belongs to the
 external template release project, not this crate.
@@ -407,5 +407,7 @@ deletable snapshot handle.
 
 - [Sandbox contract](../../docs/sandbox-contract.md)
 - [E2B adapter guarantees](../../docs/e2b-adapter.md)
+- [E2B files and processes](../../docs/e2b-files-and-processes.md)
+- [E2B terminals, images, and screens](../../docs/e2b-terminals-images-and-screens.md)
 - [Process data and diagnostics](../../docs/process-diagnostics.md)
 - [E2B snapshot documentation](https://e2b.dev/docs/sandbox/snapshots)

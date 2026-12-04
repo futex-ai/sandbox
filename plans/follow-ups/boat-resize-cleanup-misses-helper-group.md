@@ -50,7 +50,7 @@
     fence and arrange cleanup."
   - `docs/boat-runtime.md:235-238` says that every Boat resize runs under the
     trusted supervisor and accepts only the three proven outcomes that
-    `docs/e2b-adapter.md:453-472` defines. On 2026-11-24 the user chose that
+    `docs/e2b-terminals-images-and-screens.md:117-136` defines. On 2026-11-24 the user chose that
     rule for E2B. The Boat adapter copies the E2B supervisor, and both
     deadline modes keep 3 seconds for cleanup.
   - `resize` at `screens.rs:137-174` takes the time left until

@@ -43,7 +43,7 @@
     `deny_unknown_fields`. `serde_json` also decodes a struct from a JSON
     array, so `acknowledge` accepts `[1,1280,800]` for a resize to 1280 by
     800 (`:206-215`).
-  - `docs/e2b-adapter.md:446-448` says: "Resize accepts only the exact
+  - `docs/e2b-terminals-images-and-screens.md:110-112` says: "Resize accepts only the exact
     version, width, and height object with no extra fields and requires a
     normal helper exit before reporting success."
   - The shared decoder rejects the array. The test
@@ -171,5 +171,5 @@
   acknowledgment rule, and it removes the array case.
 - **Action:** fix after merge, apply C, because the InstaBox plan keeps E2B
   unchanged. C also makes E2B reject an array reply that it accepts today.
-  `docs/e2b-adapter.md:446-448` already requires the exact object, so that
+  `docs/e2b-terminals-images-and-screens.md:110-112` already requires the exact object, so that
   rejection restores a documented requirement and needs no user decision.

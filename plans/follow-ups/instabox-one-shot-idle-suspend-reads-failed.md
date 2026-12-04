@@ -16,7 +16,7 @@
   (`crates/sandbox-instabox/tests/instabox_control/one_shot_transition_tests.rs:20`),
   and `one_shot_inspection_uses_the_latest_operation_for_wake_evidence`
   (`crates/sandbox-instabox/tests/instabox_control/one_shot_suspend_tests.rs:18`),
-  `docs/instabox-runtime.md:95-113`, section Suspend And Resume, and
+  `docs/instabox-runtime.md:96-114`, section Suspend And Resume, and
   `crates/sandbox-instabox/README.md:102-114`.
 - **Reason:** The owner's brief and the plan's design call count `idle` as
   a suspend that wakes, while `docs/instabox-runtime.md` and the tested code
@@ -43,13 +43,13 @@
     `memory_pressure` or `idle` (read from the `trigger` of the machine's
     last operation) to `Paused`, and any other suspend or stop of a one-shot
     machine, or an unknown trigger, to `Failed`."
-  - The host-pause decision is at `plans/instabox-adapter.md:101-107`. It
+  - The host-pause decision is at `plans/instabox-adapter.md:103-109`. It
     says that "a provider may suspend one for host reasons and wake it on use
     when the processes and the original deadline stay", and: "InstaBox
     reports a memory-pressure pause as `Paused` and a pause that does not
     wake as `Failed`." It does not name `idle`.
   - A design call of the orchestrator of the same day
-    (`plans/instabox-adapter.md:334-338`) says: "Only `memory_pressure` and
+    (`plans/instabox-adapter.md:336-340`) says: "Only `memory_pressure` and
     `idle` count as a suspend that wakes on use." Commit `b6cb0f4` of
     3 December 2026 built that rule on this branch: an `idle` suspend of a
     one-shot machine gave `Paused`. The merged code does not follow this
@@ -108,7 +108,7 @@
     and the host-pause decision speaks of a suspend "for host reasons". It
     fails closed when the provider breaks the one-shot settings. Cost: a
     consumer then destroys a machine that could wake. The design call at
-    `plans/instabox-adapter.md:334-338` must also change. The plan is outside
+    `plans/instabox-adapter.md:336-340` must also change. The plan is outside
     the scope of this branch, so another change edits it. Effort: Small.
   - **B.** Report `Paused`, as for `memory_pressure`, as the brief said.
     Change `wakes` in `backend/wake.rs`, its tests, the section Suspend And
@@ -136,9 +136,6 @@
   - `plans/follow-ups/instabox-suspend-trigger-reads-lack-budget.md`: the
     same wake rule. A change of the evidence source there keeps the trigger
     set that this item settles.
-  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: its note on the
-    removed entries 1 and 2 points here. Under B, the doc text of
-    `docs/instabox-runtime.md` changes with the fix of this item.
   - `plans/follow-ups/instabox-file-reads-wake-paused-machine.md`: a weaker
     link, the same `WakeOnUse` gate rule and the same paragraph of
     `docs/instabox-runtime.md`. Under B here, a file read that passes

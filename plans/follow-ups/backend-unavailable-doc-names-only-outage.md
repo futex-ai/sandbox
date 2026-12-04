@@ -29,8 +29,8 @@
     pins that result on `origin/main`.
   - E2B resize also returns the variant for a proven helper failure and for
     a wrong acknowledgment. On 2026-11-24 the user chose that a proven
-    resize failure returns `BackendUnavailable`. `docs/e2b-adapter.md` states
-    these resize results.
+    resize failure returns `BackendUnavailable`. The section "Screens" of
+    `docs/e2b-terminals-images-and-screens.md` states these resize results.
   - Other E2B paths return it too. `crates/sandbox-e2b/src/process/mapping.rs`
     maps envd transport errors to it. `crates/sandbox-e2b/src/backend/screen_stack.rs`
     returns it when screen ensure fails.
@@ -76,8 +76,9 @@
       the variant. The user decides it.
 - **Left out:**
   - Change nothing. Callers keep a definition that misses most uses.
-  - State the resize causes only in `docs/e2b-adapter.md`. That doc already
-    states them, and the shared comment stays wrong for the other uses.
+  - State the resize causes only in
+    `docs/e2b-terminals-images-and-screens.md`. That page already states
+    them, and the shared comment stays wrong for the other uses.
 - **Wider fix:** C. Each cause then has its own type, so no variant hides a
   different cause. It changes results on `origin/main`, so it needs the
   user.

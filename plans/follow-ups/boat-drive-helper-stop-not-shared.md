@@ -36,7 +36,7 @@
     says: "Inherited credential or drive helpers must be stopped with bounded
     escalation, and maintenance or image preparation fails unless their exit
     is confirmed."
-  - `docs/e2b-adapter.md:430-432` says: "Both image scrub and
+  - `docs/e2b-terminals-images-and-screens.md:92-94` says: "Both image scrub and
     restored-terminal cleanup also stop inherited `sandbox-drive-*`
     credential helpers with bounded TERM/KILL polling and fail unless their
     exit is confirmed." Boat applies it "as on E2B"
