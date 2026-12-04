@@ -21,13 +21,13 @@
     describes the workspace, and this sentence names no adapter.
   - The rule belongs to E2B. `docs/sandbox-transport-safety.md:26-27` says:
     "E2B sandbox IDs must fit the lowercase DNS label used for envd."
-    `docs/e2b-adapter.md:143-145` adds that returned E2B sandbox IDs must be
+    `docs/e2b-adapter.md:148-150` adds that returned E2B sandbox IDs must be
     lowercase DNS-label fragments of at most 57 bytes. The general rule is at
     `docs/sandbox-transport-safety.md:25-26`: "Creation and inventory reject
     returned identities that their later routes cannot use."
   - `plans/follow-ups/docs-hold-history-and-provider-rule.md` deletes the E2B
     sentence from the shared docs and keeps the rule in
-    `docs/e2b-adapter.md:143-145`. It cites the sentence at its current
+    `docs/e2b-adapter.md:148-150`. It cites the sentence at its current
     place, `docs/sandbox-transport-safety.md:26-27`, and names
     `docs/sandbox-contract.md:197-198` only as the place that commit
     `9658361` moved it from.
@@ -69,7 +69,7 @@
     README: creation and inventory reject returned IDs that later routes
     cannot use, as `docs/sandbox-transport-safety.md:25-26` says. Cost: a
     check of each sentence of a long paragraph. Effort: Small.
-  - **C.** Delete the sentence, because `docs/e2b-adapter.md:143-145` states
+  - **C.** Delete the sentence, because `docs/e2b-adapter.md:148-150` states
     the E2B rule, and `docs/sandbox-transport-safety.md:25-26` states the
     general rule. Cost: the workspace README then names no ID rule, and the
     other E2B-only sentences stay. Effort: Small.

@@ -107,8 +107,12 @@
        `crates/sandbox-boat/tests/boat_control/snapshot_recovery_tests.rs:65-76`,
        add an earlier-alias row to the test at
        `crates/sandbox-e2b/src/control/_tests_/control_pagination_tests.rs:60`,
-       and update the two READMEs and entries 5 and 6 of
-       `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`.
+       and update the two READMEs and the two protocol docs: the paragraph
+       of `docs/boat-adapter.md`, section "Saved Snapshots", that starts
+       "Snapshot create dispatches once", and the paragraph of
+       `docs/e2b-adapter.md`, section "Transport And Reconciliation", that
+       starts "Each capture gives its snapshot an alias". Each one says today
+       that inventory returns only snapshots with a derived name.
     6. Make it one Boat inventory change with the fix of
        `plans/follow-ups/boat-snapshot-list-skips-row-checks.md`.
   - **C.** Move the earlier references into a versioned inventory that
@@ -116,8 +120,9 @@
     of saved data. Effort: Large.
   - **D.** Keep inventory on the derived form, and document the break in
     `crates/sandbox-boat/README.md:171-175`,
-    `crates/sandbox-e2b/README.md:115-119`, and the text of entry 9 of
-    `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`. Cost: two
+    `crates/sandbox-e2b/README.md:115-119`, and the paragraph of
+    `docs/juno-adoption.md`, section "Durable Image Orchestration", that
+    starts "Finish each snapshot capture before the cutover". Cost: two
     membership rules, and an adapter exception to the trait. Effort: Small.
 - **Left out:**
   - Recovery that adopts the earlier name: it undoes the operation identity
@@ -136,10 +141,6 @@
     inventory code. One Boat inventory change carries both fixes, and the
     added read of the earlier name gets its row check through the read
     reply.
-  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: its entries 5, 6,
-    and 9 hold the doc text for Boat and E2B snapshots. Under B, the fix of
-    this item updates entries 5 and 6. Under D, it updates entry 9. When
-    that item is gone, the fix updates the doc passages instead.
   - `plans/follow-ups/recovery-of-earlier-snapshots-unguarded.md`: the
     earlier inventory that B widens is the list that that item guards. The
     changes do not conflict.

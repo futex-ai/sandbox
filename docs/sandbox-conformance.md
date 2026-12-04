@@ -67,7 +67,11 @@ refusals stop recovery for that request. They leave no resource or pending
 cleanup obligation for the refused start or capture.
 
 Each returned terminal, snapshot, or sandbox is recorded before later work can
-fail. Final cleanup attempts every tracked resource in dependency order and
+fail. The one exception is a snapshot that the earlier inventory lists. The
+earlier inventory is the snapshot inventory that the probe read before
+dispatch. The probe never records or deletes such a snapshot. It fails with
+`SnapshotReconciliationRequired`, because the capture did not create that
+snapshot. Final cleanup attempts every tracked resource in dependency order and
 continues after individual cleanup errors. Requests still awaiting an identity
 receive one final recovery attempt so a newly visible resource can be tracked
 and removed. If the conformance operation already failed, that primary error

@@ -6,7 +6,7 @@
 - **Added:** 2026-11-04, from the branch `conductor/agents-md-sandbox`. A check
   of the other `Debug` output of the library found it. No plan named it.
 - **Location:** `crates/sandbox-e2b/src/control/http.rs:23-36`,
-  `docs/e2b-adapter.md:174-176`.
+  `docs/e2b-adapter.md:195-197`.
 - **Reason:** The branch that found this problem changed only docs, plans,
   and agent rules.
 
@@ -46,7 +46,7 @@
     cursor, at `crates/sandbox-e2b/src/control/pagination.rs:31-35`, `:73-77`,
     and `:106-110`. The path of a request can hold the provider sandbox ID, for
     example `/sandboxes/{id}/connect`.
-  - The rule. `docs/e2b-adapter.md:174-176` says: "Access tokens and
+  - The rule. `docs/e2b-adapter.md:195-197` says: "Access tokens and
     private-traffic credentials stay inside call-local types and are redacted
     from debug output." `HttpResponse` falls short of that rule, and the doc is
     right.
@@ -78,7 +78,7 @@
     or error type that keeps a response would print one.
 - **Problem:** `HttpResponse` derives `Debug`, so `{:?}` prints the raw bytes
   of a create, connect, or detail response, with its access tokens.
-  `docs/e2b-adapter.md:174-176` says that these credentials are redacted from
+  `docs/e2b-adapter.md:195-197` says that these credentials are redacted from
   debug output. `HttpRequest` also prints its raw body and its path, but no
   credential.
 - **Impact if no action:** The first diagnostic that formats a control
@@ -97,7 +97,7 @@
       Test `{:?}` and `{:#?}` with a body that holds both tokens. Assert that
       neither the token text nor its byte list appears.
     - The two `{result:?}` assertions keep working. No doc changes, because
-      `docs/e2b-adapter.md:174-176` already states the rule.
+      `docs/e2b-adapter.md:195-197` already states the rule.
   - **B.** Remove `Debug` from both types. Effort: Small.
     - The assertions at `control_http_tests.rs:41-44` and `:62-65` then need
       new failure messages, because `{result:?}` needs `HttpResponse: Debug`.
@@ -122,7 +122,7 @@
     same protection with a smaller change.
   - Add a test that formats every crate-private type. It only detects a leak.
     It does not decide what the debug output shows.
-  - Change nothing. The rule at `docs/e2b-adapter.md:174-176` stays unmet, and
+  - Change nothing. The rule at `docs/e2b-adapter.md:195-197` stays unmet, and
     the first diagnostic that formats a response leaks live tokens.
 - **Wider fix:** C. A later type that holds a control body cannot print its
   bytes.

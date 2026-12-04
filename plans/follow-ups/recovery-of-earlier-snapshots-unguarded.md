@@ -68,6 +68,11 @@
     `snapshots_from_before_inventory_are_rejected_and_never_deleted`
     (`crates/sandbox-interface/src/_tests_/conformance_snapshot_recovery_tests.rs:87`)
     pins it with a mock adapter.
+  - The docs state these rules. `docs/sandbox-conformance.md`, section
+    "Recovery And Cleanup", states the rule of the shared capture step.
+    `docs/boat-adapter.md`, section "Saved Snapshots", and
+    `docs/e2b-adapter.md`, section "Transport And Reconciliation", state the
+    rule of each adapter for a snapshot that the earlier inventory lists.
   - Each probe reads the earlier inventory of a new correlation name, such
     as `sandbox-conformance-<operation ID>`, before its capture
     (`crates/sandbox-interface/src/conformance_probes.rs:59-62`,
@@ -189,10 +194,6 @@
   after review findings that recovery could adopt the snapshot of another
   request.
 - **Related:**
-  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: its entries 5
-    to 8 state the rule of the earlier inventory in the Boat, E2B, and
-    conformance docs. If the user chooses A here, the conformance doc also
-    states the new check. Neither item waits for the other.
   - `plans/follow-ups/instabox-snapshot-list-malformed-id.md`: it changes
     InstaBox recovery at `crates/sandbox-instabox/src/backend/snapshots.rs:100-109`,
     in the same function that B changes at `:113`. The changes do not

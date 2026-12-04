@@ -64,7 +64,7 @@
     `crates/sandbox-boat/src/backend/image_scrub.rs:60-63`.
   - So both copies use the same names and the same nonempty test, but they
     read different environments. Boat workload processes start with a
-    fresh environment, at `docs/boat-adapter.md:126-128`.
+    fresh environment, at `docs/boat-adapter.md:129-131`.
   - `docs/boat-runtime.md:221` says: "The scrub runs every E2B scrub step."
   - The first Boat port drifted from E2B in three details. It deleted hidden
     temporary entries. It refused an empty `SSH_AUTH_SOCK`. It refused a

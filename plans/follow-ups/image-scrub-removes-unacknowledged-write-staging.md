@@ -61,7 +61,8 @@
     the backend returns `FileWriteUnconfirmed`; the caller must not retry on
     that sandbox until it is reconciled or destroyed."
   - On 1 December 2026, Cal decided to fix the three High helper defects in
-    the shared helpers (`plans/instabox-adapter.md:63-68`). Commit `f42721a`
+    the shared helpers, in the plan decision "Inherited helper defects: B and
+    C" (`plans/instabox-adapter.md:67-72`). Commit `f42721a`
     applied the recommended option B of the deleted item
     `boat-file-staging-lacks-completion-record`, as its message says: "Each
     fix applies the recommended option of its follow-up item."

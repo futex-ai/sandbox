@@ -108,6 +108,13 @@ again. Persist the completed image and size before destroying the source. A
 crash after intent but before confirmed delivery must fail closed for operator
 action rather than guess and duplicate work.
 
+Finish each snapshot capture before the cutover. The shared E2B adapter gives
+each snapshot an alias derived from the correlation name and the operation ID.
+Its recovery finds only that alias. So a capture that an adapter dispatched
+with the correlation name as its alias stays in progress, and its source stays
+paused. Inspection still accepts a completed snapshot whose alias is the
+correlation name.
+
 `FileWriteUnconfirmed` requires the sandbox to stay fenced until it is
 reconciled or destroyed; do not immediately retry the write.
 

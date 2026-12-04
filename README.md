@@ -281,15 +281,22 @@ copy application orchestration or provider template infrastructure.
   protocol.
 - [`docs/e2b-adapter.md`](docs/e2b-adapter.md) documents adapter guarantees and
   configuration.
+  [`docs/e2b-files-and-processes.md`](docs/e2b-files-and-processes.md) and
+  [`docs/e2b-terminals-images-and-screens.md`](docs/e2b-terminals-images-and-screens.md)
+  hold its runtime guarantees.
 - [`crates/sandbox-boat/README.md`](crates/sandbox-boat/README.md) documents the
   supported Boat capabilities, trusted runtime, and construction.
 - [`docs/boat-adapter.md`](docs/boat-adapter.md) defines Boat's adapter contract.
+  [`docs/boat-capacity-and-refusals.md`](docs/boat-capacity-and-refusals.md)
+  defines Boat's account capacity and start refusals.
 - [`docs/boat-runtime.md`](docs/boat-runtime.md) defines Boat's process, file,
   port-ingress, stop-and-resume, terminal, image, and screen requirements.
 - [`docs/process-diagnostics.md`](docs/process-diagnostics.md) separates exact
   sensitive process data from metadata-only diagnostics.
 - [`docs/instabox-adapter.md`](docs/instabox-adapter.md) defines the InstaBox
   adapter contract.
+  [`docs/instabox-capacity-and-refusals.md`](docs/instabox-capacity-and-refusals.md)
+  defines InstaBox's account capacity and start refusals.
 - [`docs/instabox-runtime.md`](docs/instabox-runtime.md) defines InstaBox's
   workload boundary and its suspend, process, file, terminal, port-ingress,
   image, and screen requirements.
