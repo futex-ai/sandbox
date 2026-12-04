@@ -353,6 +353,32 @@ orchestrator. Each follows the shared contract or a decision in force:
   trusted state directory on `/data`, mode `0700`. Milestone 12 writes it,
   and the image scrub of Milestone 11 removes it. Call of 4 December 2026.
 
+Calls of 4 December 2026 on Milestone 10, made by the orchestrator. Each
+follows decision 6 or the shared terminal contract:
+
+- The terminal supervisor starts through `sudo -n setsid -f` with null
+  standard streams, so the launch exec returns at once and the supervisor
+  outlives it. The live check showed that such a process survives its exec.
+  A launch exec with a nonzero exit started no supervisor, so its staging
+  goes.
+- Inline input is the base64 of the exact bytes on the stdin of the input
+  helper's exec, up to 786,432 bytes, the largest input whose base64 fits
+  the 1 MiB stdin limit. The request bundle holds only the size and the
+  digest, because the bootstrap writes the bundle to staging.
+- An output read waits for new output inside one identity exec, so it holds
+  one exec slot for its wait. An outer poll of short helper execs would send
+  several requests to the shared pool every 250 milliseconds.
+- The login user owns `/data`. So terminal storage accepts a login-user
+  directory above the root-owned trusted state when no group and no other
+  user can write it, as the bootstrap already does. The trusted state keeps
+  its root owner and mode `0700`, and Boat keeps the root-only rule.
+  Rejected: trusted state off `/data`, which this design forbids.
+- Restored cleanup runs the shared drive steps, as on E2B and Boat.
+- Terminal budgets start from Boat's values: 30 seconds for a command, 10
+  seconds for an identity read, the wait plus 5 seconds for an output read,
+  and 300 seconds for restored cleanup. The live run of Milestone 14 checks
+  them.
+
 Tests and docs:
 
 - Default tests use a local TLS fake server with the production client, as
@@ -522,8 +548,24 @@ runtime-base workspace.
 
 Depends on: 8, 15
 
-- [ ] Implement terminals with the approach of decision 6.
-- [ ] Run the terminal probe on the fake server.
+- [x] Implement terminals with the approach of decision 6.
+      Branch: `calummoore/instabox-terminals-4o56`.
+- [x] Run the terminal probe on the fake server.
+      Branch: `calummoore/instabox-terminals-4o56`.
+
+Milestone completed after the lane orchestrator checked the code. Evidence:
+`.context/instabox-adapter/reports/milestone-10-orchestrator-check.md` in the
+terminals workspace.
+
+Review of 4 December 2026 against the primary branch, two rounds, each with
+one finding check per finding. Round 1 found five findings, all fixed in this
+branch: one locked helper call now checks the record, opens the transcript,
+and exports the range, with the read's own execution cutoff; the docs state
+the staged-input leftover; and a real-account test runs the generated launch
+command. Round 2 found five more: four fixed in this branch (the read's
+refusal mapping, one exit rule for exec replies, and two tests) and one
+deferred. The deferred findings and the wider fixes are follow-up items.
+Evidence: `.context/reviews/` in the terminals workspace.
 
 ## Milestone 11: Image preparation
 

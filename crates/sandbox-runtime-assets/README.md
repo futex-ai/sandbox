@@ -9,11 +9,11 @@ it. Applications depend on `sandbox-interface`, and a composition root depends
 on the adapter that it selects. `sandbox-boat` uses every part except the
 adapter options and the `attach` codec. `sandbox-instabox` uses the layout,
 the attempt commands with the adapter options, the bundle, the exit codes, and
-the process, file, `attach`, and `image` codecs. It uses the image maintenance
-source with its own extension and the image capture wrapper. It also runs its
-own boundary helper through `image::root_command`. `sandbox-e2b` uses only the
-atomic file writer and its reconciler. This crate depends on
-`sandbox-interface` and on no adapter crate.
+the process, file, terminal record, `attach`, and `image` codecs. It uses the
+image maintenance source with its own extension and the image capture
+wrapper. It also runs its own boundary helper through `image::root_command`.
+`sandbox-e2b` uses only the atomic file writer and its reconciler. This crate
+depends on `sandbox-interface` and on no adapter crate.
 
 ## Responsibilities
 
@@ -89,6 +89,39 @@ commands use the defaults.
   It checks the exact decoded size and the caller's SHA-256 digest from the
   manifest before it stores the root-owned payload. The default mode assembles
   the uploaded chunks.
+- `command::terminal_launch_detached` runs the command of
+  `command::terminal_launch` through `setsid -f` with null standard streams.
+  The supervisor starts in a new session. The provider command returns at
+  once, and the supervisor outlives it. The Python argv and the tag check stay
+  the same.
+- `Bundle::with_terminal_controller_ancestor` applies the rule of
+  `command::bootstrap_with_controller_ancestor` to terminal storage. With it,
+  the terminal helpers accept a controller-owned directory above the root
+  state only when no group and no other user can write that directory. The
+  root state and the terminal storage must still belong to root. The root
+  state must also have mode `0700`. Restored drive cleanup keeps the root-only
+  rule.
+- With `command::loader`, the `terminal-input` action accepts the argument
+  `stdin:<budget_ms>`. In that form, the helper reads the input as base64 from
+  stdin, at most 1 MiB of base64. It checks the exact decoded size and the
+  caller's SHA-256 digest from the manifest before delivery. The input never
+  waits on disk. The default `<budget_ms>` form reads the staged input file and
+  then removes it.
+- With `command::loader`, the `terminal-identity` action accepts an optional
+  read argument, `<offset>:<max_bytes>:<budget_ms>`. The offset and
+  `max_bytes` are 0 to 256 MiB. The budget is 0 to 30,000 milliseconds, and a
+  budget of 0 gives one check. While the terminal is ready and its transcript
+  holds no byte past the offset, the helper waits. It checks again every 0.25
+  seconds. It releases the storage lock between checks. The helper stops
+  waiting when the transcript passes the offset, when the terminal is no
+  longer ready, or when the budget ends. At that final check, while it holds
+  the shared storage lock, it resolves the record and opens
+  `<terminal ID>.log` without following a symlink. After it releases the
+  lock, it prints the record line, which is the same as without the argument.
+  Then it exports at most `max_bytes` from the offset out of the open
+  descriptor into staging chunks. It prints the header of a file export as a
+  second line. A record without its transcript ends with exit 44 and empty
+  stdout.
 
 The `terminate` action kills the workload process group only when the PID, the
 start time, the supervisor, and the boot ID in the process record all match.
@@ -198,24 +231,27 @@ fn main() {
 production helpers on the local host, as root or as the workload. The current
 user is the controller. The tests select an existing restricted account as the
 workload and use disposable directories. They change no system account. They
-need Linux, passwordless `sudo`, Python 3.10 or later at `/usr/bin/python3`, and
-`/usr/bin/unshare`. A host without them fails the tests. The tests contact no
-provider and need no credential.
+need Linux, passwordless `sudo`, Python 3.10 or later at `/usr/bin/python3`,
+`/usr/bin/unshare`, and `/usr/bin/setsid`. A host without them fails the
+tests. The tests contact no provider and need no credential.
 
 `cargo test -p sandbox-runtime-assets --lib` runs the layout, terminal record,
-resize, and `attach` codec unit tests. `cargo test -p sandbox-boat` tests the
-codecs through the Boat callers. `cargo test -p sandbox-instabox` tests the
-detached `supervise`, `attach`, and inline `assemble` calls, the image
-commands, and the `attach` and `image` codecs through the InstaBox callers on a
-local TLS fake server. That fake server does not run the helpers.
+terminal launch, resize, and `attach` codec unit tests.
+`cargo test -p sandbox-boat` tests the codecs through the Boat callers.
+`cargo test -p sandbox-instabox` tests the detached `supervise`, `attach`, and
+inline `assemble` calls, the terminal and image commands, and the `attach`,
+terminal record, and `image` codecs through the InstaBox callers on a local
+TLS fake server. That fake server does not run the helpers.
 `cargo test -p sandbox-e2b regular_file` tests the writer and the reconciler
-through E2B. The Boat target `cargo test -p sandbox-boat --test trusted_runtime`
-includes the fixture modules of this crate through `#[path]` and tests the Boat
-image token helper. Run it after you change a fixture module. The InstaBox
-target `cargo test -p sandbox-instabox --test runtime_image` runs the InstaBox
-image extension as root through the image loader of this crate. That extension
-calls functions of the image maintenance source. Run that target after you
-change an image helper.
+through E2B. The Boat target
+`cargo test -p sandbox-boat --test trusted_runtime` includes the fixture
+modules of this crate through `#[path]` and tests the Boat image token helper.
+Run it after you change a fixture module.
+
+The InstaBox target `cargo test -p sandbox-instabox --test runtime_image` runs
+the InstaBox image extension as root through the image loader of this crate.
+That extension calls functions of the image maintenance source. Run that
+target after you change an image helper.
 
 Adapter values reach the helpers only through the layout, the bundle, or
 command arguments. Do not write the path or name of one adapter into a helper.
@@ -228,7 +264,7 @@ the adapter.
 ### Key Code
 
 - `src/trusted_runtime/layout.rs` checks `LayoutParameters` and returns a `RuntimeLayout`.
-- `src/trusted_runtime/command.rs` builds the bootstrap, loader, detached supervise, inline assemble, terminal launch, and abandon commands.
+- `src/trusted_runtime/command.rs` builds the bootstrap, loader, detached supervise, inline assemble, terminal launch, detached terminal launch, and abandon commands.
 - `src/trusted_runtime/attach.rs` builds the `attach` command and checks its frames in offset order.
 - `src/trusted_runtime/manifest.rs` defines `Manifest`, `Bundle`, `TerminalSelector`, and the helper `source_map`.
 - `src/trusted_runtime/staged.rs` checks staged payloads and file exports against their size and digest.
@@ -241,6 +277,7 @@ the adapter.
 - `src/lib.rs` exposes `REGULAR_FILE_WRITE` and `REGULAR_FILE_CLEANUP`, the atomic writer and reconciler.
 - `tests/trusted_runtime/mod.rs` runs the helpers with real controller and workload accounts.
 - `tests/trusted_runtime/detached_process_tests.rs` and `inline_file_tests.rs` run the detached supervisor, `attach`, the log limit, the boot-ID check of `terminate`, and inline assembly with real accounts.
+- `tests/trusted_runtime/terminal_inline_tests.rs`, `terminal_wait_tests.rs`, `terminal_controller_storage_tests.rs`, and `terminal_detached_tests.rs` run inline terminal input, the waiting identity read with its export, terminal storage below a controller-owned directory, and the generated detached launch command with real accounts.
 
 ### Related Docs
 

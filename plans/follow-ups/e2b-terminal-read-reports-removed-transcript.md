@@ -167,6 +167,11 @@
     class, a 404 that names no resource and becomes a typed absence. That
     item covers the Boat control mapping. The E2B process mapping has its own
     `Terminal` default. Neither item waits for the other.
+  - `plans/follow-ups/instabox-terminal-read-waits-on-missing-transcript.md`:
+    the same class on InstaBox. While a read waits, the shared read form
+    there counts a missing transcript as zero bytes, as no output yet. E2B
+    has its own helpers and no read form, so the fixes are separate. Neither
+    item waits for the other.
 - **Recommendation:** C, with a confirmed kill in restored cleanup. It
   answers from a second look at the terminal, covers both unlink orders, and
   keeps the new-terminal case.

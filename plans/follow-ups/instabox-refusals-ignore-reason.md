@@ -93,7 +93,7 @@
   - No live InstaBox test exists yet. The `live-instabox` feature
     (`crates/sandbox-instabox/Cargo.toml:9`) compiles the live tests. Each
     live test is also `#[ignore]` and reads `INSTABOX_API_KEY`
-    (`crates/sandbox-instabox/README.md:405-406`).
+    (`crates/sandbox-instabox/README.md:437-438`).
 - **Problem:** Nobody has seen the daily-cap refusal, so its code is
   unknown. The adapter gives `RateLimited` for it only when the code is
   `rate_limited` (`control/refusal.rs:28`). With `concurrency_limit` it

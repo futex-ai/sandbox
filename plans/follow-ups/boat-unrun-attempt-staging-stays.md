@@ -27,7 +27,7 @@
     `attempt.rs:105-107` builds the path of a staged file under the staging
     root. Bootstrap creates both as private `0700` directories
     (`bootstrap.py:153`, `:201`), and the loader checks their owners and modes
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:95-98`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:110-113`).
   - **Bundle:** the staged `bundle.json` of an attempt, with the helper
     sources and the manifest. A process manifest holds the caller's argv,
     cwd, and environment.
@@ -39,7 +39,7 @@
     while the write could still commit. Its value is `revoked`, or a
     `commit:` record when the writer claimed the commit. The `writer`
     function of the loader passes its path
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:103`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:107`).
 - **Background:**
   - A Boat stop refuses every command on the stopped sandbox. The live check
     of 2026-11-28 saw `POST /commands` answer HTTP 409 with
@@ -83,10 +83,10 @@
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`).
     Read, write, and reconcile attempts write that marker in one completion
     step at the end of `dispatch()`
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:120-148`).
-    A read is marked whenever its action ends, also on an error (`:125-127`,
-    `:145-148`). A write is marked only when the shared writer exits 0, and a
-    reconciliation only when the reconciler exits 0 or 51 (`:130-136`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:124-152`).
+    A read is marked whenever its action ends, also on an error (`:129-131`,
+    `:149-152`). A write is marked only when the shared writer exits 0, and a
+    reconciliation only when the reconciler exits 0 or 51 (`:134-140`).
     - Since commit `62ace00` of 1 December 2026, a write that exits with
       another code keeps its staging without a marker until a reconciliation
       resolves it. The test
@@ -131,7 +131,7 @@
     launch leftover at about 97 KB: the 72,444 bytes of helper sources, which
     were 96,604 bytes as base64, and the manifest. The sources grew since
     then: at commit `f8f7956`, the 11 sources of `source_map()`
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:165-193`)
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:175-203`)
     hold 80,725 bytes, or 107,644 bytes as base64, about 108 KB. The
     workload cannot read the leftover. The same check then found the input
     bytes and the process bundles. They hold caller data, so this item grades Medium.
@@ -268,7 +268,7 @@
   `finished` marker. Process supervisors publish it. Since 1 December 2026,
   the completion step of `dispatch()` also publishes it for each read, for a
   write that exits 0, and for a reconciliation that exits 0 or 51
-  (`files.py:120-148`).
+  (`files.py:124-152`).
 - **Related:**
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     attempt lifecycle in `attempt.rs` and `process/cleanup.rs`. Its option B
@@ -277,12 +277,12 @@
     the same code. Its option C replaces the transcript export whose drop
     guard this item copies to `files/read.rs`.
   - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: its option
-    D replaces `python` (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:118-127`),
+    D replaces `python` (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:132-141`),
     which starts the bootstrap and abandon helpers that options C and D here
     change. If both land, test the new helper work through the new builder.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same loader,
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py`. Its
-    option B adds a module to the source lists at `loader.py:106-118`. The
+    option B adds a module to the source lists at `loader.py:121-133`. The
     changes do not conflict.
   - `plans/follow-ups/trusted-helpers-lack-one-directory-api.md`: the same
     code. That item gives the trusted helpers one descriptor-based directory
@@ -314,7 +314,10 @@
   - `plans/follow-ups/instabox-attempt-cleanup-owner-and-reclaim.md`: the
     same lease for InstaBox, as its option C, with the same reclaim rule,
     the stop of a matching process child included. Build one lease in the
-    shared helpers for both adapters. Neither item waits for the other.
+    shared helpers for both adapters. Its option C also takes the attempt
+    lock in the shared loader before it reads a launch bundle, as options C
+    and D here do, so build that lock once too. Neither item waits for the
+    other.
   - `plans/follow-ups/boat-cancelled-write-skips-cleanup.md`: the same file
     family and the same leftover. A cancelled write skips its cleanup and its
     reconciliation. Its fix is a task that owns the write, and the lease of D

@@ -9,6 +9,8 @@ import time
 
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 TERMINAL_INPUT_MAX_BUDGET_MS = 27000
+TERMINAL_IDENTITY_MAX_RANGE = 256 * 1024 * 1024
+TERMINAL_IDENTITY_MAX_BUDGET_MS = 30000
 PROCESS_ATTACH_MAX_BUDGET_MS = 540000
 PROCESS_EVENT_LOG_LIMIT = 384 * 1024 * 1024
 
@@ -32,17 +34,30 @@ def open_path(path):
 def terminal_arguments(action, argument):
     if action == 'terminal-supervise':
         return {'launch_tag': argument}
+    if action == 'terminal-identity':
+        if argument is None:
+            return {'identity_read': None}
+        offset, max_bytes, budget_ms = map(int, argument.split(':'))
+        if (argument != f'{offset}:{max_bytes}:{budget_ms}'
+                or not 0 <= offset <= TERMINAL_IDENTITY_MAX_RANGE
+                or not 0 <= max_bytes <= TERMINAL_IDENTITY_MAX_RANGE
+                or not 0 <= budget_ms <= TERMINAL_IDENTITY_MAX_BUDGET_MS):
+            raise ValueError()
+        return {'identity_read': (offset, max_bytes, time.monotonic() + budget_ms / 1000)}
     if action != 'terminal-input':
         if argument is not None:
             raise ValueError()
         return {}
+    input_stdin = argument is not None and argument.startswith('stdin:')
+    if input_stdin:
+        argument = argument.removeprefix('stdin:')
     if (argument is None or not 1 <= len(argument) <= 5
             or not argument.isascii() or not argument.isdecimal()):
         raise ValueError()
     budget_ms = int(argument)
     if str(budget_ms) != argument or budget_ms > TERMINAL_INPUT_MAX_BUDGET_MS:
         raise ValueError()
-    return {'input_cutoff': time.monotonic() + budget_ms / 1000}
+    return {'input_cutoff': time.monotonic() + budget_ms / 1000, 'input_stdin': input_stdin}
 
 
 def action_arguments(action, argument, event_log_limit):

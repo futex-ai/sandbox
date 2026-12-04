@@ -91,10 +91,11 @@
   - `plans/follow-ups/boat-unknown-404-reports-missing-sandbox.md`: its
     option B maps a Boat 404 that proves nothing to `BackendUnavailable`.
     Option A here covers that use. Option C here conflicts with it.
-  - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
-    each of its options maps a Boat terminal storage-lock timeout to
-    `BackendUnavailable`. That is one more cause that option A here must
-    name in the doc comment.
+  - `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md`: its
+    option A maps a terminal storage-lock timeout to `BackendUnavailable` in
+    the terminal calls of Boat and InstaBox. That is one more cause that
+    option A here must name in the doc comment, once for both adapters.
+    Neither item waits for the other.
   - `plans/follow-ups/boat-image-command-nul-reaches-provider.md`: the same
     file, `crates/sandbox-interface/src/error.rs`, and the same kind of
     problem. Boat image preparation returns `BackendUnavailable` for an image

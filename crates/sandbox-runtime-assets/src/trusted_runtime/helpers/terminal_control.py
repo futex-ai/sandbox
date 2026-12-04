@@ -115,6 +115,12 @@ def terminal_deliver(directory, record, pidfd, data, cutoff, dispatching):
 
 @contextlib.contextmanager
 def terminal_input_payload():
+    if input_stdin:
+        expected = manifest['expected_size']
+        if not 0 <= expected <= CHUNK:
+            raise SystemExit(STAGED_PAYLOAD_INVALID)
+        yield read_inline_payload(expected)
+        return
     try:
         if not 0 <= manifest['expected_size'] <= CHUNK:
             raise SystemExit(STAGED_PAYLOAD_INVALID)
@@ -162,14 +168,40 @@ def terminal_init():
         pass
 
 
+def terminal_transcript_size(directory, name):
+    info = terminal_entry(directory, name)
+    if info is None:
+        return 0
+    if not stat.S_ISREG(info.st_mode):
+        raise SystemExit(46)
+    return info.st_size
+
+
 def terminal_identity():
-    with terminal_storage(create=True) as (_, _, directory):
-        record = terminal_request_record(directory)
-        with terminal_selector(record) as (selection, _):
-            if selection is TerminalSelection.CONFLICT:
-                raise ValueError()
-            state = terminal_report_state(directory, record, selection)
-            terminal_write_all(1, terminal_json({**record, 'state': state}))
+    with contextlib.ExitStack() as transcript:
+        while True:
+            with terminal_storage(create=True) as (_, _, directory):
+                record = terminal_request_record(directory)
+                with terminal_selector(record) as (selection, _):
+                    if selection is TerminalSelection.CONFLICT:
+                        raise ValueError()
+                    state = terminal_report_state(directory, record, selection)
+                    if identity_read is None:
+                        terminal_write_all(1, terminal_json({**record, 'state': state}))
+                        return
+                    offset, max_bytes, cutoff = identity_read
+                    name = record['terminal_id'] + '.log'
+                    size = terminal_transcript_size(directory, name)
+                    remaining = cutoff - time.monotonic()
+                    if state == 'ready' and remaining > 0 and size <= offset:
+                        waiting = min(0.25, remaining)
+                    else:
+                        fd = os.open(name, FILE_FLAGS, dir_fd=directory)
+                        transcript.callback(os.close, fd)
+                        break
+            time.sleep(waiting)
+        terminal_write_all(1, terminal_json({**record, 'state': state}))
+        export_descriptor(fd, offset, max_bytes)
 
 
 def terminal_stop_supervisors(pidfds):

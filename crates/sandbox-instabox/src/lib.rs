@@ -11,6 +11,7 @@ mod process;
 mod runtime;
 mod runtime_conventions;
 mod size;
+mod terminal;
 pub mod transport;
 mod trusted_runtime;
 

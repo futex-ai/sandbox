@@ -16,8 +16,8 @@
   (`crates/sandbox-instabox/tests/instabox_control/one_shot_transition_tests.rs:20`),
   and `one_shot_inspection_uses_the_latest_operation_for_wake_evidence`
   (`crates/sandbox-instabox/tests/instabox_control/one_shot_suspend_tests.rs:18`),
-  `docs/instabox-runtime.md:94-112`, section Suspend And Resume, and
-  `crates/sandbox-instabox/README.md:105-113`.
+  `docs/instabox-runtime.md:95-113`, section Suspend And Resume, and
+  `crates/sandbox-instabox/README.md:104-116`.
 - **Reason:** The owner's brief and the plan's design call count `idle` as
   a suspend that wakes, while `docs/instabox-runtime.md` and the tested code
   give `Failed`.
@@ -78,10 +78,10 @@
     (`wake.rs:57-66`). It stays `Failed` under B. Before the merge it
     expected `Creating`.
   - `docs/instabox-runtime.md`, section Suspend And Resume, names only low
-    host memory for a one-shot machine (`:94-101`), and its runtime access
+    host memory for a one-shot machine (`:95-102`), and its runtime access
     paragraph wakes "a machine that it suspended for idleness, and a
-    one-shot machine that it suspended for low host memory" (`:103-112`).
-    The crate README says the same (`crates/sandbox-instabox/README.md:105-113`).
+    one-shot machine that it suspended for low host memory" (`:104-113`).
+    The crate README says the same (`crates/sandbox-instabox/README.md:104-116`).
   - The adapter creates a one-shot machine with
     `autoSuspendAfterSeconds: 0`, which turns idle suspend off
     (`crates/sandbox-instabox/src/backend/validation.rs:53-57`). A read of

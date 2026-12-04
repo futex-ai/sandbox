@@ -8,14 +8,14 @@
   final call fixed the InstaBox fake in the branch with option C of the check
   of finding 107 and split off option D of that check. Option E also comes
   from that check. The options keep these letters.
-- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:49-105`
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:50-106`
   (`loader`, `detached_supervise`, `assemble_inline`, and `terminal_launch`),
   `crates/sandbox-runtime-assets/src/trusted_runtime/attach.rs:31-50`
   (`command`), `crates/sandbox-runtime-assets/src/trusted_runtime/staged.rs:11-26`
   (`StagedPayload`), `crates/sandbox-instabox/src/trusted_runtime/attempt.rs`
   (`Attempt::prepare`), `crates/sandbox-boat/src/trusted_runtime/attempt.rs:63-75`,
   `crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:106-115`,
-  and `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:64-82`.
+  and `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:79-97`.
 - **Reason:** The fix changes the shared `loader` and `terminal_launch`
   builders and the Boat attempt, which the branch that found the gap kept
   unchanged.
@@ -29,16 +29,16 @@
     shell command of each trusted helper action.
 - **Background:**
   - The loader checks the digest of the bundle bytes against the digest word
-    of each command, and it exits 49 when they differ (`loader.py:64-82`).
+    of each command, and it exits 49 when they differ (`loader.py:79-97`).
   - Each adapter computes the digest beside the bytes that it sends. InstaBox
     does it in `Attempt::prepare`, and Boat does it in its attempt
     constructor (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:63-75`).
   - The loader builders take the digest as a plain `&str`: `command::loader`,
     `detached_supervise`, `assemble_inline`, `terminal_launch`
-    (`command.rs:49-105`), and `attach::command` (`attach.rs:31-50`).
+    (`command.rs:50-106`), and `attach::command` (`attach.rs:31-50`).
   - The branch that found the gap added three of these five builders:
     `detached_supervise` and `attach::command`, in the new file `attach.rs`,
-    in commit `6ce8785`, and `assemble_inline` (`command.rs:80-82`) in commit
+    in commit `6ce8785`, and `assemble_inline` (`command.rs:81-83`) in commit
     `bcd85fc`. It kept `loader`, `terminal_launch`, and the Boat attempt
     unchanged.
   - The fix gets harder later. Each new caller of the `&str` builders adds a

@@ -7,7 +7,8 @@ use serde_json::Value;
 use tokio::sync::Notify;
 
 use super::{
-    file_state::FileState, image_routes::ImageState, port_routes::PortState, wire::ReplyHold,
+    file_state::FileState, image_routes::ImageState, port_routes::PortState,
+    terminal_routes::Terminals, wire::ReplyHold,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -42,6 +43,8 @@ pub(super) struct Process {
     pub(super) offset: u64,
     pub(super) chunks: BTreeMap<usize, Vec<u8>>,
     pub(super) payload: Option<Vec<u8>>,
+    pub(super) terminal_input: Option<Vec<u8>>,
+    pub(super) terminal_controller_ancestor: bool,
 }
 
 pub(crate) struct RuntimeState {
@@ -53,6 +56,7 @@ pub(crate) struct RuntimeState {
     /// Configured image helper and workload phase replies.
     pub(crate) image: ImageState,
     pub(crate) ports: PortState,
+    pub(crate) terminals: Terminals,
     pub(crate) offsets: Vec<u64>,
     pub(crate) stdout: Vec<u8>,
     pub(crate) stderr: Vec<u8>,
@@ -78,6 +82,7 @@ impl Default for RuntimeState {
             files: FileState::default(),
             image: ImageState::default(),
             ports: PortState::default(),
+            terminals: Terminals::default(),
             offsets: Vec::new(),
             stdout: b"stdout".to_vec(),
             stderr: b"stderr".to_vec(),
@@ -103,11 +108,22 @@ impl RuntimeState {
         assert!(prepared.manifest.is_null());
         prepared.manifest = manifest.clone();
         prepared.digest = Some(digest(bytes));
+        assert_eq!(bundle["workload_user"], "sandbox-workload");
+        prepared.terminal_controller_ancestor = bundle["terminal_controller_ancestor"] == true;
         self.manifests.push(manifest);
     }
 
     /// Counts retained bundles, chunks, and assembled payloads by attempt.
     pub(crate) fn active_attempts(&self) -> usize {
         self.attempts.len()
+    }
+
+    /// Counts bytes staged for chunk transfer across all active attempts.
+    pub(crate) fn staged_chunk_bytes(&self) -> usize {
+        self.attempts
+            .values()
+            .flat_map(|attempt| attempt.chunks.values())
+            .map(Vec::len)
+            .sum()
     }
 }

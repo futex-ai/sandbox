@@ -116,11 +116,13 @@
       (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:148-157`), whose
       callers keep treating a refusal as a failed cleanup.
     - B goes further than the InstaBox fix. InstaBox reads its
-      `ExecRefused` only in the writer (`files/write.rs:76`) and in
-      `preparation_error` (`trusted_runtime/budget.rs:57-71`). Its release
-      poll turns any error into a transport failure, or drops the error
-      after a drop (`process/wait.rs:69-79`). InstaBox has no terminal start
-      yet, and its cleanup ignores the error.
+      `ExecRefused` in the writer (`files/write.rs:76`), in
+      `preparation_error` (`trusted_runtime/budget.rs:57-71`), and in its
+      terminal calls (`refused` in
+      `crates/sandbox-instabox/src/terminal/attempt.rs`). Its terminal start
+      cleans its staging after a refused launch exec. But its release poll
+      turns any error into a transport failure, or drops the error after a
+      drop (`process/wait.rs:69-79`). Its cleanup ignores the error.
     - Tests: the tests of A, and a refused release and a refused terminal
       start with the same fake refusal.
     - Cost: it changes the Boat error mapping and its callers. The proof must
@@ -173,6 +175,11 @@
     link, the same function, `Attempt::cleanup`. The refused-writer arm of A
     and B runs `reconcile-resolved` and `clean` under the 2-second limit
     that that item lengthens. The changes do not conflict.
+  - `plans/follow-ups/instabox-exec-refusal-mapping-not-shared.md`: a weaker
+    link. A and B here copy the results by cause of the InstaBox writer.
+    Option E there moves those results into one InstaBox function for every
+    exec call site. If E lands first, copy that function. Neither item waits
+    for the other.
   - `plans/follow-ups/image-scrub-removes-unacknowledged-write-staging.md`:
     a weaker link, the same writer step of the Boat write (`write.rs:77-118`)
     and the same InstaBox function, `replace`. Both items report a false

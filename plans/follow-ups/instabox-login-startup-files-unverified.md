@@ -313,12 +313,19 @@
     check to the first scrub step, and those items change what the staging
     step removes. Whichever fix lands second keeps the rule of the other.
     Neither item waits for the other.
-  - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: a weaker
-    link, the same function, `root_command` in
-    `crates/sandbox-runtime-assets/src/trusted_runtime/image.rs`. This item
-    cites it only as evidence that the isolated Python starts after the login
-    startup. That item tests the launcher text. The changes do not conflict,
-    and neither item waits for the other.
+  - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: the same
+    command and the same test. `bootstrap::command` starts the boundary
+    helper through `image::root_command`
+    (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:29-53`), and
+    option D of that item changes the launch form of that command. `check`
+    in `crates/sandbox-instabox/tests/runtime_boundary.rs` keeps its own
+    launch form, which option C of that item can move to the product
+    builder. This item changes the list of login files in that command and
+    the `profile` scenarios of that test. This item also cites
+    `image::root_command` as evidence that the isolated Python of each image
+    scrub step starts after login startup. The launcher item tests the
+    launcher text. Whichever change lands second keeps the other. Neither
+    item waits for the other.
   - `plans/follow-ups/instabox-swapfile-scrub-zeroes-swap-header.md`: the
     same scrub path. The swapfile step runs through the login startup of
     this item, as every scrub step does. A fix here changes how the step

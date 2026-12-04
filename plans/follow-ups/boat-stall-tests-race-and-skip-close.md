@@ -71,7 +71,7 @@
   - The hook sets the pipe size with `fcntl.F_SETPIPE_SZ`
     (`terminal_recorder_faults.py:68`), a Python 3.10 constant. The real-UID
     tests run their fixtures with the host `/usr/bin/python3`.
-    `crates/sandbox-runtime-assets/README.md:191` sets Python 3.10 as their
+    `crates/sandbox-runtime-assets/README.md:234` sets Python 3.10 as their
     minimum, so a new hook must keep to Python 3.10. CI runs the gate on
     `ubuntu-22.04`, whose `/usr/bin/python3` is 3.10, so the gate fails a hook
     that needs a newer Python.
@@ -97,7 +97,7 @@
     49, and the capture entry stays pending, so the terminal reports `Failed`.
   - The close helper waits 2.75 seconds for the supervisor to exit
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:10`,
-    `:175-184`). On a timeout it exits with code 49. The adapter then returns
+    `:207-216`). On a timeout it exits with code 49. The adapter then returns
     "Boat terminal close could not confirm the selector"
     (`crates/sandbox-boat/src/backend/terminal_operations.rs:90-92`).
   - So `Failed` with a pending entry cannot tell the window path from the
@@ -105,7 +105,7 @@
     fallback, the 2.75-second close wait expires before the fallback ends.
   - In a test, the close helper keeps the real clock. Only the supervise run
     gets the fault loader
-    (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:149-172`).
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_fixture.rs:149-160`).
     `Attempt::run("terminal-close")` uses the plain loader
     (`crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:156-173`).
   - `terminal_input_clock.py` freezes `time.monotonic` and advances it at a

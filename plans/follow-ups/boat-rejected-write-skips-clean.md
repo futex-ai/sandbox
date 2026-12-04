@@ -13,7 +13,7 @@
   `crates/sandbox-instabox/src/files/write.rs` (`resolved_cleanup`),
   `crates/sandbox-instabox/tests/instabox_control/file_reconcile_tests.rs:119`,
   `crates/sandbox-runtime-assets/src/regular_file_cleanup.py:215-218` and
-  `:235-239`, `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:130-136`,
+  `:235-239`, `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:134-140`,
   and `docs/sandbox-file-safety.md:13-15` and `:21-28`.
 - **Reason:** The Boat write is outside the diff of the branch that found
   the gap, and the shared routine changes Boat and InstaBox together.
@@ -47,7 +47,7 @@
   - The shared reconciler has no separate resolved mode. It sees a resolved
     run only through its `retain_fence` argument, `true` or `false`
     (`regular_file_cleanup.py:215-218`). The loader passes `false` for
-    `reconcile-resolved` (`files.py:130-136`). E2B also passes `false` for
+    `reconcile-resolved` (`files.py:134-140`). E2B also passes `false` for
     its cleanup after an upload failure or a definitive rejection
     (`crates/sandbox-e2b/src/process/regular_file_write.rs:73` and `:91`).
   - The reconciler opens the root and each parent of the destination

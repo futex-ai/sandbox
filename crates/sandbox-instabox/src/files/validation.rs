@@ -2,7 +2,7 @@
 
 use sandbox_interface::{Error, FILE_TRANSFER_MAX_BYTES, FILE_TRANSFER_PATH_MAX_BYTES, Result};
 
-/// Checks a file's lexical paths and size before any runtime request.
+/// Checks lexical file paths and the shared transfer size bound before runtime access.
 pub(crate) fn validate(root: &str, path: &str, size: usize) -> Result<()> {
     for (field, value) in [("root", root), ("path", path)] {
         if value.len() > FILE_TRANSFER_PATH_MAX_BYTES {

@@ -24,7 +24,7 @@
   - **`operationId`:** the machine field that names its active operation,
     or null.
 - **Background:**
-  - `docs/instabox-runtime.md:76-92` says: a resume that InstaBox refuses
+  - `docs/instabox-runtime.md:77-93` says: a resume that InstaBox refuses
     before it runs gives a typed start refusal that keeps any supplied retry
     timing. When an accepted resume operation fails, its error gets the same
     mapping, so the same refusal gives the same result and timing.

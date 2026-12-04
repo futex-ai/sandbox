@@ -46,6 +46,13 @@ pub(super) fn upload(state: &mut State, request: &CapturedRequest, id: &str, url
     }
     if name == "bundle.json" {
         state.runtime.record_bundle(attempt, data);
+    } else if name == "terminal-input" {
+        let mut bytes = data.clone();
+        if state.runtime.terminals.tamper_staged_input {
+            bytes[0] ^= 1;
+        }
+        let attempt = state.runtime.attempts.get_mut(attempt).unwrap();
+        assert!(attempt.terminal_input.replace(bytes).is_none());
     } else {
         let attempt = state.runtime.attempts.get_mut(attempt).unwrap();
         assert!(
