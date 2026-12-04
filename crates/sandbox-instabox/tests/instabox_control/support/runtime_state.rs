@@ -6,7 +6,7 @@ use sandbox_runtime_assets::trusted_runtime::staged::digest;
 use serde_json::Value;
 use tokio::sync::Notify;
 
-use super::file_state::FileState;
+use super::{file_state::FileState, port_routes::PortState};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum Fault {
@@ -48,6 +48,7 @@ pub(crate) struct RuntimeState {
     pub(crate) manifests: Vec<Value>,
     pub(crate) actions: Vec<&'static str>,
     pub(crate) files: FileState,
+    pub(crate) ports: PortState,
     pub(crate) offsets: Vec<u64>,
     pub(crate) stdout: Vec<u8>,
     pub(crate) stderr: Vec<u8>,
@@ -69,6 +70,7 @@ impl Default for RuntimeState {
             manifests: Vec::new(),
             actions: Vec::new(),
             files: FileState::default(),
+            ports: PortState::default(),
             offsets: Vec::new(),
             stdout: b"stdout".to_vec(),
             stderr: b"stderr".to_vec(),

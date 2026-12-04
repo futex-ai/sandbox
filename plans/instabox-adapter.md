@@ -537,8 +537,59 @@ Depends on: 7, 9
 
 Depends on: 8, 15
 
-- [ ] Implement port ingress with the token store of decision 7.
-- [ ] Run the ingress probe on the fake server.
+- [x] Implement port ingress with the token store of decision 7.
+      Branch: `calummoore/instabox-port-ingress-86of`.
+- [x] Run the ingress probe on the fake server.
+      Branch: `calummoore/instabox-port-ingress-86of`.
+
+Milestone completed after the lane orchestrator checked the code. Evidence:
+`.context/instabox-adapter/reports/milestone-12-implementor.md` and
+`milestone-12-docs.md` in the port-ingress workspace.
+
+Design calls of 4 December 2026 for this milestone, made by the lane
+orchestrator. Move them to "Design" when this lane merges:
+
+- A port-ingress call has a 60-second budget, and a call that waits for
+  another call's lease reads the record again each second. Reason: the wait
+  must outlast one 30-second lease of a call that ended without a release.
+- A publish sends no `Idempotency-Key`. Reason: the live check showed that
+  publish needs none, and `publishPort` in the OpenAPI file lists no key.
+- A call that gets the lease lists the ports again before it publishes.
+  Reason: a listing from before the lease can miss a record that another call
+  stored, and a publish would then rotate that call's token.
+- A call starts no publish or rotation later than 30 seconds after it asks
+  for the lease. Reason: the lease must still hold when the mutation starts.
+- A provider URL confirms the host only when it is the exact origin, with or
+  without the final slash. Reason: URL parsing can hide an explicit port,
+  empty user data, or a path.
+- A token must start with `ibp_`, have at most 512 bytes, and use only
+  cookie-value bytes. Reason: the rule refuses the port-agent credential
+  `ibpv_` and every value that the cookie credential cannot carry.
+- A record with malformed content counts as missing. A store directory or
+  record with a wrong type, owner, or mode fails the call. Reason: a malformed
+  record only forces a rotation, but a wrong owner shows that another writer
+  changed the store.
+- A one-shot machine without its lifetime evidence gets the
+  `SandboxStateConflict` with `Failed` of every runtime call, before the
+  one-shot refusal. Reason: the call of 3 December 2026 on decision 13
+  applies to every runtime call.
+
+Review of 4 December 2026 against the primary branch, round 1: six findings
+and one raised wider fix. Fixed in this branch: the token helper measures each
+lease on the monotonic clock with the boot ID, a call returns a stored token
+only when no other call holds an active lease and a later listing still names
+its publication, an oversized record counts as missing, and root tests prove
+the store lock. Three items wait for the user as follow-up items: the scope of
+the desktop rule, a late rotation that revokes a newer token, and the missing
+publish precondition at InstaBox. The open item on port-ingress error results
+is a follow-up item too. Round 2 found three more findings, fixed in this
+branch: the claim step now confirms every stored token with a listing after
+its read, a root test sends a late store after a completed takeover, and a
+table test holds each late reply past the publish window. Two wider fixes are
+follow-up items: scripted helper replies in the TLS fake wait for a later
+branch, and a publish window carried in the claim result waits for the answer
+on the late rotation. Evidence:
+`.context/reviews/` in the port-ingress workspace.
 
 ## Milestone 13: Screens
 

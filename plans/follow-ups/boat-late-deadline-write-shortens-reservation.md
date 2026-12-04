@@ -134,6 +134,12 @@
   - `plans/follow-ups/boat-read-only-exec-extends-deadline.md`: a weaker link,
     the same reservation writes of the Boat access gate. Its option A sends no
     write for read-only exec. The changes do not conflict.
+  - `plans/follow-ups/instabox-late-port-rotation-revokes-newer-token.md` and
+    `plans/follow-ups/instabox-port-publish-has-no-precondition.md`: the same
+    class on InstaBox. An earlier port rotation that InstaBox applies after a
+    later rotation revokes the newer token. The wider fix there is also a
+    rule at the provider, as option C here is. The adapters share no code for
+    it. Neither item waits for the other.
 - **Recommendation:** A. It closes the rest with work only when a write has
   no reply, so normal calls send no extra provider request. C best protects
   the codebase, because Boat then enforces the rule for every write order and

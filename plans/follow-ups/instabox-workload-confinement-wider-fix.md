@@ -199,6 +199,9 @@
   - `plans/follow-ups/instabox-attempt-cleanup-owner-and-reclaim.md`: its
     reclaim can stop an orphaned workload through the process scope of
     option A. Neither item waits for the other.
+  - `plans/follow-ups/instabox-port-ingress-desktop-rule-scope.md`: its
+    option C, a workload namespace, is this item and the wider fix of that
+    item. The direct fix of that item does not wait for this item.
 - **Recommendation:** D, in stages after the live check. It is the only
   option that closes all three classes. The process scope can come first,
   because the template already has `systemd-run`. Use the second form of A,

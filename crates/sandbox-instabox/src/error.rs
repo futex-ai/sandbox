@@ -22,6 +22,9 @@ pub enum Error {
     /// The provider refused authorization.
     #[error("[sandbox_instabox/error] provider authorization failed")]
     Unauthorized,
+    /// The provider refused the requested port publication.
+    #[error("[sandbox_instabox/error] port publication refused")]
+    PortRefused,
     /// A provider read or deletion is unavailable.
     #[error("[sandbox_instabox/error] provider is unavailable")]
     Unavailable,

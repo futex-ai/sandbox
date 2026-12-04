@@ -223,6 +223,12 @@
     refused-writer arm to `crates/sandbox-boat/src/files/write.rs:77-118`
     that runs `reconcile-resolved` and `clean` under the 2-second limit of
     this item. The changes do not conflict.
+  - `plans/follow-ups/instabox-port-ingress-desktop-rule-scope.md`: a weaker
+    link, the same InstaBox limit, `CLEANUP_TIMEOUT` of `bounded_cleanup` in
+    `crates/sandbox-instabox/src/trusted_runtime/attempt.rs`. Its option A
+    cleans up a temporary attempt after each port-ingress call under that
+    limit. Each option here keeps 2 seconds for `clean`, so the changes do
+    not conflict.
 - **Recommendation:** B. It gives the largest allowed write enough time on
   all three adapters, and one value keeps them in step.
 - **Action:** fix after merge, apply B, because the case needs a writer with

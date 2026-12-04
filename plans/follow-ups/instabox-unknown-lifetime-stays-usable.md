@@ -149,6 +149,11 @@
     Its options B and E keep that check before any evidence result, so C
     here still gives `Failed` with no log read. Neither item waits for the
     other.
+  - `plans/follow-ups/instabox-port-ingress-error-results-unspecified.md`: a
+    weaker link. That item states the result of each port-ingress failure.
+    Today port ingress gives retryable `BackendUnavailable` for a ready
+    machine with an unknown lifetime, and C here changes that result to
+    `SandboxStateConflict { Failed }`. Neither item waits for the other.
 - **Recommendation:** C. One rule closes every form of edited labels with a
   Small change and no new type.
 - **Action:** ask the user, because C adds a new rejection: a running machine

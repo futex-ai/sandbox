@@ -116,6 +116,12 @@
     `crates/sandbox-instabox/src/trusted_runtime/attempt.rs`. D changes how
     it builds the bundle digest, and option E of that item makes it return
     an armed owner. The changes do not conflict.
+  - `plans/follow-ups/instabox-port-ingress-desktop-rule-scope.md`: a weaker
+    link, the same function, `Attempt::prepare` of
+    `crates/sandbox-instabox/src/trusted_runtime/attempt.rs`. Its option B
+    moves the boundary preparation out of that function, and D here changes
+    how it binds the bundle digest. Whichever item lands second keeps the
+    change of the other. Neither item waits for the other.
 - **Recommendation:** D. It makes a wrong digest impossible to build, for
   both adapters, with no new infrastructure.
 - **Action:** fix after merge, apply D, because D changes the shared
