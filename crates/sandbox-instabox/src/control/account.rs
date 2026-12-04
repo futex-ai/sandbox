@@ -1,4 +1,4 @@
-//! Typed capacity data from the configured InstaBox account.
+//! Typed capacity and plan facts from the configured InstaBox account.
 
 use std::fmt;
 
@@ -34,7 +34,8 @@ impl fmt::Debug for AllowedMachineSpec {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct AccountDetails {
-    allowed_specs: Option<Vec<AllowedMachineSpec>>,
+    #[serde(flatten)]
+    plan: AccountPlan,
     org_id: Option<String>,
     org: Option<AccountOrganization>,
 }
@@ -44,18 +45,30 @@ struct AccountOrganization {
     id: String,
 }
 
+/// Plan facts for the account billed by the configured key, when supplied by InstaBox.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountPlan {
+    /// Sizes offered by the billed account.
+    pub allowed_specs: Option<Vec<AllowedMachineSpec>>,
+    /// Whether the account can disable idle suspend.
+    pub always_on_allowed: Option<bool>,
+    /// Offered idle times. The first and last entries bound the whole-minute choices.
+    pub idle_choices_seconds: Option<Vec<u32>>,
+}
+
 impl AccountDetails {
-    /// Selects the specifications of the account billed by the configured key.
+    /// Selects the plan facts of the account billed by the configured key.
     ///
-    /// The top-level sizes describe `org`: the personal org, or the workspace
+    /// The top-level plan facts describe `org`: the personal org, or the workspace
     /// of a workspace key. A workspace key requires `org` to name that
-    /// workspace, so that the sizes cannot describe another account.
-    pub(super) fn billed_specs(self) -> Result<Vec<AllowedMachineSpec>> {
+    /// workspace.
+    pub(super) fn billed_plan(self) -> Result<AccountPlan> {
         if let Some(id) = &self.org_id
             && self.org.as_ref().map(|org| &org.id) != Some(id)
         {
             return Err(Error::InvalidResponse);
         }
-        self.allowed_specs.ok_or(Error::InvalidResponse)
+        Ok(self.plan)
     }
 }

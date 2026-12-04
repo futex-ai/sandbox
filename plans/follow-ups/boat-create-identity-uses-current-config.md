@@ -145,7 +145,10 @@
   updates, which made the idle TTL live state. Commit `58a6a3a` of the same
   day made recovery ignore the live idle TTL. Commit `1ac4837` made the
   follow-up read ignore it too. Each change added a special case to the same
-  matcher.
+  matcher. InstaBox recovery now requires the reported lifetime evidence of
+  a one-shot candidate, and it ignores the configured idle timeout of an
+  `IdleAutoPause` machine, as option B here does
+  (`crates/sandbox-instabox/src/backend/lifecycle.rs:200-248`).
 - **Related:**
   - `plans/follow-ups/boat-create-confirms-unseen-settings.md`: the same
     matcher. That item decides which missing fields can confirm a setting.
@@ -161,10 +164,6 @@
     the same network label in `identity.rs` and the same recovery code in
     `lifecycle.rs`. Its option C adds a policy read to recovery. Option B
     here keeps the network label check. The changes do not conflict.
-  - `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`: its option
-    F copies the Boat recovery matcher for the provider TTL, and keeps the
-    configured idle timeout out of the recovery identity, as option B here
-    does. Neither item waits for the other.
 - **Recommendation:** B. It follows the identity list of the contract,
   matches E2B recovery, and removes the special cases for values that change
   after create.

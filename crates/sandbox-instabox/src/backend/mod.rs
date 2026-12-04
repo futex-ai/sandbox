@@ -10,5 +10,6 @@ mod mapping;
 mod processes;
 mod resumable;
 mod snapshots;
+mod spec_refusal;
 mod validation;
 mod wake;

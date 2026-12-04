@@ -1,8 +1,5 @@
 # Sandbox Capability Conformance
 
-Status: [The stop of recovery on a typed capture refusal](../plans/instabox-adapter.md#milestone-16-shared-refusal-types-and-the-snapshot-rule)
-is not built yet.
-
 Each provider runs the probes for its supported capabilities alongside its
 transport and edge-case tests. Unsupported capabilities are not prerequisites.
 The probes preserve the requirements of the

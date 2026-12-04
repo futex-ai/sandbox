@@ -46,6 +46,7 @@ pub(super) fn handle(state: &mut State, request: &CapturedRequest) -> Reply {
             json!({"ok":true,"type":"limits.info","canStart":false,"machineTypes":state.machine_types}),
         ),
         ("POST", "/api/v1/saved-snapshots") => snapshot_routes::save(state, &request.body),
+        ("GET", "/api/v1/saved-snapshots") => snapshot_routes::list(state, &url),
         _ => resource(state, request, path),
     }
 }

@@ -10,7 +10,7 @@ use thiserror::Error;
 pub struct SandboxStartRetry {
     /// Provider-supplied relative delay; retain zero when explicitly supplied.
     pub retry_after: Option<Duration>,
-    /// Provider-supplied absolute next permitted start time.
+    /// Provider-supplied absolute time of the next permitted attempt.
     pub next_start_at: Option<DateTime<Utc>>,
 }
 
@@ -20,7 +20,7 @@ pub struct SandboxStartRetry {
 /// failure with uncertain delivery must never be converted to this type.
 #[derive(Clone, Debug, Eq, PartialEq, Error)]
 pub enum SandboxStartRefusal {
-    /// Capacity, start-window, or concurrent usage currently blocks a start.
+    /// A temporary provider restriction blocks the start.
     #[error("[sandbox_interface/start_refusal] temporary start refusal: {reason:?}")]
     Temporary {
         /// Typed provider reason for a temporary refusal.
@@ -45,7 +45,7 @@ pub enum SandboxStartRefusal {
     TrialAutoStopRequired,
 }
 
-/// Temporary provider reasons that prove no sandbox started.
+/// Provider reasons for a definitive temporary start or capture refusal.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TemporaryStartRefusalReason {
     /// Provider start rate or start window was reached.
@@ -58,6 +58,12 @@ pub enum TemporaryStartRefusalReason {
     AccountConcurrencyLimit,
     /// Member concurrency allowance is exhausted.
     MemberConcurrencyLimit,
+    /// The provider reached its sandbox count limit for the selected template.
+    TemplateLimit,
+    /// An account quota blocks the operation. The provider does not identify the quota.
+    UnspecifiedAccountQuota,
+    /// The provider locked the sandbox after an automatic abuse check.
+    AbuseLock,
 }
 
 /// Plan-specific reasons a provider refuses a selected size.

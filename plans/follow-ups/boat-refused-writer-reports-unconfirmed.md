@@ -58,15 +58,15 @@
     pins these results.
   - The InstaBox proof reads the status and the InstaBox error body
     (`confirmed_mutation_rejection`,
-    `crates/sandbox-instabox/src/control/acknowledgment.rs:24-31`). A reply
+    `crates/sandbox-instabox/src/control/acknowledgment.rs:24-34`). A reply
     proves that the command never started only when its body decodes as an
     InstaBox error and its status is 400 to 404, `409` with the code
     `machine_not_running`, or `429` with the code `quota_exceeded`. Exec
     treats a 402 as ambiguous before it applies that rule (`exec_error` and
     `confirmed_rejection`,
     `crates/sandbox-instabox/src/transport/runtime_response.rs:19-27` and
-    `:54-61`). Snapshot capture applies the rule with the 402 included
-    (`crates/sandbox-instabox/src/control/snapshots.rs:99-105`).
+    `:54-62`). Snapshot capture applies the rule with the 402 included
+    (`crates/sandbox-instabox/src/control/snapshots.rs:141-156`).
   - The Boat terminal start already treats `NotFound`, `Unauthorized`, and
     `InvalidRequest` from the transport as a pre-start refusal. It cleans its
     staging, and it returns `NotFound { resource: Sandbox }` for `NotFound`

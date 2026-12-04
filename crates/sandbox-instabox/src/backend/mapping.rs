@@ -1,5 +1,8 @@
 //! Provider-neutral machine states and adapter error translation.
 
+use std::time::Duration;
+
+use chrono::{DateTime, TimeDelta};
 use sandbox_interface::{
     BackendSandbox, Error, ProviderRef, ResourceKind, Result, SandboxLifetime, SandboxState,
 };
@@ -9,7 +12,9 @@ use crate::{
     error::{Error as AdapterError, Result as AdapterResult},
 };
 
-use super::{identity, wake::Wake};
+use super::{identity::MachineLifetime, wake::Wake};
+
+const DEADLINE_ALLOWANCE: Duration = Duration::from_secs(60);
 
 pub(super) fn control_result<T>(
     result: AdapterResult<T>,
@@ -46,29 +51,27 @@ pub(super) fn backend_unavailable(backend_id: &str) -> Error {
     }
 }
 
-pub(super) fn sandbox(machine: Machine) -> BackendSandbox {
-    sandbox_with_wake(machine, Wake::No)
-}
-
-pub(super) fn sandbox_with_wake(machine: Machine, wake: Wake) -> BackendSandbox {
-    let state = sandbox_state_with_wake(&machine, identity::lifetime(&machine.metadata), wake);
+pub(super) fn sandbox(machine: Machine, state: SandboxState) -> BackendSandbox {
     BackendSandbox {
         provider_ref: ProviderRef::new(machine.id),
         state,
     }
 }
 
-pub(super) fn sandbox_state(machine: &Machine, lifetime: Option<SandboxLifetime>) -> SandboxState {
-    sandbox_state_with_wake(machine, lifetime, Wake::No)
-}
-
+/// Maps a provider state after checking the required lifetime evidence.
 pub(super) fn sandbox_state_with_wake(
     machine: &Machine,
-    lifetime: Option<SandboxLifetime>,
+    lifetime: MachineLifetime,
     wake: Wake,
 ) -> SandboxState {
-    let idle_auto_pause = lifetime == Some(SandboxLifetime::IdleAutoPause);
-    let one_shot = matches!(lifetime, Some(SandboxLifetime::OneShot { .. }));
+    if !has_lifetime_evidence(machine, lifetime) {
+        return SandboxState::Failed;
+    }
+    let idle_auto_pause = lifetime.is_idle_auto_pause();
+    let one_shot = matches!(
+        lifetime,
+        MachineLifetime::Complete(SandboxLifetime::OneShot { .. })
+    );
     match machine.state {
         MachineState::Running if machine.runtime.ready => SandboxState::Ready,
         MachineState::Creating | MachineState::Starting | MachineState::Running => {
@@ -91,4 +94,26 @@ pub(super) fn sandbox_state_with_wake(
         MachineState::Deleting => SandboxState::Destroying,
         MachineState::Deleted => SandboxState::Destroyed,
     }
+}
+
+/// Verifies the provider settings required by a recorded one-shot lifetime.
+pub(super) fn has_lifetime_evidence(machine: &Machine, lifetime: MachineLifetime) -> bool {
+    match lifetime {
+        MachineLifetime::Complete(SandboxLifetime::OneShot { max_lifetime }) => {
+            machine.auto_suspend_after_seconds == Some(None)
+                && machine.max_run_minutes == Some(-1)
+                && deadline_within_lifetime(machine, max_lifetime).unwrap_or(false)
+        }
+        MachineLifetime::IncompleteOneShot => false,
+        MachineLifetime::Complete(SandboxLifetime::IdleAutoPause) | MachineLifetime::Unknown => {
+            true
+        }
+    }
+}
+
+fn deadline_within_lifetime(machine: &Machine, max_lifetime: Duration) -> Option<bool> {
+    let created_at = DateTime::parse_from_rfc3339(machine.created_at.as_deref()?).ok()?;
+    let delete_at = DateTime::parse_from_rfc3339(machine.delete_at.as_deref()?).ok()?;
+    let allowed = TimeDelta::from_std(max_lifetime.checked_add(DEADLINE_ALLOWANCE)?).ok()?;
+    Some(delete_at <= created_at.checked_add_signed(allowed)?)
 }

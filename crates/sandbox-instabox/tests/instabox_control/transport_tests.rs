@@ -16,7 +16,8 @@ use tokio::sync::Notify;
 
 use super::support::{
     fixture::Fixture,
-    state::{MACHINE_ID, MACHINE_NAME},
+    snapshots::{SNAPSHOT_LIST_PATH, SNAPSHOT_PATH},
+    state::{MACHINE_ID, MACHINE_NAME, SNAPSHOT_ID},
     wire::{Body, Reply},
 };
 
@@ -85,6 +86,28 @@ async fn oversized_declared_length_is_rejected_before_the_body_arrives() {
         matches!(result, Err(InstaboxAdapterError::ResponseTooLarge)),
         "{result:?}"
     );
+
+    fixture.reply_once(
+        "GET",
+        SNAPSHOT_PATH,
+        Reply {
+            status: 200,
+            headers: Vec::new(),
+            body: Body::Incomplete {
+                declared_length: 1_048_577,
+                prefix: Vec::new(),
+                stalled: None,
+            },
+        },
+    );
+    let result = fixture
+        .control(Default::default())
+        .get_snapshot(SNAPSHOT_ID)
+        .await;
+    assert!(
+        matches!(result, Err(InstaboxAdapterError::ResponseTooLarge)),
+        "snapshot detail over 1 MiB: {result:?}"
+    );
 }
 
 #[tokio::test]
@@ -106,6 +129,27 @@ async fn cumulative_chunks_cannot_exceed_the_body_bound() {
     assert!(
         matches!(result, Err(InstaboxAdapterError::ResponseTooLarge)),
         "{result:?}"
+    );
+
+    fixture.reply_once(
+        "GET",
+        SNAPSHOT_LIST_PATH,
+        Reply {
+            status: 200,
+            headers: Vec::new(),
+            body: Body::Chunked(vec![vec![b' '; 20], br#"{"snapshots":[]}"#.to_vec()]),
+        },
+    );
+    let result = fixture
+        .control(InstaboxHttpSettings {
+            max_snapshot_list_response_bytes: 32,
+            ..Default::default()
+        })
+        .list_snapshots()
+        .await;
+    assert!(
+        matches!(result, Err(InstaboxAdapterError::ResponseTooLarge)),
+        "snapshot list with a 32-byte limit: {result:?}"
     );
 }
 

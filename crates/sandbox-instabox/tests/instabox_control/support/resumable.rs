@@ -5,7 +5,9 @@ use std::collections::VecDeque;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::super::runtime_access_tests::LOGS_PATH;
 use super::{
+    one_shot::report_lifetime,
     state::{MACHINE_ID, State, error, machine, operation},
     wire::{CapturedRequest, Reply},
 };
@@ -21,9 +23,29 @@ pub(crate) fn observation(state: &str, lifetime: &str) -> Value {
         labels["sandbox.ttl"] = json!("60");
     }
     let mut row = machine(MACHINE_ID, "transition-machine", labels);
+    if lifetime == "one_shot" {
+        report_lifetime(&mut row);
+    }
     row["state"] = json!(state);
     row["runtime"]["ready"] = json!(state == "running");
     row
+}
+
+/// Returns the methods and paths received by the fake server.
+pub(crate) fn call_targets(calls: &[CapturedRequest]) -> Vec<(&str, &str)> {
+    calls
+        .iter()
+        .map(|call| (call.method.as_str(), call.path.as_str()))
+        .collect()
+}
+
+/// Gives the GET targets for a machine observation.
+pub(crate) fn machine_reads(include_history: bool) -> &'static [(&'static str, &'static str)] {
+    if include_history {
+        &[("GET", MACHINE_PATH), ("GET", LOGS_PATH)]
+    } else {
+        &[("GET", MACHINE_PATH)]
+    }
 }
 
 pub(super) fn suspend(state: &mut State, request: &CapturedRequest, id: &str) -> Reply {

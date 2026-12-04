@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, fmt};
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 /// Exact metadata labels stored on a machine and used to filter inventory.
 pub type MachineMetadata = BTreeMap<String, String>;
@@ -27,10 +27,25 @@ pub struct Machine {
     pub vault: bool,
     /// Machine resource amounts.
     pub spec: MachineSpec,
+    /// Reported creation time in RFC 3339 form.
+    pub created_at: Option<String>,
+    /// Reported deletion deadline in RFC 3339 form.
+    pub delete_at: Option<String>,
+    /// Missing, explicitly disabled, or configured idle suspension in seconds.
+    #[serde(default, deserialize_with = "reported_idle_timeout")]
+    pub auto_suspend_after_seconds: Option<Option<i64>>,
+    /// Reported continuous runtime limit in minutes. A value of -1 is unlimited.
+    pub max_run_minutes: Option<i64>,
     /// Original snapshot when the machine was created from a snapshot.
     pub snapshot: Option<MachineSnapshotRef>,
     /// Controller account used by the provider's runtime access.
     pub guest_user: String,
+}
+
+fn reported_idle_timeout<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<i64>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
 }
 
 impl fmt::Debug for Machine {

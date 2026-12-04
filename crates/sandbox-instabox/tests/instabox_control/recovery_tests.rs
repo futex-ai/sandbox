@@ -1,12 +1,14 @@
 //! Recover-only reconciliation checks complete provider identity.
 
 use sandbox_interface::{
-    BackendCreateSandboxRequest, BackendSandbox, Error, ProviderRef, SandboxLifecycle, SandboxState,
+    BackendCreateSandboxRequest, BackendSandbox, Error, ProviderRef, SandboxLifecycle,
+    SandboxLifetime, SandboxState,
 };
 use serde_json::json;
 
 use super::support::{
     fixture::Fixture,
+    one_shot::{ONE_SHOT_LIFETIME, conflicting_evidence},
     requests::{CREATE_NAME_PATH, CREATED_ID, OTHER_ID, RECOVERY_LIST_PATH, create_request},
     snapshots::snapshot,
     state::{MACHINE_ID, SNAPSHOT_ID},
@@ -72,6 +74,9 @@ async fn recovery_adopts_name_read_when_inventory_has_no_candidate() {
         matches!(create, Ok(ref sandbox) if sandbox.provider_ref.as_str() == CREATED_ID),
         "{create:?}"
     );
+    let mut machine = fixture.machine(CREATED_ID);
+    machine["autoSuspendAfterSeconds"] = json!(300);
+    fixture.put_machine(machine);
     fixture.reply_once(
         "GET",
         RECOVERY_LIST_PATH,
@@ -127,24 +132,42 @@ async fn recovery_refuses_conflicting_metadata_name_or_vault() {
 
 #[tokio::test]
 async fn recovery_refuses_conflicting_reads_of_the_same_machine() {
-    let fixture = with_machine().await;
-    let mut conflict = fixture.machine(CREATED_ID);
-    conflict["metadata"]["sandbox.profile"] = json!("other-profile");
-    fixture.reply_once(
-        "GET",
-        RECOVERY_LIST_PATH,
-        Reply::json(
-            200,
-            json!({
-                "machines": [conflict], "nextCursor": null,
-            }),
-        ),
-    );
-    let result = fixture
-        .backend()
-        .recover_sandbox_create(create_request())
-        .await;
-    assert!(matches!(result, Err(Error::Internal(_))), "{result:?}");
+    let mut mismatches = Vec::new();
+    for lifetime in [SandboxLifetime::IdleAutoPause, ONE_SHOT_LIFETIME] {
+        let fixture = Fixture::empty().await;
+        let backend = fixture.backend();
+        let mut request = create_request();
+        request.lifetime = lifetime;
+        let created = backend.create_sandbox(request.clone()).await;
+        assert!(
+            matches!(created, Ok(ref sandbox) if sandbox.provider_ref.as_str() == CREATED_ID),
+            "{created:?}"
+        );
+        let valid = fixture.machine(CREATED_ID);
+        let mut conflict = valid.clone();
+        conflict["metadata"]["sandbox.profile"] = json!("other-profile");
+        let observations = std::iter::once(("different profile", conflict))
+            .chain(conflicting_evidence(&valid).filter(|_| lifetime == ONE_SHOT_LIFETIME));
+        for (case, row) in observations {
+            fixture.reply_once(
+                "GET",
+                RECOVERY_LIST_PATH,
+                Reply::json(200, json!({"machines": [row], "nextCursor": null})),
+            );
+            let result = backend.recover_sandbox_create(request.clone()).await;
+            if !matches!(result, Err(Error::Internal(ref error))
+                if error.source_ref().to_string() == "InstaBox recovery request identity conflicts")
+            {
+                mismatches.push(format!("{lifetime:?}, {case}: {result:?}"));
+            }
+        }
+        let result = backend.recover_sandbox_create(request).await;
+        assert!(
+            matches!(result, Ok(Some(ref sandbox)) if sandbox == &ready()),
+            "{result:?}"
+        );
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }
 
 #[tokio::test]

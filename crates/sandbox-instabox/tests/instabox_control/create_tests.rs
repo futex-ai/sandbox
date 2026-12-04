@@ -12,7 +12,7 @@ use super::support::{
     fixture::Fixture,
     requests::{CREATED_ID, OPERATION_KEY, create_request},
     snapshots::snapshot,
-    state::{MACHINE_ID, SNAPSHOT_ID, operation},
+    state::{MACHINE_ID, SNAPSHOT_ID, operation, provider_error},
     wire::Reply,
 };
 
@@ -36,11 +36,12 @@ async fn idle_template_create_sends_one_post_with_exact_body_and_key() {
 #[tokio::test]
 async fn one_shot_template_create_sends_deadline_and_disables_suspend() {
     let fixture = Fixture::empty().await;
+    let backend = fixture.backend();
     let mut request = create_request();
     request.lifetime = SandboxLifetime::OneShot {
         max_lifetime: Duration::from_secs(86_400),
     };
-    let result = fixture.backend().create_sandbox(request).await;
+    let result = backend.create_sandbox(request).await;
     let requests = fixture.captured();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].headers["idempotency-key"], OPERATION_KEY);
@@ -52,6 +53,11 @@ async fn one_shot_template_create_sends_deadline_and_disables_suspend() {
     expected["metadata"]["sandbox.ttl"] = json!("86400");
     assert_eq!(requests[0].body, expected);
     assert_created(result);
+    let observed = backend.inspect_sandbox(ProviderRef::new(CREATED_ID)).await;
+    assert!(
+        matches!(observed, Ok(ref sandbox) if sandbox.provider_ref.as_str() == CREATED_ID && sandbox.state == SandboxState::Ready),
+        "{observed:?}"
+    );
 }
 
 #[tokio::test]
@@ -123,12 +129,25 @@ async fn accepted_create_operation_always_reports_creating() {
         );
         assert_created(backend.create_sandbox(create_request()).await);
     }
+    assert_eq!(
+        fixture
+            .captured()
+            .iter()
+            .map(|row| (row.method.as_str(), row.path.as_str()))
+            .collect::<Vec<_>>(),
+        [("POST", "/v1/machines"); 3]
+    );
 }
 
 #[tokio::test]
 async fn create_without_valid_acceptance_stays_uncertain() {
     let fixture = Fixture::empty().await;
     let backend = fixture.backend();
+    let mut failed_spec = operation("op_create", CREATED_ID, "create", "failed");
+    failed_spec["error"] = json!({
+        "code": "spec_not_allowed", "message": "fixture spec refusal",
+        "requestId": "fixture", "retryable": false, "operationId": null,
+    });
     for reply in [
         Reply::json(
             200,
@@ -144,6 +163,9 @@ async fn create_without_valid_acceptance_stays_uncertain() {
             operation("op_create", "../invalid", "create", "queued"),
         ),
         Reply::json(202, json!({"id": "op_create"})),
+        Reply::json(202, failed_spec),
+        Reply::json(403, json!({"code": "spec_not_allowed"})),
+        provider_error(429, "spec_not_allowed", false, None, None),
     ] {
         fixture.reply_once("POST", "/v1/machines", reply);
         let result = backend.create_sandbox(create_request()).await;
@@ -152,7 +174,14 @@ async fn create_without_valid_acceptance_stays_uncertain() {
             "{result:?}"
         );
     }
-    assert_eq!(fixture.captured().len(), 5);
+    assert_eq!(
+        fixture
+            .captured()
+            .iter()
+            .map(|row| (row.method.as_str(), row.path.as_str()))
+            .collect::<Vec<_>>(),
+        [("POST", "/v1/machines"); 8]
+    );
 }
 
 fn idle_body() -> Value {

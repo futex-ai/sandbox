@@ -151,14 +151,28 @@ budgets. See [Stop And Resume](../../docs/boat-runtime.md#stop-and-resume).
 
 ### Saved Snapshots And Deletion
 
-Saved snapshots use their own exact names. Give each capture operation a unique
-durable correlation name. Capture requires a source with snapshots enabled in
-the same Boat account: an `IdleAutoPause` sandbox or a separately prepared
-caller-owned source. One-shot adapter creates cannot be captured. Existing
-names are not overwritten. Recovery checks the source and name. `saving`
-remains pending. Only `ready` confirms a successful capture. A known failed
-capture retains its name and `Failed` state so cleanup can delete it. The
-caller retains ownership of the source.
+The adapter derives each saved-snapshot name from the correlation name and the
+operation ID of the capture. That name is the proof of creation that the
+[snapshot contract](../../docs/sandbox-image-contract.md#snapshot-identity-and-sources)
+requires. The adapter accepts any nonempty correlation name, because only
+names derived from it reach Boat. Capture requires a source with snapshots
+enabled in the same Boat account: an `IdleAutoPause` sandbox or a separately
+prepared caller-owned source. One-shot adapter creates cannot be captured. A
+nonempty `before` inventory or an existing derived name blocks capture with
+`SnapshotReconciliationRequired`, so capture never replaces a saved snapshot.
+Inventory finds the saved snapshots of a correlation by name prefix and
+returns only those of the requested source. Recovery requires reconciliation
+when the `before` inventory is not empty. Otherwise it reads only the name of
+its own operation and checks the source. `saving` remains pending. Only
+`ready` confirms a successful capture. A known failed capture retains its name
+and `Failed` state so cleanup can delete it. The caller retains ownership of
+the source.
+
+Earlier adapter versions saved each snapshot under the correlation name
+itself. Inspection also accepts such a name when the snapshot belongs to the
+requested source. Recovery looks only for the derived name, so a capture that
+an earlier version dispatched stays in progress after an upgrade. Finish each
+capture before you upgrade the adapter.
 
 Sandbox deletion derives `X-Ascii-Confirm-Delete` from its own target ID.
 Each scoped DELETE includes that exact ID, including repeated requests until a

@@ -68,10 +68,17 @@
   - Its hook waits for the real shell exit before the first PTY read
     (`terminal_recorder_faults.py:13-27`). It limits each PTY read to 1 KiB
     (`:53`), and it makes the transcript pipe hold one packet (`:63-69`).
+  - The hook sets the pipe size with `fcntl.F_SETPIPE_SZ`
+    (`terminal_recorder_faults.py:68`), a Python 3.10 constant. The real-UID
+    tests run their fixtures with the host `/usr/bin/python3`.
+    `crates/sandbox-runtime-assets/README.md:191` sets Python 3.10 as their
+    minimum, so a new hook must keep to Python 3.10. CI runs the gate on
+    `ubuntu-22.04`, whose `/usr/bin/python3` is 3.10, so the gate fails a hook
+    that needs a newer Python.
   - On the first transcript write of the supervisor, the hook sets
     `stalling`, waits for `pipe_full`, and then sleeps 1.5 seconds
-    (`:73-78`). The recorder side sets `pipe_full` when the pipe is not
-    writable before its write (`:79-86`).
+    (`terminal_recorder_faults.py:73-78`). The recorder side sets
+    `pipe_full` when the pipe is not writable before its write (`:79-86`).
   - So the sleep starts before the recorder tries the write. If the recorder
     pauses there until the sleep ends, its write succeeds at once. The
     recorder then counts the pause as drain time, and it can time out with
@@ -213,12 +220,6 @@
     of cause, real time that decides a test result. That item covers the
     fake-server terminal harness, and this item covers the real-UID fixture,
     so the fixes stay separate. Neither item waits for the other.
-  - `plans/follow-ups/ci-python-newer-than-test-minimum.md`: the same
-    fixture file. The stall hook sets the pipe size with
-    `fcntl.F_SETPIPE_SZ` (`terminal_recorder_faults.py:68`), a Python 3.10
-    constant, and the README sets Python 3.10 as the test minimum. The new
-    hook of option A must keep to that minimum. That item decides whether CI
-    checks it. Neither item waits for the other.
 - **Recommendation:** A. It follows the fake-clock rule, and it builds the
   controls once for both cases. Take the close case of C only if the clock of
   A cannot be built.

@@ -13,7 +13,7 @@
   `crates/sandbox-e2b/src/control/client.rs:256-261`,
   `crates/sandbox-e2b/src/control/request.rs:45`,
   `crates/sandbox-e2b/src/control/request.rs:49-52`,
-  `crates/sandbox-e2b/src/control/types.rs:176-180`.
+  `crates/sandbox-e2b/src/control/types.rs:192-196`.
 - **Reason:** The plan that found this problem on 2026-09-22 left the choice
   of the fix to a maintainer, and nobody has chosen yet.
 
@@ -110,7 +110,7 @@
     is only extended". The file is at
     <https://github.com/e2b-dev/E2B/blob/451a696c62d9a2fa764d523f2b1c1c7eb10e9708/spec/openapi.yml>.
   - The repository decodes only `autoResume`. `SandboxLifecycleBody` at
-    `types.rs:176-180` has no `onTimeout` field. `read_access` at
+    `types.rs:192-196` has no `onTimeout` field. `read_access` at
     `client.rs:237-239` returns `Unavailable` when the detail has no
     `lifecycle`.
   - Tests. No test covers the direct client from create to connect or pause.
@@ -209,6 +209,11 @@
     connect path. Its option A adds a connect before each preparation phase,
     and each connect extends a one-shot source without the marker. Fix this
     item first or in the same branch.
+  - `plans/follow-ups/instabox-unknown-lifetime-stays-usable.md`: the same
+    cause in InstaBox, where a machine whose labels give no lifetime is
+    treated as usable while it runs. One shared rule does not fit, because
+    `docs/e2b-adapter.md:100-101` keeps an older E2B sandbox without
+    lifetime metadata resumable. Neither item waits for the other.
 - **Recommendation:** A, because provider detail stays correct across process
   restarts and custom metadata prefixes, without making safety depend on
   caller-supplied metadata.

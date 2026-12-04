@@ -20,13 +20,15 @@ pub(super) fn mutation_status(status: u16) -> Error {
     }
 }
 
-/// Identifies a definitive rejection of a mutation from its status and error envelope.
-pub(crate) fn confirmed_mutation_rejection(status: u16, body: &[u8]) -> Option<Error> {
-    let error = InstaboxProviderError::from_envelope(body)?;
+/// Identifies a definitive rejection from its status and decoded error envelope.
+pub(crate) fn confirmed_mutation_rejection(
+    status: u16,
+    error: &InstaboxProviderError,
+) -> Option<Error> {
     match (status, error.code.as_str()) {
         (400..=404, _) => Some(mutation_status(status)),
         (409, "machine_not_running") => Some(Error::MachineNotRunning),
-        (429, "quota_exceeded") => Some(Error::AccountQuotaExceeded),
+        (429, "quota_exceeded") => Some(Error::Unavailable),
         _ => None,
     }
 }

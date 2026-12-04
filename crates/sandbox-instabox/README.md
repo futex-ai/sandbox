@@ -1,12 +1,9 @@
 # sandbox-instabox
 
 Status: These parts are not built yet:
-[the typed refusals for `spec_not_allowed`, the template codes, and `quota_exceeded`, the snapshot operation marker, and the snapshot list limit](../../plans/instabox-adapter.md#milestone-17-instabox-control-fixes),
 [terminals](../../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../../plans/instabox-adapter.md#milestone-11-image-preparation),
 [port ingress](../../plans/instabox-adapter.md#milestone-12-port-ingress), [screens and the complete harness](../../plans/instabox-adapter.md#milestone-13-screens),
 and [the live tests](../../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
-Today `spec_not_allowed` and the three template codes are delivery-ambiguous,
-so a Free account's refusal of a one-shot create is not yet a typed refusal.
 
 `sandbox-instabox` is the InstaBox adapter for the `sandbox-interface`
 capabilities: lifecycle, resumable lifecycle, saved snapshots, image
@@ -65,10 +62,15 @@ InstaBox reason for each.
   dispatch returns `Error::BackendUnavailable`. That create is
   delivery-ambiguous and needs `recover_sandbox_create` with the original
   request.
-- One-shot sandboxes accept 60 to 86,400 seconds and need a paid plan.
-  [Lifetimes](../../docs/instabox-adapter.md#lifetimes) gives the result of a
-  Free account's refusal. `IdleAutoPause` machines use the configured idle
-  timeout.
+- One-shot sandboxes accept 60 to 86,400 seconds and need a paid plan. A
+  one-shot machine without its lifetime evidence is `Failed` with its machine
+  ID in inspection and managed inventory, and recovery fails closed. This also
+  holds for a machine whose `sandbox.lifetime` label says one-shot but whose
+  `sandbox.ttl` label is missing or invalid, and managed inventory reports its
+  lifetime as unknown.
+  [Lifetimes](../../docs/instabox-adapter.md#lifetimes) gives that evidence and
+  the result of a Free account's refusal. `IdleAutoPause` machines use the
+  configured idle timeout.
 - A profile names an `InstaboxSize` of vCPUs and MiB of memory.
   [Size Selection](../../docs/instabox-adapter.md#size-selection) gives the
   provider size name and the result of each size selection.
@@ -78,11 +80,23 @@ InstaBox reason for each.
 - Pause is an InstaBox suspend, and resume is an InstaBox resume. A resume can
   boot the machine fresh with its files. Pause waits up to 120 seconds for the
   suspend. Resume waits up to 180 seconds for a ready machine.
+- A refused resume returns `Error::SandboxStartRefused`, also when its
+  accepted operation fails with a refusal code. A resume operation that fails
+  with `restore_failed` returns `SandboxStateConflict` with the `Failed`
+  state. [Suspend And Resume](../../docs/instabox-runtime.md#suspend-and-resume)
+  gives the rules.
 - On a one-shot sandbox, pause returns `BackendUnavailable` before any
-  mutation. Resume on a one-shot sandbox only reads the machine.
+  mutation. Resume on a one-shot sandbox uses read-only checks. See
+  [Suspend And Resume](../../docs/instabox-runtime.md#suspend-and-resume).
 - A saved snapshot takes the correlation name as its InstaBox name and an
   operation marker as its `description`. Recovery reads the full snapshot
-  list and adopts one snapshot with that name, source, and marker.
+  list and adopts one snapshot with that name, source, and marker. A capture
+  reply without that exact marker is delivery-ambiguous. Inventory and
+  inspection return `SnapshotReconciliationRequired` for a same-name snapshot
+  without a marker of the form `sandbox-operation:<operation ID>`. A
+  `429 quota_exceeded` capture reply returns
+  `BackendSnapshotCreateOutcome::Refused`, so the caller ends the request
+  without recovery.
 - Destroy sends `X-Confirm-Delete` with the exact machine ID. It waits up to
   120 seconds for the delete operation to succeed or for a `404`.
 - Before any runtime request, each process and file call reads the machine by
@@ -184,14 +198,18 @@ server in tests. An invalid value returns `InstaboxAdapterError::InvalidRequest`
 
 Construction sends no provider request. The HTTPS client sends the key in the
 `X-API-Key` header. It follows no redirect. Each control response has a 1 MiB
-limit, except the snapshot list. The snapshot list reply has its own validated
-limit, 8 MiB by default. That default holds about 22,000 list rows of 382
-bytes, the size of a row with only the required InstaBox snapshot fields.
-Longer names, descriptions, and optional fields lower that count. Each control
-request has a 60-second limit. `Debug` output of the configuration hides the
-API key, the backend ID, and the profile names. `Debug` output of runtime
-requests and replies hides commands, stdin, file paths, digests, file bytes,
-and process output.
+limit, except the snapshot list. The snapshot list reply has its own limit,
+`InstaboxHttpSettings::max_snapshot_list_response_bytes`. It accepts 1 byte to
+8 MiB (8,388,608 bytes), and its default is 8 MiB. That default holds about
+22,000 list rows of 382 bytes, the size of a row with only the required
+InstaBox snapshot fields. Longer names, descriptions, and optional fields lower
+that count. A larger list gives retryable `BackendUnavailable`. Each control
+request has a 60-second limit. Managed inventory, with its machine list and
+its suspend-trigger reads, completes within one 60-second budget, and the end
+of the budget gives retryable `BackendUnavailable`. `Debug` output of the
+configuration hides the API key, the backend ID, and the profile names.
+`Debug` output of runtime requests and replies hides commands, stdin, file
+paths, digests, file bytes, and process output.
 
 ### API Key
 
@@ -300,6 +318,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/error.rs` defines the adapter error that the crate exports as `InstaboxAdapterError`.
 - `src/backend/lifecycle.rs` implements create, recover-only reconciliation, inspection, managed inventory, and destroy.
 - `src/backend/validation.rs` validates each create request and selects its size before dispatch.
+- `src/backend/spec_refusal.rs` classifies a create refused with `spec_not_allowed` from the account plan and the snapshot, with the status rule as the fallback.
 - `src/backend/resumable.rs` implements pause and resume.
 - `src/backend/snapshots.rs` implements snapshot inventory, capture, recovery, inspection, and deletion.
 - `src/backend/capacity.rs` reports the account sizes with exact hourly prices.
@@ -312,7 +331,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/runtime/` decodes the exec result and keeps only sizes and exit facts in `Debug` output.
 - `src/control/api.rs` defines the typed, injectable control boundary, `InstaboxControlApi`.
 - `src/control/client.rs` implements that boundary over the HTTP transport as `ReqwestInstaboxControlApi`.
-- `src/control/refusal.rs` maps create refusal codes to shared refusal types and reads their retry timing.
+- `src/control/refusal.rs` maps create and resume refusals, also the error of a failed resume operation, to shared refusal types and reads their retry timing.
 - `src/control/logs.rs` decodes the recent operations of a machine and leaves its console output unread.
 - `src/transport/http.rs` enforces HTTPS, the redacted key, no redirects, and the response bound.
 - `src/transport/request.rs` validates routes and derives the delete confirmation.

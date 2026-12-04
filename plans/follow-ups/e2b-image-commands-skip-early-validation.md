@@ -108,6 +108,10 @@
     Its option B moves the 128 KiB argv size check into one interface-owned
     function. The size check of option B here can call that function. Neither
     item waits for the other.
+  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: the same
+    paragraph of `docs/e2b-adapter.md`, lines 418-443. That item replaces
+    the two recovery sentences at lines 425-428, and option B here changes
+    the promise at lines 421-423. The edits do not conflict.
 - **Recommendation:** C. It gives both adapters one rule for every image
   command, so they cannot drift apart again. B is the smallest change on
   E2B alone.

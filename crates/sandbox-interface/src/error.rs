@@ -5,8 +5,8 @@ use thiserror::Error;
 
 use crate::{
     ActionId, ImageCommandFailure, ProcessRunContextError, RetainedSandboxRef, SandboxConsumer,
-    SandboxNetworkPolicy, SandboxSizeSelection, SandboxStartRefusal, SandboxState, SnapshotState,
-    TerminalActionState, TerminalId, TerminalState,
+    SandboxNetworkPolicy, SandboxSizeSelection, SandboxStartRefusal, SandboxState,
+    SnapshotCaptureRefusal, SnapshotState, TerminalActionState, TerminalId, TerminalState,
     error_kinds::{QuotaKind, ResourceKind},
 };
 
@@ -120,6 +120,9 @@ pub enum Error {
         /// Consumer class of the rejected sandbox.
         consumer: SandboxConsumer,
     },
+    /// The provider definitively refused snapshot capture and made no snapshot.
+    #[error("[sandbox_interface/error] provider refused snapshot capture: {0}")]
+    SnapshotCaptureRefused(#[source] SnapshotCaptureRefusal),
     /// Snapshot creation could not prove one provider result.
     #[error("[sandbox_interface/error] snapshot identity requires operator reconciliation")]
     SnapshotReconciliationRequired {
@@ -294,6 +297,3 @@ pub enum Error {
     #[error("[sandbox_interface/error] internal error")]
     Internal(#[from] InternalError),
 }
-
-/// Shared sandbox result alias.
-pub type Result<T> = std::result::Result<T, Error>;

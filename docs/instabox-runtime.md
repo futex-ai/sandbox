@@ -3,9 +3,9 @@
 Status: These parts are not built yet:
 [terminals](../plans/instabox-adapter.md#milestone-10-terminals),
 [image preparation](../plans/instabox-adapter.md#milestone-11-image-preparation),
-[port ingress and its token store](../plans/instabox-adapter.md#milestone-12-port-ingress),
+[port ingress with its token store](../plans/instabox-adapter.md#milestone-12-port-ingress),
 [screens](../plans/instabox-adapter.md#milestone-13-screens),
-and [the abuse-lock refusal and the result of a failed resume operation](../plans/instabox-adapter.md#milestone-17-instabox-control-fixes).
+and [the result of a failed resume operation for a call that joins another call's resume](../plans/follow-ups/instabox-joined-resume-loses-retry-timing.md).
 
 These requirements apply to InstaBox suspend and resume, processes, files,
 terminals, port ingress, image preparation, and screens. They are part of the

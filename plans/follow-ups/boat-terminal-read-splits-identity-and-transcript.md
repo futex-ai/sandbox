@@ -63,7 +63,7 @@
     `TimeoutError` is one of them (`terminal_control.py:205-208`).
   - The loader also maps every other exception, such as the `ValueError` of
     an invalid record, to exit 49
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:100-105`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:125-130`).
   - The Rust identity read maps exits 46 and 49 to the internal error "Boat
     terminal identity record is invalid or conflicts"
     (`terminal_record.rs:76`, `:81-83`). Input maps them to "Boat terminal
@@ -117,12 +117,12 @@
       not change the exit status of the action, as in `dispatch()`.
       - Today `dispatch()` writes the marker in one best-effort completion
         step
-        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:94-122`).
+        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:120-148`).
         A read is marked whenever its action ends, also on an error, so the
-        marker exists before the adapter downloads the chunks (`:99-101`,
-        `:119-122`). A write is marked only when the shared writer exits 0,
+        marker exists before the adapter downloads the chunks (`:125-127`,
+        `:145-148`). A write is marked only when the shared writer exits 0,
         and a reconciliation only when the reconciler exits 0 or 51
-        (`:104-110`). A failure to save the marker (`OSError` or
+        (`:130-136`). A failure to save the marker (`OSError` or
         `ValueError`) does not change the exit status. The test
         `completion_record_failures_preserve_committed_and_missing_file_results`
         (`crates/sandbox-runtime-assets/tests/trusted_runtime/file_tests.rs:33-63`)

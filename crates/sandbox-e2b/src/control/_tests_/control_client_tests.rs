@@ -11,6 +11,7 @@ use unimock::{MockFn, Unimock, matching};
 use crate::{
     ControlCreateSandbox, E2bAdapterConfig, E2bAdapterError, E2bControlApi, E2bProfile,
     SandboxMetadata,
+    SnapshotNameFilter::Exact,
     control::{ControlSandboxAccess, ControlSandboxState},
 };
 
@@ -78,11 +79,11 @@ async fn snapshots_are_filtered_by_opaque_name_and_exact_id() {
     ]);
 
     let filtered = client
-        .list_snapshots("source", "sandbox-operation")
+        .list_snapshots("source", Exact("sandbox-operation"))
         .await
         .expect("filtered list");
     let exact = client
-        .get_snapshot("source", "out-of-band", "team/other:one")
+        .get_snapshot("source", Exact("out-of-band"), "team/other:one")
         .await
         .expect("exact snapshot");
 
@@ -129,6 +130,41 @@ async fn statuses_and_missing_secure_token_are_typed() {
         traffic_tokenless.create_sandbox(create_request()).await,
         Err(E2bAdapterError::DeliveryAmbiguous)
     ));
+}
+
+#[tokio::test]
+async fn accepted_snapshot_create_requires_the_exact_alias() {
+    let (client, requests) = recording_client(vec![
+        json_response(
+            201,
+            r#"{"snapshotID":"team/match:one","names":["team/sandbox-operation:one"]}"#,
+        ),
+        json_response(
+            201,
+            r#"{"snapshotID":"team/other:one","names":["team/sandbox-operation-other:one"]}"#,
+        ),
+    ]);
+
+    let created = client
+        .create_snapshot("source", "sandbox-operation")
+        .await
+        .expect("a names entry with the exact alias should prove creation");
+    assert_eq!(created.snapshot_id, "team/match:one");
+    let ambiguous = client.create_snapshot("source", "sandbox-operation").await;
+    let requests = requests.lock().expect("request lock");
+    assert_eq!(requests.len(), 2);
+    for request in requests.iter() {
+        assert_eq!(request.method, Method::Post);
+        assert_eq!(request.path_and_query, "/sandboxes/source/snapshots");
+        assert_eq!(
+            request.body.as_deref(),
+            Some(br#"{"name":"sandbox-operation"}"#.as_slice())
+        );
+    }
+    assert!(
+        matches!(ambiguous, Err(E2bAdapterError::DeliveryAmbiguous)),
+        "{ambiguous:?}"
+    );
 }
 
 #[tokio::test]

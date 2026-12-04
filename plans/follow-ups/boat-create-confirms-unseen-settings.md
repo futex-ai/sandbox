@@ -124,7 +124,13 @@
 - **Previous examples:** The design call of 2026-11-28 for image sources
   refuses a missing or null `holdsCreatorLogins`, at
   `docs/boat-runtime.md:212-216`. Commit `58a6a3a` of 2026-11-28 added the
-  shared matcher and kept the presence rules of the create reply.
+  shared matcher and kept the presence rules of the create reply. The
+  InstaBox adapter had the same cause for its one-shot settings. It now
+  reports a one-shot machine as `Failed` unless InstaBox reports a
+  `deleteAt` within the maximum lifetime plus 60 seconds, a null
+  `autoSuspendAfterSeconds`, and `maxRunMinutes: -1`
+  (`crates/sandbox-instabox/src/backend/mapping.rs:100-119`). Its create
+  keeps the `Creating` result and sends no extra read.
 - **Related:**
   - `plans/follow-ups/boat-create-identity-uses-current-config.md`: the same
     matcher. Its option B keeps the presence rules that the answer to this
@@ -141,14 +147,15 @@
     response shows the policy. Under option B here, the network mode is one
     more safety setting that needs evidence, as option C there reads it.
     Answer the two items together.
-  - `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`: the same
-    cause in the InstaBox adapter. A one-shot create trusts lifetime
-    settings that no provider reply shows. Neither item waits for the other.
   - `plans/follow-ups/adapter-docs-omit-size-selection-rules.md`: the same
     Boat create list in `docs/boat-adapter.md:60-69`. That item adds the
     resource-amount rule next to "The selected provider size.". The changes
     do not conflict, and the first one that makes the doc longer than its
     250-line target splits it.
+  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: it replaces
+    the snapshot paragraph of `docs/boat-adapter.md` at lines 221-226 and
+    makes the doc longer than its 250-line target. The first change that
+    lands splits it. The edits do not conflict.
 - **Recommendation:** B. Every setting that the adapter promises then has a
   response that shows it, as the rule for image sources already requires.
 - **Action:** ask the user, because each option adds a new failure after

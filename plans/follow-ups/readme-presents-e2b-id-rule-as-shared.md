@@ -32,7 +32,7 @@
     `docs/sandbox-contract.md:197-198` only as the place that commit
     `9658361` moved it from.
   - Boat has no envd. A Boat sandbox ID is `bx_` and eight more characters
-    (`valid_sandbox_id`, `crates/sandbox-boat/src/transport/request.rs:158-164`).
+    (`valid_sandbox_id`, `crates/sandbox-boat/src/transport/request.rs:167-173`).
     A DNS label cannot hold the underscore, so the sentence is false for
     Boat.
   - An InstaBox machine ID is `m_` and 26 lowercase base32 characters

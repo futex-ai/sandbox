@@ -62,11 +62,10 @@
   only in each protocol doc or also in a shared rule.
 - **Wider fix:** B, because a shared rule makes each new adapter doc state
   its size selections.
-- **Previous examples:** `plans/follow-ups/instabox-size-selection-unspecified.md`
-  is the same gap in `docs/instabox-adapter.md`.
+- **Previous examples:** `docs/instabox-adapter.md` had the same gap. Its
+  Size Selection section and a Remaining Gaps row now state which selections
+  an InstaBox create accepts and what each other selection returns.
 - **Related:**
-  - `plans/follow-ups/instabox-size-selection-unspecified.md` holds the
-    InstaBox case; one docs change can carry all three adapters.
   - `plans/follow-ups/docs-miss-decisions-in-force.md` owns the split of
     `docs/e2b-adapter.md`, which has 493 lines, past the 250-line target of
     the `documentation` skill. The first change that lands splits it.
@@ -74,6 +73,9 @@
     same Boat create list (`docs/boat-adapter.md:60-69`) and records that
     the doc has 250 lines, the target. A change that makes it longer splits
     it into linked pages in the same change.
+  - `plans/follow-ups/doc-bodies-lag-the-adapter-code.md`: it makes
+    `docs/boat-adapter.md` longer than its 250-line target, and it edits
+    `docs/e2b-adapter.md` too. The first change that lands splits each doc.
 - **Recommendation:** B. It closes the gap in the two docs and in each later
   adapter doc.
 - **Action:** ask the user, because B adds a requirement to the shared

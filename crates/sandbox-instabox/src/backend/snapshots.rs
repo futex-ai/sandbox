@@ -1,4 +1,4 @@
-//! Snapshot capture and recover-only reconciliation by name and source.
+//! Snapshot capture and reconciliation by name, source, and operation marker.
 
 use async_trait::async_trait;
 use sandbox_interface::{
@@ -27,7 +27,7 @@ impl SandboxSnapshots for InstaboxSandboxBackend {
         let candidates = self.snapshots_by_name(&correlation_name).await?;
         let mut snapshots = Vec::with_capacity(candidates.len());
         for snapshot in candidates {
-            if !matches_identity(&snapshot, source) {
+            if !matches_identity(&snapshot, source) || !snapshot.has_operation_marker() {
                 return Err(reconciliation());
             }
             snapshots.push(ProviderRef::new(snapshot.id));
@@ -62,7 +62,11 @@ impl SandboxSnapshots for InstaboxSandboxBackend {
             .save_snapshot(source, name, request.operation_id)
             .await
         {
-            Ok(snapshot) if snapshot.name == *name && matches_identity(&snapshot, source) => {
+            Ok(snapshot)
+                if snapshot.name == *name
+                    && matches_identity(&snapshot, source)
+                    && snapshot.has_operation_marker_for(request.operation_id) =>
+            {
                 Ok(match snapshot.status {
                     SnapshotStatus::Pending => BackendSnapshotCreateOutcome::InProgress,
                     SnapshotStatus::Ready | SnapshotStatus::Failed => {
@@ -72,6 +76,9 @@ impl SandboxSnapshots for InstaboxSandboxBackend {
             }
             Ok(_) | Err(AdapterError::DeliveryAmbiguous) => {
                 Ok(BackendSnapshotCreateOutcome::DeliveryAmbiguous)
+            }
+            Err(AdapterError::SnapshotCaptureRefused(refusal)) => {
+                Ok(BackendSnapshotCreateOutcome::Refused(refusal))
             }
             Err(error) => mapping::control_result(
                 Err(error),
@@ -94,7 +101,10 @@ impl SandboxSnapshots for InstaboxSandboxBackend {
         let Some(snapshot) = candidates.pop() else {
             return Ok(BackendSnapshotRecovery::InProgress);
         };
-        if !candidates.is_empty() || !matches_identity(&snapshot, source) {
+        if !candidates.is_empty()
+            || !matches_identity(&snapshot, source)
+            || !snapshot.has_operation_marker_for(request.operation_id)
+        {
             return Ok(BackendSnapshotRecovery::ReconciliationRequired);
         }
         Ok(match snapshot.status {
@@ -123,6 +133,7 @@ impl SandboxSnapshots for InstaboxSandboxBackend {
         if snapshot.id != id
             || snapshot.name != request.correlation_name
             || !matches_identity(&snapshot, source)
+            || !snapshot.has_operation_marker()
         {
             return Err(reconciliation());
         }

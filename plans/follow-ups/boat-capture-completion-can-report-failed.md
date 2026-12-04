@@ -102,6 +102,13 @@
     (`:158-177`). The real-UID script
     `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_transcript_failure.py`
     mounts a 64 KiB tmpfs to force `ENOSPC` on the transcript.
+  - The real-UID tests run their fixtures with the host `/usr/bin/python3`.
+    `crates/sandbox-runtime-assets/README.md:191` sets Python 3.10 as their
+    minimum, so a new test must keep to Python 3.10.
+    `terminal_transcript_failure.py:17` already uses `fcntl.F_GETPIPE_SZ`, a
+    Python 3.10 constant. CI runs the gate on `ubuntu-22.04`, whose
+    `/usr/bin/python3` is 3.10, so the gate fails a test that needs a newer
+    Python.
   - Each helper call sends the helper sources of the adapter build in its
     bundle (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:141-194`).
     A supervisor keeps the code that it started with. So a newer identity
@@ -228,11 +235,6 @@
     file, `terminal_capture_tests.rs`. Its close case checks for the word
     `pending`, so option D here must change that place too if the close case
     lands first. Neither item waits for the other.
-  - `plans/follow-ups/ci-python-newer-than-test-minimum.md`: a weak link.
-    The full-disk test of option D follows `terminal_transcript_failure.py`,
-    which uses `fcntl.F_GETPIPE_SZ`, a Python 3.10 constant. That test must
-    keep to the documented test minimum, Python 3.10. That item decides
-    whether CI checks it. Neither item waits for the other.
 - **Recommendation:** D. It removes the second publication step that makes
   the window. It also removes the new file that a full disk can block after
   the transcript is stored. C is the direct fix if a later branch splits the

@@ -10,7 +10,10 @@ pub enum SandboxState {
     Creating,
     /// The sandbox accepts terminal work.
     Ready,
-    /// Provider state is suspended and may resume transparently.
+    /// The sandbox is suspended.
+    ///
+    /// The provider can wake a host-suspended one-shot sandbox on use when
+    /// it preserves the sandbox's processes and original deadline.
     Paused,
     /// Destruction is in progress.
     Destroying,

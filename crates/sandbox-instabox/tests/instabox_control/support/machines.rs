@@ -2,7 +2,8 @@
 
 use std::collections::VecDeque;
 
-use serde_json::json;
+use chrono::{DateTime, TimeDelta};
+use serde_json::{Value, json};
 use url::Url;
 
 use super::{
@@ -43,7 +44,13 @@ pub(super) fn create(state: &mut State, request: &CapturedRequest) -> Reply {
         row["spec"]["memMiB"] = body["memMiB"].clone();
     }
     row["vault"] = body["vault"].clone();
-    row["autoSuspendAfterSeconds"] = body["autoSuspendAfterSeconds"].clone();
+    let idle = &body["autoSuspendAfterSeconds"];
+    row["autoSuspendAfterSeconds"] = if idle == 0 { Value::Null } else { idle.clone() };
+    row["maxRunMinutes"] = body["maxRunMinutes"].clone();
+    if let Some(seconds) = body["deleteAfterSeconds"].as_i64() {
+        let created_at = DateTime::parse_from_rfc3339(row["createdAt"].as_str().unwrap()).unwrap();
+        row["deleteAt"] = json!(created_at + TimeDelta::seconds(seconds));
+    }
     let operation_id = state.allocate_operation("create");
     let mut completed = operation(&operation_id, &id, "create", "succeeded");
     completed["machine"] = row.clone();

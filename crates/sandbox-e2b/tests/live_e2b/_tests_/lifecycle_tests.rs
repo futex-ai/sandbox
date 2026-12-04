@@ -8,6 +8,7 @@ use std::sync::{
 use sandbox_e2b::{
     ControlSandbox, ControlSandboxAccess, ControlSandboxState, ControlSnapshot, E2bAdapterError,
     E2bControlApiMock, E2bSandboxBackend, ProcessTransportMock,
+    SnapshotNameFilter::{CorrelationPrefix, Exact},
 };
 use sandbox_interface::{
     BackendCreateSnapshotRequest, BackendSnapshotInventory, Error as SandboxError, OperationId,
@@ -19,19 +20,21 @@ use uuid::Uuid;
 use super::{restore, run, snapshot};
 use crate::support::{LiveResources, live_config};
 
+const RECOVERED_SNAPSHOT: &str = "team/recovered-snapshot:v2";
+
 #[tokio::test]
 async fn ambiguous_snapshot_creation_recovers_the_cleanup_handle() {
     let control = Unimock::new((
         E2bControlApiMock::list_snapshots
-            .next_call(matching!("source", _))
+            .next_call(matching!("source", CorrelationPrefix(_)))
             .returns(Ok(Vec::new())),
         E2bControlApiMock::create_snapshot
             .next_call(matching!("source", _))
             .returns(Err(E2bAdapterError::DeliveryAmbiguous)),
         E2bControlApiMock::list_snapshots
-            .next_call(matching!("source", _))
+            .next_call(matching!("source", Exact(_)))
             .returns(Ok(vec![ControlSnapshot {
-                snapshot_id: "recovered-snapshot".to_owned(),
+                snapshot_id: RECOVERED_SNAPSHOT.to_owned(),
             }])),
         E2bControlApiMock::connect_sandbox
             .next_call(matching!("source"))
@@ -48,7 +51,7 @@ async fn ambiguous_snapshot_creation_recovers_the_cleanup_handle() {
         .await
         .expect("ambiguous snapshot creation should recover its provider handle");
 
-    assert_eq!(recovered.as_str(), "recovered-snapshot");
+    assert_eq!(recovered.as_str(), RECOVERED_SNAPSHOT);
     assert_eq!(resources.snapshot.as_ref(), Some(&recovered));
     assert!(resources.snapshot_request.is_some());
 }
@@ -58,13 +61,16 @@ async fn cleanup_recovers_and_deletes_a_pending_snapshot_before_its_source() {
     let sequence = Arc::new(AtomicUsize::new(0));
     let control = Unimock::new((
         E2bControlApiMock::list_snapshots
-            .next_call(matching!("source", _))
+            .next_call(matching!(
+                "source",
+                Exact("e19a2520a4b871f4fb02289b-0123456789abcdef0123456789abcdef")
+            ))
             .answers_arc({
                 let sequence = sequence.clone();
                 Arc::new(move |_, _, _| {
                     assert_eq!(sequence.fetch_add(1, Ordering::Relaxed), 0);
                     Ok(vec![ControlSnapshot {
-                        snapshot_id: "recovered-snapshot".to_owned(),
+                        snapshot_id: RECOVERED_SNAPSHOT.to_owned(),
                     }])
                 })
             }),
@@ -78,7 +84,7 @@ async fn cleanup_recovers_and_deletes_a_pending_snapshot_before_its_source() {
                 })
             }),
         E2bControlApiMock::delete_snapshot
-            .next_call(matching!("recovered-snapshot"))
+            .next_call(matching!("team/recovered-snapshot:v2"))
             .answers_arc({
                 let sequence = sequence.clone();
                 Arc::new(move |_, _| {
@@ -206,7 +212,9 @@ async fn restored_sandbox_is_tracked_before_terminal_cleanup_can_fail() {
 fn snapshot_request() -> BackendCreateSnapshotRequest {
     BackendCreateSnapshotRequest {
         snapshot_id: SnapshotId::new(),
-        operation_id: OperationId::new(),
+        operation_id: OperationId::from_uuid(Uuid::from_u128(
+            0x01234567_89ab_cdef_0123_456789abcdef,
+        )),
         source_provider_ref: ProviderRef::new("source"),
         correlation_name: "live-pending".to_owned(),
         before: BackendSnapshotInventory::default(),

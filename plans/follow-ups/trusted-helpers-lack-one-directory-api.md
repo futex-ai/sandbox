@@ -9,7 +9,7 @@
   bootstrap in commit `e463cdb` and kept one directory API for all helpers
   for after the merge.
 - **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:29`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:14`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:16`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/abandon.py:9`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:6`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:4`,
@@ -48,7 +48,7 @@
     - `terminal_path_parent` in `terminal_storage.py:6-25`. Each ancestor
       below `/` must belong to root, and no group or other account may write
       it, unless it is sticky (`:18-21`).
-    - `open_path` in `loader.py:14-27`, `directory` in `abandon.py:9-19`,
+    - `open_path` in `loader.py:16-29`, `directory` in `abandon.py:9-19`,
       `confined_file` in `files.py:4-20`, and `image_directory` in
       `image_paths.py:21-37`. These four check no ancestor. They only refuse
       symlinks, and their callers check the leaf where they need to.
@@ -86,7 +86,7 @@
     (`owned_directory`, `bootstrap.py:63-76`; `staging_directory`,
     `:79-96`; `prepare_workspace`, `:99-104`). The test
     `bootstrap_rejects_a_workspace_parent_symlink_without_creating_the_workspace`
-    (`crates/sandbox-runtime-assets/tests/trusted_runtime/bootstrap_tests.rs:97-127`)
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/bootstrap_tests.rs:104-134`)
     covers it.
   - The final call of 1 December 2026 kept one directory API for after the
     merge, because it changes the directory handling of every helper beyond

@@ -17,7 +17,7 @@
 - **Terms:**
   - **Export:** the trusted `read` action. It writes the requested bytes as
     `chunk-N` files into the controller staging of the attempt, and it prints
-    a header with the sizes and the digest (`export_file`, `files.py:20-45`).
+    a header with the sizes and the digest (`export_file`, `files.py:23-48`).
   - **`finished` marker:** a root-owned file in the root state of an
     attempt. It tells the image staging step that the attempt is complete.
   - **Image staging step:** the step of the image scrub that removes
@@ -96,7 +96,7 @@
     on disk. Effort: Large.
     - Cost: the file bytes must take the same exec stream that already
       carries caller output
-      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:37`),
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:59`),
       with monitoring off.
       `docs/boat-adapter.md:130-131` says that monitoring off prevents
       retained command and output history. F rests on the same documented

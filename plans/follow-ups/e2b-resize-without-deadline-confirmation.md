@@ -132,6 +132,11 @@
     link. Under option C here, every resize runs the supervisor, so the test
     of that item also covers a resize without a deadline. Neither item waits
     for the other.
+  - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`: a
+    weaker link. Its option A rewrites the doc comment of
+    `BackendUnavailable` to name each cause, and options B and C here change
+    which resize results return it. A general comment covers each answer,
+    so neither item waits for the other.
 - **Recommendation:** C. It gives every resize one rule, so only the three
   supervisor outcomes prove that the helper ended. B is the smallest safe
   step: one match arm and one test change remove the false proof, without a

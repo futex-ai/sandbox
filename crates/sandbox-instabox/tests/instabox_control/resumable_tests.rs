@@ -6,11 +6,14 @@ use sandbox_interface::{
 use serde_json::json;
 use uuid::Uuid;
 
-use super::support::{
-    fixture::Fixture,
-    resumable::{MACHINE_PATH, RESUME_PATH, SUSPEND_PATH, observation},
-    state::MACHINE_ID,
-    wire::Reply,
+use super::{
+    runtime_access_tests::LOGS_PATH,
+    support::{
+        fixture::Fixture,
+        resumable::{MACHINE_PATH, RESUME_PATH, SUSPEND_PATH, observation},
+        state::MACHINE_ID,
+        wire::Reply,
+    },
 };
 
 #[tokio::test]
@@ -188,13 +191,33 @@ async fn one_shot_and_unknown_lifetimes_only_verify_a_ready_machine() {
             "{stopped:?}"
         );
     }
+    let mut missing_deadline = observation("running", "one_shot");
+    missing_deadline.as_object_mut().unwrap().remove("deleteAt");
+    fixture.put_machine(missing_deadline);
+    let result = backend.resume_sandbox(ProviderRef::new(MACHINE_ID)).await;
+    assert!(
+        matches!(
+            result,
+            Err(Error::SandboxStateConflict {
+                state: SandboxState::Failed
+            })
+        ),
+        "running without a deadline: {result:?}"
+    );
     assert_eq!(
         fixture
             .captured()
             .iter()
-            .map(|call| call.method.as_str())
+            .map(|call| (call.method.as_str(), call.path.as_str()))
             .collect::<Vec<_>>(),
-        ["GET", "GET", "GET", "GET"]
+        [
+            ("GET", MACHINE_PATH),
+            ("GET", MACHINE_PATH),
+            ("GET", LOGS_PATH),
+            ("GET", MACHINE_PATH),
+            ("GET", MACHINE_PATH),
+            ("GET", MACHINE_PATH),
+        ]
     );
 }
 

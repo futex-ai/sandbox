@@ -7,7 +7,7 @@ use tokio::time::Instant;
 use crate::error::Result;
 
 use super::{
-    account::AllowedMachineSpec,
+    account::AccountPlan,
     creation::CreateMachineRequest,
     logs::MachineLogs,
     machine::{Machine, MachineMetadata},
@@ -48,6 +48,6 @@ pub trait InstaboxControlApi: Send + Sync {
     async fn get_snapshot(&self, id: &str) -> Result<Snapshot>;
     /// Deletes a saved snapshot or confirms its absence.
     async fn delete_snapshot(&self, id: &str) -> Result<()>;
-    /// Reads the allowed machine specifications for the configured account.
-    async fn allowed_specs(&self) -> Result<Vec<AllowedMachineSpec>>;
+    /// Reads the plan facts for the account billed by the configured key.
+    async fn account_plan(&self) -> Result<AccountPlan>;
 }

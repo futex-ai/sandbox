@@ -4,13 +4,13 @@
 - **Kind:** Fix after merge.
 - **Added:** 2026-12-01, from the branch
   `calummoore/instabox-control-plane-5t45`, review finding 14.
-- **Location:** `crates/sandbox-instabox/src/control/transition.rs:72-107`
+- **Location:** `crates/sandbox-instabox/src/control/transition.rs:71-106`
   (`dispatch`), `crates/sandbox-instabox/src/control/polling.rs:20-35`
-  (`wait_for_conflict`), `crates/sandbox-instabox/src/backend/resumable.rs:39-98`
+  (`wait_for_conflict`), `crates/sandbox-instabox/src/backend/resumable.rs:43-98`
   (`pause` and `resume`), and the tests
   `transition_conflict_waits_for_terminal_then_sends_one_fresh_post` and
   `a_second_transition_conflict_does_not_dispatch_again` in
-  `crates/sandbox-instabox/tests/instabox_control/resumable_error_tests.rs:103-201`.
+  `crates/sandbox-instabox/tests/instabox_control/resumable_conflict_tests.rs:12-110`.
 - **Reason:** The defect needs a stop that starts between the read and the
   suspend, and a fresh pause call already reports the settled state.
 
@@ -24,13 +24,14 @@
     client.
 - **Background:** Pause reads the machine and sends one
   `POST /v1/machines/{id}/suspend` only when the machine is ready
-  (`backend/resumable.rs:44-60`). Resume reads the machine and sends one
-  `POST /v1/machines/{id}/resume` only when it is suspended (`:76-96`). For a
+  (`backend/resumable.rs:48-63`). Resume reads the machine and sends one
+  `POST /v1/machines/{id}/resume` only when it is suspended (`:77-96`). For a
   `409 operation_conflict` that names an operation, the control client's
   `dispatch` waits until that operation ends and then sends the same
-  transition once more (`control/transition.rs:89-96`,
+  transition once more (`control/transition.rs:88-95`,
   `control/polling.rs:20-35`). For a resume, `resume_refusal` then maps
-  `machine_cooldown` and the shared start refusals (`:97-102`). Every other
+  `machine_cooldown` and the shared start refusals
+  (`control/transition.rs:96-101`). Every other
   non-`202` reply goes through `acknowledgment::mutation_status`, which maps
   `409` to `InvalidRequest`, and the backend reports that as
   `Error::Internal`.
@@ -66,7 +67,7 @@
     conflict, and `transition_conflict_waits_for_terminal_then_sends_one_fresh_post`
     pins a request list with no machine read between the dispatches. Cost:
     it changes the public control API, which only the backend
-    (`backend/resumable.rs:57`, `:88`) and the tests of this crate use.
+    (`backend/resumable.rs:60`, `:88`) and the tests of this crate use.
     Effort: Medium.
   - **D.** A new adapter error for each `409 operation_conflict` that the
     control client does not wait for. Pause and resume answer it with one
@@ -83,24 +84,41 @@
   before each mutation.
 - **Previous examples:** The pause path already waits until a `suspending`
   read settles before it reports a completed pause
-  (`backend/resumable.rs:104-123`, tests in
+  (`backend/resumable.rs:104-124`, tests in
   `tests/instabox_control/pause_settlement_tests.rs`). The existing conflict
   test `transition_conflict_waits_for_terminal_then_sends_one_fresh_post`
   uses a create that leaves the machine in the same state, so it does not
   reach this case.
-- **Related:** `plans/follow-ups/instabox-restore-failure-result.md`: its
-  option C sends a `start` after a failed restore, and that `start` should
-  use the fresh state check of C.
-  `plans/follow-ups/instabox-failed-resume-loses-retry-timing.md` changes
-  `completed` in `control/transition.rs`; C must keep the cooldown, the
-  start-refusal, and the `restore_failed` mappings on each dispatch.
-  `plans/follow-ups/instabox-refusals-ignore-reason.md` changes
-  `resume_refusal` in the same file, and
-  `plans/follow-ups/instabox-quota-exceeded-names-no-limit.md` changes the
-  `start_refusal` mapping that resume uses; C must keep both on each
-  dispatch. Option D of `plans/follow-ups/instabox-one-shot-lifetime-unverified.md`
-  changes `mapping::sandbox_state`, which the first-read decision of C runs
-  again (`backend/resumable.rs:52`, `:78`).
+- **Related:** A refused resume and a failed resume operation already map
+  through `crates/sandbox-instabox/src/control/refusal.rs`.
+  `machine_cooldown` gives `RateLimited`, or `AbuseLock` with an `abuse_`
+  reason, and the shared start refusals apply too. A failed operation with
+  `restore_failed` gives a state conflict with the `Failed` state, and the
+  adapter sends no `start` after it (`control/transition.rs:108-123`). C
+  must keep these mappings on each dispatch.
+  `plans/follow-ups/instabox-refusals-ignore-reason.md` changes the
+  `start_refusal` mapping that resume also uses, so C must keep that change
+  too. `InstaboxSandboxBackend::machine_state` reports a one-shot machine
+  without its lifetime evidence as `Failed`, and the first-read decision of
+  C runs it again (`backend/resumable.rs:52`, `:78`).
+  `plans/follow-ups/instabox-suspend-trigger-reads-lack-budget.md`
+  gives the other paths that read wake evidence a call budget, as pause and
+  resume have here. C runs its first-read decision again only after a
+  `409` conflict on a dispatch, which a one-shot machine never reaches, so
+  the two changes do not conflict.
+  `plans/follow-ups/instabox-joined-resume-loses-retry-timing.md` changes
+  the same code and shares the wider fix: one backend wait for each named
+  operation, which also serves a resume call that joins another call's
+  resume. The options conflict: C here must not send the resume again after
+  a named resume operation fails. Build both together.
+  `plans/follow-ups/instabox-unknown-lifetime-stays-usable.md` changes the
+  evidence rule of `mapping::has_lifetime_evidence`, which the first-read
+  decision of C runs again through `machine_state`. The changes do not
+  conflict.
+  `plans/follow-ups/instabox-wake-evidence-outage-reports-failed.md`, a
+  weaker link, changes the result of `machine_state` when a log read fails,
+  and the first-read decision of C uses that result. The changes do not
+  conflict.
 - **Recommendation:** C. It also covers the conflict without an operation
   ID, and it puts each mutation decision after a fresh read.
 - **Action:** fix after merge, apply C, because the defect needs a stop that

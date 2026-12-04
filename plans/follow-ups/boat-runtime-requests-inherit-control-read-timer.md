@@ -56,7 +56,7 @@
     - a body stall limit of 35 seconds, `BODY_STALL`, still ends a dead
       stream early
       (`crates/sandbox-instabox/src/transport/runtime_response.rs:17`, used at
-      `:32` and `:72`)
+      `:32` and `:73`)
     - a synchronous exec asks InstaBox for keepalive bytes with the header
       `X-Instabox-Exec-Keepalive`
       (`crates/sandbox-instabox/src/transport/runtime.rs:185`), so a quiet

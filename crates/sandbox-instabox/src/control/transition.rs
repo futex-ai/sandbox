@@ -1,6 +1,5 @@
 //! Suspend and resume mutations with exact operation acknowledgment.
 
-use sandbox_interface::{SandboxStartRefusal, TemporaryStartRefusalReason};
 use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
@@ -96,7 +95,7 @@ async fn dispatch(
             }
             if transition == Transition::Resume
                 && let Some(refusal) =
-                    resume_refusal(reply.status, &error, reply.retry_after.as_deref())
+                    refusal::resume_refusal(reply.status, &error, reply.retry_after.as_deref())
             {
                 return Err(Error::StartRefused { refusal });
             }
@@ -111,25 +110,14 @@ fn completed(transition: Transition, operation: Operation) -> Result<()> {
         return Ok(());
     }
     if transition == Transition::Resume
-        && operation
-            .error
-            .is_some_and(|error| error.code == "restore_failed")
+        && let Some(error) = operation.error
     {
-        return Err(Error::RestoreFailed);
+        if error.code == "restore_failed" {
+            return Err(Error::RestoreFailed);
+        }
+        if let Some(refusal) = refusal::failed_resume_refusal(&error) {
+            return Err(Error::StartRefused { refusal });
+        }
     }
     Err(Error::Unavailable)
-}
-
-fn resume_refusal(
-    status: u16,
-    error: &InstaboxProviderError,
-    header: Option<&str>,
-) -> Option<SandboxStartRefusal> {
-    if status == 409 && error.code == "machine_cooldown" {
-        return Some(SandboxStartRefusal::Temporary {
-            reason: TemporaryStartRefusalReason::RateLimited,
-            retry: refusal::retry_timing(error, header),
-        });
-    }
-    refusal::start_refusal(status, error, header)
 }

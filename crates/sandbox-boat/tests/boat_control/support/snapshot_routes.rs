@@ -1,6 +1,7 @@
 //! Fake Boat saved-snapshot endpoints with capture eligibility.
 
 use serde_json::{Value, json};
+use url::Url;
 
 use super::{
     state::{State, error},
@@ -24,6 +25,22 @@ pub(super) fn save(state: &mut State, body: &Value) -> Reply {
             json!({"ok":true,"type":"snapshot.saved.saving","status":"saving","snapshot":snapshot}),
         )
     })
+}
+
+pub(super) fn list(state: &State, url: &Url) -> Reply {
+    let Some((_, prefix)) = url.query_pairs().find(|(key, _)| key == "namePrefix") else {
+        return error(400, "invalid_query");
+    };
+    let mut snapshots = state
+        .snapshots
+        .iter()
+        .filter_map(|(name, row)| name.starts_with(prefix.as_ref()).then_some(row))
+        .collect::<Vec<_>>();
+    snapshots.sort_by(|left, right| right["createdAt"].as_str().cmp(&left["createdAt"].as_str()));
+    Reply::json(
+        200,
+        json!({"ok":true,"type":"snapshot.saved.list","snapshots":snapshots}),
+    )
 }
 
 pub(super) fn resource(state: &mut State, request: &CapturedRequest, name: &str) -> Reply {

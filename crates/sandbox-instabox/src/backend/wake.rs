@@ -9,6 +9,8 @@ use crate::control::{
     operation::OperationState,
 };
 
+use super::{identity::MachineLifetime, mapping};
+
 /// The provider operations that can permit automatic runtime access.
 #[derive(Clone, Copy, Default, Eq, PartialEq)]
 pub(super) enum Wake {
@@ -21,17 +23,24 @@ pub(super) enum Wake {
     Resuming,
 }
 
+/// Reads the latest operation evidence for a machine that may wake on use.
 pub(super) async fn read(
     control: &dyn InstaboxControlApi,
     machine: &Machine,
-    lifetime: Option<SandboxLifetime>,
+    lifetime: MachineLifetime,
     for_access: bool,
 ) -> Wake {
-    let one_shot = matches!(lifetime, Some(SandboxLifetime::OneShot { .. }));
+    let one_shot = matches!(
+        lifetime,
+        MachineLifetime::Complete(SandboxLifetime::OneShot { .. })
+    );
     match machine.state {
         MachineState::Suspended if for_access || one_shot => (),
         MachineState::Suspending | MachineState::Resuming if one_shot => (),
         _ => return Wake::No,
+    }
+    if !mapping::has_lifetime_evidence(machine, lifetime) {
+        return Wake::No;
     }
     let Ok(log) = control.machine_logs(&machine.id).await else {
         return Wake::No;
@@ -61,7 +70,7 @@ pub(super) async fn read(
     Wake::No
 }
 
-fn wakes(entry: &LoggedOperation, machine: &Machine, lifetime: Option<SandboxLifetime>) -> bool {
+fn wakes(entry: &LoggedOperation, machine: &Machine, lifetime: MachineLifetime) -> bool {
     let valid_state = matches!(
         (machine.state, entry.state),
         (_, OperationState::Succeeded)
@@ -74,8 +83,10 @@ fn wakes(entry: &LoggedOperation, machine: &Machine, lifetime: Option<SandboxLif
         && entry.kind == LoggedOperationKind::Suspend
         && valid_state
         && match entry.trigger {
-            Some(OperationTrigger::MemoryPressure) => lifetime.is_some(),
-            Some(OperationTrigger::Idle) => lifetime == Some(SandboxLifetime::IdleAutoPause),
+            Some(OperationTrigger::MemoryPressure) => {
+                matches!(lifetime, MachineLifetime::Complete(_))
+            }
+            Some(OperationTrigger::Idle) => lifetime.is_idle_auto_pause(),
             _ => false,
         }
 }

@@ -7,7 +7,7 @@ use reqwest::Response;
 use tokio::time::timeout;
 
 use crate::{
-    control::acknowledgment::confirmed_mutation_rejection,
+    control::{acknowledgment::confirmed_mutation_rejection, payload::InstaboxProviderError},
     error::{Error, Result},
 };
 
@@ -57,7 +57,8 @@ async fn confirmed_rejection(response: Response) -> Option<Error> {
         return None;
     }
     let body = bounded_body(response, ERROR_REPLY_BYTES).await.ok()?;
-    confirmed_mutation_rejection(status, &body)
+    let error = InstaboxProviderError::from_envelope(&body)?;
+    confirmed_mutation_rejection(status, &error)
 }
 
 pub(super) async fn bounded_body(mut response: Response, limit: usize) -> Result<Vec<u8>> {

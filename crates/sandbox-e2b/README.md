@@ -94,15 +94,30 @@ uses the non-mutating detail response; paused one-shot sandboxes are not resumed
 and their original timeout is never extended. Because detail does not return a
 private-traffic token, one-shot port ingress fails safely. Create and recover
 validate the same profile and network-policy rules before any control request.
+
 Snapshot creation and recovery require a nonempty source sandbox and
 correlation name before an authenticated request. Bounded, cursor-safe snapshot
 inventory rejects an empty or dot-segment identity as provider unavailability;
 an accepted snapshot
 create with such an unusable identity remains delivery-ambiguous. Snapshot
 inspection also rejects a response whose ID differs from the requested ID.
-Snapshot capture keeps its source paused while recovery finds no new snapshot
-or more than one candidate. The adapter reconnects the source only after create
-returns one completed snapshot or recovery proves exactly one new candidate.
+Each capture gives its snapshot an alias derived from the correlation name and
+the operation ID. A create reply completes the capture only when its names
+hold that exact alias and the `before` inventory does not list its snapshot.
+Otherwise the create is delivery-ambiguous, and recovery decides. Inventory
+returns the snapshots of the source whose alias has the form of the
+correlation. Recovery adopts exactly one snapshot with the alias of its
+operation that the `before` inventory does not list. When recovery finds no
+such snapshot, more than one, or one that `before` lists, the source stays
+paused. The adapter reconnects the source only after a completed create or an
+adopted snapshot, and never for a snapshot that `before` lists.
+
+Earlier adapter versions used the correlation name itself as the alias.
+Inspection also accepts a snapshot of the source with that alias. Recovery
+looks only for the alias of its own operation, so a capture that an earlier
+version dispatched stays in progress after an upgrade, and its source stays
+paused. Finish each capture before you upgrade the adapter.
+
 Terminal identities combine an E2B PID with the consumer terminal ID; start
 and inventory responses reject PID zero before exposing a process. Reads
 verify both identity values,

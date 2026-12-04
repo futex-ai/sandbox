@@ -20,8 +20,11 @@ pub trait SandboxSnapshots: Send + Sync {
     ) -> Result<BackendSnapshotInventory>;
     /// Dispatches snapshot creation once after the caller records dispatch intent.
     ///
-    /// Once invocation starts, retries must call `recover_snapshot_create`
-    /// with this exact request instead of redispatching it.
+    /// A [`BackendSnapshotCreateOutcome::Refused`] proves that this request
+    /// made no snapshot. End the request without calling recovery.
+    ///
+    /// To resolve a pending or uncertain dispatch, call
+    /// [`Self::recover_snapshot_create`] with the exact request.
     async fn create_snapshot(
         &self,
         request: BackendCreateSnapshotRequest,

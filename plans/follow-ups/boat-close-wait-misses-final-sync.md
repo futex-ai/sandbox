@@ -14,7 +14,7 @@
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:10`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:175-194`,
   `crates/sandbox-boat/src/trusted_runtime/attempt.rs:131-141`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:30-43`.
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:32-45`.
 - **Reason:** The review round that found it did not change this wait, and
   the false error needs a slow disk during a close.
 
@@ -81,7 +81,7 @@
     total, because `terminal_stop_supervisors` sets one deadline for all
     pidfds (`terminal_control.py:176`, `:182-184`).
   - The conformance cleanup counts every close error except `NotFound` as a
-    failure (`crates/sandbox-interface/src/conformance_resources/ledger.rs:187-198`).
+    failure (`crates/sandbox-interface/src/conformance_resources/ledger.rs:130-141`).
   - No test relies on the close wait to time out. The real-UID close tests
     that expect exit 49 cover identity conflicts.
 - **Problem:** After a close, the supervisor exits only after the final
@@ -108,10 +108,12 @@
     - The loader turns that number into a local `time.monotonic()` cutoff,
       and it refuses a number above 27,000 milliseconds
       (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:11`,
-      `:37-43`).
-    - Today both places serve only `terminal-input`. The loader refuses an
-      extra argument for every other action except `terminal-supervise`
-      (`loader.py:30-36`). A extends both places to `terminal-close`.
+      `:39-45`).
+    - Today Boat uses both places only for `terminal-input`. The loader
+      refuses an extra argument for every other action, except
+      `terminal-supervise` and the forms that `action_arguments` accepts for
+      `assemble`, `supervise`, and `attach` (`loader.py:32-38`, `:48-61`). A
+      extends both places to `terminal-close`.
     - The manifest cannot carry the deadline. The adapter stages the manifest
       before dispatch, and an adapter `Instant` has no meaning inside the
       sandbox.
@@ -216,7 +218,7 @@
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     command path. Its option B and option A here each add a budget argument
     to an action through `command::loader` (`command.rs:68-70`) and
-    `terminal_arguments` (`loader.py:30-43`). Whichever item lands second
+    `terminal_arguments` (`loader.py:32-45`). Whichever item lands second
     must extend the same check. Neither item waits for the other.
   - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: a weaker
     link. Option A here adds a budget argument to the `terminal-close`

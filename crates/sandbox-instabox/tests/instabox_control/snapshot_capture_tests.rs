@@ -11,7 +11,10 @@ use super::support::{
     fixture::Fixture,
     requests::{CAPTURE_NAME, OTHER_ID, SNAPSHOT_OPERATION_KEY, snapshot_request},
     resumable::MACHINE_PATH,
-    snapshots::{CAPTURED_SNAPSHOT_ID, SNAPSHOT_CREATE_PATH, snapshot},
+    snapshots::{
+        CAPTURED_SNAPSHOT_ID, OTHER_SNAPSHOT_OPERATION_MARKER, SNAPSHOT_CREATE_PATH,
+        SNAPSHOT_LIST_PATH, SNAPSHOT_OPERATION_MARKER, snapshot_with_description,
+    },
     state::{MACHINE_ID, SNAPSHOT_ID, machine},
     wire::{Body, Reply},
 };
@@ -33,7 +36,10 @@ async fn live_capture_dispatches_once_with_exact_name_and_durable_key() {
         [("GET", MACHINE_PATH), ("POST", SNAPSHOT_CREATE_PATH),]
     );
     assert_eq!(calls[1].headers["idempotency-key"], SNAPSHOT_OPERATION_KEY);
-    assert_eq!(calls[1].body, json!({"name": "Capture.fixture_v1"}));
+    assert_eq!(
+        calls[1].body,
+        json!({"name": "Capture.fixture_v1", "description": SNAPSHOT_OPERATION_MARKER})
+    );
     assert_eq!(fixture.machine(MACHINE_ID)["state"], "running");
     assert_eq!(fixture.snapshot_count(), 1);
 }
@@ -57,33 +63,60 @@ async fn stopped_source_create_returns_the_ready_snapshot_id() {
 async fn snapshot_create_rejects_mismatched_acknowledgment_identity() {
     let fixture = Fixture::start().await;
     let backend = fixture.backend();
-    for (id, name, source) in [
-        (SNAPSHOT_ID, "another-name", MACHINE_ID),
-        (SNAPSHOT_ID, CAPTURE_NAME, OTHER_ID),
-        ("bad-snapshot-id", CAPTURE_NAME, MACHINE_ID),
+    let marker = Some(SNAPSHOT_OPERATION_MARKER);
+    let mut mismatches = Vec::new();
+    for (id, name, source, description) in [
+        (SNAPSHOT_ID, "another-name", MACHINE_ID, marker),
+        (SNAPSHOT_ID, CAPTURE_NAME, OTHER_ID, marker),
+        ("bad-snapshot-id", CAPTURE_NAME, MACHINE_ID, marker),
+        (SNAPSHOT_ID, CAPTURE_NAME, MACHINE_ID, None),
+        (
+            SNAPSHOT_ID,
+            CAPTURE_NAME,
+            MACHINE_ID,
+            Some(OTHER_SNAPSHOT_OPERATION_MARKER),
+        ),
     ] {
         fixture.reply_once(
             "POST",
             SNAPSHOT_CREATE_PATH,
-            Reply::json(201, snapshot(id, name, source, "ready")),
+            Reply::json(
+                201,
+                snapshot_with_description(id, name, source, "ready", description),
+            ),
         );
         let result = backend.create_snapshot(snapshot_request()).await;
-        assert!(
-            matches!(result, Ok(BackendSnapshotCreateOutcome::DeliveryAmbiguous)),
-            "{id} {name} {source}: {result:?}"
-        );
+        if !matches!(result, Ok(BackendSnapshotCreateOutcome::DeliveryAmbiguous)) {
+            mismatches.push(format!("{id} {name} {source} {description:?}: {result:?}"));
+        }
     }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
     assert_eq!(fixture.snapshot_count(), 0);
 }
 
 #[tokio::test]
 async fn duplicate_snapshot_name_is_ambiguous_without_another_post() {
     let fixture = Fixture::start().await;
-    fixture.put_snapshot(snapshot(SNAPSHOT_ID, CAPTURE_NAME, MACHINE_ID, "ready"));
-    let result = fixture.backend().create_snapshot(snapshot_request()).await;
+    fixture.put_snapshot(snapshot_with_description(
+        SNAPSHOT_ID,
+        CAPTURE_NAME,
+        MACHINE_ID,
+        "ready",
+        Some(OTHER_SNAPSHOT_OPERATION_MARKER),
+    ));
+    let backend = fixture.backend();
+    let result = backend.create_snapshot(snapshot_request()).await;
     assert!(
         matches!(result, Ok(BackendSnapshotCreateOutcome::DeliveryAmbiguous)),
         "{result:?}"
+    );
+    let recovered = backend.recover_snapshot_create(snapshot_request()).await;
+    assert!(
+        matches!(
+            recovered,
+            Ok(BackendSnapshotRecovery::ReconciliationRequired)
+        ),
+        "{recovered:?}"
     );
     let calls = fixture.captured();
     assert_eq!(
@@ -91,7 +124,11 @@ async fn duplicate_snapshot_name_is_ambiguous_without_another_post() {
             .iter()
             .map(|call| (call.method.as_str(), call.path.as_str()))
             .collect::<Vec<_>>(),
-        [("GET", MACHINE_PATH), ("POST", SNAPSHOT_CREATE_PATH),]
+        [
+            ("GET", MACHINE_PATH),
+            ("POST", SNAPSHOT_CREATE_PATH),
+            ("GET", SNAPSHOT_LIST_PATH),
+        ]
     );
     assert_eq!(fixture.snapshot_count(), 1);
 }
@@ -132,7 +169,7 @@ async fn lost_snapshot_create_reply_recovers_by_reading_only() {
         [
             ("GET", MACHINE_PATH),
             ("POST", SNAPSHOT_CREATE_PATH),
-            ("GET", "/v1/snapshots"),
+            ("GET", SNAPSHOT_LIST_PATH),
         ]
     );
 }

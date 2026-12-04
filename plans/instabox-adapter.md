@@ -571,14 +571,19 @@ State the requirements of decisions 6 to 23 before code.
 
 Depends on: 15
 
-- [ ] Add the shared refusal types of decisions 10, 16, and 18, the typed
+- [x] Add the shared refusal types of decisions 10, 16, and 18, the typed
       capture refusal of decision 16, and the interface doc comments of
       decision 9. Keep E2B and Boat compiling with their current mappings.
-- [ ] Apply the proof-of-creation rule of decision 14 to Boat and E2B
+      Branch: `calummoore/instabox-shared-types-and-control-fixes-hp8m`.
+- [x] Apply the proof-of-creation rule of decision 14 to Boat and E2B
       snapshot recovery, and delete
       `plans/follow-ups/snapshot-recovery-trusts-absence-from-before.md`.
-- [ ] Pin CI to `ubuntu-22.04` (decision 19), see the gate pass there, and
+      Branch: `calummoore/instabox-shared-types-and-control-fixes-hp8m`.
+- [x] Pin CI to `ubuntu-22.04` (decision 19), see the gate pass there, and
       delete `plans/follow-ups/ci-python-newer-than-test-minimum.md`.
+      Branch: `calummoore/instabox-shared-types-and-control-fixes-hp8m`.
+      Evidence: CI run `47254621791` of pull request #33 passed on the
+      `ubuntu-22.04` image on 4 December 2026.
 - [x] Run the Boat desktop live check, record the result in
       `docs/boat-runtime.md`, and resolve
       `plans/follow-ups/boat-desktop-start-reaches-running-workloads.md`.
@@ -590,9 +595,10 @@ Depends on: 15
 
 Depends on: 16
 
-- [ ] Apply decisions 10, 12, 13, 15, 16, 18, 20, and 21 in
+- [x] Apply decisions 10, 12, 13, 15, 16, 18, 20, and 21 in
       `crates/sandbox-instabox`, each with its regression test, and delete
       each follow-up item that a fix resolves.
+      Branch: `calummoore/instabox-shared-types-and-control-fixes-hp8m`.
 
 ## Milestone 18: Verification, commit, review, and pull request
 
