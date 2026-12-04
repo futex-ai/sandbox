@@ -252,10 +252,10 @@
     Whichever change lands second keeps the steps of the other. Neither item
     waits for the other.
   - `plans/follow-ups/instabox-port-token-store-name-defined-twice.md`: the
-    same store and the same two helpers. Option A here makes the scrub use the
-    lock of `port_tokens.py`, and that item makes both helpers use one store
-    name. Whichever change lands second keeps the other. Neither item waits
-    for the other.
+    same store and the same two helpers. Option D there builds the shared
+    store owner and lock that option A here needs, so one branch can do both,
+    or D lands first. Whichever change lands second keeps the other. Neither
+    item waits for the other.
   - `plans/follow-ups/instabox-late-port-rotation-revokes-newer-token.md`: the
     same lease. Its option D holds a lease past 30 seconds after a rotation
     whose result is unknown, but the wait of option A here assumes a lease

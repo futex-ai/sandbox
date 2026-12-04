@@ -1,8 +1,5 @@
 # sandbox-instabox
 
-Status: This part is not built yet:
-[the live tests](../../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
-
 `sandbox-instabox` is the InstaBox adapter for the `sandbox-interface`
 capabilities: lifecycle, resumable lifecycle, saved snapshots, image
 preparation, processes, files, terminals, port ingress, screens, and account
@@ -458,9 +455,137 @@ the target needs Linux, passwordless `sudo`, and Python 3.10 or later at
 `/usr/bin/python3`. The plain `cargo test -p sandbox-instabox` command runs
 it too.
 
-The `live-instabox` feature compiles the live tests. Each live test is also
-ignored, reads `INSTABOX_API_KEY`, and can cost money. Every live test cleans
-up what it creates. A live snapshot can take minutes to become ready.
+The `live-instabox` feature compiles the `live_instabox` test target. A build
+without the feature skips the target. Each of its 13 tests is also ignored.
+`cargo xtask check` and CI compile the target, because they use
+`--all-features`. They run no ignored test. So they make no InstaBox call. A
+live run can cost money.
+
+The general command runs 12 tests, one at a time. It skips the screen test by
+name:
+
+```bash
+INSTABOX_API_KEY=... cargo test --locked -p sandbox-instabox \
+  --features live-instabox --test live_instabox -- --ignored --nocapture \
+  --test-threads=1 --skip live_instabox_saved_screen_snapshot_starts_and_resizes
+```
+
+The screen command runs only the screen test:
+
+```bash
+INSTABOX_API_KEY=... INSTABOX_SCREEN_SNAPSHOT=... cargo test --locked \
+  -p sandbox-instabox --features live-instabox --test live_instabox \
+  live_instabox_saved_screen_snapshot_starts_and_resizes -- --ignored --nocapture
+```
+
+The tests read these environment variables:
+
+- `INSTABOX_API_KEY` is required. Without it, each test fails with
+  `INSTABOX_API_KEY is required`. The key needs the scopes of every
+  capability.
+  [Authentication And Transport](../../docs/instabox-adapter.md#authentication-and-transport)
+  lists them.
+- `INSTABOX_API_BASE` replaces the default API origin,
+  `https://api.instabox.sh`.
+- `INSTABOX_TEMPLATE` replaces the default template, `agent-browser`.
+- `INSTABOX_SCREEN_SNAPSHOT` is for the screen test only. Set it to the ID of
+  a screen-capable saved snapshot.
+  [Screens](../../docs/instabox-terminals-images-and-screens.md#screens) says
+  what such a snapshot needs. The live tests keep the default screen-helper
+  path, `/usr/local/bin/sandbox-screen`. Without the variable, the screen test
+  fails with a configuration error before any InstaBox call.
+
+A variable that is set but is not valid UTF-8 fails the setup with an error
+that names the variable, before any InstaBox call. The tests never print the
+value of a variable.
+
+The tests use one profile with the smallest size, `2vcpu-4096mib`: 2 vCPUs and
+4,096 MiB of memory. `IdleAutoPause` machines have an idle timeout of 600
+seconds. The one-shot machines of the shared probes have a lifetime of 60
+seconds. The one-shot lifetime test uses a lifetime of 300 seconds. The
+snapshot and image tests restore at `2vcpu-4096mib`. The screen test creates
+its machine from the given snapshot without a size. A live snapshot can take
+minutes to become ready. So the tests wait up to 600 seconds for each
+snapshot.
+
+The general command covers these behaviours:
+
+- The shared lifecycle and one-shot probes.
+- One-shot lifetime evidence. InstaBox reports `autoSuspendAfterSeconds: null`,
+  `maxRunMinutes: -1`, and a `deleteAt` no later than `createdAt` plus the
+  lifetime plus 60 seconds. The adapter reports the machine as `Ready`.
+- Account capacity that offers `2vcpu-4096mib`.
+- The shared resumable probe, and a file that stays after a suspend and a
+  resume of the same machine.
+- Snapshot capture and inspection, and a restore to a new machine that holds
+  the file of the source.
+- Image preparation on a source with a private port, then a capture and a
+  restore that keep the prepared file. Before the preparation, a second
+  port-ingress call returns the same credential, so a token record exists.
+  After the capture, InstaBox still lists the same private publication for
+  the port, and a port-ingress call on the source returns a new credential.
+  So no record named that publication: the scrub removed the record, and
+  the snapshot holds no port token.
+- The shared process probe with collected and streaming processes, and the
+  shared file probe.
+- A file of 5 MiB and 17 bytes that uses the staged upload and chunked reads,
+  a read of one range of that file, and one read-only exec.
+- The shared terminal probe, a transcript that stays readable after two close
+  calls, and a new terminal after a suspend and a resume.
+- A terminal read with no wait that returns the shell output within its
+  adapter budget of 5 seconds. The test prints the time of the create,
+  inspect, input, read, and close calls beside the adapter budget of each
+  call.
+- The shared port-ingress probe, and one real HTTPS request with the
+  `__Host-instabox_port_auth` cookie to a server that the test starts in the
+  sandbox. A second call for the same port returns the same upstream and the
+  same credential. A request without the cookie gets a 4xx status.
+
+The general command creates 16 machines, 2 snapshots, and 3 private port
+publications, one test at a time. The screen command creates 1 machine from
+the given snapshot.
+
+Each test records each create before it sends it. So cleanup can also find a
+machine or a snapshot when the result of its create is unknown. Cleanup
+deletes such a snapshot only when it carries the exact operation marker of its
+capture. When cleanup cannot find the result of such a create, it fails. It
+prints the correlation name of the capture or the operation ID of the machine
+create, so that a person can look for it. After a pass or a failure, the test
+deletes its machines and snapshots. A `404` or the `Destroyed` state proves
+the deletion of a machine. A `404` proves the deletion of a snapshot. Then the
+test checks that the managed inventory of its deployment ID holds no machine
+in a state other than `Destroyed`. A cleanup failure also fails the test.
+Terminals and port publications end with the deletion of their machine.
+
+The adapter sends a deletion deadline only for a one-shot machine. InstaBox
+deletes a one-shot machine at that deadline. An `IdleAutoPause` test machine
+has no deadline. When a run stops before its cleanup, for example because
+someone kills the process, its `IdleAutoPause` machines and its snapshots
+stay. InstaBox suspends such a machine after 600 idle seconds. A person must
+delete the leftover machines and snapshots. The tests print each deployment
+ID and each machine and snapshot ID. The deployment ID is the value of the
+`sandbox.deployment` label. The commands pass `--nocapture`. So the test
+harness shows this output during the run, also for a test that passes and
+for a run that someone kills. The output also gives the time of each
+terminal call and the measured one-shot deadline.
+
+The tests print IDs, HTTP statuses, sizes, and times. They print a provider
+error code only when it is in a fixed list of the codes that the adapter
+handles. They never print the key, a port token, an upstream URL, a command,
+process output, file bytes, or terminal bytes. Every live client follows no
+redirect.
+
+The suite does not cover these cases:
+
+- The daily start cap, `extra_starts_daily_cap`. A test must start more
+  machines than the account allows in one day. That costs money. A
+  fake-server test checks a resume that InstaBox refuses with
+  `machine_cooldown` and this reason.
+- A failed resume operation, such as `restore_failed`. It needs a provider
+  fault. A fake-server test checks a resume operation that fails with
+  `restore_failed`.
+- Other provider refusals and faults, such as a full exec pool. The
+  fake-server tests check them.
 
 ### Key Code
 
@@ -523,6 +648,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `tests/runtime_boundary.rs` runs the boundary helper as root against disposable desktop, profile, and credential paths.
 - `tests/runtime_image.rs` runs the InstaBox image steps as root against disposable port-token, credential, and swapfile paths.
 - `tests/runtime_port_tokens.rs` runs the port-token helper as root against disposable store directories with a fixed helper clock.
+- `tests/live_instabox.rs` and `tests/live_instabox/` hold the opt-in live tests.
 
 ### Related Docs
 

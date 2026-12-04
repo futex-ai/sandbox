@@ -236,6 +236,31 @@ stored in cleanup state before dispatch; uncertain or eventually consistent
 creation uses recover-only polling, and a returned sandbox is tracked before
 later initialization can fail.
 
+## Optional Live InstaBox Tests
+
+The `live-instabox` feature compiles the InstaBox live tests. Each live test
+is also ignored. A live run can cost money. The first command runs every live
+test except the screen test, one at a time. The second command runs the
+screen test:
+
+```bash
+INSTABOX_API_KEY=... cargo test --locked -p sandbox-instabox \
+  --features live-instabox --test live_instabox -- --ignored --nocapture \
+  --test-threads=1 --skip live_instabox_saved_screen_snapshot_starts_and_resizes
+
+INSTABOX_API_KEY=... INSTABOX_SCREEN_SNAPSHOT=... cargo test --locked \
+  -p sandbox-instabox --features live-instabox --test live_instabox \
+  live_instabox_saved_screen_snapshot_starts_and_resizes -- --ignored --nocapture
+```
+
+Both commands need `INSTABOX_API_KEY`. The screen command also needs
+`INSTABOX_SCREEN_SNAPSHOT`, the ID of a screen-capable saved snapshot.
+`INSTABOX_API_BASE` and `INSTABOX_TEMPLATE` can replace the default API origin
+and template. The
+[`sandbox-instabox` README](crates/sandbox-instabox/README.md#development)
+gives the settings, what the suite covers and creates, the cleanup, and what
+the suite does not cover.
+
 ## Review Workflow
 
 Agents review a pushed branch with the `implementation-review` skill of

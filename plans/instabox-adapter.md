@@ -722,7 +722,8 @@ orchestrator. Move them to "Design" when this lane merges:
 
 Depends on: 6, 7, 9, 10, 11, 12, 13
 
-- [ ] Add the ignored `live-instabox` tests for every capability.
+- [x] Add the ignored `live-instabox` tests for every capability.
+      Branch: `calummoore/instabox-live-tests-7gkj`.
 - [ ] Run them once with the `instabox` secret, and save the results under
       `.context/instabox/`.
 - [ ] Check live, and record: the terminal time budgets, the code of the
@@ -731,6 +732,49 @@ Depends on: 6, 7, 9, 10, 11, 12, 13
       failed resume operation, as far as each can be reached without extra
       cost.
 - [ ] Bring the three docs in line with the code.
+
+Design calls of 4 December 2026 for the live tests, made by the lane
+orchestrator. Move them to "Design" when this lane merges:
+
+- A snapshot in the live tests has its own readiness budget of 600 seconds,
+  polled every 5 seconds. Reason: a live snapshot took about 4 minutes, the
+  shared probes stay unchanged, and each poll reads the whole snapshot list.
+- Live machines use a 600-second idle timeout. Reason: the adapter sends
+  `deleteAfterSeconds` only for one-shot machines, so a machine that an
+  interrupted run leaves suspends after 10 idle minutes, and a source stays
+  awake through the snapshot wait.
+- The live recovery returns a recovered machine at once, and only
+  standalone setup waits for `Ready`. Reason: option A of
+  `plans/follow-ups/boat-live-recovery-waits-before-identity.md`, so that a
+  failed probe deletes its machine without an extra wait.
+- Live cleanup accepts a 404 or the `Destroyed` state as proof of deletion.
+  Reason: the adapter maps the InstaBox `deleted` state to `Destroyed`.
+- The image test publishes a private port before preparation. Reason: the
+  scrub then removes a real port-token record.
+- A request without the cookie must get a 4xx status, not one exact status.
+  Reason: no doc gives the status that the InstaBox proxy returns.
+- The live target has no test without `#[ignore]`, so it has no counterpart
+  of the Boat test that runs the screen test without its variable. Reason:
+  the brief of this lane requires `#[ignore]` on every test.
+- The documented live commands pass `--nocapture`. Reason: the test harness
+  shows the output of a test only when it fails, so without it the IDs of a
+  killed run, and the terminal times and the one-shot deadline of a passing
+  run, never appear.
+
+Review of 4 December 2026 against the primary branch, two rounds, each with
+one finding check per finding. Round 1 found four findings. Its checks removed
+one: cleanup by inventory labels can delete only machines with the run's own
+random labels. Three are fixed in this branch: pending snapshot cleanup
+requires the exact operation marker, the live logger prints only known
+provider codes, and the image test proves through port ingress that the scrub
+removed the token record. Round 2 found five more. Its checks removed the
+repeat of the cleanup finding. Three are fixed in this branch: an unreadable
+setting fails the setup, cleanup reports each create whose result stays
+unknown, and the image test also requires the same private publication. The
+fifth, the stale status line of `docs/instabox-adapter.md`, waits for the
+primary orchestrator, because this lane may not change `docs/`. The wider
+fixes and the Boat and E2B copies are follow-up items. Evidence:
+`.context/reviews/` in the live-tests workspace.
 
 ## Milestone 15: Documentation of the decisions of 3 December 2026
 
