@@ -131,6 +131,17 @@ fn terminal_controller_storage_initializes_inspects_and_cleans_under_opt_in() {
         .unwrap();
     assert_result(&removed, 0, b"");
     assert_result(&identity.run("terminal-identity"), 44, b"");
+    let recreated = root_python(
+        "import os, stat, sys\n\
+         info = os.lstat(sys.argv[1])\n\
+         assert stat.S_ISDIR(info.st_mode)\n\
+         assert info.st_uid == 0\n\
+         assert stat.S_IMODE(info.st_mode) == 0o700",
+    )
+    .arg(&terminal.storage)
+    .output()
+    .unwrap();
+    assert_result(&recreated, 0, b"");
 }
 
 #[test]
@@ -152,6 +163,7 @@ fn terminal_controller_storage_rejects_writable_foreign_and_root_state_owners() 
     change_owner(&storage.data, &terminal.fixture.controller);
     change_mode(&terminal.fixture.state, "0755");
     assert_result(&opted_in.run("terminal-init"), 49, b"");
+    assert_result(&opted_in.run("terminal-identity"), 49, b"");
     change_mode(&terminal.fixture.state, "0700");
     change_owner(&terminal.fixture.state, &terminal.fixture.controller);
     assert_result(&opted_in.run("terminal-init"), 49, b"");

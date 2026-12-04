@@ -30,21 +30,21 @@ async fn run(case: &mut LiveCase) -> LiveResult<()> {
     let backend = &case.backend;
     let terminal = report_budget(
         "create terminal",
-        30,
+        45,
         backend.create_terminal(terminal_request(&sandbox)),
     )
     .await?;
     assert_eq!(terminal.state, TerminalState::Ready);
     let inspected = report_budget(
         "inspect terminal",
-        10,
+        20,
         backend.inspect_terminal(sandbox.clone(), terminal.provider_ref.clone()),
     )
     .await?;
     assert_ready_inspection(&terminal, &inspected);
     report_budget(
         "write terminal input",
-        30,
+        45,
         backend.write_terminal(input_request(&sandbox, &terminal, INPUT)),
     )
     .await?;
@@ -55,7 +55,7 @@ async fn run(case: &mut LiveCase) -> LiveResult<()> {
 
     let output = report_budget(
         "read terminal without waiting",
-        5,
+        20,
         backend.read_terminal(output_request(
             &sandbox,
             &terminal,
@@ -76,7 +76,7 @@ async fn run(case: &mut LiveCase) -> LiveResult<()> {
     );
     report_budget(
         "close terminal",
-        30,
+        45,
         backend.close_terminal(sandbox, terminal.provider_ref),
     )
     .await

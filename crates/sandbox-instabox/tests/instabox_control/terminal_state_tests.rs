@@ -8,14 +8,17 @@ use sandbox_interface::{
 };
 use serde_json::json;
 
-use super::support::{
-    runtime_routes::finished,
-    state::{MACHINE_ID, provider_error},
-    terminal_fixture::{
-        TerminalFixture, command, create_request, download_requests, expected_ref, output_request,
-        sandbox,
+use super::{
+    runtime_timing_tests::ManualClock,
+    support::{
+        runtime_routes::finished,
+        state::{MACHINE_ID, provider_error},
+        terminal_fixture::{
+            TerminalFixture, command, create_request, download_requests, expected_ref,
+            output_request, sandbox,
+        },
+        terminal_routes::{BOOT, PID, START, STORAGE, log_key, with_stdout},
     },
-    terminal_routes::{BOOT, PID, START, STORAGE, log_key, with_stdout},
 };
 
 #[tokio::test]
@@ -90,6 +93,7 @@ async fn terminal_identity_checks_records_during_reads_and_inspection() {
     );
     let before = fixture.api.captured().len();
     let before_actions = fixture.api.runtime(|runtime| runtime.actions.len());
+    let _clock = ManualClock::pause();
     assert_eq!(
         fixture
             .backend
@@ -110,7 +114,7 @@ async fn terminal_identity_checks_records_during_reads_and_inspection() {
         .iter()
         .find(|row| command(row).ends_with(" terminal-identity"))
         .unwrap();
-    assert!((1..=7).contains(&identity.body["timeoutSeconds"].as_u64().unwrap()));
+    assert_eq!(identity.body["timeoutSeconds"], 14);
 }
 
 #[tokio::test]

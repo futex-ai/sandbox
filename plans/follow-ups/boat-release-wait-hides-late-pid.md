@@ -195,6 +195,12 @@
     wait, and option D here changes the drop path of `Reader::run`.
     Whichever item lands second keeps the change of the other. Neither item
     waits for the other.
+  - `plans/follow-ups/manual-clock-boundary-checks-never-fail.md`: a weaker
+    link, the same test. B here copies
+    `workload_output_resets_idle_while_the_release_reply_is_held` into Boat.
+    That item found that its check at `timing_tests.rs:85-86` reads
+    `is_finished()` directly after `advance`, so it cannot fail. Copy the
+    fixed form of that check. Neither item waits for the other.
 - **Recommendation:** B. It is the best option that is not blocked, it also
   fixes the false `IdleTimeout`, and it keeps the readers of the two adapters
   alike. D best protects the codebase, but only the user can change the

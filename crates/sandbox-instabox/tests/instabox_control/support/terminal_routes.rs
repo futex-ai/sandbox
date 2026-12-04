@@ -31,7 +31,6 @@ pub(crate) struct Terminals {
     pub(crate) boot: Option<&'static str>,
     pub(crate) launches: usize,
     pub(crate) identities_before_publish: usize,
-    pub(crate) init_reply: Option<Reply>,
     pub(crate) launch_blocked: Option<Reply>,
     pub(crate) launch_reply: Option<Reply>,
     pub(crate) identity_reply: Option<Reply>,
@@ -81,7 +80,6 @@ fn action<'a>(words: &[&'a str]) -> Option<Action<'a>> {
         [.., attempt, digest, "terminal-input", argument] => {
             (*attempt, *digest, "terminal-input", Some(*argument))
         }
-        [.., attempt, digest, "terminal-init"] => (*attempt, *digest, "terminal-init", None),
         [.., attempt, digest, "terminal-identity"] => {
             (*attempt, *digest, "terminal-identity", None)
         }
@@ -130,13 +128,6 @@ pub(super) fn handle(
     let manifest = prepared.manifest.clone();
     assert_eq!(manifest["operation"], name.replace('-', "_"));
     Some(match name {
-        "terminal-init" => {
-            if let Some(reply) = state.terminals.init_reply.take() {
-                return Some(reply);
-            }
-            state.terminals.storage.insert(machine.to_owned());
-            finished(0)
-        }
         "terminal-supervise" => launch(state, machine, attempt, &manifest, argument.unwrap()),
         "terminal-identity" => {
             let range = argument.map(|argument| read_range(request, argument));

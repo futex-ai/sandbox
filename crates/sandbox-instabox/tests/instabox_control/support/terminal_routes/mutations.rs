@@ -22,7 +22,7 @@ pub(super) fn input(
     let budget_ms = inline.unwrap_or(argument).parse::<u64>().unwrap();
     let timeout = request.body["timeoutSeconds"].as_u64().unwrap() * 1000;
     assert!((1..=27_000).contains(&budget_ms));
-    assert!(budget_ms <= timeout - 1000);
+    assert!(budget_ms <= timeout - 4_000);
     if let Some(reply) = state.terminals.input_blocked.take() {
         return reply;
     }

@@ -1,6 +1,6 @@
 # InstaBox drops helper replies at the execution cutoff
 
-- **Severity:** Medium. **Likelihood:** Rare. **Effort:** Medium. **Confidence:** Medium. **Harder later:** No.
+- **Severity:** Medium. **Likelihood:** Rare. **Effort:** Medium. **Confidence:** High. **Harder later:** No.
 - **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-04, from branch `calummoore/instabox-terminals-4o56`,
@@ -10,7 +10,17 @@
   same branch, after review round 2. File and function citations replace
   the line numbers that a later fix of the branch moved. The item now links
   the item on the mapping of a refused exec and the item on a read that
-  waits out a missing transcript.
+  waits out a missing transcript. Updated 2026-12-05, from branch
+  `calummoore/instabox-terminal-budgets-8jhk`, review round 1, finding 3.
+  The item now gives the InstaBox terminal budgets of 5 December 2026, the
+  renamed timing test, and the live exec latency of 4 December 2026. After
+  the regrade that the item asked for, the likelihood stays Rare. The
+  confidence is now High, because the renamed test shows the lost reply.
+  Updated again on 5 December 2026, from the same branch, review round 2,
+  finding 8. The next regrade now compares the helper reply and the last
+  chunk download of a read with the 13.9-second window, apart from the
+  cleanup, and the item names the source of those times. The item also links
+  the new items on live request times, on a wake on use, and on large reads.
 - **Location:** `crates/sandbox-instabox/src/transport/runtime.rs:79-88`
   (`RuntimeRequest` and its single `timeout`),
   `crates/sandbox-instabox/src/transport/runtime.rs:90-98` (`ExecBody`),
@@ -24,11 +34,11 @@
   `read_range`, and `download`),
   `crates/sandbox-instabox/src/trusted_runtime/budget.rs:42-52`
   (`Budget::classify`),
-  `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:36`
+  `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:37`
   (`CLEANUP_TIMEOUT`),
-  `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:211-235`
+  `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:213-237`
   (`Attempt::run_prepared` and `Attempt::prepare_helper`),
-  `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:244-250`
+  `crates/sandbox-instabox/src/trusted_runtime/attempt.rs:246-252`
   (`bounded_cleanup`),
   `crates/sandbox-instabox/tests/instabox_control/terminal_timing_tests.rs:73`,
   `crates/sandbox-e2b/src/process/helper_run.rs:82-107`.
@@ -41,25 +51,39 @@
   - **Trusted helper:** a command that the adapter runs as root inside the
     machine through exec.
   - **Attempt:** one trusted runtime call with a random ID: a bootstrap exec,
-    then helper execs, chunk transfers, and a cleanup, all under one deadline
-    (`Attempt` in `crates/sandbox-instabox/src/trusted_runtime/attempt.rs`).
+    then helper execs and chunk transfers under one deadline, and then a
+    cleanup under its own `CLEANUP_TIMEOUT` (`Attempt` in
+    `crates/sandbox-instabox/src/trusted_runtime/attempt.rs`).
   - **Shared exec pool:** the InstaBox pool of concurrent exec and file
     requests across every machine that an API key reaches. It holds 32
     requests on Free, 64 on Pro, and 256 on Builder and above
     (`docs/instabox-runtime.md`, Processes And Files).
   - **Completion deadline:** the time by which a terminal call returns to its
     caller.
-  - **Execution cutoff:** the completion deadline less the 3-second
-    `TERMINATION_RESERVE`, by which a helper must stop running.
-  - **Return window:** the 3 seconds between the execution cutoff and the
+  - **Execution cutoff:** the completion deadline less the 6-second
+    `TERMINATION_RESERVE`, by which a helper must stop running. The reserve
+    holds one cleanup exec under the 5-second `CLEANUP_TIMEOUT`, reply
+    included, and a 1-second margin.
+  - **Return window:** the 6 seconds between the execution cutoff and the
     completion deadline.
 - **Background:**
   - For an output read, the completion deadline is the end of the requested
-    wait plus 4.9 seconds: `READ_ALLOWANCE`, 5 seconds, less
+    wait plus 19.9 seconds: `READ_ALLOWANCE`, 20 seconds, less
     `HELPER_RETURN_RESERVE`, 100 milliseconds
-    (`crates/sandbox-instabox/src/terminal/output.rs:14-15`, `:41-42`). So
-    its execution cutoff is the wait end plus 1.9 seconds (`execution_cutoff`
-    in `crates/sandbox-instabox/src/terminal/attempt.rs`).
+    (`crates/sandbox-instabox/src/terminal/output.rs:17`, `:19`, `:45-46`).
+    So its execution cutoff is the wait end plus 13.9 seconds
+    (`execution_cutoff` in `crates/sandbox-instabox/src/terminal/attempt.rs`).
+  - A design call of 5 December 2026, made by the orchestrator of branch
+    `calummoore/instabox-terminal-budgets-8jhk`, set these values. The
+    Terminals section of `docs/instabox-terminals-images-and-screens.md`
+    gives the budget of each terminal call.
+    - In the live run of 4 December 2026, each InstaBox exec took 1.84 to
+      5.44 seconds. Under the budgets of that day, a read without a wait
+      failed after 3.90 seconds.
+    - The call raised `READ_ALLOWANCE` from 5 to 20 seconds and
+      `TERMINATION_RESERVE` from 3 to 6 seconds. So the cutoff moved from 1.9
+      to 13.9 seconds after the wait end.
+    - Boat keeps the wait plus 5 seconds and its 3-second reserve.
   - The terminal contract says
     (`docs/sandbox-terminal-screen-contract.md:70-73`): "During bounded
     output polling, the identity helper receives an absolute completion
@@ -76,7 +100,7 @@
     (`transcript::read`). The adapter then uses that one instant for the
     run of the helper and for its reply:
     - `Attempt::prepare_helper` sets the request timeout to the time left
-      until the cutoff (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:224-235`).
+      until the cutoff (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:226-237`).
       `runtime_response` gives that timeout to the HTTPS request through
       `runtime_request` (`crates/sandbox-instabox/src/transport/runtime.rs:167`,
       `:153`). It also sends the same timeout, rounded up to whole seconds,
@@ -89,15 +113,15 @@
       (`read_range` and `download` in
       `crates/sandbox-instabox/src/terminal/transcript.rs`).
     - `Attempt::run_prepared` checks the reply with `Budget::classify`
-      (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:211-215`,
+      (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:213-217`,
       `crates/sandbox-instabox/src/trusted_runtime/budget.rs:42-52`). A reply
       at or after the deadline gives `StepError::Expired`, unless it is a
       proven pre-start refusal.
   - The rounding shows in the test
     `terminal_output_reads_and_downloads_one_attempt_with_or_without_a_wait`
     (`crates/sandbox-instabox/tests/instabox_control/terminal_output_tests.rs`).
-    A read without a wait sends `timeoutSeconds` 2 for an execution budget
-    of 1.9 seconds. A read with a 30-second wait sends 32 for 31.9 seconds.
+    A read without a wait sends `timeoutSeconds` 14 for an execution budget
+    of 13.9 seconds. A read with a 30-second wait sends 44 for 43.9 seconds.
   - `prepare_terminal_read` computes the budget argument as the time left
     until the wait end. The helper adds that budget to its own clock when
     it starts (`terminal_arguments` in
@@ -105,31 +129,70 @@
     So its wait ends later than the adapter's wait end, by the time that the
     exec takes to start it. That start includes the HTTPS hop through the
     InstaBox API, the controller's login shell, `sudo`, and Python.
-  - So the 1.9 seconds after the wait end hold the start of the helper, its
+  - So the 13.9 seconds after the wait end hold the start of the helper, its
     final check, its export, and its reply. A read without a wait also fits
     its machine read and its bootstrap exec into them.
   - Before the change of branch `calummoore/instabox-terminals-4o56` of
     4 December 2026, the read ran a separate identity exec whose cutoff was
     0.9 seconds after the wait end. That branch put the identity check and
-    the export in one helper exec with the read's own cutoff, 1.9 seconds
-    after the wait end. The paused-clock test
-    `terminal_output_accepts_a_reply_one_and_a_half_seconds_after_the_wait`
+    the export in one helper exec with the read's own cutoff, then 1.9
+    seconds after the wait end.
+  - The paused-clock test
+    `terminal_output_accepts_a_reply_after_the_wait_only_before_the_cutoff`
     (`crates/sandbox-instabox/tests/instabox_control/terminal_timing_tests.rs:73`)
-    shows that a reply 1.5 seconds after the wait end now succeeds. The test
+    holds the helper reply of a read with a 5-second wait. A reply 13,899
+    milliseconds after the wait end succeeds. A reply 13,900 milliseconds
+    after the wait end fails with `BackendUnavailable`, although 6 seconds
+    of the completion budget remain. The test
     `terminal_output_stops_dispatch_at_the_execution_cutoff` (`:22`) shows
     that the read sends nothing after the cutoff.
   - After the download, the read runs `AbandonAttempt::clean`
     (`crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs`).
     It runs `clean` until the earlier of the completion deadline and the
-    2-second `CLEANUP_TIMEOUT` of `bounded_cleanup`
-    (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:36`,
-    `:244-250`). If `clean` does not succeed, the drop of the guard runs the
+    5-second `CLEANUP_TIMEOUT` of `bounded_cleanup`
+    (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:37`,
+    `:246-252`). If `clean` does not succeed, the drop of the guard runs the
     abandon helper once, in a spawned task.
-  - The likelihood depends on the exec latency of a live InstaBox machine,
-    which nobody has measured. No live test measures it yet:
-    `crates/sandbox-instabox/Cargo.toml:9` declares only the empty
-    `live-instabox` feature, and no live InstaBox test exists. Grade the
-    likelihood again after a live run measures the exec latency.
+  - The likelihood depends on the exec latency of a live InstaBox machine.
+    The live run of 4 December 2026 measured 1.84 to 5.44 seconds for each
+    exec. The ignored live test
+    `live_instabox_terminal_read_without_wait_completes_within_budget`
+    (`crates/sandbox-instabox/tests/live_instabox/terminal_budget_tests.rs:23`)
+    prints the time of each terminal call beside its budget. It does not
+    time each exec. The regrade after the live run of 4 December 2026:
+    - After the wait end, a read with a wait needs the start and the reply
+      of its helper exec, and then its chunk downloads. A read without a
+      wait also needs its machine read and its bootstrap exec before the
+      cutoff.
+    - Even at 5.44 seconds for each exec, the two execs of a read without a
+      wait use 10.9 of the 13.9 seconds. So only requests about as slow as
+      the slowest measured exec, or slower, can meet the cutoff.
+    - So the likelihood stays Rare. On 5 December 2026, no live run had used
+      the new budgets yet. Grade the likelihood again after such a run.
+    - For that regrade, time the read without a wait of that live test from
+      its start, which is also its wait end. Compare two times with the
+      13.9-second window: the time to the reply of its helper exec, and the
+      time to the reply of its last chunk download. Record the time of its
+      staging cleanup apart from them.
+    - Do not compare the whole read time that the test prints with the
+      13.9 seconds. That time includes the staging cleanup. The cleanup runs
+      after the last chunk download, and it can run past the cutoff for up to
+      the 5-second `CLEANUP_TIMEOUT`, until the completion deadline.
+    - Take the times from the stderr lines of the live command, with a
+      timestamp on each line. For example, add `2>&1 | ts '%.s'` to the
+      general live command in the Development section of
+      `crates/sandbox-instabox/README.md`. `ts` comes from moreutils, and an
+      equivalent tool also works. Each timestamp marks when the line reaches
+      the tool, just after its request returns.
+    - `LiveTransport` (`crates/sandbox-instabox/tests/live_instabox/transport.rs`)
+      prints one line when each control request, exec, and chunk download
+      returns, with no duration. The read prints these lines in order:
+      `GET /v1/machines/{id}: HTTP 200` for its machine read, `exec: ok` for
+      its bootstrap exec, `exec: ok` for its helper exec, `chunk download: ok`
+      for each chunk, and `exec: ok` for its cleanup. Then `report_budget`
+      prints `InstaBox read terminal without waiting: <seconds>s, adapter
+      budget 20s`. The start of the read is the timestamp of that line less
+      the printed time.
   - E2B already gives a bounded helper two deadlines in its transport.
     `run_helper_before` (`crates/sandbox-e2b/src/process/helper_run.rs:82-107`)
     derives the execution deadline from the completion deadline less the
@@ -143,9 +206,11 @@
 - **Problem:** The InstaBox exec transport stops waiting for a helper's reply
   at the execution cutoff, and the provider `timeoutSeconds` comes from the
   same value. So a helper that finishes near the cutoff loses its reply, and
-  the call returns `BackendUnavailable` although up to 3 seconds of its
-  completion budget remain. The terminal contract keeps that gap for the
-  completed result.
+  the call returns `BackendUnavailable` although up to 6 seconds of its
+  completion budget remain. The test
+  `terminal_output_accepts_a_reply_after_the_wait_only_before_the_cutoff`
+  shows it, and the terminal contract keeps that gap for the completed
+  result.
 - **Impact if no action:** An output read whose helper finishes late in its
   window, for example on a slow machine, fails with `BackendUnavailable`
   although the output is ready. A read that the caller sends again meets the
@@ -171,7 +236,7 @@
       (`crates/sandbox-instabox/src/transport/runtime.rs:79-88`) with two
       fields: an execution limit and a reply limit. Compute the
       `timeoutSeconds` of `ExecBody` (`:90-98`) from the execution limit
-      only. Keep the provider limit inside the 3-second termination reserve:
+      only. Keep the provider limit inside the 6-second termination reserve:
       today the rounding up can add up to 1 second.
     - Move these checks from the execution limit to the reply limit: the
       HTTPS request limit (`runtime_request` and `runtime_response` in
@@ -187,19 +252,21 @@
     - `Attempt::attach` is the one other helper that runs until its cutoff.
       When 540 seconds or less of its budget remain, its attach window
       equals its request timeout
-      (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:134-139`). It
+      (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:136-148`). It
       is an SSE stream that reconnects, and that last window ends at the
       stream deadline, where the process reader stops anyway. So the effect
       is small, and attach can keep equal limits.
     - End the reply limit before the completion deadline, less the time that
       the chunk downloads and the cleanup of the attempt need. That cleanup
-      takes at most the 2-second `CLEANUP_TIMEOUT`. A reply limit that leaves
+      takes at most the 5-second `CLEANUP_TIMEOUT`. A reply limit that leaves
       less time can cut the cleanup, and the guard then falls back to the
       abandon helper.
     - Test, on a paused clock, a reply that arrives inside the return
-      window, as
-      `terminal_output_accepts_a_reply_one_and_a_half_seconds_after_the_wait`
-      does for a reply before the cutoff.
+      window. Today the test
+      `terminal_output_accepts_a_reply_after_the_wait_only_before_the_cutoff`
+      expects `BackendUnavailable` for a reply 13,900 milliseconds after the
+      wait end. Under B, that reply succeeds, and a reply after the reply
+      limit fails.
     - E2B is the precedent. Its transport already keeps two deadlines for
       each bounded helper (`run_helper_before`), and B adds the reply limit
       to that shape.
@@ -220,8 +287,9 @@
     - E suits a reader who wants no request limit to grow: each HTTPS
       request keeps its limit of today.
     - Cost: a read without new output then returns before the end of the
-      requested wait. The allowance needs the live exec latency, which
-      nobody has measured.
+      requested wait. The allowance must cover the start and the reply of
+      one exec. The live run of 4 December 2026 measured 1.84 to 5.44
+      seconds for each exec, so a read can end several seconds early.
   - **F.** Run the waiting helper on the SSE exec route with status lines,
     so that the adapter's clock ends the wait. Effort: Large.
     - Cost: a new status line protocol in the shared `terminal-identity`
@@ -237,14 +305,22 @@
   - A longer HTTPS timeout alone. `timeoutSeconds` comes from the same
     value, so the provider would let the helper run past the execution
     cutoff, into the termination reserve that the contract requires.
-  - A larger `READ_ALLOWANCE` or a larger reserve. It fails the goal,
-    because it lengthens the read budget, the wait plus 5 seconds, which
-    InstaBox shares with Boat. The user's instruction of 4 December 2026 for
-    the InstaBox terminal branch `calummoore/instabox-terminals-4o56` was
-    not to raise an existing timeout.
+  - A still larger `READ_ALLOWANCE` or reserve. It fails the goal, because
+    it lengthens the read budget again, and a reply after the cutoff is
+    still lost.
+    - The design call of 5 December 2026 already raised both InstaBox values
+      to fit the measured exec latency, as **Background** says. Boat keeps
+      the wait plus 5 seconds.
+    - An earlier limit, the user's instruction of 4 December 2026 not to
+      raise an existing timeout, applied to the InstaBox terminal branch
+      `calummoore/instabox-terminals-4o56`. The InstaBox adapter plan then
+      said that the live run of the InstaBox tests checks the budgets.
+      Options B and E raise no existing timeout, so that instruction does
+      not decide between them.
   - A smaller termination reserve. The contract reserves the full
-    termination window before the completion deadline, and InstaBox, Boat,
-    and E2B use 3 seconds.
+    termination window before the completion deadline. The InstaBox reserve
+    of 6 seconds holds one cleanup exec under its 5-second `CLEANUP_TIMEOUT`,
+    reply included, and a 1-second margin. Boat and E2B use 3 seconds.
   - An outer poll of short execs. Each poll sends several requests to the
     shared exec pool, which the Terminals section of
     `docs/instabox-terminals-images-and-screens.md` rejects.
@@ -269,22 +345,23 @@
   - `plans/follow-ups/instabox-attempt-cleanup-owner-and-reclaim.md`: a
     weaker link, the same completion deadline. `AbandonAttempt::clean` of
     each terminal call runs `clean` until the earlier of the completion
-    deadline and the 2-second `CLEANUP_TIMEOUT`, so the reply limit of B
+    deadline and the 5-second `CLEANUP_TIMEOUT`, so the reply limit of B
     must leave the time that this cleanup needs. Neither item waits for the
     other.
   - `plans/follow-ups/reconcile-limits-too-short.md`: the same transport
     rule. `bounded_cleanup` in
     `crates/sandbox-instabox/src/trusted_runtime/attempt.rs` uses
     `CLEANUP_TIMEOUT` as the provider timeout and as the local timeout, so a
-    cleanup reply near that limit is lost too. That item lengthens the
-    limit. If B lands first, cleanup requests can use its separate limits.
+    cleanup reply near that limit is lost too. That item gives
+    reconciliation its own longer limit and keeps `CLEANUP_TIMEOUT` for
+    `clean`. If B lands first, cleanup requests can use its separate limits.
     Neither item waits for the other.
   - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
-    a weaker link, the same read window on Boat. The Boat read cleans the
-    identity attempt before its transcript export, and both share the cutoff
-    at the wait end plus 1.9 seconds. Boat also stops the wait for a helper
-    reply at the execution cutoff (`terminals.rs:84`). Neither item waits for
-    the other.
+    a weaker link, the same kind of read window on Boat, which keeps its
+    cutoff at the wait end plus 1.9 seconds. The Boat read cleans the
+    identity attempt before its transcript export, and both share that
+    cutoff. Boat also stops the wait for a helper reply at the execution
+    cutoff (`terminals.rs:84`). Neither item waits for the other.
   - `plans/follow-ups/instabox-read-only-calls-count-as-activity.md`: a
     weaker link, the same exec body, `ExecBody` in
     `crates/sandbox-instabox/src/transport/runtime.rs:90-98`. Its option B
@@ -310,9 +387,9 @@
     InstaBox attempt functions. Its option B sends a budget with the
     InstaBox `release`, which runs through `Attempt::prepare_helper` and
     `Attempt::run_prepared`
-    (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:211-235`) that
-    option B here changes. Its option D must stay inside the 2-second
-    `CLEANUP_TIMEOUT` (`attempt.rs:36`). Whichever item lands second keeps
+    (`crates/sandbox-instabox/src/trusted_runtime/attempt.rs:213-237`) that
+    option B here changes. Its option D must stay inside the 5-second
+    `CLEANUP_TIMEOUT` (`attempt.rs:37`). Whichever item lands second keeps
     the change of the other. Neither item waits for the other.
   - `plans/follow-ups/instabox-process-budget-start-untested.md`: the same
     request field. B here replaces the single `timeout` of `RuntimeRequest`
@@ -321,13 +398,29 @@
     `timeoutSeconds` that comes from it. The item that lands second changes
     its test or its fields to match. Neither item waits for the other.
   - `plans/follow-ups/instabox-process-result-waits-for-cleanup.md`: the same
-    function, `bounded_cleanup`, with its `CLEANUP_TIMEOUT` (`attempt.rs:36`
-    and `:244-250`), which both **Location** lines cite, and the same class:
+    function, `bounded_cleanup`, with its `CLEANUP_TIMEOUT` (`attempt.rs:37`
+    and `:246-252`), which both **Location** lines cite, and the same class:
     a deadline that a reply wait crosses. There the result of a process call
     waits for its cleanup requests, so a resize with `deadline_at` can return
     after that deadline. Its option D sends the result before the cleanup.
     B here keeps the cleanup of a terminal read inside its completion
     deadline. The fixes are separate. Neither item waits for the other.
+  - `plans/follow-ups/instabox-live-harness-lacks-request-times.md`: the
+    source of the times of the next regrade. Its option A prints the time of
+    each request on its live output line, so a reader no longer needs a
+    timestamp tool to time the helper reply, the chunk downloads, and the
+    cleanup. Neither item waits for the other.
+  - `plans/follow-ups/instabox-large-terminal-read-misses-cutoff.md`: the
+    same read window. A large range needs up to 64 chunk downloads before the
+    execution cutoff. B here moves the chunk downloads to the later reply
+    limit, which gives them more time, but still a fixed time. Its options
+    size the window by the range or return a shorter range. Neither item
+    waits for the other.
+  - `plans/follow-ups/instabox-terminal-wake-allowance.md`: a weaker link,
+    the same window. A read without a wait on a suspended machine wakes the
+    machine inside its bootstrap exec, so the wake also uses the
+    13.9 seconds before the execution cutoff. Neither item waits for the
+    other.
 - **Recommendation:** B. It keeps the read budget and the provider's
   execution limit, and it lets the adapter take a finished helper's reply
   inside the return window.

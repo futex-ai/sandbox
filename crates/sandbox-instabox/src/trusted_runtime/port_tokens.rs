@@ -22,7 +22,8 @@ use super::layout;
 
 const SOURCE: &str = include_str!("helpers/port_tokens.py");
 const REPLY_LIMIT: usize = 64 * 1024;
-const CLEANUP_TIMEOUT: Duration = Duration::from_secs(2);
+// A release is one root Python exec. Allow 3 s for the exec + 2 s margin.
+const CLEANUP_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Result of matching a listed publication against the saved record.
 #[derive(Deserialize)]

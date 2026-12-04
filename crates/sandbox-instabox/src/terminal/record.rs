@@ -12,7 +12,9 @@ use tokio::time::Instant;
 
 use super::attempt::TerminalAccess;
 
-pub(super) const IDENTITY_READ_LIMIT: Duration = Duration::from_secs(10);
+/// Cap inspection, input verification, and post-launch polls at 20 s.
+/// Allow 6 s for the bootstrap exec + 3 s for identity + 6 s cleanup reserve + 5 s margin.
+pub(super) const IDENTITY_READ_LIMIT: Duration = Duration::from_secs(20);
 
 pub(super) enum Query<'a> {
     Creation(TerminalId, OperationId),
@@ -24,6 +26,7 @@ pub(super) async fn resolve(
     identity: &TerminalIdentity,
     completion: Instant,
 ) -> Result<TerminalRecord> {
+    let completion = completion.min(Instant::now() + IDENTITY_READ_LIMIT);
     read(access, Query::Known(identity), completion)
         .await?
         .ok_or(Error::NotFound {
@@ -31,6 +34,7 @@ pub(super) async fn resolve(
         })
 }
 
+/// Reads a record within the supplied completion deadline.
 pub(super) async fn read(
     access: &TerminalAccess<'_>,
     query: Query<'_>,
@@ -46,7 +50,6 @@ pub(super) async fn read(
         expected: expected.cloned(),
         tag_prefix: access.prefix.to_owned(),
     };
-    let completion = completion.min(Instant::now() + IDENTITY_READ_LIMIT);
     let output = access
         .helper("terminal-identity", manifest, completion)
         .await?;

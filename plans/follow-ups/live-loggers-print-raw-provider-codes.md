@@ -156,6 +156,13 @@
     failed resume in a new place, such as the operation log entry of
     `crates/sandbox-instabox/src/control/logs.rs:20-30`. The list and B here
     must cover that place. Neither item waits for the other.
+  - `plans/follow-ups/instabox-live-harness-lacks-request-times.md`: a weaker
+    link, the same file,
+    `crates/sandbox-instabox/tests/live_instabox/transport.rs`. Its option A
+    adds the time of each request to the lines that the InstaBox live logger
+    prints, and options B and C here change the code label of the same
+    lines. Option A here changes only the Boat logger. The changes do not
+    conflict. Neither item waits for the other.
 - **Recommendation:** B. It closes the Boat leak and removes the InstaBox
   copy with one rule for the two adapters that print provider codes. If the
   user does not want the public item, A closes the Boat leak without a

@@ -52,6 +52,12 @@ Restored cleanup stops the terminal supervisors and removes all terminal
 storage. It also stops `sandbox-drive-*` helpers, unmounts `/drives/me`, and
 removes `/tmp/sandbox-drive`, as on E2B and Boat.
 
+Create, recovery, input, and close each have a 45-second budget. An inspection
+has 20 seconds, an output read has the wait plus 20 seconds, and restored
+cleanup has 300 seconds. The adapter does not use shorter budgets, because
+each trusted helper call needs several InstaBox execs, and each exec takes
+about 2 seconds or more.
+
 ## Image Preparation
 
 Preparation requires a platform owner and validates every staged file and

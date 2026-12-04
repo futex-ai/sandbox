@@ -211,6 +211,10 @@
     `plans/follow-ups/control-http-debug-prints-token-bytes.md`, and
     `plans/follow-ups/control-client-extends-one-shot-deadline.md`: this
     item refreshes their fields. Their own work does not wait for it.
+  - `plans/follow-ups/follow-ups-miss-changed-value-search.md`: the same
+    class for copied values instead of moved docs. Both items change the
+    same section of the `plans` skill in `futex-ai/skills`, so one pull
+    request there can apply both. Neither item waits for the other.
 - **Recommendation:** A. It corrects the six items in this repository with
   a mechanical edit. B best protects new items, but the owner of
   `futex-ai/skills` decides it.

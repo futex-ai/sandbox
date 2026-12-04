@@ -233,6 +233,11 @@
   - `plans/follow-ups/instabox-joined-resume-loses-retry-timing.md`: it
     adds a wait for a named resume operation to `resume`, whose budget of
     180 seconds this item keeps. The changes do not conflict.
+  - `plans/follow-ups/instabox-terminal-wake-allowance.md`: a weaker link,
+    the same time on a suspended machine. The runtime access gate reads the
+    log under the deadline of its terminal call, before the first exec. The
+    wake allowance of option B there must cover that log read too. Neither
+    item waits for the other.
 - **Recommendation:** B. It bounds every path, keeps the whole-call budget
   in force, and its concurrency limit divides the read time, so several slow
   log reads cannot use up the bound one after the other. C keeps more page

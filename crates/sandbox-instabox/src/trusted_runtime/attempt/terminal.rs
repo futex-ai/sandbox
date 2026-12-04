@@ -10,7 +10,9 @@ use super::{
     RuntimeRequest, StagedFile, StepError, StepResult, checked_layout, command,
 };
 
-const INPUT_RETURN_RESERVE: Duration = Duration::from_secs(1);
+// The input clock starts after exec startup. Allow 3 s of exec overhead + 1 s margin.
+const INPUT_RETURN_RESERVE: Duration = Duration::from_secs(4);
+// The loader caps the helper's input clock at TERMINAL_INPUT_MAX_BUDGET_MS, or 27 s.
 const MAX_INPUT_BUDGET: Duration = Duration::from_secs(27);
 
 /// A detached launch result with positive exec evidence.

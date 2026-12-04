@@ -160,6 +160,11 @@
     option B needs a test of a quiet stream past 35 seconds on virtual time,
     with a keeper that lives as long as the stream. Option C here must provide
     that keeper. Neither item waits for the other.
+  - `plans/follow-ups/manual-clock-boundary-checks-never-fail.md`: the same
+    helper, `ManualClock`. Its option B adds pending-check methods to
+    `ManualClock`, so that a check that a call is still pending can fail. If
+    C here lands first, those methods move to the clock helper that C keeps.
+    Neither item waits for the other.
 - **Recommendation:** C. It removes wall time from every InstaBox TLS test,
   so the class cannot recur. Boat's clock keeper shows the design for
   requests, and C must extend it to open streams.

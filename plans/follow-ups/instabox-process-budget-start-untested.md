@@ -151,6 +151,17 @@
     `timeout` of the attach request, and option B here checks the
     `timeoutSeconds` that comes from it. The item that lands second changes
     its test or its fields to match. Neither item waits for the other.
+  - `plans/follow-ups/manual-clock-boundary-checks-never-fail.md`: a weaker
+    link, the same test fixtures. That item fixes pending checks that read
+    `is_finished()` directly after `tokio::time::advance`, in
+    `crates/sandbox-instabox/src/process/_tests_/timing_tests.rs` and with
+    `ManualClock`. A pending check that A or B here adds should use the
+    pattern or the methods of that item. Neither item waits for the other.
+  - `plans/follow-ups/instabox-terminal-wake-allowance.md`: a weaker link,
+    the same rule. This item tests that the absolute budget of a process
+    call begins before the sandbox connection. That rule keeps process calls
+    out of the wake exec of option C there. Neither item waits for the
+    other.
 - **Recommendation:** A. It checks the rule where the timing logic runs, on a
   paused clock, with one held exec.
 - **Action:** fix after merge, apply A, because the code under test is the

@@ -13,7 +13,10 @@
   2026-12-04, from branch `calummoore/instabox-terminals-4o56`, review round
   1 of that branch, finding 4 and its finding check: the three terminal
   cases, the loader lock of the check's option D in the reclaim rule of
-  option C, and the rename of `BootstrapGuard` to `AbandonAttempt`.
+  option C, and the rename of `BootstrapGuard` to `AbandonAttempt`. Updated
+  2026-12-05, from branch `calummoore/instabox-terminal-budgets-8jhk`,
+  review round 1, finding 3: `CLEANUP_TIMEOUT` is 5 seconds since a design
+  call of that day.
 - **Location:** `crates/sandbox-instabox/src/trusted_runtime/attempt.rs`
   (`Attempt::prepare`, `AbandonAttempt`, and `Attempt::cleanup`),
   `crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs`
@@ -98,7 +101,7 @@
     - A helper call, an input, and an output read run `clean` through
       `AbandonAttempt::clean` after their work. Only a `clean` that succeeds
       disarms the guard. Otherwise the drop of the guard runs the abandon
-      helper once, in a spawned task, with the 2-second `CLEANUP_TIMEOUT`.
+      helper once, in a spawned task, with the 5-second `CLEANUP_TIMEOUT`.
       Nothing tries again after that.
     - A launch bundle holds the helper sources and a manifest with the
       terminal ID, the create-operation ID, the transcript limit, the
@@ -131,10 +134,10 @@
       InstaBox refuses nothing, as the bullet above says. When its
       supervisor never started, nothing removes that bundle. The test
       `terminal_launch_cleans_staging_only_with_proof_that_no_supervisor_started`
-      (`crates/sandbox-instabox/tests/instabox_control/terminal_lifecycle_tests.rs:171-219`)
+      (`crates/sandbox-instabox/tests/instabox_control/terminal_lifecycle_tests.rs:170-218`)
       expects one retained attempt and no launch after five launch replies:
       a timed-out, a signaled, and an OOM-killed reply, an exit 0 with output
-      on stderr (`:180-181`, `:189`), and a `503` reply. Recovery reads the
+      on stderr (`:179-180`, `:188`), and a `503` reply. Recovery reads the
       record with a new attempt, and the launch attempt ID is random, so no
       later call removes that bundle.
     - An output read exports up to `max_bytes`, at most 256 MiB, of the
@@ -144,7 +147,7 @@
       stay.
     - The Terminals section of
       `docs/instabox-terminals-images-and-screens.md:41-46` and the
-      terminal bullet of `crates/sandbox-instabox/README.md:182-188` state
+      terminal bullet of `crates/sandbox-instabox/README.md:179-185` state
       the leftovers of staged input and of exported transcript ranges today.
       Neither page states the leftover bundle of a launch.
   - The trusted loader reads the bundle without the attempt lock
@@ -204,7 +207,11 @@
       (`crates/sandbox-instabox/src/transport/runtime.rs`)
     - an attach window of `attach::MAX_BUDGET`, 540 seconds
       (`crates/sandbox-runtime-assets/src/trusted_runtime/attach.rs:15`)
-  - `Attempt::cleanup` gives each cleanup action 2 seconds, `CLEANUP_TIMEOUT`.
+  - `Attempt::cleanup` gives each cleanup action 5 seconds, `CLEANUP_TIMEOUT`.
+    A design call of 5 December 2026 raised it from 2 seconds. In the live
+    run of 4 December 2026, each cleanup exec took up to 2 seconds, and one
+    was cut at the 2-second limit. The call allows 3 seconds for one exec
+    and a 2-second margin.
   - `attempt.rs` is close to the 300-line limit of
     `cargo xtask rust-file-length-lint`, so a new owner needs a new module.
 - **Problem:** Cleanup on drop is opt-in for each route, because
@@ -422,7 +429,7 @@
   - `plans/follow-ups/instabox-exec-reply-cut-at-execution-cutoff.md`: a
     weaker link, the same completion deadline. `AbandonAttempt::clean` of
     each terminal call runs `clean` until the earlier of the completion
-    deadline of the call and the 2-second `CLEANUP_TIMEOUT`. Option B of
+    deadline of the call and the 5-second `CLEANUP_TIMEOUT`. Option B of
     that item lets a helper reply arrive after the execution cutoff, so its
     reply limit must leave the time that this cleanup needs. Neither item
     waits for the other.
@@ -444,8 +451,8 @@
     Neither item waits for the other.
   - `plans/follow-ups/reconcile-limits-too-short.md`: the same
     function, `Attempt::cleanup`. The drop plan of E runs `reconcile` under
-    the 2-second limit that that item lengthens. Neither item waits for the
-    other.
+    the 5-second InstaBox limit that that item lengthens. Neither item waits
+    for the other.
   - `plans/follow-ups/image-scrub-removes-unacknowledged-write-staging.md`:
     its option D keeps a write's staging until the adapter resolves it or a
     lease expires. Build it on the lease of C. Neither item waits for the
@@ -533,8 +540,11 @@
     the cleanup and runs the cleanup in the spawned reader task. Option E
     here folds `LaunchLease` and `AbandonAttempt` into one owner that runs
     the cleanup in its own task. If E lands first, D runs the cleanup
-    through that owner. Whichever item lands second keeps the change of the
-    other. Neither item waits for the other.
+    through that owner. Option D there also lets the armed `AbandonAttempt`
+    guard of `Attempt::prepare` spawn the abandon of a failed bootstrap,
+    instead of awaiting it, which changes the same guard as E here.
+    Whichever item lands second keeps the change of the other. Neither item
+    waits for the other.
 - **Recommendation:** G. E closes drops and refused steps for every route
   while the adapter runs. C covers what E cannot: an adapter loss, refused
   cleanup calls, a workload that starts after the grace, and a terminal

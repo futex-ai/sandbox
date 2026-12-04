@@ -15,6 +15,8 @@ use super::{
     record::{self, IDENTITY_READ_LIMIT, Query},
 };
 
+// Poll again after 100 ms. The post-launch window has 20 s - 6 s reserve before
+// the cutoff, which fits about one 12 s record read at provider exec latency.
 const RECORD_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// Starts one supervisor and returns only a verified record.
@@ -27,7 +29,6 @@ pub(crate) async fn create(
     let completion = Instant::now() + COMMAND_BUDGET;
     let access =
         TerminalAccess::open(backend, &request.sandbox_provider_ref, prefix, completion).await?;
-    access.initialize(completion).await?;
     let id = request.terminal_id;
     let operation = request.operation_id;
     if let Some(record) = record::read(&access, Query::Creation(id, operation), completion).await? {
@@ -73,7 +74,6 @@ pub(crate) async fn recover(
     let completion = Instant::now() + COMMAND_BUDGET;
     let access =
         TerminalAccess::open(backend, &request.sandbox_provider_ref, prefix, completion).await?;
-    access.initialize(completion).await?;
     record::read(
         &access,
         Query::Creation(request.terminal_id, request.operation_id),

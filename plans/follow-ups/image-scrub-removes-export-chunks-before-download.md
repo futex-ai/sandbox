@@ -231,6 +231,12 @@
     The shared runner of option C there runs that step under one 300-second
     deadline, and the wait of option D here spends that budget. Neither item
     waits for the other.
+  - `plans/follow-ups/instabox-large-terminal-read-misses-cutoff.md`: a
+    weaker link, a shared approach. A large InstaBox terminal read downloads
+    up to 64 chunks one after the other before its cutoff. F here, applied
+    to that read, would remove those chunk downloads. The race here does not
+    reach that read, because it publishes no `finished` marker. Neither item
+    waits for the other.
 - **Recommendation:** F. It removes the race and the exported copy on disk.
   If the transport proof of F fails, apply B. If the user wants the overlap
   rule written first, add I, which needs the user.

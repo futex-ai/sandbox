@@ -182,8 +182,8 @@ InstaBox reason for each.
   the input stays in private controller staging. Today only machine deletion
   removes it, and a saved snapshot of that machine can contain it. The same
   is true for a transcript range that the adapter exported and could not
-  clean up. Create, recovery, input, and close each have a 30-second budget.
-  An inspection has 10 seconds. An output read has the wait plus 5 seconds.
+  clean up. Create, recovery, input, and close each have a 45-second budget.
+  An inspection has 20 seconds. An output read has the wait plus 20 seconds.
   Restored cleanup has 300 seconds. The transcript path, `provider_log_path`,
   is `/data/.sandbox-instabox/terminals/<terminal ID>.log`. After a resume
   that boots fresh, an old terminal reports `Exited` and keeps its
@@ -260,7 +260,7 @@ InstaBox reason for each.
   for it within its budget, also when the record names the listed publication.
   Then it reads the stored record. A call that cannot get the record within its
   budget fails with retryable `BackendUnavailable`. When a call fails while it
-  can hold the lease, it tries to release the lease within a separate 2-second
+  can hold the lease, it tries to release the lease within a separate 5-second
   bound. A cancelled call leaves its lease to expire.
   [Port Ingress](../../docs/instabox-runtime.md#port-ingress) gives the rules.
 - `ensure_screen_stack` and `resize_screen_stack` read the machine first. Then
@@ -274,7 +274,7 @@ InstaBox reason for each.
   seconds. The supervisor starts the helper's time just before it starts the
   helper, so access, preparation, and launch can use part of the 3 seconds that
   the total keeps for the stop of the helper. The cleanup after the run is not
-  part of the total: each cleanup request has its own 2-second limit, so the
+  part of the total: each cleanup request has its own 5-second limit, so the
   result of a resize can arrive after its total. A deadline that leaves no time
   for the helper returns `BackendUnavailable` before any provider request. A
   resize that fails before the supervisor can start the helper, or whose start
@@ -533,7 +533,7 @@ The general command covers these behaviours:
 - The shared terminal probe, a transcript that stays readable after two close
   calls, and a new terminal after a suspend and a resume.
 - A terminal read with no wait that returns the shell output within its
-  adapter budget of 5 seconds. The test prints the time of the create,
+  adapter budget of 20 seconds. The test prints the time of the create,
   inspect, input, read, and close calls beside the adapter budget of each
   call.
 - The shared port-ingress probe, and one real HTTPS request with the

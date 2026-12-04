@@ -16,6 +16,8 @@ use super::{
     record::{self, IDENTITY_READ_LIMIT},
 };
 
+// 300 s - 6 s termination reserve - 6 s bootstrap exec - 3 s restore exec overhead
+// = 285 s for restore work. Staging cleanup runs in the termination reserve.
 const RESTORE_BUDGET: Duration = Duration::from_secs(300);
 
 /// Returns the provider identity and current state of a known terminal.

@@ -20,17 +20,17 @@ use super::support::{
 };
 
 #[tokio::test]
-async fn terminal_create_refuses_unsafe_storage_before_identity_or_launch() {
+async fn terminal_create_refuses_unsafe_storage_during_identity_read() {
     let fixture = TerminalFixture::start().await;
     fixture
         .api
-        .runtime(|runtime| runtime.terminals.init_reply = Some(finished(46)));
+        .runtime(|runtime| runtime.terminals.identity_reply = Some(finished(46)));
     assert!(matches!(
         fixture.backend.create_terminal(create_request()).await,
         Err(Error::Internal(_))
     ));
     fixture.api.runtime(|runtime| {
-        assert_eq!(runtime.actions, ["bootstrap", "terminal-init", "clean"]);
+        assert_eq!(runtime.actions, ["bootstrap", "terminal-identity", "clean"]);
         assert_eq!(runtime.terminals.launches, 0);
         assert_eq!(runtime.active_attempts(), 0);
     });
@@ -79,7 +79,6 @@ async fn terminal_create_waits_for_the_record_and_reuses_it() {
                 .filter(|action| action.starts_with("terminal-"))
                 .collect::<Vec<_>>(),
             [
-                "terminal-init",
                 "terminal-identity",
                 "terminal-supervise",
                 "terminal-identity",
@@ -120,7 +119,7 @@ async fn terminal_recovery_uses_only_the_matching_record_after_unknown_start() {
     fixture.api.runtime(|runtime| {
         assert_eq!(
             runtime.actions.join(" "),
-            "bootstrap terminal-init clean bootstrap terminal-identity clean"
+            "bootstrap terminal-identity clean"
         );
         assert_eq!(runtime.terminals.launches, 0);
         runtime.terminals.launch_reply = Some(Reply::json(
