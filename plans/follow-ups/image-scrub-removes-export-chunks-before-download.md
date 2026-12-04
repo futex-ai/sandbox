@@ -6,8 +6,8 @@
 - **Added:** 2026-12-01, from the branch
   `calummoore/instabox-shared-helpers-and-fixes-n11o`, review round 2
   finding 9.
-- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:125-127`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:145-148`,
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:129-131`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:149-152`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`,
   `crates/sandbox-boat/src/trusted_runtime/staged.rs:19-40`.
 - **Reason:** The race needs an image scrub during a read of the same
@@ -17,7 +17,13 @@
 - **Terms:**
   - **Export:** the trusted `read` action. It writes the requested bytes as
     `chunk-N` files into the controller staging of the attempt, and it prints
-    a header with the sizes and the digest (`export_file`, `files.py:23-48`).
+    a header with the sizes and the digest (`export_file` and its
+    `export_descriptor`, `files.py:23-52`). The read form of the shared
+    `terminal-identity` action
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:180-204`)
+    exports a transcript range in the same way, but it publishes no
+    `finished` marker. Only InstaBox sends the read argument of that action
+    today.
   - **`finished` marker:** a root-owned file in the root state of an
     attempt. It tells the image staging step that the attempt is complete.
   - **Image staging step:** the step of the image scrub that removes
@@ -25,7 +31,7 @@
 - **Background:**
   - The `read` action is marked whenever it ends, also on an error. The
     completion step of `dispatch()` publishes the `finished` marker when the
-    action returns (`files.py:125-127`, `:145-148`).
+    action returns (`files.py:129-131`, `:149-152`).
   - Boat downloads the chunks only after the action has returned.
     `read_verified_chunks` decodes the header (`staged.rs:25`) and then
     downloads each chunk (`:27-38`).
@@ -119,9 +125,11 @@
     Its option D keeps today's rule for reads, and it relies on F here to
     remove the chunks of reads. Neither item waits for the other.
   - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
-    the same export. Its option C adds one combined helper that exports the
-    transcript. That helper must follow the fix of this item. Neither item
-    waits for the other.
+    the same export. The Boat transcript read runs the `read` action today,
+    so it has this race. Option C of that item moves it to the read form of
+    `terminal-identity`, which publishes no `finished` marker, so the scrub
+    never removes its chunks. If option F here lands first, the read form
+    streams its bytes in the same way. Neither item waits for the other.
   - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same staging
     code. Its option D gives every attempt a lease. Option C here needs a
     lease for each read, so build both on one lease. Neither item waits for

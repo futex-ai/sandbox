@@ -106,4 +106,13 @@ impl RuntimeState {
     pub(crate) fn active_attempts(&self) -> usize {
         self.attempts.len()
     }
+
+    /// Counts bytes staged for chunk transfer across all active attempts.
+    pub(crate) fn staged_chunk_bytes(&self) -> usize {
+        self.attempts
+            .values()
+            .flat_map(|attempt| attempt.chunks.values())
+            .map(Vec::len)
+            .sum()
+    }
 }

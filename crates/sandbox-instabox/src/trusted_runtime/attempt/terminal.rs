@@ -13,7 +13,6 @@ use super::{
 
 const INPUT_RETURN_RESERVE: Duration = Duration::from_secs(1);
 const MAX_INPUT_BUDGET: Duration = Duration::from_secs(27);
-const IDENTITY_REPLY_RESERVE: Duration = Duration::from_millis(100);
 
 /// A detached launch result with positive exec evidence.
 pub(crate) enum LaunchResult {
@@ -79,19 +78,18 @@ impl Attempt {
         Err(StepError::Failed(Error::InvalidResponse))
     }
 
-    /// Prepares an identity helper with the remaining portion of an output wait.
-    pub(crate) fn prepare_terminal_identity(
+    /// Prepares a transcript read with the remaining portion of an output wait.
+    pub(crate) fn prepare_terminal_read(
         &self,
         offset: u64,
-        poll_until: Instant,
+        max_bytes: usize,
+        wait_end: Instant,
     ) -> StepResult<RuntimeRequest> {
-        let now = Instant::now();
-        let remaining = self.budget.remaining()?.min(HELPER_TIMEOUT);
-        let wait = poll_until
-            .saturating_duration_since(now)
-            .min(remaining.saturating_sub(IDENTITY_REPLY_RESERVE));
+        let wait_ms = wait_end
+            .saturating_duration_since(Instant::now())
+            .as_millis();
         let offset = offset.min(FILE_TRANSFER_MAX_BYTES as u64);
-        let argument = (wait.as_millis() > 0).then(|| format!("{offset}:{}", wait.as_millis()));
+        let argument = format!("{offset}:{max_bytes}:{wait_ms}");
         self.prepare_helper(
             |layout| {
                 command::loader(
@@ -99,7 +97,7 @@ impl Attempt {
                     &self.id,
                     &self.digest,
                     "terminal-identity",
-                    argument.as_deref(),
+                    Some(&argument),
                 )
             },
             None,

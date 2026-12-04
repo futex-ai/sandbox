@@ -88,10 +88,18 @@
 - **Previous examples:** The image scrub already tests its unconfirmed exit
   with `scrub_survivor`. Commit `1e20825` of 2026-11-28 added the
   `pgrep_failure` case for the drive removal order.
-- **Related:** `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the
-  same code. That item replaces `pkill` and `pgrep` in restored cleanup with
-  the shared pidfd stop. If it lands first, use C. Otherwise apply A now and
-  move the case to the shared stop with that item.
+- **Related:**
+  - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same code.
+    That item replaces `pkill` and `pgrep` in restored cleanup with the
+    shared pidfd stop. If it lands first, use C. Otherwise apply A now and
+    move the case to the shared stop with that item.
+  - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: a weaker
+    link, the same test file. The new case of option A here runs through
+    `run_restore_fixture` in
+    `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_restore_tests.rs`.
+    Option C of that item replaces the copied supervisor launch form of that
+    function (`terminal_restore_tests.rs:38-39`). The changes do not
+    conflict.
 - **Recommendation:** A. It proves the exit confirmation with one Small case
   that reuses the existing wrapper pattern.
 - **Action:** fix after merge, apply A, because the drive helper stop is

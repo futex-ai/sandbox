@@ -10,11 +10,11 @@
   outside the scope of that review round.
 - **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal.py:198-202`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal.py:168`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:133-139`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:142-148`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:10`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:175-194`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:207-226`,
   `crates/sandbox-boat/src/trusted_runtime/attempt.rs:131-141`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:32-45`.
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:34-60`.
 - **Reason:** The review round that found it did not change this wait, and
   the false error needs a slow disk during a close.
 
@@ -27,9 +27,9 @@
   - **Transcript:** the root-owned file `<terminal ID>.log` under
     `/var/lib/sandbox-boat/terminals` that keeps the terminal output.
   - **Close helper:** the trusted action `terminal-close`
-    (`terminal_control.py:187-194`), which the adapter runs for a close.
+    (`terminal_control.py:219-226`), which the adapter runs for a close.
   - **Storage lock:** the `flock` on the parent directory of the terminal
-    storage (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:42-80`).
+    storage (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:46-89`).
     A helper waits at most 2 seconds for it.
 - **Background:**
   - The adapter close (`crates/sandbox-boat/src/backend/terminal_operations.rs:62-93`)
@@ -37,13 +37,13 @@
     (`crates/sandbox-boat/src/backend/terminals.rs:31`,
     `terminal_operations.rs:68`).
   - The close helper selects the terminal under the shared storage lock
-    (`terminal_control.py:187-194`). For a live supervisor, it calls
+    (`terminal_control.py:219-226`). For a live supervisor, it calls
     `terminal_stop_supervisors`, still under the lock.
   - `terminal_stop_supervisors` sends TERM and waits at most
     `TERMINAL_CLOSE_TIMEOUT`, 2.75 seconds, for the supervisor to exit
-    (`terminal_control.py:10`, `:175-184`). No doc states this value.
-  - On a timeout, it raises a plain `TimeoutError` (`terminal_control.py:184`),
-    and `terminal_dispatch` turns that into exit 49 (`:207-208`). The adapter
+    (`terminal_control.py:10`, `:207-216`). No doc states this value.
+  - On a timeout, it raises a plain `TimeoutError` (`terminal_control.py:216`),
+    and `terminal_dispatch` turns that into exit 49 (`:239-240`). The adapter
     then returns the internal error "Boat terminal close could not confirm
     the selector" (`terminal_operations.rs:90-92`).
   - After TERM, the supervisor asks the recorder to stop
@@ -59,7 +59,7 @@
   - `SystemExit` unwinds the `lifetime` stack of `terminal_supervise`, which
     holds the control-socket listener (`terminal.py:168`). The listener exit
     removes the socket and syncs the directory once more
-    (`terminal_storage.py:133-139`). That sync runs also when capture fails.
+    (`terminal_storage.py:142-148`). That sync runs also when capture fails.
   - The transcript gets only one sync, at the end (`terminal.py:93`). So the
     final sync must write every transcript page that the kernel has not
     written back yet.
@@ -72,14 +72,14 @@
     the transcript before it returns. A drain at close was rejected, because
     it adds an ingestion path beside the cursor-based read API.
   - A retried close succeeds once the supervisor has exited, because the
-    helper then finds no live supervisor to stop (`terminal_control.py:190-194`).
+    helper then finds no live supervisor to stop (`terminal_control.py:222-226`).
     While the supervisor still syncs, a retry waits again for 2.75 seconds.
   - Restored cleanup calls the same `terminal_stop_supervisors`, under the
     exclusive storage lock
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:79`,
     `:99`). So it also waits for live supervisors, at most 2.75 seconds in
     total, because `terminal_stop_supervisors` sets one deadline for all
-    pidfds (`terminal_control.py:176`, `:182-184`).
+    pidfds (`terminal_control.py:208`, `:214-216`).
   - The conformance cleanup counts every close error except `NotFound` as a
     failure (`crates/sandbox-interface/src/conformance_resources/ledger.rs:130-141`).
   - No test relies on the close wait to time out. The real-UID close tests
@@ -104,15 +104,16 @@
       attempt, less a 1-second return reserve. It gives them to
       `command::loader`, which appends them to the helper command
       (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:131-141`, `:26`,
-      `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:68-70`).
+      `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:69-71`).
     - The loader turns that number into a local `time.monotonic()` cutoff,
       and it refuses a number above 27,000 milliseconds
       (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:11`,
-      `:39-45`).
+      `:54-60`).
     - Today Boat uses both places only for `terminal-input`. The loader
       refuses an extra argument for every other action, except
-      `terminal-supervise` and the forms that `action_arguments` accepts for
-      `assemble`, `supervise`, and `attach` (`loader.py:32-38`, `:48-61`). A
+      `terminal-supervise`, the optional read argument of `terminal-identity`
+      that InstaBox uses, and the forms that `action_arguments` accepts for
+      `assemble`, `supervise`, and `attach` (`loader.py:34-50`, `:63-76`). A
       extends both places to `terminal-close`.
     - The manifest cannot carry the deadline. The adapter stages the manifest
       before dispatch, and an adapter `Instant` has no meaning inside the
@@ -189,8 +190,8 @@
     listener exit stays. Neither item waits for the other.
   - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
     the same close path and the same exception. The storage-lock wait and the
-    supervisor wait both raise a plain `TimeoutError` (`terminal_storage.py:51`,
-    `terminal_control.py:184`).
+    supervisor wait both raise a plain `TimeoutError` (`terminal_storage.py:55`,
+    `terminal_control.py:216`).
     - That item gives the lock timeout its own exit code, which close maps to
       `BackendUnavailable`. Its new code must catch only the lock timeout.
       Otherwise this supervisor-wait timeout becomes `BackendUnavailable` too.
@@ -217,8 +218,8 @@
     separate, and neither item waits for the other.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     command path. Its option B and option A here each add a budget argument
-    to an action through `command::loader` (`command.rs:68-70`) and
-    `terminal_arguments` (`loader.py:32-45`). Whichever item lands second
+    to an action through `command::loader` (`command.rs:69-71`) and
+    `terminal_arguments` (`loader.py:34-60`). Whichever item lands second
     must extend the same check. Neither item waits for the other.
   - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: a weaker
     link. Option A here adds a budget argument to the `terminal-close`

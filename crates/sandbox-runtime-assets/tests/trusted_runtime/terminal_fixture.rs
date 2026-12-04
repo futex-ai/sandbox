@@ -152,6 +152,20 @@ impl TerminalFixture {
         profile: &str,
         loader: &str,
     ) -> TerminalProcess {
+        let profile_path = self.prepare_profile(attempt, profile);
+        let child = namespace_python(LOGIN, false)
+            .arg(profile_path)
+            .arg(loader)
+            .args(attempt.loader_args(SUPERVISE))
+            .arg(format!("{PREFIX}{}", self.terminal_id))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        TerminalProcess(Some(child))
+    }
+
+    pub(super) fn prepare_profile(&self, attempt: &Attempt<'_>, profile: &str) -> PathBuf {
         let profile_path = self
             .fixture
             .temporary
@@ -165,16 +179,7 @@ impl TerminalFixture {
         .output()
         .unwrap();
         assert_result(&prepared, 0, b"");
-        let child = namespace_python(LOGIN, false)
-            .arg(profile_path)
-            .arg(loader)
-            .args(attempt.loader_args(SUPERVISE))
-            .arg(format!("{PREFIX}{}", self.terminal_id))
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        TerminalProcess(Some(child))
+        profile_path
     }
 }
 

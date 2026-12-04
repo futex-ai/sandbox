@@ -166,12 +166,23 @@ InstaBox reason for each.
   Such input never waits on disk before delivery. Input above 786,432 bytes
   travels in one verified `PUT /v1/machines/{id}/files` upload into private
   controller staging. Input succeeds only after the exact acknowledgment of
-  the input helper. An uncertain result returns `Error::DeliveryUnknown`. An
-  output read with a wait waits for new output inside one exec. That exec
-  holds one slot of the InstaBox pool of exec and file requests for up to the
-  wait, at most 30 seconds. Then one verified export reads the transcript
-  range. Create, recovery, input, and close each have a 30-second budget. An
-  inspection has 10 seconds. An output read has the wait plus 5 seconds.
+  the input helper. An uncertain result returns `Error::DeliveryUnknown`. In
+  one exec, an output read checks the identity record, opens the transcript
+  under the same storage lock, and exports the requested range into private
+  staging. So the state, the size, and the bytes of one read come from one
+  check of the terminal. A read with a wait waits for new output inside that
+  exec. That exec holds one slot of the InstaBox pool of exec and file
+  requests for up to the wait, at most 30 seconds. The adapter then downloads
+  the chunks and checks their sizes and digest. A read whose transcript is
+  gone returns `Error::NotFound` for the terminal in every terminal state.
+  The input helper removes staged input after delivery and after a failure
+  that it detects. When neither the input helper nor the adapter's cleanup
+  can run, for example because the machine is suspended after the upload,
+  the input stays in private controller staging. Today only machine deletion
+  removes it, and a saved snapshot of that machine can contain it. The same
+  is true for a transcript range that the adapter exported and could not
+  clean up. Create, recovery, input, and close each have a 30-second budget.
+  An inspection has 10 seconds. An output read has the wait plus 5 seconds.
   Restored cleanup has 300 seconds. The transcript path, `provider_log_path`,
   is `/data/.sandbox-instabox/terminals/<terminal ID>.log`. After a resume
   that boots fresh, an old terminal reports `Exited` and keeps its
@@ -350,7 +361,7 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/backend/files.rs` and `src/files/` check file requests and run bounded reads and atomic writes with inline or chunked payloads.
 - `src/backend/terminals.rs` and `src/terminal/` create, recover, inspect, and close terminals, deliver exact input, read transcript ranges, and run restored cleanup.
 - `src/trusted_runtime/` builds the checked layout of each login user, prepares each attempt with one bootstrap exec and, for a large bundle, one staged upload, and owns bounded attempt cleanup.
-- `src/trusted_runtime/attempt/terminal.rs` builds the detached supervisor launch, the waiting identity read, and the inline or staged input delivery of a terminal attempt.
+- `src/trusted_runtime/attempt/terminal.rs` builds the detached supervisor launch, the waiting read of the record and the transcript range, and the inline or staged input delivery of a terminal attempt.
 - `src/trusted_runtime/helpers/boundary.py` refuses a running desktop, disables the desktop, and checks the workload's access to the login profiles and credentials.
 - `src/runtime/` decodes the exec result and keeps only sizes and exit facts in `Debug` output.
 - `src/control/api.rs` defines the typed, injectable control boundary, `InstaboxControlApi`.

@@ -7,7 +7,7 @@
   `calummoore/instabox-shared-helpers-and-fixes-n11o`, review round 2
   finding 8. Commit `62ace00` applied the direct fix, and the final call
   split off this wider fix.
-- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:130-136`,
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:134-140`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`,
   `crates/sandbox-boat/src/files/write.rs:77-118`.
 - **Reason:** The direct fix of commit `62ace00` closed the demonstrated case.
@@ -33,9 +33,9 @@
   - The image staging step removes an attempt that has a valid `finished`
     marker and no write fence (`image_staging.py:72-94`).
   - `dispatch()` writes the marker in one best-effort completion step
-    (`files.py:120-148`). Since commit `62ace00` of 1 December 2026, a write
+    (`files.py:124-152`). Since commit `62ace00` of 1 December 2026, a write
     is marked only when the shared writer exits 0, and a reconciliation only
-    when the reconciler exits 0 or 51 (`files.py:130-136`). A write that
+    when the reconciler exits 0 or 51 (`files.py:134-140`). A write that
     exits with another code keeps its staging without a marker until a
     reconciliation resolves it.
   - The test
@@ -54,8 +54,8 @@
   - If an image scrub on the same source runs between the write and the
     reconciliation, it removes the bundle. The loader then cannot open the
     attempt
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:93`),
-    so it exits 49 before the reconciler runs (`:125-130`). Boat then returns
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:108`),
+    so it exits 49 before the reconciler runs (`:140-145`). Boat then returns
     `FileWriteUnconfirmed` (`write.rs:115-118`).
   - `docs/sandbox-file-safety.md:23-25` says: "If no outcome can be proven,
     the backend returns `FileWriteUnconfirmed`; the caller must not retry on

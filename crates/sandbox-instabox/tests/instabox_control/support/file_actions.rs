@@ -1,6 +1,7 @@
 //! Trusted file helpers simulated from the exact stdin bundle and staged bytes.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+use sandbox_interface::FILE_TRANSFER_MAX_BYTES;
 use sandbox_runtime_assets::trusted_runtime::{
     exit_codes,
     staged::{CHUNK_BYTES, digest},
@@ -55,15 +56,36 @@ fn read(state: &mut RuntimeState, machine: &str, attempt: &str) -> Reply {
     if let Some(code) = state.files.read_exit {
         return finished(code);
     }
-    let process = state.attempts.get_mut(attempt).unwrap();
-    let manifest = &process.manifest;
+    let manifest = &state.attempts[attempt].manifest;
     assert_eq!(manifest["operation"], "read");
     let key = file_key(machine, manifest);
-    let Some(data) = state.files.contents.get(&key) else {
-        return finished(exit_codes::NOT_FOUND);
+    let offset = manifest["offset"].as_u64().unwrap();
+    let maximum = manifest["max_bytes"].as_u64().unwrap() as usize;
+    let header = match export(state, attempt, &key, offset, maximum) {
+        Ok(header) => header,
+        Err(code) => return finished(code),
     };
-    let start = manifest["offset"].as_u64().unwrap().min(data.len() as u64) as usize;
-    let count = (manifest["max_bytes"].as_u64().unwrap() as usize).min(data.len() - start);
+    let mut result = exit(0);
+    result["stdout"] = json!(header);
+    Reply::json(200, result)
+}
+
+pub(super) fn export(
+    state: &mut RuntimeState,
+    attempt: &str,
+    key: &(String, String, String),
+    offset: u64,
+    maximum: usize,
+) -> Result<String, i32> {
+    let Some(data) = state.files.contents.get(key) else {
+        return Err(exit_codes::NOT_FOUND);
+    };
+    if data.len() > FILE_TRANSFER_MAX_BYTES {
+        return Err(exit_codes::TOO_LARGE);
+    }
+    let process = state.attempts.get_mut(attempt).unwrap();
+    let start = offset.min(data.len() as u64) as usize;
+    let count = maximum.min(data.len() - start);
     let selected = &data[start..start + count];
     let mut sizes = Vec::new();
     for (index, chunk) in selected.chunks(CHUNK_BYTES).enumerate() {
@@ -79,9 +101,7 @@ fn read(state: &mut RuntimeState, machine: &str, attempt: &str) -> Reply {
         Some(ExportFault::ChunkSize) => header["sizes"][0] = json!(sizes[0] + 1),
         None => (),
     }
-    let mut result = exit(0);
-    result["stdout"] = json!(header.to_string());
-    Reply::json(200, result)
+    Ok(header.to_string())
 }
 
 fn assemble(state: &mut RuntimeState, attempt: &str, inline: Option<Vec<u8>>) -> Reply {

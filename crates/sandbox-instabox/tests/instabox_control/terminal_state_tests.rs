@@ -61,9 +61,9 @@ async fn terminal_identity_checks_records_during_reads_and_inspection() {
     }
     let mut mismatched = record;
     mismatched["start"] = json!("0");
-    fixture.api.runtime(|runtime| {
-        runtime.terminals.identity_reply = Some(with_stdout(0, &mismatched.to_string()))
-    });
+    fixture
+        .api
+        .runtime(|runtime| runtime.terminals.identity_record_override = Some(mismatched));
     assert!(matches!(
         fixture
             .backend

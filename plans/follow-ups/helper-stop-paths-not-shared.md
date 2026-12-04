@@ -55,7 +55,7 @@
     - `terminal.py` signals its own unreaped recorder by number
       (`terminal.py:43-45` and `:131`).
     - `terminal_stop_supervisors` signals each selected terminal supervisor
-      through its own descriptor (`terminal_control.py:175-184`).
+      through its own descriptor (`terminal_control.py:207-216`).
     - `image_processes.py` signals selected processes through their
       descriptors. It also sends `os.kill(-1, signum)` as the workload
       account (`image_processes.py:150`, `:157`, and `:175-179`), so the

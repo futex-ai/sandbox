@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use sandbox_interface::{Error, SandboxTerminals};
+use sandbox_interface::{Error, SandboxTerminals, TerminalState};
 use tokio::time::advance;
 
 use super::{
@@ -13,13 +13,14 @@ use super::{
         terminal_fixture::{
             TerminalFixture, create_request, input_request, output_request, terminal_inputs,
         },
+        terminal_routes::log_key,
         wire::{Body, Reply, ReplyHold},
     },
 };
 
 #[tokio::test]
-async fn terminal_output_stops_dispatch_at_the_identity_cutoff() {
-    for (spent_ms, completes) in [(899, true), (900, false)] {
+async fn terminal_output_stops_dispatch_at_the_execution_cutoff() {
+    for (spent_ms, completes) in [(1899, true), (1900, false)] {
         let fixture = TerminalFixture::start().await;
         let terminal = fixture
             .backend
@@ -54,15 +55,7 @@ async fn terminal_output_stops_dispatch_at_the_identity_cutoff() {
             .api
             .runtime(|runtime| runtime.actions[before..].to_vec());
         let expected = if completes {
-            [
-                "bootstrap",
-                "terminal-identity",
-                "clean",
-                "bootstrap",
-                "read",
-                "clean",
-            ]
-            .as_slice()
+            ["bootstrap", "terminal-identity", "clean"].as_slice()
         } else {
             [].as_slice()
         };
@@ -74,6 +67,43 @@ async fn terminal_output_stops_dispatch_at_the_identity_cutoff() {
         assert_eq!(actual, completes);
         assert_eq!(actions, expected);
     }
+}
+
+#[tokio::test]
+async fn terminal_output_accepts_a_reply_one_and_a_half_seconds_after_the_wait() {
+    let fixture = TerminalFixture::start().await;
+    let create = create_request();
+    let terminal = fixture
+        .backend
+        .create_terminal(create.clone())
+        .await
+        .unwrap();
+    let hold = ReplyHold::default();
+    fixture.api.runtime(|runtime| {
+        runtime.files.contents.insert(
+            log_key(MACHINE_ID, &create.terminal_id.to_string()),
+            b"output".to_vec(),
+        );
+        runtime.terminals.identity_hold = Some(hold.clone());
+    });
+    let mut read = output_request(&terminal);
+    read.wait = Duration::from_secs(5);
+    let reply_time = read.wait + Duration::from_millis(1500);
+    let clock = ManualClock::pause();
+    let mut caller = tokio::spawn(async move { fixture.backend.read_terminal(read).await });
+    tokio::select! {
+        () = hold.received.notified() => (),
+        result = &mut caller => panic!("terminal call returned before the helper reply: {result:?}"),
+    }
+    assert!(!caller.is_finished());
+    advance(reply_time).await;
+    hold.resume.notify_one();
+    let result = caller.await.unwrap();
+    drop(clock);
+    assert!(
+        matches!(&result, Ok(output) if output.state == TerminalState::Ready && output.bytes == b"output"),
+        "{result:?}"
+    );
 }
 
 #[tokio::test]

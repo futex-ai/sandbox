@@ -124,10 +124,10 @@
       today. `Attempt::run` adds a budget only for `terminal-input`
       (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:131-146`), and
       `command::loader` appends it to the loader command
-      (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:68-70`).
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:69-71`).
       The loader turns the budget into one monotonic cutoff in the sandbox,
       as commit `49f4251` did for terminal input
-      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:32-45`).
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:34-60`).
       The staged manifest cannot carry it, because the manifest fixes the
       supervisor's arguments before access and staging end.
     - The runner refuses a launch after the cutoff. It starts the helper in
@@ -163,11 +163,11 @@
       - Since 1 December 2026, read, write, and reconcile attempts write the
         root-owned `finished` marker, as process attempts do. They write it
         in one completion step at the end of `dispatch()`
-        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:120-148`).
+        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:124-152`).
         A read is marked whenever its action ends, also on an error
-        (`:125-127`, `:145-148`). A write is marked only when the shared
+        (`:129-131`, `:149-152`). A write is marked only when the shared
         writer exits 0, and a reconciliation only when the reconciler exits
-        0 or 51 (`:130-136`). The step is best effort: a failure to save the
+        0 or 51 (`:134-140`). The step is best effort: a failure to save the
         marker (`OSError` or `ValueError`) does not change the exit status of
         the action. The test
         `completion_record_failures_preserve_committed_and_missing_file_results`
@@ -177,8 +177,8 @@
         write fence
         (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`).
     - If B adds a helper module, add it to `source_map`
-      (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:165-194`)
-      and to the source lists of the production loader (`loader.py:106-118`).
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:175-204`)
+      and to the source lists of the production loader (`loader.py:121-133`).
       The real-account tests then get it with no second list. Since
       1 December 2026, the real-account fixture builds each test bundle with
       `Bundle::new`, which takes its sources from `source_map`. It uses a
@@ -267,7 +267,7 @@
   - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: the same
     launcher. `attempt.rs` calls it, and it is now in
     `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs` (`loader`
-    at `:49-72`, `python` at `:118-127`). Option B here adds a budget to the
+    at `:50-73`, `python` at `:132-141`). Option B here adds a budget to the
     `release` command, so the launcher tests of that item must cover it.
   - `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md`: it
     compares the E2B supervisor with this Boat runner (`process.py:42`,
@@ -279,7 +279,7 @@
     `process.py:38` only as evidence. The fixes do not conflict.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same loader,
     `loader.py`. Its option B adds a module to the source lists at
-    `loader.py:106-118`, and option B here adds the release cutoff to the same
+    `loader.py:121-133`, and option B here adds the release cutoff to the same
     file. The changes do not conflict.
   - `plans/follow-ups/reconcile-limits-too-short.md`: the same
     function, `Attempt::cleanup`
@@ -305,10 +305,11 @@
   - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same
     command path. Its option A and option B here each add a budget argument
     to an action through `command::loader`
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:68-70`)
-    and `terminal_arguments` (`loader.py:32-45`). Today `terminal_arguments`
-    accepts an argument only for `terminal-supervise` and `terminal-input`,
-    so it refuses one for `release` and for `terminal-close`. Whichever item
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:69-71`)
+    and `terminal_arguments` (`loader.py:34-60`). Today `terminal_arguments`
+    accepts an argument only for `terminal-supervise`, `terminal-input`, and
+    the optional read argument of `terminal-identity`, so it refuses one for
+    `release` and for `terminal-close`. Whichever item
     lands second must extend the same check. Neither item waits for the
     other.
   - `plans/follow-ups/instabox-workload-confinement-wider-fix.md`: the same
@@ -325,6 +326,15 @@
     supervisor through one shared stop routine, and option B here removes that
     supervisor. Whichever item lands second keeps the change of the other.
     Neither item waits for the other.
+  - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
+    a weaker link, the same Boat attempt code. Its option C sends the read
+    argument of `terminal-identity`, and option B here sends a budget
+    argument with `release`. Both pass an argument to
+    `Attempt::loader_command`
+    (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:122-124`), which
+    gets one today only from `Attempt::run` for `terminal-input`
+    (`:131-146`). Build one argument path for both. Neither item waits for
+    the other.
 - **Recommendation:** B. It closes both gaps with one change, it needs no
   provider call at the cutoff, and it costs less than C. C best protects the
   codebase, because it also stops processes that leave the group, but it

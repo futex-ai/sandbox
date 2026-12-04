@@ -6,26 +6,44 @@
 - **Added:** 2026-12-03, from branch
   `calummoore/instabox-runtime-base-ip5a`, review round 1, finding 4 and its
   repeat, finding 55, and review round 2, finding 106. The final call of
-  round 1 fixed the file routes in the branch and split off this wider fix.
-  Option E is option E of the checks of findings 4 and 55, with option D of
-  the check of finding 106. Option C is option C of finding 4. Option G
-  combines them. The options keep these letters.
+  review round 1 of that branch fixed the file routes in the branch and
+  split off this wider fix. Option E is option E of the checks of findings 4
+  and 55, with option D of the check of finding 106. Option C is option C of
+  finding 4. Option G combines them. The options keep these letters. Updated
+  2026-12-04, from branch `calummoore/instabox-terminals-4o56`, review round
+  1 of that branch, finding 4 and its finding check: the three terminal
+  cases, the loader lock of the check's option D in the reclaim rule of
+  option C, and the rename of `BootstrapGuard` to `AbandonAttempt`.
 - **Location:** `crates/sandbox-instabox/src/trusted_runtime/attempt.rs`
-  (`Attempt::prepare`, `BootstrapGuard`, and `Attempt::cleanup`),
+  (`Attempt::prepare`, `AbandonAttempt`, and `Attempt::cleanup`),
+  `crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs`
+  (`Attempt::abandon_on_drop`, `AbandonAttempt::disarm`, and
+  `AbandonAttempt::clean`),
+  `crates/sandbox-instabox/src/terminal/attempt.rs` (`TerminalAccess::helper`
+  and `TerminalAccess::launch`),
+  `crates/sandbox-instabox/src/terminal/input.rs` (`write` and `deliver`),
+  `crates/sandbox-instabox/src/terminal/transcript.rs` (`read`),
+  `crates/sandbox-instabox/tests/instabox_control/terminal_drop_tests.rs`,
+  `crates/sandbox-instabox/tests/instabox_control/terminal_lifecycle_tests.rs`
+  (`terminal_launch_cleans_staging_only_with_proof_that_no_supervisor_started`),
   `crates/sandbox-instabox/src/process/launch.rs` (`LaunchLease`),
   `crates/sandbox-instabox/src/process/wait.rs` (the release poll of
   `Reader::wait`), `crates/sandbox-instabox/src/process/cleanup.rs`
   (`Reader::run`), `crates/sandbox-instabox/src/files/read.rs` and
   `crates/sandbox-instabox/src/files/write.rs` (the spawned tasks),
   `crates/sandbox-instabox/tests/instabox_control/file_drop_tests.rs`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:122-133`
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:122-134`
   (`attempt_allocation`),
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py`
+  (`load` and `read_bundle`),
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:247`
+  (`clean_attempt`),
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/abandon.py`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py`,
   and `docs/sandbox-file-safety.md:13-16`.
-- **Reason:** The owner changes the process launch path for later terminal
-  and image work, and the reclaim changes shared attempt storage that Boat
-  also uses.
+- **Reason:** The owner changes the process launch path and the terminal
+  routes, and the reclaim and the loader lock change shared attempt storage
+  and the shared loader, which Boat also uses.
 
 - **Terms:**
   - **Attempt:** one trusted runtime call with a random 32-character hex ID.
@@ -37,39 +55,109 @@
     file root and path. The loader needs it for every action of the attempt.
   - **Write fence:** the root-owned symlink `<state root>/fences/<ID>` of a
     write. Its value is `revoked`, or a `commit:` record when the writer
-    claimed the commit (`regular_file_cleanup.py`, `files.py:103`).
+    claimed the commit (`regular_file_cleanup.py`, `files.py:107`).
   - **Release:** the helper action that lets the detached supervisor start
     the workload.
   - **Drop:** the end of a Rust future before it completes, for example when
     a caller stops waiting.
+  - **Abandon helper:** the root script `abandon.py`
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/abandon.py`).
+    It removes the staging and the root state of one attempt under the
+    attempt lock, also when the attempt has no bundle.
+  - **Trusted loader:** the root script `loader.py`
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py`).
+    It checks the attempt directories, reads the bundle against its digest,
+    and runs one helper action of that bundle.
 - **Background:**
   - `Attempt::prepare` runs the bootstrap and the boundary helper, and then
-    returns the attempt. During that work, `BootstrapGuard` runs the abandon
-    helper in a spawned task when the future drops. On success, `prepare`
-    disarms the guard. So the caller gets an attempt with no cleanup on drop.
+    returns the attempt. During that work, an `AbandonAttempt` guard runs the
+    abandon helper in a spawned task when the future drops. On success,
+    `prepare` disarms the guard. So the caller gets an attempt with no
+    cleanup on drop.
   - So each route arms its own cleanup:
     - The process route moves the attempt into `LaunchLease`. On drop before
       release dispatch, the lease runs `clean`, and it runs `terminate` first
       only when `opening` is set (`launch.rs:48-53`).
       `Reader::wait` sets `opening` at the first provider poll.
-    - The release fix of review round 1 polls the pending release in
-      `Reader::wait`, and it disarms the lease at the first poll that can
-      dispatch release (`LaunchLease::disarm`).
-    - The file routes of review round 1 run the rest of each call in a
-      spawned task that owns the attempt (`files/read.rs:31-48` and
-      `files/write.rs:44-55`). After a drop, the task
-      finishes the request in flight, starts no new step, and runs the
+    - The release fix of branch `calummoore/instabox-runtime-base-ip5a`
+      polls the pending release in `Reader::wait`, and it disarms the lease
+      at the first poll that can dispatch release (`LaunchLease::disarm`).
+    - Since a review fix of the same branch, the file routes run the rest of
+      each call in a spawned task that owns the attempt
+      (`files/read.rs:31-48` and `files/write.rs:44-55`). After a drop, the
+      task finishes the request in flight, starts no new step, and runs the
       cleanup of its phase. `file_drop_tests.rs` tests a drop at the
       download, upload, and writer replies.
   - The Boat file read also missed its guard
     (`crates/sandbox-boat/src/files/read.rs`), while the Boat transcript read
-    sets it. The InstaBox terminal and image attempts come later, and each
-    will need its own guard or task under the current default.
-  - The fix of review round 1 for oversized process input stages a large
-    bundle with an upload inside `Attempt::prepare`. The guard must stay
-    armed across that upload, and abandon the attempt after a failed or
-    dropped upload.
-  - Review round 2 found a hole in the release path. A proven pre-start
+    sets it. The InstaBox image attempts come later, and each will need its
+    own guard or task under the current default.
+  - The InstaBox terminal routes arm their own guard.
+    `Attempt::abandon_on_drop` returns an armed `AbandonAttempt`
+    (`crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs`):
+    - A helper call, an input, and an output read run `clean` through
+      `AbandonAttempt::clean` after their work. Only a `clean` that succeeds
+      disarms the guard. Otherwise the drop of the guard runs the abandon
+      helper once, in a spawned task, with the 2-second `CLEANUP_TIMEOUT`.
+      Nothing tries again after that.
+    - A launch bundle holds the helper sources and a manifest with the
+      terminal ID, the create-operation ID, the transcript limit, the
+      caller's initial working directory, and the tag prefix.
+    - A launch disarms the guard before the launch exec, because a supervisor
+      that starts late still needs the bundle (`TerminalAccess::launch` in
+      `crates/sandbox-instabox/src/terminal/attempt.rs:124-154`). Before the
+      exec, it runs `clean` when it cannot build the launch request. After
+      the exec, it runs `clean` only after a proven pre-start refusal of the
+      exec, or after a normal nonzero exit of the launcher, which proves that
+      no supervisor started. After a lost, timed-out, signaled, or
+      OOM-killed reply, an exit 0 with output on stderr, or another unclear
+      launch reply, it keeps the bundle and returns `BackendUnavailable`
+      (`:140-152`).
+    - A supervisor that starts removes its own attempt staging after it
+      publishes its record, or after it fails to publish it. Its
+      `terminal_supervise` calls `clean_attempt` for that
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal.py:184`),
+      which `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:247`
+      defines.
+  - Three terminal cases leave staging that no call removes:
+    - Input above 786,432 bytes (768 KiB), up to the shared 4 MiB, travels in
+      one upload to the staged file `terminal-input` of the attempt (`deliver`
+      in `crates/sandbox-instabox/src/terminal/input.rs`). When InstaBox then
+      refuses the input helper, the `clean`, and the abandon helper, the
+      caller's input stays. An example is `409 machine_not_running` from a
+      machine that a user suspended after the upload. Typed input can hold
+      passwords.
+    - A launch keeps its bundle after every unclear launch reply, also when
+      InstaBox refuses nothing, as the bullet above says. When its
+      supervisor never started, nothing removes that bundle. The test
+      `terminal_launch_cleans_staging_only_with_proof_that_no_supervisor_started`
+      (`crates/sandbox-instabox/tests/instabox_control/terminal_lifecycle_tests.rs:171-219`)
+      expects one retained attempt and no launch after five launch replies:
+      a timed-out, a signaled, and an OOM-killed reply, an exit 0 with output
+      on stderr (`:180-181`, `:189`), and a `503` reply. Recovery reads the
+      record with a new attempt, and the launch attempt ID is random, so no
+      later call removes that bundle.
+    - An output read exports up to `max_bytes`, at most 256 MiB, of the
+      transcript into the `chunk-<n>` files of its attempt staging (`read` in
+      `crates/sandbox-instabox/src/terminal/transcript.rs`). When InstaBox
+      refuses its `clean` and its abandon helper, those transcript bytes
+      stay.
+    - The Terminals section of `docs/instabox-runtime.md:172-177` and the
+      terminal bullet of `crates/sandbox-instabox/README.md:178-184` state
+      the leftovers of staged input and of exported transcript ranges today.
+      Neither page states the leftover bundle of a launch.
+  - The trusted loader reads the bundle without the attempt lock
+    (`load` and `read_bundle` in
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py`),
+    but the abandon helper takes that lock (`abandon.py`). So a removal
+    cannot fence a late supervisor. A supervisor that read its bundle just
+    before the removal still starts and publishes its record.
+  - The fix for oversized process input on branch
+    `calummoore/instabox-runtime-base-ip5a` stages a large bundle with an
+    upload inside `Attempt::prepare`. The guard must stay armed across that
+    upload, and abandon the attempt after a failed or dropped upload.
+  - The second review round of branch `calummoore/instabox-runtime-base-ip5a`
+    found a hole in the release path. A proven pre-start
     refusal of an exec, such as `409 machine_not_running` or
     `429 quota_exceeded`, reaches the adapter as `Error::ExecRefused`.
     - When the consumer has dropped the stream, `Reader::wait` discards the
@@ -123,15 +211,21 @@
   release InstaBox refused, or whose workload starts after the grace, gets
   no `terminate` or `clean`. No cleanup reaches an attempt whose owner is
   gone: an adapter process that ended, or a request pool that refused every
-  cleanup call.
-- **Impact if no action:** Each new route, such as the terminal and image
-  routes, can again leave caller data on the sandbox disk after a drop. A
-  refused release leaves a waiting supervisor until its deadline. After an
-  adapter loss, process bundles, event logs, file chunks, and write payloads
-  stay and can reach a saved snapshot.
+  cleanup call. The terminal routes add three cases: staged input above
+  786,432 bytes when InstaBox refuses the delivery and both cleanups, the
+  bundle of a launch whose reply was unclear and whose supervisor never
+  started, also when InstaBox refused nothing, and the transcript chunks of
+  an output read when InstaBox refuses its `clean` and its abandon helper.
+- **Impact if no action:** Each new route, such as the image routes, can
+  again leave caller data on the sandbox disk after a drop. A refused release
+  leaves a waiting supervisor until its deadline. After an adapter loss,
+  refused cleanup calls, or an unclear launch reply, process bundles, event
+  logs, file chunks, write payloads, terminal input, terminal launch
+  bundles, and transcript chunks stay and can reach a saved snapshot. Later
+  attempts can add more files.
 - **Root question:** How does every InstaBox attempt release its staging, and
-  settle a writer or a release that may have run, when no live call owns it
-  any more?
+  settle a writer, a release, or a terminal launch that may have run, when
+  no live call owns it any more?
 - **Options:**
   - **E.** Return an armed owner from `Attempt::prepare` instead of a
     disarmed guard. Effort: Medium.
@@ -142,6 +236,10 @@
         resolves
       - a process before release: `clean`, with `terminate` first once the
         first provider poll has run, as `LaunchLease` does today
+      - a terminal helper call, input, or output read: `clean`, as
+        `AbandonAttempt::clean` does today
+      - a terminal launch: `clean` before the launch dispatch, and no cleanup
+        after it, because a late supervisor still needs the bundle
     - Give the owner one dispatch step. The step marks the drop plan as
       uncertain at the first poll that can dispatch the request, and it
       finishes the request in the task of the owner. When the reply is a
@@ -154,8 +252,9 @@
       `NotFound { resource: Sandbox }`, a 400 gives `Internal`, and every
       other refusal gives retryable `BackendUnavailable`. The writer check
       runs `reconcile-resolved` and `clean` before it returns.
-    - Fold `BootstrapGuard` and `LaunchLease` into the owner. The terminal
-      and image attempts then get drop cleanup with no new guard.
+    - Fold `AbandonAttempt` and `LaunchLease` into the owner. The terminal
+      routes then use the owner instead of their own `AbandonAttempt`, and
+      the image attempts get drop cleanup with no new guard.
     - Tests: a drop at each phase with the mock runtime transport, as
       `crates/sandbox-instabox/src/process/_tests_/drop_tests.rs` does, a
       refused release during the drop grace and without a drop, and the
@@ -163,7 +262,8 @@
       `provider_refusal_before_writer_start_keeps_its_error_even_when_cleanup_is_refused`
       (`crates/sandbox-instabox/tests/instabox_control/file_reconcile_tests.rs:149`),
       which expects the results above at `:165-178`. Keep the tests of
-      `file_drop_tests.rs` green, and the release tests of review round 1:
+      `file_drop_tests.rs` green, and the release tests of the release fix
+      of branch `calummoore/instabox-runtime-base-ip5a`:
       `drop_discovers_a_late_pid_while_the_release_reply_is_held`,
       `drop_discovers_a_late_pid_after_the_release_reply_fails`, and
       `workload_output_resets_idle_while_the_release_reply_is_held`
@@ -173,6 +273,11 @@
       a drop still cuts the request in flight, and InstaBox kills a command
       when its connection is lost. E does not reach an adapter loss, a pool
       that refuses every cleanup, or a workload that starts after the grace.
+      It does not reach the staged input or the transcript chunks of the
+      three terminal cases either, because InstaBox refuses their cleanup
+      calls too. For a launch, E runs no cleanup after the launch dispatch by
+      design, because a late supervisor still needs the bundle. So E leaves
+      the bundle of a launch whose supervisor never started.
   - **C.** Give every attempt a durable lease, and reclaim abandoned attempts
     on a later access. Effort: Large.
     - Bootstrap writes a root-owned expiry into the state of each attempt.
@@ -182,9 +287,10 @@
       This reclaim rule decides by the kind of the attempt, which its bundle
       gives:
       - A process attempt: first stop a child that still matches its PID,
-        start time, and boot ID through `terminate_group`, which review
-        round 2 binds to the verified group members. Then remove the staging
-        and the state.
+        start time, and boot ID through `terminate_group`, which a fix of
+        the second review round of branch
+        `calummoore/instabox-runtime-base-ip5a` binds to the verified group
+        members. Then remove the staging and the state.
       - A write attempt with a `finished` marker: remove the staging and the
         state. The writer or the reconciler that published the marker
         already removed the destination temporary.
@@ -204,8 +310,32 @@
         `FileWriteUnconfirmed`, which tells the caller to stop writes on the
         sandbox until it is reconciled or destroyed, or the caller dropped
         the call.
+      - A terminal launch attempt: remove the staging and the state under
+        the attempt lock. The loader lock of the next bullet makes this safe
+        while a late supervisor can still start.
       - Each other attempt, or an attempt with no bundle: remove the staging
-        and the state.
+        and the state. This covers the staged input of a terminal input and
+        the transcript chunks of an output read.
+    - The trusted loader takes the attempt lock before it uses a launch
+      bundle, so a reclaim revokes a late launch:
+      - For `terminal-supervise`, `load` in
+        `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py`
+        takes the lock that `attempt_allocation` and `abandon.py` take before
+        `read_bundle` reads the bundle. It holds the lock until the supervisor
+        removes its staging (`clean_attempt`).
+      - A supervisor that starts after a reclaim then finds no bundle and
+        publishes no record. A reclaim that comes while a supervisor holds
+        the lock removes nothing until that supervisor has published its
+        record and removed its staging.
+      - This follows the rule of `attempt_allocation` and of the `cancel`
+        marker of the process path: revoke before use.
+      - The loader is shared, so the same lock reaches Boat.
+        `plans/follow-ups/boat-unrun-attempt-staging-stays.md` plans the
+        same lock in its options C and D. Build one lock for both adapters.
+      - Test the lock order with real accounts.
+        `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_detached_tests.rs`
+        runs the generated detached launch command, so it can hold that
+        test.
     - The reclaim keeps every fence. It runs `reconcile`, not
       `reconcile-resolved`, because it cannot prove that no writer remains,
       for example after a machine suspend that kept a writer process. The
@@ -242,7 +372,25 @@
   - A resident sweeper in the sandbox. C is better on every point, because
     the sweeper needs the same lease logic plus a resident process.
   - A note in the docs that accepts the leftover. It fails the goal, and it
-    conflicts with `docs/sandbox-file-safety.md:13-16`.
+    conflicts with `docs/sandbox-file-safety.md:13-16`. The terminal
+    leftover sentences that the docs carry today state the current limit
+    only until this fix, as **Done when** says.
+  - Deleting the bundle at once after an uncertain launch. Without the
+    loader lock of C, it can remove a bundle that a delayed supervisor still
+    needs.
+  - Repeating the cleanup while the machine stays suspended. InstaBox
+    refuses every exec on a suspended machine, so it cannot remove anything.
+  - Starting the input helper before the upload, so that the helper removes
+    the input itself. InstaBox kills a command when its exec stream closes,
+    so a helper that waits for a later upload dies with a lost stream.
+  - Keeping all terminal input off the disk, with up to six inline parts for
+    input above 786,432 bytes. It changes the user's decision of 3 December
+    2026 on InstaBox terminal input: input of at most 786,432 bytes travels
+    inline, and larger input, up to the shared 4 MiB, uses the staged
+    upload. Only the user can change that decision. It also leaves the
+    launch bundle and the transcript chunks.
+  - A durable cleanup record for terminal attempts only. C covers the same
+    terminal cases with one rule for every attempt kind.
   - A reclaim only in the InstaBox `boundary.py`. On 1 December 2026 the
     user chose one shared copy of the provider-neutral helpers, because
     copies drifted. C in the shared helpers also serves Boat.
@@ -259,11 +407,30 @@
   - The InstaBox file routes at commit `e4fe057` and the Boat file read both
     skipped the opt-in guard.
   - Commit `62ace00` keeps the staging that an uncertain write still needs.
+  - `plans/follow-ups/boat-unrun-attempt-staging-stays.md` records the same
+    terminal cases on Boat: the bundle of a launch that never ran, and
+    terminal input after a stop.
 - **Related:**
-  - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same lease.
-    Its option D plans the lease for Boat with the same reclaim rule, the
-    stop of a matching process child included. Build one lease in the shared
-    helpers for both adapters. Neither item waits for the other.
+  - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same problem
+    on Boat, with the same lease and the same lock. Its option D plans the
+    lease for Boat with the same reclaim rule, the stop of a matching process
+    child included. Its options C and D take the attempt lock in the shared
+    loader before it reads a launch bundle, as the loader lock of C here
+    does. Build one lease and one loader lock in the shared helpers for both
+    adapters. Neither item waits for the other.
+  - `plans/follow-ups/instabox-exec-reply-cut-at-execution-cutoff.md`: a
+    weaker link, the same completion deadline. `AbandonAttempt::clean` of
+    each terminal call runs `clean` until the earlier of the completion
+    deadline of the call and the 2-second `CLEANUP_TIMEOUT`. Option B of
+    that item lets a helper reply arrive after the execution cutoff, so its
+    reply limit must leave the time that this cleanup needs. Neither item
+    waits for the other.
+  - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: a weaker
+    link, the same test file. The real-UID test of the loader lock of C can
+    run the generated launch command, as
+    `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_detached_tests.rs`
+    does, which that item names as its precedent. Neither item waits for the
+    other.
   - `plans/follow-ups/boat-rejected-write-skips-clean.md`: the same leftover
     on Boat, a failed `reconcile-resolved` that keeps a `revoked` fence. The
     reclaim of C removes that staging later, but the bounded cleanup attempt
@@ -325,7 +492,13 @@
     a flag on the requests of the read. The changes do not conflict.
 - **Recommendation:** G. E closes drops and refused steps for every route
   while the adapter runs. C covers what E cannot: an adapter loss, refused
-  cleanup calls, and a workload that starts after the grace.
+  cleanup calls, a workload that starts after the grace, and a terminal
+  launch whose supervisor never started.
 - **Action:** fix after merge, apply G, because E changes the process launch
-  path for later terminal and image work, and C changes shared attempt
-  storage that also serves Boat.
+  path and the terminal routes, and C changes shared attempt storage and the
+  shared loader, which also serve Boat.
+- **Done when:** The fix also removes the leftover sentences that describe
+  today's terminal leftovers: the paragraph on staged input and exported
+  transcript ranges in the Terminals section of `docs/instabox-runtime.md`,
+  and the matching sentences of the terminal bullet under "Behaviour At The
+  Boundary" in `crates/sandbox-instabox/README.md`.

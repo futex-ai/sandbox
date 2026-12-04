@@ -19,6 +19,7 @@ mod screen_resize_deadline_tests;
 mod supervisor_start_tests;
 mod terminal_capture_tests;
 mod terminal_controller_storage_tests;
+mod terminal_detached_tests;
 mod terminal_fixture;
 mod terminal_identity_tests;
 mod terminal_inline_tests;

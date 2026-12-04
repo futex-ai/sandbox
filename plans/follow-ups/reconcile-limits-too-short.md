@@ -63,7 +63,7 @@
     starts: the HTTPS hop through the InstaBox API to the machine, the
     controller's login shell, which `bash -lc` runs before every exec, and
     the start of `sudo` and Python. The local timeout ends the call at the
-    same time as the exec timeout, and `docs/instabox-runtime.md:118-119`
+    same time as the exec timeout, and `docs/instabox-runtime.md:119-120`
     says that InstaBox kills a command when its stream closes.
   - E2B runs the same reconciler with a limit of 30 seconds
     (`CLEANUP_TIMEOUT`,
@@ -96,7 +96,7 @@
     `:73`). A non-streaming exec asks InstaBox for keepalive bytes while it
     waits (the header `X-Instabox-Exec-Keepalive`,
     `crates/sandbox-instabox/src/transport/runtime.rs:185`, and
-    `crates/sandbox-instabox/README.md:183-184`). So an InstaBox reconcile
+    `crates/sandbox-instabox/README.md:216-217`). So an InstaBox reconcile
     limit above 35 seconds depends on those keepalive bytes.
   - The fix got harder. InstaBox copied the limit on 3 December 2026, which
     raised option B from Small to Medium.
@@ -146,7 +146,7 @@
     - The measurement needs a live Boat sandbox and a live InstaBox
       machine, so it needs the credentials `BOAT_API_KEY`
       (`crates/sandbox-boat/README.md:360-362`) and `INSTABOX_API_KEY`
-      (`crates/sandbox-instabox/README.md:307-309`), and it can cost money.
+      (`crates/sandbox-instabox/README.md:340-342`), and it can cost money.
       A live test for it needs the `live-boat` or `live-instabox` feature
       and `#[ignore]`, so that default tests and `cargo xtask check` never
       run it. A one-time manual run is enough to choose the value.
@@ -223,6 +223,12 @@
     refused-writer arm to `crates/sandbox-boat/src/files/write.rs:77-118`
     that runs `reconcile-resolved` and `clean` under the 2-second limit of
     this item. The changes do not conflict.
+  - `plans/follow-ups/instabox-exec-reply-cut-at-execution-cutoff.md`: the
+    same transport rule. `bounded_cleanup` uses `CLEANUP_TIMEOUT` as the
+    provider timeout and as the local timeout, so a reply near that limit is
+    lost. Option B of that item gives bounded helper requests separate
+    execution and reply limits, which cleanup requests can also use. Neither
+    item waits for the other.
 - **Recommendation:** B. It gives the largest allowed write enough time on
   all three adapters, and one value keeps them in step.
 - **Action:** fix after merge, apply B, because the case needs a writer with

@@ -157,10 +157,24 @@ because InstaBox stdin removes the reason to stage, and typed input can hold
 passwords. It keeps the shared 4 MiB limit instead of a lower InstaBox limit,
 so that consumers meet the same limit as on E2B and Boat.
 
-An output read with a wait waits for new output inside one exec. That exec
-holds one slot of the shared pool for up to the wait, at most 30 seconds. The
-adapter does not poll with a series of short execs, because each poll sends
-several requests to the shared pool.
+In one exec, an output read checks the terminal record, opens the transcript
+under the same storage lock, and exports the requested range. So the state,
+the size, and the bytes of one read come from one check of the terminal. A
+read with a wait waits for new output inside that exec. The exec holds one
+slot of the shared pool for up to the wait, at most 30 seconds. The adapter
+does not poll with a series of short execs, because each poll sends several
+requests to the shared pool.
+
+Every InstaBox terminal has its identity record, so the selector-only fallback
+of the terminal contract does not apply. A read whose transcript is gone fails
+with `NotFound` for the terminal, in every terminal state.
+
+The input helper removes staged input after delivery and after a failure that
+it detects. When neither the input helper nor the adapter's cleanup can run,
+for example because the machine is suspended after the upload, the bytes stay
+in private controller staging. Today only machine deletion removes them, and a
+saved snapshot of that machine can contain them. The same is true for a
+transcript range that the adapter exported and could not clean up.
 
 After a resume that boots fresh, an old terminal reports `Exited` with its
 retained transcript, and no new process can match its identity.

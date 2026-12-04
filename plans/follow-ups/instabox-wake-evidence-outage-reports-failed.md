@@ -201,7 +201,7 @@
     - Make the fake add the `state` of the machine to each log reply: the
       default reply, which today holds only `machineId`, an empty
       `operations` list, and `console`, and each log that a test sets
-      (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:15-26`).
+      (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:16-27`).
       The empty default list then stays a verified suspend that does not
       wake, so the tests that rely on it keep their results. One is
       `inspection_maps_every_state_for_both_lifetimes`

@@ -9,7 +9,7 @@
   bootstrap in commit `e463cdb` and kept one directory API for all helpers
   for after the merge.
 - **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:29`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:16`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:18`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/abandon.py:9`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:6`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:4`,
@@ -37,7 +37,7 @@
     root, the root state, and the workspace (`layout.rs:82-87`). Terminal
     storage is not a layout setting. It is the child `terminals` of the root
     state (`layout.rs:121-124`,
-    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:60`).
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:66`).
   - Each helper reaches its directories through its own no-follow
     traversal. There are six, and each keeps its own ancestor rule:
     - `directory_parent` and `directory` in `bootstrap.py:29` and `:43`.
@@ -45,10 +45,14 @@
       group or other account may write it, unless root owns it and it is
       sticky (`check_ancestor`, `bootstrap.py:20-25`). For the workspace, the
       expected owner is root (`prepare_workspace`, `:99-104`).
-    - `terminal_path_parent` in `terminal_storage.py:6-25`. Each ancestor
+    - `terminal_path_parent` in `terminal_storage.py:6-29`. Each ancestor
       below `/` must belong to root, and no group or other account may write
-      it, unless it is sticky (`:18-21`).
-    - `open_path` in `loader.py:16-29`, `directory` in `abandon.py:9-19`,
+      it, unless it is sticky (`:18-25`). With the optional
+      `terminal_controller_ancestor` bundle field, which only InstaBox sets,
+      an ancestor above the root state may instead belong to the controller
+      when no group or other account can write it. The root state itself
+      must still belong to root.
+    - `open_path` in `loader.py:18-31`, `directory` in `abandon.py:9-19`,
       `confined_file` in `files.py:4-20`, and `image_directory` in
       `image_paths.py:21-37`. These four check no ancestor. They only refuse
       symlinks, and their callers check the leaf where they need to.
@@ -71,7 +75,7 @@
       (`crates/sandbox-runtime-assets/src/regular_file_write.py:46`, `:55`,
       `crates/sandbox-runtime-assets/src/regular_file_cleanup.py:38`, `:51`).
       All three adapters run them as whole scripts in their own namespace.
-      Boat and InstaBox run them through `writer` (`files.py:100-117`), and
+      Boat and InstaBox run them through `writer` (`files.py:104-121`), and
       E2B runs them too.
   - Review round 1 of this branch found that bootstrap called `mkdir` and
     `chown` on full paths before it checked them. A symlink in a parent
@@ -181,10 +185,12 @@
     directory through the new API. The unmount commands stay outside C.
     Neither item waits for the other.
   - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
-    the same walk, `terminal_path_parent`. Its option C adds one combined
-    helper that opens the transcript under the storage lock. If C here lands
-    first, that helper opens terminal storage through the new API, with the
-    root rule of terminal storage. Neither item waits for the other.
+    the same walk, `terminal_path_parent`. Its option C moves Boat to the
+    read form of the shared `terminal-identity` action, which opens the
+    transcript under the storage lock and which InstaBox already uses. If C
+    here lands first, that action opens terminal storage through the new API,
+    with the root rule of terminal storage and its controller-ancestor
+    opt-in. Neither item waits for the other.
   - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: the same
     walk, `image_directory`. Its option B moves the temporary-entry rule and
     the credential-file check into one shared asset that E2B runs as a whole

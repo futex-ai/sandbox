@@ -166,6 +166,13 @@
     link. The drop plan of A and the phase before writer dispatch of B run
     `reconcile-resolved`, the mode that that item changes. Neither item
     waits for the other.
+  - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
+    a weaker link, the same Boat terminal attempt cleanup. That item keeps
+    the cleanup of the identity attempt out of the export window of a Boat
+    output read. Its option E gives each terminal call one cleanup scope in
+    `TerminalAccess`, and its option C cleans the attempt of the read once,
+    after the download. If the owner of option D here lands first, build
+    that cleanup on it. Neither item waits for the other.
 - **Recommendation:** B. It keeps the writer reply, so a drop adds no
   uncertain writer, and it matches the InstaBox file fix at Medium cost. D is
   the wider fix. Build it with the InstaBox owner, so that both adapters get

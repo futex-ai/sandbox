@@ -13,7 +13,6 @@ use crate::{
     backend::access_gate::{AccessPolicy, RuntimeAccess},
     error,
     runtime::exec::ExecResult,
-    transport::runtime::RuntimeRequest,
     trusted_runtime::{
         attempt::{Attempt, LaunchResult},
         budget::{StepError, StepResult, preparation_error},
@@ -111,25 +110,10 @@ impl<'a> TerminalAccess<'a> {
         manifest: Manifest,
         completion: Instant,
     ) -> Result<ExecResult> {
-        self.helper_with(manifest, completion, |attempt| {
-            attempt.prepare_action(action)
-        })
-        .await
-    }
-
-    pub(super) async fn helper_with(
-        &self,
-        manifest: Manifest,
-        completion: Instant,
-        build: impl FnOnce(&Attempt) -> StepResult<RuntimeRequest> + Send,
-    ) -> Result<ExecResult> {
         let cutoff = self.cutoff(completion)?;
         let attempt = self.prepare(manifest, cutoff).await?;
         let mut staging = attempt.abandon_on_drop();
-        let result = match build(&attempt) {
-            Ok(request) => bounded(cutoff, attempt.run_prepared(request)).await,
-            Err(error) => Err(error),
-        };
+        let result = bounded(cutoff, attempt.run(action)).await;
         staging.clean(completion).await;
         match result {
             Ok(output) => Ok(output),

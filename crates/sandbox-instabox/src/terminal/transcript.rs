@@ -1,48 +1,60 @@
-//! Exports the terminal log through the digest-verified file chunk path.
+//! Reads the verified terminal record and downloads its staged transcript range.
 
-use sandbox_interface::{BackendFileContent, Error, FILE_TRANSFER_MAX_BYTES, ResourceKind, Result};
-use sandbox_runtime_assets::trusted_runtime::{exit_codes, manifest::Manifest, staged::ReadResult};
+use sandbox_interface::{
+    BackendFileContent, BackendOutputRequest, Error, FILE_TRANSFER_MAX_BYTES, ResourceKind, Result,
+    TerminalState,
+};
+use sandbox_runtime_assets::trusted_runtime::{
+    exit_codes, manifest::Manifest, staged::ReadResult, terminal_record::TerminalIdentity,
+};
 use tokio::time::Instant;
 
 use crate::trusted_runtime::attempt::Attempt;
 
-use super::attempt::{TerminalAccess, bounded, step_error};
+use super::{
+    attempt::{TerminalAccess, bounded},
+    record,
+};
 
 pub(super) async fn read(
     access: &TerminalAccess<'_>,
-    path: &str,
-    offset: u64,
-    maximum: usize,
+    identity: &TerminalIdentity,
+    request: &BackendOutputRequest,
+    wait_end: Instant,
     completion: Instant,
-) -> Result<BackendFileContent> {
+) -> Result<(TerminalState, BackendFileContent)> {
     let cutoff = access.cutoff(completion)?;
     let attempt = access
         .prepare(
-            Manifest::Read {
-                root: access.layout()?.terminal_storage_path(),
-                path: path.to_owned(),
-                offset,
-                max_bytes: maximum,
+            Manifest::TerminalIdentity {
+                terminal_id: identity.terminal_id,
+                operation_id: None,
+                expected: Some(identity.selector.clone()),
+                tag_prefix: access.prefix.to_owned(),
             },
             cutoff,
         )
         .await?;
     let mut staging = attempt.abandon_on_drop();
-    let result = read_chunks(&attempt, offset, maximum, cutoff, access).await;
+    let result = read_range(access, &attempt, identity, request, wait_end, cutoff).await;
     staging.clean(completion).await;
     result
 }
 
-async fn read_chunks(
-    attempt: &Attempt,
-    offset: u64,
-    maximum: usize,
-    cutoff: Instant,
+async fn read_range(
     access: &TerminalAccess<'_>,
-) -> Result<BackendFileContent> {
-    let output = match bounded(cutoff, attempt.run("read")).await {
-        Ok(output) => output,
-        Err(error) => return Err(step_error(error, access.unavailable())),
+    attempt: &Attempt,
+    identity: &TerminalIdentity,
+    request: &BackendOutputRequest,
+    wait_end: Instant,
+    cutoff: Instant,
+) -> Result<(TerminalState, BackendFileContent)> {
+    let Ok(command) = attempt.prepare_terminal_read(request.offset, request.max_bytes, wait_end)
+    else {
+        return Err(access.unavailable());
+    };
+    let Ok(output) = bounded(cutoff, attempt.run_prepared(command)).await else {
+        return Err(access.unavailable());
     };
     let Some(stdout) = output.normal_stdout() else {
         return Err(access.unavailable());
@@ -51,10 +63,10 @@ async fn read_chunks(
         (0, _) => (),
         (exit_codes::NOT_FOUND, "") => {
             return Err(Error::NotFound {
-                resource: ResourceKind::File,
+                resource: ResourceKind::Terminal,
             });
         }
-        (exit_codes::NOT_REGULAR, _) => return Err(Error::FileNotRegular),
+        (exit_codes::NOT_REGULAR | exit_codes::FAILED, _) => return Err(record::invalid_record()),
         (exit_codes::TOO_LARGE, _) => {
             return Err(Error::FileTooLarge {
                 limit: FILE_TRANSFER_MAX_BYTES,
@@ -62,9 +74,35 @@ async fn read_chunks(
         }
         _ => return Err(access.unavailable()),
     }
-    let Ok(result) = ReadResult::decode(stdout.as_bytes(), &attempt.id, offset, maximum) else {
+    let Some((record_line, header)) = stdout.split_once('\n') else {
         return Err(access.unavailable());
     };
+    let state = record::decode(
+        access,
+        record_line,
+        identity.terminal_id,
+        None,
+        Some(&identity.selector),
+    )?
+    .state;
+    let Ok(result) = ReadResult::decode(
+        header.as_bytes(),
+        &attempt.id,
+        request.offset,
+        request.max_bytes,
+    ) else {
+        return Err(access.unavailable());
+    };
+    let content = download(access, attempt, result, cutoff).await?;
+    Ok((state, content))
+}
+
+async fn download(
+    access: &TerminalAccess<'_>,
+    attempt: &Attempt,
+    result: ReadResult,
+    cutoff: Instant,
+) -> Result<BackendFileContent> {
     let mut bytes = Vec::with_capacity(result.selected_bytes());
     for (index, length) in result.chunk_lengths().enumerate() {
         let Ok(length) = length else {

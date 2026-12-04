@@ -9,7 +9,7 @@ import time
 
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 TERMINAL_INPUT_MAX_BUDGET_MS = 27000
-TERMINAL_IDENTITY_MAX_OFFSET = 256 * 1024 * 1024
+TERMINAL_IDENTITY_MAX_RANGE = 256 * 1024 * 1024
 TERMINAL_IDENTITY_MAX_BUDGET_MS = 30000
 PROCESS_ATTACH_MAX_BUDGET_MS = 540000
 PROCESS_EVENT_LOG_LIMIT = 384 * 1024 * 1024
@@ -36,13 +36,14 @@ def terminal_arguments(action, argument):
         return {'launch_tag': argument}
     if action == 'terminal-identity':
         if argument is None:
-            return {'identity_wait': None}
-        offset, budget_ms = map(int, argument.split(':'))
-        if (argument != f'{offset}:{budget_ms}'
-                or not 0 <= offset <= TERMINAL_IDENTITY_MAX_OFFSET
-                or not 1 <= budget_ms <= TERMINAL_IDENTITY_MAX_BUDGET_MS):
+            return {'identity_read': None}
+        offset, max_bytes, budget_ms = map(int, argument.split(':'))
+        if (argument != f'{offset}:{max_bytes}:{budget_ms}'
+                or not 0 <= offset <= TERMINAL_IDENTITY_MAX_RANGE
+                or not 0 <= max_bytes <= TERMINAL_IDENTITY_MAX_RANGE
+                or not 0 <= budget_ms <= TERMINAL_IDENTITY_MAX_BUDGET_MS):
             raise ValueError()
-        return {'identity_wait': (offset, time.monotonic() + budget_ms / 1000)}
+        return {'identity_read': (offset, max_bytes, time.monotonic() + budget_ms / 1000)}
     if action != 'terminal-input':
         if argument is not None:
             raise ValueError()

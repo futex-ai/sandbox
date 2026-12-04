@@ -23,29 +23,33 @@ def confined_file(root, path):
 def export_file():
     fd = confined_file(manifest['root'], manifest['path'])
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode):
-            raise SystemExit(46)
-        if info.st_size > TRANSFER_LIMIT:
-            raise SystemExit(47)
-        position = min(manifest['offset'], info.st_size)
-        remaining = min(manifest['max_bytes'], info.st_size - position)
-        digest = hashlib.sha256()
-        sizes = []
-        while remaining:
-            chunk = os.pread(fd, min(remaining, CHUNK), position)
-            if not chunk:
-                raise OSError()
-            write_at(stage, 'chunk-' + str(len(sizes)), chunk, controller_uid, controller_gid)
-            digest.update(chunk)
-            sizes.append(len(chunk))
-            position += len(chunk)
-            remaining -= len(chunk)
-        result = {'version': 1, 'attempt': attempt, 'total_size': info.st_size,
-                  'sizes': sizes, 'digest': digest.hexdigest()}
-        print(json.dumps(result, separators=(',', ':')), end='')
+        export_descriptor(fd, manifest['offset'], manifest['max_bytes'])
     finally:
         os.close(fd)
+
+
+def export_descriptor(fd, offset, max_bytes):
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode):
+        raise SystemExit(46)
+    if info.st_size > TRANSFER_LIMIT:
+        raise SystemExit(47)
+    position = min(offset, info.st_size)
+    remaining = min(max_bytes, info.st_size - position)
+    digest = hashlib.sha256()
+    sizes = []
+    while remaining:
+        chunk = os.pread(fd, min(remaining, CHUNK), position)
+        if not chunk:
+            raise OSError()
+        write_at(stage, 'chunk-' + str(len(sizes)), chunk, controller_uid, controller_gid)
+        digest.update(chunk)
+        sizes.append(len(chunk))
+        position += len(chunk)
+        remaining -= len(chunk)
+    result = {'version': 1, 'attempt': attempt, 'total_size': info.st_size,
+              'sizes': sizes, 'digest': digest.hexdigest()}
+    print(json.dumps(result, separators=(',', ':')), end='')
 
 
 def read_inline_payload(expected):

@@ -123,6 +123,12 @@
     weaker link, the same file, `crates/sandbox-instabox/src/files/read.rs`.
     That item changes the cleanup of a dropped read, and option B here sends
     the flag on the requests of the read. The changes do not conflict.
+  - `plans/follow-ups/instabox-exec-reply-cut-at-execution-cutoff.md`: a
+    weaker link, the same exec body, `ExecBody` in
+    `crates/sandbox-instabox/src/transport/runtime.rs:90-98`. Option B here
+    adds a provider flag to the exec body of read-only calls, and option B
+    of that item computes the `timeoutSeconds` of the same body from a
+    separate execution limit. The changes do not conflict.
 - **Recommendation:** B. It is the only option that keeps the promise, and
   its record of the gap tells consumers the truth until InstaBox ships the
   flag.

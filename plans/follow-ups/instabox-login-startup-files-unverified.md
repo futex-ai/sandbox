@@ -219,6 +219,16 @@
     the same real-account fixture. Its fix changes `vnc_running`, and this
     fix changes `verify_workload` or adds a seal step, so the changes do not
     conflict. Neither item waits for the other.
+  - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: the same
+    command and the same test. `bootstrap::command` starts the boundary
+    helper through `image::root_command`
+    (`crates/sandbox-instabox/src/trusted_runtime/bootstrap.rs:27-51`), and
+    option D of that item changes the launch form of that command. `check`
+    in `crates/sandbox-instabox/tests/runtime_boundary.rs` keeps its own
+    launch form, which option C of that item can move to the product
+    builder. This item changes the list of login files in that command and
+    the `profile` scenarios of that test. Whichever change lands second
+    keeps the other. Neither item waits for the other.
 - **Recommendation:** F. The first recommendation was A. F closes both the
   files that startup loads and a change between two calls. It is the only
   option that does so without a provider change or a namespace design, and

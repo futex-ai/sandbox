@@ -37,7 +37,7 @@ pub(crate) async fn write(
     let completion = Instant::now() + COMMAND_BUDGET;
     let access =
         TerminalAccess::open(backend, &request.sandbox_provider_ref, prefix, completion).await?;
-    let record = record::resolve(&access, &identity, completion, None).await?;
+    let record = record::resolve(&access, &identity, completion).await?;
     if record.state != TerminalState::Ready {
         return Err(Error::TerminalStateConflict {
             state: record.state,

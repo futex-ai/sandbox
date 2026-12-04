@@ -11,7 +11,7 @@
 - **Location:** `crates/sandbox-boat/tests/boat_control/support/runtime_routes.rs:31-80`,
   `crates/sandbox-boat/tests/boat_control/support/terminal_routes.rs:86`,
   `crates/sandbox-boat/src/trusted_runtime/attempt.rs:63-75`, and
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:64-82`.
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:79-97`.
 - **Reason:** The Boat fake is outside the diff of the branch that found the
   gap.
 
@@ -25,7 +25,7 @@
 - **Background:**
   - The production loader reads the staged bundle, checks its owner and
     size, and refuses it with exit 49 when its SHA-256 differs from the
-    digest word of the command (`loader.py:64-82`).
+    digest word of the command (`loader.py:79-97`).
   - The Boat attempt computes the digest beside the bundle bytes that it
     uploads (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:63-75`).
   - The Boat fake splits each command and takes the attempt from the third
@@ -58,9 +58,9 @@
     - The InstaBox model: `loader_identity` parses the attempt and the digest
       of each loader command, and the fake answers a mismatch with exit 49
       and records `loader-refused`
-      (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:100-112`
-      and `:161-173`). `record_bundle` keeps the digest of the exact bundle
-      bytes (`crates/sandbox-instabox/tests/instabox_control/support/runtime_state.rs:88-97`).
+      (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:104-116`
+      and `:165-177`). `record_bundle` keeps the digest of the exact bundle
+      bytes (`crates/sandbox-instabox/tests/instabox_control/support/runtime_state.rs:92-103`).
       The test
       `fake_loader_rejects_wrong_bundle_digest_for_inline_and_staged_attempts`
       (`crates/sandbox-instabox/tests/instabox_control/runtime_bundle_tests.rs:158`)
@@ -87,7 +87,7 @@
 - **Previous examples:** Review round 2 of branch
   `calummoore/instabox-runtime-base-ip5a` fixed the same gap in the InstaBox
   fake, in commit `f8f7956`
-  (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:100-112`).
+  (`crates/sandbox-instabox/tests/instabox_control/support/runtime_routes.rs:104-116`).
 - **Related:**
   - `plans/follow-ups/bundle-digest-not-bound-to-sent-bytes.md`: the
     structural fix of the same class for both adapters. Neither item waits

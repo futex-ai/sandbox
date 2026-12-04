@@ -37,7 +37,7 @@
       `terminal_identity.py:157`, `terminal_cleanup.py:92`, and
       `image_processes.py:66` and `:93`
     - `signal.pidfd_send_signal`, at `common.py:201` and `:208`,
-      `terminal_pty.py:74`, `terminal_control.py:179`, and
+      `terminal_pty.py:74`, `terminal_control.py:211`, and
       `image_processes.py:121`
     - `os.waitstatus_to_exitcode`, at `terminal.py:138` and
       `terminal_pty.py:188`
@@ -54,7 +54,7 @@
   - The `finally` block of the supervisor then kills the process group with
     `os.killpg` and reaps the child (`process.py:82-96`). The loader turns
     the error into exit 49
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:125-130`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:140-145`).
     The stream then ends without a success event.
   - A streamed process then gets `ProcessStreamOutcome::TransportFailure`
     from the Boat stream reader
@@ -75,7 +75,7 @@
   - The real-account tests of `sandbox-runtime-assets` run the helpers with
     the host `/usr/bin/python3`. CI runs the gate on `ubuntu-22.04`, whose
     `/usr/bin/python3` is 3.10, the test minimum of
-    `crates/sandbox-runtime-assets/README.md:191`. So the gate never runs a
+    `crates/sandbox-runtime-assets/README.md:224`. So the gate never runs a
     helper on a Python older than 3.9, and it cannot find this problem.
 - **Problem:** On an image whose `/usr/bin/python3` is older than 3.9, a
   process, an image phase, or a terminal fails only after caller code has

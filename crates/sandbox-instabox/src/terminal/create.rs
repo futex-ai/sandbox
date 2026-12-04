@@ -30,9 +30,7 @@ pub(crate) async fn create(
     access.initialize(completion).await?;
     let id = request.terminal_id;
     let operation = request.operation_id;
-    if let Some(record) =
-        record::read(&access, Query::Creation(id, operation), completion, None).await?
-    {
+    if let Some(record) = record::read(&access, Query::Creation(id, operation), completion).await? {
         return access.terminal(record);
     }
     access
@@ -53,7 +51,7 @@ pub(crate) async fn create(
     let cutoff = access.cutoff(completion)?;
     loop {
         if let Some(record) =
-            record::read(&access, Query::Creation(id, operation), completion, None).await?
+            record::read(&access, Query::Creation(id, operation), completion).await?
         {
             return access.terminal(record);
         }
@@ -80,7 +78,6 @@ pub(crate) async fn recover(
         &access,
         Query::Creation(request.terminal_id, request.operation_id),
         completion,
-        None,
     )
     .await?
     .map(|record| access.terminal(record))

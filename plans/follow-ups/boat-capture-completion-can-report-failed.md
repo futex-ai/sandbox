@@ -30,7 +30,7 @@
     makes to the pending entry before it replaces the entry
     (`terminal_identity.py:50-51`).
   - **Identity helper:** the trusted action `terminal-identity`
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:165-172`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:180-204`).
     Inspection, output reads, and input use it to resolve a terminal to
     `ready`, `exited`, or `failed`.
 - **Background:**
@@ -87,7 +87,7 @@
     only for a process that exited on the same boot. On the same boot, the
     replaced entry stays visible without the directory sync.
   - The completion steps copy the publication of the identity record
-    (`terminal_publish_record`, `terminal_storage.py:97-112`). The identity
+    (`terminal_publish_record`, `terminal_storage.py:106-121`). The identity
     record needs them, because it must survive a reboot. After a reboot, the
     identity helper ignores the capture entry and reports `Exited`.
   - `docs/boat-runtime.md:191-192` says that the supervisor "syncs a complete
@@ -103,14 +103,14 @@
     `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_transcript_failure.py`
     mounts a 64 KiB tmpfs to force `ENOSPC` on the transcript.
   - The real-UID tests run their fixtures with the host `/usr/bin/python3`.
-    `crates/sandbox-runtime-assets/README.md:191` sets Python 3.10 as their
+    `crates/sandbox-runtime-assets/README.md:224` sets Python 3.10 as their
     minimum, so a new test must keep to Python 3.10.
     `terminal_transcript_failure.py:17` already uses `fcntl.F_GETPIPE_SZ`, a
     Python 3.10 constant. CI runs the gate on `ubuntu-22.04`, whose
     `/usr/bin/python3` is 3.10, so the gate fails a test that needs a newer
     Python.
   - Each helper call sends the helper sources of the adapter build in its
-    bundle (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:141-194`).
+    bundle (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:143-204`).
     A supervisor keeps the code that it started with. So a newer identity
     helper can read an entry that an older supervisor completed.
 - **Problem:**
@@ -139,10 +139,10 @@
     then remove the pending link. Effort: Medium.
     - B adds storage work to each lookup.
     - The identity helper takes the storage lock in shared mode
-      (`terminal_storage.py:44`, `:56`, `terminal_control.py:166`). So two
+      (`terminal_storage.py:48`, `:60`, `terminal_control.py:183`). So two
       lookups can repair one entry at the same time.
     - The lookup that loses the `unlink` race gets `FileNotFoundError`.
-      `terminal_dispatch` turns it into exit 44 (`terminal_control.py:205-206`).
+      `terminal_dispatch` turns it into exit 44 (`terminal_control.py:237-238`).
       The adapter reads exit 44 as no record and reports `NotFound`
       (`crates/sandbox-boat/src/backend/terminal_record.rs:32-34`, `:62`).
     - So B needs the exclusive lock, or an `unlink` that tolerates the race.

@@ -2,9 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use sandbox_interface::FILE_TRANSFER_MAX_BYTES;
 use serde_json::{Value, json};
 
 use super::{
+    file_actions,
     runtime_routes::{exit, finished},
     runtime_state::RuntimeState,
     wire::{CapturedRequest, Reply, ReplyHold},
@@ -33,6 +35,7 @@ pub(crate) struct Terminals {
     pub(crate) launch_blocked: Option<Reply>,
     pub(crate) launch_reply: Option<Reply>,
     pub(crate) identity_reply: Option<Reply>,
+    pub(crate) identity_record_override: Option<Value>,
     pub(crate) identity_hold: Option<ReplyHold>,
     pub(crate) input_blocked: Option<Reply>,
     pub(crate) input_reply: Option<Reply>,
@@ -134,10 +137,8 @@ pub(super) fn handle(
         }
         "terminal-supervise" => launch(state, machine, attempt, &manifest, argument.unwrap()),
         "terminal-identity" => {
-            if let Some(argument) = argument {
-                check_wait(request, argument);
-            }
-            identify(&mut state.terminals, machine, &manifest)
+            let range = argument.map(|argument| read_range(request, argument));
+            identify(state, machine, attempt, &manifest, range)
         }
         "terminal-input" => mutations::input(
             state,
@@ -153,14 +154,18 @@ pub(super) fn handle(
     })
 }
 
-fn check_wait(request: &CapturedRequest, argument: &str) {
-    let (offset, budget) = argument.trim_matches('\'').split_once(':').unwrap();
+fn read_range(request: &CapturedRequest, argument: &str) -> (u64, usize) {
+    let (range, budget) = argument.trim_matches('\'').rsplit_once(':').unwrap();
+    let (offset, maximum) = range.split_once(':').unwrap();
     let offset = offset.parse::<u64>().unwrap();
+    let maximum = maximum.parse::<usize>().unwrap();
     let budget = budget.parse::<u64>().unwrap();
-    assert_eq!(argument, format!("'{offset}:{budget}'"));
-    assert!(offset <= 256 * 1024 * 1024);
-    assert!((1..=30_000).contains(&budget));
+    assert_eq!(argument, format!("'{offset}:{maximum}:{budget}'"));
+    assert!(offset <= FILE_TRANSFER_MAX_BYTES as u64);
+    assert!(maximum <= FILE_TRANSFER_MAX_BYTES);
+    assert!(budget <= 30_000);
     assert!(budget < request.body["timeoutSeconds"].as_u64().unwrap() * 1000);
+    (offset, maximum)
 }
 
 fn launch(
@@ -204,16 +209,24 @@ fn launch(
         .unwrap_or_else(|| finished(0))
 }
 
-fn identify(state: &mut Terminals, machine: &str, manifest: &Value) -> Reply {
-    state.storage.insert(machine.to_owned());
-    if let Some(reply) = state.identity_reply.take() {
+fn identify(
+    state: &mut RuntimeState,
+    machine: &str,
+    attempt: &str,
+    manifest: &Value,
+    range: Option<(u64, usize)>,
+) -> Reply {
+    let terminals = &mut state.terminals;
+    terminals.storage.insert(machine.to_owned());
+    if let Some(reply) = terminals.identity_reply.take() {
         return reply;
     }
-    let Some(record) = state.records.get(&key(machine, manifest)) else {
+    let key = key(machine, manifest);
+    let Some(record) = terminals.records.get(&key) else {
         return finished(44);
     };
-    if state.identities_before_publish > 0 {
-        state.identities_before_publish -= 1;
+    if terminals.identities_before_publish > 0 {
+        terminals.identities_before_publish -= 1;
         return finished(44);
     }
     if !matches_selector(manifest, &record.wire)
@@ -224,10 +237,19 @@ fn identify(state: &mut Terminals, machine: &str, manifest: &Value) -> Reply {
         return finished(49);
     }
     let mut record = record.wire.clone();
-    if record["boot_id"] != boot(state) {
+    if record["boot_id"] != boot(terminals) {
         record["state"] = json!("exited");
     }
-    with_stdout(0, &format!("{record}\n")).held(state.identity_hold.take())
+    let record = terminals.identity_record_override.take().unwrap_or(record);
+    let hold = terminals.identity_hold.take();
+    let mut stdout = format!("{record}\n");
+    if let Some((offset, maximum)) = range {
+        match file_actions::export(state, attempt, &log_key(machine, &key.1), offset, maximum) {
+            Ok(header) => stdout.push_str(&header),
+            Err(code) => return finished(code).held(hold),
+        }
+    }
+    with_stdout(0, &stdout).held(hold)
 }
 
 pub(crate) fn with_stdout(code: i32, stdout: &str) -> Reply {

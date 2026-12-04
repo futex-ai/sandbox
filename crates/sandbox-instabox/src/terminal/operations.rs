@@ -28,7 +28,7 @@ pub(crate) async fn inspect(
     let identity = identity::parse(&reference)?;
     let completion = Instant::now() + IDENTITY_READ_LIMIT;
     let access = TerminalAccess::open(backend, &sandbox, prefix, completion).await?;
-    let record = record::resolve(&access, &identity, completion, None).await?;
+    let record = record::resolve(&access, &identity, completion).await?;
     access.terminal(record)
 }
 

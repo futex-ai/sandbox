@@ -10,7 +10,7 @@
   keep these letters.
 - **Location:** `crates/sandbox-runtime-assets/src/regular_file_cleanup.py:245-268`
   (the `revoked` branch), `:215-218` (`retain_fence`), and `:307-308`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:130-136`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:134-140`,
   `crates/sandbox-instabox/src/files/write.rs` (`resolved_cleanup` and its
   callers), `crates/sandbox-boat/src/files/write.rs:62-118`,
   `crates/sandbox-e2b/src/process/regular_file_write.rs:71-75` and `:87-94`,
@@ -33,7 +33,7 @@
     writer, or a writer exit that proves that no writer can commit.
   - **Real-account test:** a test that runs the trusted helpers through
     `sudo` with real Linux controller and workload accounts
-    (`crates/sandbox-runtime-assets/README.md:229` and `root_python` in
+    (`crates/sandbox-runtime-assets/README.md:264` and `root_python` in
     `crates/sandbox-runtime-assets/tests/trusted_runtime/fixture.rs:196-206`).
 - **Background:**
   - `docs/sandbox-file-safety.md:21-23` says that "definitive pre-commit
@@ -42,7 +42,7 @@
   - The reconciler reads `retain_fence` as its tenth argument, `true` or
     `false` (`regular_file_cleanup.py:215-218`). All three adapters send
     `false` on two paths:
-    - the loader for `reconcile-resolved` (`files.py:130-136`), which
+    - the loader for `reconcile-resolved` (`files.py:134-140`), which
       InstaBox and Boat send after a proven pre-commit failure
     - E2B for its cleanup after an upload failure or a definitive rejection
       (`regular_file_write.rs:71-75` and `:87-94`)

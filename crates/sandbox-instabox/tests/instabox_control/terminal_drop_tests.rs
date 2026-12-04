@@ -6,8 +6,9 @@ use sandbox_interface::{Error, SandboxTerminals};
 use tokio::{sync::Notify, time::timeout};
 
 use super::support::{
-    state::provider_error,
+    state::{MACHINE_ID, provider_error},
     terminal_fixture::{TerminalFixture, create_request, input_request, output_request},
+    terminal_routes::log_key,
     wire::ReplyHold,
 };
 
@@ -102,23 +103,31 @@ async fn terminal_input_abandons_staging_when_clean_is_refused() {
 }
 
 #[tokio::test]
-async fn dropping_terminal_output_during_identity_abandons_without_export() {
+async fn dropping_terminal_output_during_the_combined_reply_abandons_its_chunks() {
     let fixture = TerminalFixture::start().await;
+    let create = create_request();
     let terminal = fixture
         .backend
-        .create_terminal(create_request())
+        .create_terminal(create.clone())
         .await
         .unwrap();
     let mut request = output_request(&terminal);
     request.wait = Duration::from_secs(30);
     let hold = ReplyHold::default();
-    fixture
-        .api
-        .runtime(|runtime| runtime.terminals.identity_hold = Some(hold.clone()));
+    let before = fixture.api.runtime(|runtime| {
+        runtime.files.contents.insert(
+            log_key(MACHINE_ID, &create.terminal_id.to_string()),
+            b"captured bytes".to_vec(),
+        );
+        runtime.terminals.identity_hold = Some(hold.clone());
+        runtime.actions.len()
+    });
     let backend = fixture.backend;
     let caller = tokio::spawn(async move { backend.read_terminal(request).await });
     signaled(&hold.received).await;
     let cleaned = fixture.api.runtime(|runtime| {
+        assert_eq!(runtime.active_attempts(), 1);
+        assert_eq!(runtime.staged_chunk_bytes(), 14);
         runtime.cleaned = Arc::new(Notify::new());
         runtime.cleaned.clone()
     });
@@ -128,7 +137,16 @@ async fn dropping_terminal_output_during_identity_abandons_without_export() {
     hold.resume.notify_one();
     fixture.api.runtime(|runtime| {
         assert_eq!(runtime.active_attempts(), 0);
-        assert_eq!(runtime.actions.last(), Some(&"abandon"));
-        assert!(!runtime.actions.contains(&"read"));
+        assert_eq!(
+            runtime.actions[before..],
+            ["bootstrap", "terminal-identity", "abandon"]
+        );
     });
+    assert!(
+        !fixture
+            .api
+            .captured()
+            .iter()
+            .any(|row| row.path.contains("/files/content?"))
+    );
 }
