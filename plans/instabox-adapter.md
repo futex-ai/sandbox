@@ -1,7 +1,7 @@
 # InstaBox Adapter
 
-Status: Active. On branch `calummoore/instabox-sandbox-provider-egfl`, no pull
-request yet. The pull request that completes the work deletes this plan, as
+Status: Active. [PR #34](https://github.com/futex-ai/sandbox/pull/34) is open
+as a draft. The pull request that completes the work deletes this plan, as
 the `plans` skill says.
 
 Add InstaBox (<https://instabox.sh>) as a third sandbox provider. A new
