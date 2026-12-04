@@ -151,6 +151,35 @@ async fn ingress_uses_a_record_confirmed_by_the_fresh_listing() {
 }
 
 #[tokio::test]
+async fn ingress_rejects_a_cached_token_after_the_publication_changes() {
+    let fixture = ready().await;
+    let stale = fixture.runtime(|runtime| {
+        let ports = &mut runtime.ports;
+        ports.install(MACHINE_ID, PORT, "pv-new", "private");
+        ports.tokens.records.insert(
+            (MACHINE_ID.to_owned(), PORT),
+            Record {
+                stored: Some(stored("pv-old", "ibp_old")),
+                lease: None,
+            },
+        );
+        ports.entry(MACHINE_ID, PORT, "pv-old", "private")
+    });
+    fixture.reply_once(
+        "GET",
+        &path(),
+        Reply::json(200, json!({"enabled": true, "ports": [stale]})),
+    );
+    let ingress = fixture.backend().port_ingress(request(PORT)).await.unwrap();
+    assert_eq!(credential(&ingress), "ibp_fixture-1");
+    assert_eq!(
+        posts(&fixture),
+        [json!({"port": 4173, "access": "private", "rotateToken": true})]
+    );
+    assert_eq!(actions(&fixture), ["claim", "claim", "store"]);
+}
+
+#[tokio::test]
 async fn ingress_reads_the_winning_record_after_a_lost_store() {
     let fixture = ready().await;
     fixture.runtime(|runtime| {

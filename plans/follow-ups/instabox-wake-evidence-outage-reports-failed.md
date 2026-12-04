@@ -313,6 +313,12 @@
     C makes an unknown lifetime fail that check. B and E keep the check
     before any evidence result, so such a machine stays `Failed` with no log
     read. Neither item waits for the other.
+  - `plans/follow-ups/instabox-port-ingress-error-results-unspecified.md`:
+    the same access gate. That item states the result of each port-ingress
+    failure. Port ingress uses the access path that may wake a machine, so B
+    and E here change its result for an idle-suspended machine with
+    unavailable evidence, from `SandboxStateConflict { state: Paused }` to
+    `BackendUnavailable`. Neither item waits for the other.
 - **Recommendation:** E. The first recommendation was B. Since the merge of
   4 December 2026, B also removes an unproven `Failed` from all five readers,
   `resume` included, so E adds only a result type that only `wake.rs` can

@@ -185,9 +185,16 @@ the record, and the image scrub removes it.
 
 A call starts a publish or a rotation only while its own lease is sure to
 hold. So it starts none more than 30 seconds after it asks for the lease. A
-call that finds the active lease of another call waits for it within its own
-call budget. Then it reads the stored record. A call that cannot get the
-record within its budget fails with retryable `BackendUnavailable`.
+change of the wall clock of the machine does not shorten a lease. A lease that
+another call took before a restart of the machine lasts 30 more seconds after
+the first call that finds it.
+
+A call that finds the active lease of another call waits for it within its own
+call budget. Then it reads the stored record. A call returns a stored token
+only when no other call holds an active lease. A port listing after its read
+of the record must also still name the publication ID of that record. A call
+that cannot get the record within its budget fails with retryable
+`BackendUnavailable`.
 
 The token store is the directory `/data/.sandbox-instabox/ports` in trusted
 state. It belongs to root and has mode `0700`. It holds one record for each

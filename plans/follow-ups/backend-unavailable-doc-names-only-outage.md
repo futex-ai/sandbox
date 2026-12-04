@@ -108,6 +108,15 @@
     adds an InstaBox cause of `BackendUnavailable`, the end of a call budget
     of a path that reads wake evidence. That is a local deadline, which
     option A here names.
+  - `plans/follow-ups/instabox-port-ingress-error-results-unspecified.md`: it
+    states which shared error each InstaBox port-ingress failure gives. Its
+    options A and C keep the 16-port `429` of a publish as a cause of
+    `BackendUnavailable` that no retry clears. Its option B moves that cause
+    to `InvalidPort`. Neither item waits for the other.
+  - `plans/follow-ups/instabox-late-port-rotation-revokes-newer-token.md`: a
+    weaker link. Its option D adds an InstaBox cause of `BackendUnavailable`,
+    a port-ingress call that waits for a lease hold until its budget ends.
+    That is a local deadline, which option A here names.
 - **Recommendation:** A. It aligns the shared definition with the behaviour
   in force, and it changes no result. C best protects callers, but it
   changes results on `origin/main`.

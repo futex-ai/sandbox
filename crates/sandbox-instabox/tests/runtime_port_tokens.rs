@@ -46,9 +46,19 @@ fn root_port_tokens_active_foreign_lease_fences_writes() {
 }
 
 #[test]
-fn root_port_tokens_expired_or_skewed_leases_can_be_reclaimed() {
-    check("expired");
-    check("clock-skew");
+fn root_port_tokens_reclaims_expired_or_implausible_monotonic_leases() {
+    check("same-boot-expired");
+    check("same-boot-ahead");
+}
+
+#[test]
+fn root_port_tokens_gives_a_foreign_lease_one_window_after_reboot() {
+    check("other-boot");
+}
+
+#[test]
+fn root_port_tokens_refuse_an_invalid_kernel_boot_id() {
+    check("invalid-boot");
 }
 
 #[test]
@@ -83,7 +93,6 @@ fn root_port_tokens_refuse_unsafe_records_and_locks() {
         "loose-record",
         "symlink-record",
         "fifo-record",
-        "oversized-record",
         "foreign-lock",
         "loose-lock",
         "fifo-lock",
@@ -100,4 +109,19 @@ fn root_port_tokens_malformed_records_count_as_missing() {
 #[test]
 fn root_port_tokens_refuse_invalid_manifests() {
     check("manifest");
+}
+
+#[test]
+fn root_port_tokens_serializes_two_claims() {
+    check("race-claim");
+}
+
+#[test]
+fn root_port_tokens_serializes_takeover_and_old_owners_store() {
+    check("race-store");
+}
+
+#[test]
+fn root_port_tokens_serializes_takeover_and_old_owners_release() {
+    check("race-release");
 }

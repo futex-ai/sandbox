@@ -574,6 +574,17 @@ orchestrator. Move them to "Design" when this lane merges:
   one-shot refusal. Reason: the call of 3 December 2026 on decision 13
   applies to every runtime call.
 
+Review of 4 December 2026 against the primary branch, round 1: six findings
+and one raised wider fix. Fixed in this branch: the token helper measures each
+lease on the monotonic clock with the boot ID, a call returns a stored token
+only when no other call holds an active lease and a later listing still names
+its publication, an oversized record counts as missing, and root tests prove
+the store lock. Three items wait for the user as follow-up items: the scope of
+the desktop rule, a late rotation that revokes a newer token, and the missing
+publish precondition at InstaBox. The open item on port-ingress error results
+is a follow-up item too. Evidence: `.context/reviews/` in the port-ingress
+workspace.
+
 ## Milestone 13: Screens
 
 Depends on: 10, 12

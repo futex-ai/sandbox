@@ -7,12 +7,14 @@ import json
 import math
 import os
 import pwd
+import re
 import stat
 import sys
 import time
 
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 FILE_FLAGS = os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+BOOT_ID_PATH = '/proc/sys/kernel/random/boot_id'
 MAX_BYTES = 4096
 LEASE_SECONDS = 30
 MANIFEST_KEYS = {
@@ -36,6 +38,19 @@ def decode_json(data):
 def valid_owner(owner):
     return (isinstance(owner, str) and len(owner) == 32
             and all(c in '0123456789abcdef' for c in owner))
+
+
+def valid_boot_id(boot):
+    return (isinstance(boot, str)
+            and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', boot) is not None)
+
+
+def boot_id():
+    with open(BOOT_ID_PATH, encoding='ascii') as source:
+        boot = source.read(38).removesuffix('\n')
+    if not valid_boot_id(boot):
+        raise ValueError()
+    return boot
 
 
 def valid_publication(publication):
@@ -127,10 +142,10 @@ def store_lock(ports):
 
 
 def valid_lease(lease):
-    if not isinstance(lease, dict) or lease.keys() != {'owner', 'expires'}:
+    if not isinstance(lease, dict) or lease.keys() != {'owner', 'boot', 'expires'}:
         return False
     expires = lease['expires']
-    return (valid_owner(lease['owner'])
+    return (valid_owner(lease['owner']) and valid_boot_id(lease['boot'])
             and (type(expires) is int or (type(expires) is float and math.isfinite(expires))))
 
 
@@ -150,14 +165,14 @@ def read_record(ports, name):
         fd = os.open(name, os.O_RDONLY | FILE_FLAGS, dir_fd=ports)
     except FileNotFoundError:
         return {}
-    with os.fdopen(fd, 'rb') as stream:
+    with os.fdopen(fd, 'rb', buffering=0) as stream:
         info = os.fstat(stream.fileno())
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0
-                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > MAX_BYTES):
+                or stat.S_IMODE(info.st_mode) != 0o600):
             raise ValueError()
         data = stream.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        raise ValueError()
+        return {}
     try:
         record = decode_json(data)
     except (ValueError, RecursionError):
@@ -184,18 +199,30 @@ def write_record(ports, name, record):
     os.fsync(ports)
 
 
-def claim(ports, name, data, record, owned):
+def evaluate_lease(ports, name, record, owner, boot, now):
+    """Classify a lease and persist a foreign owner's first window on a new boot."""
+    lease = record.get('lease')
+    if lease is None:
+        return 'free'
+    if lease['owner'] == owner:
+        return 'own'
+    if lease['boot'] != boot:
+        lease.update(boot=boot, expires=now + LEASE_SECONDS)
+        write_record(ports, name, record)
+        return 'foreign'
+    return 'foreign' if now < lease['expires'] <= now + LEASE_SECONDS + 1 else 'free'
+
+
+def claim(ports, name, data, record, lease, boot, now):
+    if lease == 'foreign':
+        return {'state': 'leased'}
     publication = record.get('publication')
     if publication is not None and publication == data['publication']:
-        if owned:
+        if lease == 'own':
             del record['lease']
             write_record(ports, name, record)
         return {'state': 'current', 'token': record['token']}
-    now = time.time()
-    lease = record.get('lease')
-    if lease is not None and not owned and now < lease['expires'] <= now + LEASE_SECONDS + 1:
-        return {'state': 'leased'}
-    record['lease'] = {'owner': data['owner'], 'expires': now + LEASE_SECONDS}
+    record['lease'] = {'owner': data['owner'], 'boot': boot, 'expires': now + LEASE_SECONDS}
     write_record(ports, name, record)
     return {'state': 'acquired', 'publication': publication}
 
@@ -203,15 +230,17 @@ def claim(ports, name, data, record, owned):
 def apply(ports, action, data):
     name = str(data['port']) + '.json'
     record = read_record(ports, name)
-    owned = record.get('lease', {}).get('owner') == data['owner']
+    boot = boot_id()
+    now = time.monotonic()
+    lease = evaluate_lease(ports, name, record, data['owner'], boot, now)
     if action == 'claim':
-        return claim(ports, name, data, record, owned)
+        return claim(ports, name, data, record, lease, boot, now)
     if action == 'store':
-        if not owned:
+        if lease != 'own':
             return {'state': 'lost'}
         write_record(ports, name, {'publication': data['publication'], 'token': data['token']})
         return {'state': 'stored'}
-    if owned:
+    if lease == 'own':
         del record['lease']
         write_record(ports, name, record)
     return {'state': 'released'}

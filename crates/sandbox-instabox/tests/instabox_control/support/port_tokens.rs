@@ -135,6 +135,9 @@ fn apply(state: &mut PortState, machine: &str, action: &str, data: Manifest) -> 
         .is_some_and(|lease| lease.owner == data.owner);
     match action {
         "claim" => {
+            if !own_lease && record.lease.as_ref().is_some_and(|lease| lease.active) {
+                return json!({"state": "leased"});
+            }
             if let Some(stored) = &record.stored
                 && data.publication.as_ref() == Some(&stored.publication)
             {
@@ -142,9 +145,6 @@ fn apply(state: &mut PortState, machine: &str, action: &str, data: Manifest) -> 
                     record.lease = None;
                 }
                 return json!({"state": "current", "token": stored.token});
-            }
-            if !own_lease && record.lease.as_ref().is_some_and(|lease| lease.active) {
-                return json!({"state": "leased"});
             }
             record.lease = Some(Lease {
                 owner: data.owner,

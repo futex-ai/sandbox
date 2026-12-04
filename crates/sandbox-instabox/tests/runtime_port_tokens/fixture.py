@@ -1,11 +1,13 @@
 """Run the embedded helper with a fixed guest clock and real file permissions."""
 
 import base64
+import contextlib
 import json
 import os
 import pathlib
 import pwd
 import shlex
+import socket
 import stat
 import subprocess
 import sys
@@ -16,13 +18,14 @@ OTHER = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 PUBLICATION = 'pv-fixture'
 TOKEN = 'ibp_fixture=v1'
 STORED = {'publication': PUBLICATION, 'token': TOKEN}
+BOOT_PATH = '/proc/sys/kernel/random/boot_id'
 
 
 class Store:
     def __init__(self, base, command, controller):
         self.command = shlex.split(command)
-        index = self.command.index('-c') + 1
-        self.command[index] = 'import time; time.time = lambda: 1000.0; ' + self.command[index]
+        self.loader = self.command.index('-c') + 1
+        self.boot = pathlib.Path(BOOT_PATH).read_text(encoding='ascii').removesuffix('\n')
         self.controller = pwd.getpwnam(controller)
         self.parent = base / 'data'
         self.parent.mkdir(mode=0o755)
@@ -31,26 +34,29 @@ class Store:
         self.ports = self.state / 'ports'
         self.record = self.ports / '4173.json'
 
-    def send(self, action, manifest, *, state=None):
+    def invocation(self, action, manifest, *, state=None, now=1000.0, wall=None, setup=''):
         args = [action, self.controller.pw_name, str(self.state) if state is None else state]
         encoded_args = [base64.b64encode(value.encode('utf-8')) for value in args]
         encoded = base64.b64encode(json.dumps(manifest).encode('utf-8'))
-        return subprocess.run(self.command + encoded_args, input=encoded, capture_output=True,
-                              check=False)
+        command = self.command.copy()
+        clock = f'import time; time.monotonic = lambda: {now!r}\n'
+        if wall is not None:
+            clock += f'time.time = lambda: {wall!r}\n'
+        command[self.loader] = clock + setup + command[self.loader]
+        return command + encoded_args, encoded
 
-    def call(self, action, owner=OWN, **fields):
-        reply = self.send(action, {'port': 4173, 'owner': owner, **fields})
-        assert (reply.returncode, reply.stderr) == (0, b''), (
-            action, reply.returncode, len(reply.stderr)
-        )
-        output = json.loads(reply.stdout)
-        assert reply.stdout == json.dumps(output, separators=(',', ':')).encode('utf-8')
-        return output
+    def send(self, action, manifest, **options):
+        command, encoded = self.invocation(action, manifest, **options)
+        return subprocess.run(command, input=encoded, capture_output=True, check=False)
 
-    def reject(self, action='claim', data=None, *, state=None):
+    def call(self, action, owner=OWN, *, now=1000.0, wall=None, **fields):
+        reply = self.send(action, {'port': 4173, 'owner': owner, **fields}, now=now, wall=wall)
+        return decode_reply(action, reply.returncode, reply.stdout, reply.stderr)
+
+    def reject(self, action='claim', data=None, **options):
         if data is None:
             data = {'port': 4173, 'owner': OWN, 'publication': None}
-        reply = self.send(action, data, state=state)
+        reply = self.send(action, data, **options)
         assert (reply.returncode, reply.stdout, reply.stderr) == (49, b'', b''), (
             action, data.keys(), reply.returncode, len(reply.stdout), len(reply.stderr)
         )
@@ -64,13 +70,23 @@ class Store:
     def read(self):
         return json.loads(self.record.read_text())
 
+    def lease(self, owner, expires, *, boot=None):
+        return {'owner': owner, 'boot': self.boot if boot is None else boot, 'expires': expires}
+
+
+def decode_reply(action, code, stdout, stderr):
+    assert (code, stderr) == (0, b''), (action, code, len(stderr))
+    output = json.loads(stdout)
+    assert stdout == json.dumps(output, separators=(',', ':')).encode('utf-8')
+    return output
+
 
 def lifecycle(store):
     assert store.call('claim', publication=None) == {'state': 'acquired', 'publication': None}
     assert store.call('release') == {'state': 'released'}
     assert not store.record.exists()
     assert store.call('claim', publication=PUBLICATION) == {'state': 'acquired', 'publication': None}
-    store.seed({'lease': {'owner': OWN, 'expires': 999}})
+    store.seed({'lease': store.lease(OWN, 999)})
     assert store.call('store', publication=PUBLICATION, token=TOKEN) == {'state': 'stored'}
     assert store.read() == STORED
     assert store.call('claim', publication='pv-new') == {'state': 'acquired', 'publication': PUBLICATION}
@@ -79,29 +95,73 @@ def lifecycle(store):
 
 
 def active(store):
-    store.seed({**STORED, 'lease': {'owner': OTHER, 'expires': 1031}})
+    store.seed({**STORED, 'lease': store.lease(OTHER, 1031)})
     before = store.record.read_bytes()
-    assert store.call('claim', publication=None) == {'state': 'leased'}
+    assert store.call('claim', wall=1000.0, publication=None) == {'state': 'leased'}
+    assert store.call('claim', wall=1_000_000_000.0, publication=None) == {'state': 'leased'}
     assert store.call('store', publication='pv-new', token='ibp_new') == {'state': 'lost'}
     assert store.call('release') == {'state': 'released'}
     assert store.record.read_bytes() == before
 
 
 def reclaim(store, expiration):
-    store.seed({**STORED, 'lease': {'owner': OTHER, 'expires': expiration}})
+    store.seed({**STORED, 'lease': store.lease(OTHER, expiration)})
     assert store.call('claim', publication=None) == {'state': 'acquired', 'publication': PUBLICATION}
-    assert store.read() == {**STORED, 'lease': {'owner': OWN, 'expires': 1030}}
-    store.seed({**STORED, 'lease': {'owner': OWN, 'expires': 1010}})
+    assert store.read() == {**STORED, 'lease': store.lease(OWN, 1030)}
+    store.seed({**STORED, 'lease': store.lease(OWN, 1010)})
     assert store.call('claim', publication=None) == {'state': 'acquired', 'publication': PUBLICATION}
-    assert store.read() == {**STORED, 'lease': {'owner': OWN, 'expires': 1030}}
+    assert store.read() == {**STORED, 'lease': store.lease(OWN, 1030)}
+
+
+def other_boot(store):
+    prior_boot = '11111111-1111-1111-1111-111111111111'
+    assert store.boot != prior_boot
+    for action, fields, expected in [
+        ('claim', {'publication': None}, {'state': 'leased'}),
+        ('store', {'publication': 'pv-new', 'token': 'ibp_new'}, {'state': 'lost'}),
+        ('release', {}, {'state': 'released'}),
+    ]:
+        store.seed({**STORED, 'lease': store.lease(OTHER, 500, boot=prior_boot)})
+        assert store.call(action, **fields) == expected, action
+        anchored = {**STORED, 'lease': store.lease(OTHER, 1030)}
+        assert store.read() == anchored, action
+        assert store.call('claim', now=1029.0, publication=None) == {'state': 'leased'}
+        assert store.read() == anchored, action
+        assert store.call('claim', now=1030.0, publication=None) == {
+            'state': 'acquired', 'publication': PUBLICATION,
+        }
+        assert store.read() == {**STORED, 'lease': store.lease(OWN, 1060)}, action
+
+    store.seed({**STORED, 'lease': store.lease(OWN, 500, boot=prior_boot)})
+    assert store.call('store', publication='pv-new', token='ibp_new') == {'state': 'stored'}
+    assert store.read() == {'publication': 'pv-new', 'token': 'ibp_new'}
+
+
+def invalid_boot(store):
+    store.seed(STORED)
+    setup = f'''
+import builtins
+import io
+real_open = builtins.open
+
+def open_with_invalid_boot(path, *args, **kwargs):
+    if path == {BOOT_PATH!r}:
+        return io.StringIO('AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA\\n')
+    return real_open(path, *args, **kwargs)
+
+builtins.open = open_with_invalid_boot
+'''
+    data = {'port': 4173, 'owner': OWN, 'publication': PUBLICATION}
+    store.reject(data=data, setup=setup)
+    assert store.read() == STORED
 
 
 def current(store):
-    foreign = {**STORED, 'lease': {'owner': OTHER, 'expires': 1030}}
+    foreign = {**STORED, 'lease': store.lease(OTHER, 1030)}
     store.seed(foreign)
-    assert store.call('claim', publication=PUBLICATION) == {'state': 'current', 'token': TOKEN}
+    assert store.call('claim', publication=PUBLICATION) == {'state': 'leased'}
     assert store.read() == foreign
-    store.seed({**STORED, 'lease': {'owner': OWN, 'expires': 999}})
+    store.seed({**STORED, 'lease': store.lease(OWN, 999)})
     assert store.call('claim', publication=PUBLICATION) == {'state': 'current', 'token': TOKEN}
     assert store.read() == STORED
 
@@ -156,8 +216,6 @@ def unsafe_file(store, scenario):
         os.chown(path, store.controller.pw_uid, store.controller.pw_gid)
     elif kind == 'loose':
         path.chmod(0o640)
-    elif kind == 'oversized':
-        path.write_text(' ' * 4097)
     else:
         path.unlink()
         if kind == 'symlink':
@@ -171,11 +229,21 @@ def unsafe_file(store, scenario):
 
 
 def malformed(store):
-    for record in ['{broken', {'publication': PUBLICATION}, {**STORED, 'lease': {'owner': OTHER}},
-                   {**STORED, 'token': 'ibpv_agent'}]:
+    for record in [
+        ' ' * 4097, json.dumps(STORED).ljust(4097), '{broken', {'publication': PUBLICATION},
+        {**STORED, 'lease': {'owner': OTHER}},
+        {**STORED, 'lease': {'owner': OTHER, 'expires': 1030}},
+        {**STORED, 'lease': store.lease(OTHER, 1030, boot='INVALID')},
+        {**STORED, 'lease': store.lease(OTHER, float('inf'))},
+        {**STORED, 'token': 'ibpv_agent'},
+    ]:
         store.seed(record)
         assert store.call('claim', publication=PUBLICATION) == {'state': 'acquired', 'publication': None}
-        assert store.read() == {'lease': {'owner': OWN, 'expires': 1030}}
+        assert store.read() == {'lease': store.lease(OWN, 1030)}
+
+    store.seed(json.dumps(STORED).ljust(4097))
+    store.record.chmod(0o640)
+    store.reject()
 
 
 def invalid_manifest(store):
@@ -197,12 +265,90 @@ def invalid_manifest(store):
     assert not store.state.exists()
 
 
+HOLD_REPLACE = '''
+import os
+real_replace = os.replace
+
+def held_replace(*args, **kwargs):
+    os.write({channel}, b'W')
+    if os.read({channel}, 1) != b'R':
+        raise ValueError('write barrier closed')
+    return real_replace(*args, **kwargs)
+
+os.replace = held_replace
+'''
+
+OBSERVE_LOCK = '''
+import fcntl
+import os
+real_flock = fcntl.flock
+
+def observed_flock(fd, operation):
+    try:
+        real_flock(fd, operation | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.write({channel}, b'B')
+    else:
+        os.write({channel}, b'U')
+    return real_flock(fd, operation)
+
+fcntl.flock = observed_flock
+'''
+
+
+@contextlib.contextmanager
+def actor(store, action, owner, fields, setup):
+    """Run the same isolated loader with an inherited barrier in the root fixture."""
+    parent, child = socket.socketpair()
+    with parent, child, tempfile.TemporaryFile() as stdin:
+        parent.settimeout(30)
+        manifest = {'port': 4173, 'owner': owner, **fields}
+        command, encoded = store.invocation(action, manifest, setup=setup.format(channel=child.fileno()))
+        stdin.write(encoded)
+        stdin.seek(0)
+        with subprocess.Popen(command[2:], stdin=stdin, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, pass_fds=(child.fileno(),)) as process:
+            child.close()
+            try:
+                yield process, parent
+            finally:
+                if process.poll() is None:
+                    process.kill()
+
+
+def concurrent(store, competing_action):
+    if competing_action == 'claim':
+        store.seed(STORED)
+    else:
+        store.seed({**STORED, 'lease': store.lease(OTHER, 999)})
+    fields, expected = {
+        'claim': ({'publication': None}, {'state': 'leased'}),
+        'store': ({'publication': 'pv-new', 'token': 'ibp_new'}, {'state': 'lost'}),
+        'release': ({}, {'state': 'released'}),
+    }[competing_action]
+    with actor(store, 'claim', OWN, {'publication': None}, HOLD_REPLACE) as (first, write_barrier):
+        assert write_barrier.recv(1) == b'W', 'the first claim must reach its record replacement'
+        with actor(store, competing_action, OTHER, fields, OBSERVE_LOCK) as (second, lock_probe):
+            observed = lock_probe.recv(1)
+            assert observed == b'B', (competing_action, 'store lock must block the second actor', observed)
+            write_barrier.sendall(b'R')
+            first_stdout, first_stderr = first.communicate(timeout=30)
+            second_stdout, second_stderr = second.communicate(timeout=30)
+    assert decode_reply('claim', first.returncode, first_stdout, first_stderr) == {
+        'state': 'acquired', 'publication': PUBLICATION,
+    }
+    assert decode_reply(competing_action, second.returncode, second_stdout, second_stderr) == expected
+    assert store.read() == {**STORED, 'lease': store.lease(OWN, 1030)}
+
+
 command, controller, scenario = sys.argv[1:]
 with tempfile.TemporaryDirectory(dir='/var/lib', prefix='runtime-port-tokens-') as temporary:
     base = pathlib.Path(temporary)
     store = Store(base, command, controller)
-    if scenario in ('expired', 'clock-skew'):
-        reclaim(store, 1000 if scenario == 'expired' else 1032)
+    if scenario in ('same-boot-expired', 'same-boot-ahead'):
+        reclaim(store, 1000 if scenario == 'same-boot-expired' else 1032)
+    elif scenario.startswith('race-'):
+        concurrent(store, scenario.removeprefix('race-'))
     elif scenario.endswith(('-record', '-lock')):
         unsafe_file(store, scenario)
     elif scenario in ('symlink-state', 'symlink-ports', 'loose-state', 'loose-ports',
@@ -210,5 +356,6 @@ with tempfile.TemporaryDirectory(dir='/var/lib', prefix='runtime-port-tokens-') 
         unsafe_path(store, scenario)
     else:
         cases = {'lifecycle': lifecycle, 'active': active, 'current': current, 'layout': layout,
-                 'malformed': malformed, 'manifest': invalid_manifest}
+                 'malformed': malformed, 'manifest': invalid_manifest, 'other-boot': other_boot,
+                 'invalid-boot': invalid_boot}
         cases[scenario](store)

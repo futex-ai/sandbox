@@ -45,9 +45,17 @@ impl<'a> PortLease<'a> {
     pub(super) async fn resolve(&mut self) -> Result<PortIngress> {
         while Instant::now() < self.deadline {
             let entry = listing::checked(self.backend, self.tokens.machine(), &self.target).await?;
+            let listed = listing::private_id(entry.as_ref());
             let lease_end = self.deadline.min(Instant::now() + LEASE_DURATION);
-            let recorded = match self.claim(listing::private_id(entry.as_ref())).await? {
-                ClaimReply::Current { token } => return self.ingress(token),
+            let recorded = match self.claim(listed).await? {
+                ClaimReply::Current { token } => {
+                    let confirmed =
+                        listing::checked(self.backend, self.tokens.machine(), &self.target).await?;
+                    if listed.is_some() && listed == listing::private_id(confirmed.as_ref()) {
+                        return self.ingress(token);
+                    }
+                    continue;
+                }
                 ClaimReply::Leased {} => {
                     sleep(LEASE_POLL_INTERVAL.min(self.remaining()?)).await;
                     continue;
