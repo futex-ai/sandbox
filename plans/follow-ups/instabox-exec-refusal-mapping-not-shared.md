@@ -331,8 +331,7 @@
     waits for the other.
   - `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md`: the
     same terminal functions. E here changes how `deliver`, `record::read`,
-    `read_range`, `close`, `TerminalAccess::initialize`, and `clean_restored`
-    map a refused exec. Option A there changes how the same functions map a
+    `read_range`, `close`, and `clean_restored` map a refused exec. Option A there changes how the same functions map a
     helper exit: it adds an exit code for a storage-lock timeout. The
     changes do not conflict. Neither item waits for the other.
   - `plans/follow-ups/boat-unknown-404-reports-missing-sandbox.md`: the same

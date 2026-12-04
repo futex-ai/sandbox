@@ -376,10 +376,24 @@ follows decision 6 or the shared terminal contract:
   its root owner and mode `0700`, and Boat keeps the root-only rule.
   Rejected: trusted state off `/data`, which this design forbids.
 - Restored cleanup runs the shared drive steps, as on E2B and Boat.
-- Terminal budgets start from Boat's values: 30 seconds for a command, 10
-  seconds for an identity read, the wait plus 5 seconds for an output read,
-  and 300 seconds for restored cleanup. The live run of Milestone 14 checks
-  them.
+- Terminal budgets fit the measured InstaBox exec times. Call of 5 December
+  2026, made by the lane orchestrator. Each budget assumes at least 6 seconds
+  for a bootstrap exec and 3 seconds for any other exec, plus a margin.
+  Create, recovery, input, and close have 45 seconds: a create needs 30
+  seconds of execs and a 6-second reserve for its last cleanup. An inspection
+  and each identity read have 20 seconds: 9 seconds of execs, the reserve, and
+  a margin. An output read has the wait plus 20 seconds. Every staging cleanup
+  and the port-token release have 5 seconds. The input helper's budget ends 4
+  seconds before the cutoff. Restored cleanup keeps 300 seconds. Create and
+  recovery drop the `terminal-init` helper, because the identity read creates
+  and checks terminal storage under the same lock before it reads the record.
+  This saves three execs and keeps every check. In the live run of 4 December
+  2026, each exec took 1.84 to 5.44 seconds, and the provider sets that floor.
+  Create used 28.53 of 30 seconds, a zero-wait read failed after 3.90 seconds,
+  and a cleanup timed out after 2 seconds. The live reruns of Milestone 14
+  after this lane merges confirm the new values. Rejected: Boat's values, the
+  call of 4 December 2026, which failed in the live run; one budget for each
+  exec, which hides the total of a call from its caller.
 
 Tests and docs:
 

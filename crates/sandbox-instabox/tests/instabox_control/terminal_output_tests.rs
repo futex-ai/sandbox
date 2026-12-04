@@ -80,7 +80,7 @@ async fn terminal_output_reads_and_downloads_one_attempt_with_or_without_a_wait(
             b"01234567".to_vec(),
         );
     });
-    for (wait, budget_ms, timeout) in [(0, 0, 2), (30, 30_000, 32)] {
+    for (wait, budget_ms, timeout) in [(0, 0, 14), (30, 30_000, 44)] {
         let before = fixture.api.captured().len();
         let before_actions = fixture.api.runtime(|runtime| runtime.actions.len());
         let mut read = output_request(&terminal);

@@ -1,5 +1,7 @@
 //! Exec and operation log fixtures with exact command and bundle dispatch.
 
+use std::time::Duration;
+
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sandbox_runtime_assets::trusted_runtime::exit_codes;
 use serde_json::{Value, json};
@@ -12,6 +14,24 @@ use super::{
     terminal_routes,
     wire::{CapturedRequest, Reply},
 };
+
+const BOUNDARY_ENTRY: &str = " boundary_entry ";
+
+pub(super) fn exec_reply_delay(
+    state: &RuntimeState,
+    request: &CapturedRequest,
+) -> Option<Duration> {
+    let delays = state.exec_reply_delays.as_ref()?;
+    if request.method != "POST" || !request.path.ends_with("/exec") {
+        return None;
+    }
+    let command = request.body["cmd"].as_str()?;
+    Some(if command.contains(BOUNDARY_ENTRY) {
+        delays.bootstrap
+    } else {
+        delays.other
+    })
+}
 
 pub(super) fn logs(state: &State, id: &str, url: &Url) -> Reply {
     if !state.machines.contains_key(id) || url.query() != Some("tail=1") {
@@ -77,7 +97,7 @@ fn runtime(
     command: &str,
 ) -> Reply {
     let words = command.split_whitespace().collect::<Vec<_>>();
-    if command.contains(" boundary_entry ") {
+    if command.contains(BOUNDARY_ENTRY) {
         let (bootstrap, _) = command
             .split_once(" controller-ancestor < /dev/null && ")
             .unwrap();
@@ -154,6 +174,9 @@ fn runtime(
         }
         [.., attempt, _, "clean"] if !stream => {
             state.actions.push("clean");
+            if let Some(hold) = state.cleanup_hold.take() {
+                return finished(0).held(Some(hold));
+            }
             if let Some((status, code)) = state.files.cleanup_refusal {
                 return provider_error(status, code, true, None, None);
             }

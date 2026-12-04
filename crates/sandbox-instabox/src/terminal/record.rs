@@ -12,7 +12,8 @@ use tokio::time::Instant;
 
 use super::attempt::TerminalAccess;
 
-pub(super) const IDENTITY_READ_LIMIT: Duration = Duration::from_secs(10);
+/// Allow 6 s for access + 3 s for identity + 6 s cleanup reserve + 5 s margin.
+pub(super) const IDENTITY_READ_LIMIT: Duration = Duration::from_secs(20);
 
 pub(super) enum Query<'a> {
     Creation(TerminalId, OperationId),

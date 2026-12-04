@@ -11,7 +11,11 @@ use crate::{InstaboxSandboxBackend, files::validation, trusted_runtime::layout::
 
 use super::{attempt::TerminalAccess, create::validate_transcript_limit, identity, transcript};
 
-const READ_ALLOWANCE: Duration = Duration::from_secs(5);
+// Allow 6 s for access + 3 s for the read helper + 6 s cleanup reserve + 5 s
+// for chunk downloads and margin. With a wait, the same allowance covers the
+// helper reply arriving about 3 s after the wait ends.
+const READ_ALLOWANCE: Duration = Duration::from_secs(20);
+// Keep 100 ms of the allowance for the caller to receive the result, as on Boat.
 const HELPER_RETURN_RESERVE: Duration = Duration::from_millis(100);
 
 /// Reads one bounded range, waiting for transcript growth when requested.

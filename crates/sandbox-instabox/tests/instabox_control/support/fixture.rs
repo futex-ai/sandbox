@@ -12,7 +12,7 @@ use serde_json::Value;
 use tokio::task::{JoinHandle, JoinSet};
 
 use super::{
-    routes,
+    routes, runtime_routes,
     runtime_state::RuntimeState,
     state::{Override, State},
     tls,
@@ -54,8 +54,9 @@ impl Fixture {
                         connections.spawn(async move {
                             let Ok(mut stream) = acceptor.accept(socket).await else { return; };
                             let Ok(Some(request)) = wire::read(&mut stream).await else { return; };
-                            let (reply, hold) = {
+                            let (reply, hold, delay) = {
                                 let mut state = state.lock().unwrap();
+                                let delay = runtime_routes::exec_reply_delay(&state.runtime, &request);
                                 let reply = routes::handle(&mut state, &request);
                                 state.requests.push(request);
                                 let hold = if matches!(&reply.body, wire::Body::Streaming { .. }) {
@@ -63,8 +64,11 @@ impl Fixture {
                                 } else {
                                     None
                                 };
-                                (reply, hold)
+                                (reply, hold, delay)
                             };
+                            if let Some(delay) = delay {
+                                tokio::time::advance(delay).await;
+                            }
                             if let Some(hold) = hold {
                                 hold.received.notify_one();
                                 hold.resume.notified().await;

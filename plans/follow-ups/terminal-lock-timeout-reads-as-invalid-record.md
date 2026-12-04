@@ -25,8 +25,6 @@
   `crates/sandbox-instabox/src/terminal/input.rs:108-120` (`deliver`),
   `crates/sandbox-instabox/src/terminal/operations.rs:56-66` (`close`) and
   `:70-93` (`clean_restored`),
-  `crates/sandbox-instabox/src/terminal/attempt.rs`
-  (`TerminalAccess::initialize`),
   `crates/sandbox-boat/src/backend/terminal_record.rs:58-78` (`read`),
   `crates/sandbox-boat/src/runtime/configured/terminals.rs:158-174`
   (`TerminalAccess::input`),
@@ -133,10 +131,11 @@
       normal exit 44 with empty stdout (`close` in
       `crates/sandbox-instabox/src/terminal/operations.rs:56-66` and in
       `crates/sandbox-boat/src/backend/terminal_operations.rs:81-92`).
-    - The storage setup of create and recovery gives an internal error for
-      every result except a clean exit 0 (`TerminalAccess::initialize` in
-      `crates/sandbox-instabox/src/terminal/attempt.rs`, `initialize` in
-      `crates/sandbox-boat/src/backend/terminals.rs:172-182`).
+    - The Boat storage setup of create and recovery gives an internal error
+      for every result except a clean exit 0 (`initialize` in
+      `crates/sandbox-boat/src/backend/terminals.rs:172-182`). InstaBox has
+      no separate storage setup since 5 December 2026: its creation
+      identity read creates terminal storage.
     - Restored cleanup gives an internal error for every result except a
       clean exit 0 (`clean_restored` in
       `crates/sandbox-instabox/src/terminal/operations.rs:70-93` and in
@@ -200,8 +199,7 @@
       - Close: `close` in
         `crates/sandbox-instabox/src/terminal/operations.rs:56-66` and `close`
         in `crates/sandbox-boat/src/backend/terminal_operations.rs:81-92`.
-      - The storage setup: `TerminalAccess::initialize` in
-        `crates/sandbox-instabox/src/terminal/attempt.rs` and `initialize` in
+      - The Boat storage setup: `initialize` in
         `crates/sandbox-boat/src/backend/terminals.rs:172-182`.
       - Restored cleanup: `clean_restored` in
         `crates/sandbox-instabox/src/terminal/operations.rs:70-93` and
@@ -302,8 +300,8 @@
     other. Neither item waits for the other.
   - `plans/follow-ups/instabox-exec-refusal-mapping-not-shared.md`: a weaker
     link, the same terminal functions. Option E there changes how `deliver`,
-    `read`, `read_range`, `close`, `TerminalAccess::initialize`, and
-    `clean_restored` map a refused exec. Option A here changes how they map
+    `read`, `read_range`, `close`, and `clean_restored` map a refused
+    exec. Option A here changes how they map
     a helper exit. The changes do not conflict.
   - `plans/follow-ups/instabox-terminal-read-waits-on-missing-transcript.md`:
     the same helper action and the same storage lock. That item changes how

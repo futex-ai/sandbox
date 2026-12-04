@@ -146,7 +146,7 @@ async fn ingress_releases_an_owned_lease_after_the_call_budget() {
         .into_iter()
         .rfind(|call| call.path.ends_with("/exec"))
         .unwrap();
-    assert_eq!(exec.body["timeoutSeconds"], 2);
+    assert_eq!(exec.body["timeoutSeconds"], 5);
 }
 
 fn hold_fresh_listing(fixture: &Fixture) -> ReplyHold {

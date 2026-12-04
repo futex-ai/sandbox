@@ -55,6 +55,7 @@ mod snapshot_refusal_tests;
 mod spec_refusal_tests;
 mod support;
 mod terminal_access_tests;
+mod terminal_budget_tests;
 mod terminal_capture_tests;
 mod terminal_drop_tests;
 mod terminal_input_delivery_tests;

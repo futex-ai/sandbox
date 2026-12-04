@@ -193,7 +193,7 @@ async fn boundary_refusal_abandons_the_attempt_before_any_caller_work() {
     );
     let execs = fixture.captured();
     let abandon = execs.last().unwrap();
-    assert_eq!(abandon.body["timeoutSeconds"], 2);
+    assert_eq!(abandon.body["timeoutSeconds"], 5);
     assert_eq!(abandon.body["noHistory"], true);
 }
 

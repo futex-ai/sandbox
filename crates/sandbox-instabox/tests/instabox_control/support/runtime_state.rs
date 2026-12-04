@@ -1,6 +1,6 @@
 //! Runtime state and synchronization barriers for the local TLS fake.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use sandbox_runtime_assets::trusted_runtime::staged::digest;
 use serde_json::Value;
@@ -47,6 +47,12 @@ pub(super) struct Process {
     pub(super) terminal_controller_ancestor: bool,
 }
 
+/// Virtual delays to apply before the fake server sends an exec reply.
+pub(crate) struct ExecReplyDelays {
+    pub(crate) bootstrap: Duration,
+    pub(crate) other: Duration,
+}
+
 pub(crate) struct RuntimeState {
     pub(crate) logs: BTreeMap<String, Value>,
     pub(super) attempts: BTreeMap<String, Process>,
@@ -66,6 +72,10 @@ pub(crate) struct RuntimeState {
     pub(crate) exited: bool,
     pub(crate) boundary_exit: i32,
     pub(crate) fault: Fault,
+    /// Advances a manually paused clock before sending each exec reply.
+    pub(crate) exec_reply_delays: Option<ExecReplyDelays>,
+    /// Holds the next clean reply and leaves its staging for abandon.
+    pub(crate) cleanup_hold: Option<ReplyHold>,
     /// Holds the next streaming reply before the server writes its headers.
     pub(crate) stream_headers_hold: Option<ReplyHold>,
     pub(crate) opened: Arc<Notify>,
@@ -93,6 +103,8 @@ impl Default for RuntimeState {
             exited: true,
             boundary_exit: 0,
             fault: Fault::None,
+            exec_reply_delays: None,
+            cleanup_hold: None,
             stream_headers_hold: None,
             opened: Arc::new(Notify::new()),
             ended: Arc::new(Notify::new()),

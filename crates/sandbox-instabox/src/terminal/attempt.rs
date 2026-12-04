@@ -22,8 +22,14 @@ use crate::{
 
 use super::identity;
 
-pub(super) const COMMAND_BUDGET: Duration = Duration::from_secs(30);
-pub(super) const TERMINATION_RESERVE: Duration = Duration::from_secs(3);
+/// Create uses 12 s for the first identity read (6 s access + 3 s helper + 3 s cleanup),
+/// 9 s for launch (6 + 3), and 9 s for the final identity execs (6 + 3) before the cutoff.
+/// That is 30 s + 6 s cleanup reserve + 9 s margin = 45 s.
+/// Input uses 12 s for identity + 6 s access + 3 s delivery + 6 s cleanup = 27 s,
+/// plus any native upload. Close uses 6 s access + 3 s helper + 6 s cleanup = 15 s.
+pub(super) const COMMAND_BUDGET: Duration = Duration::from_secs(45);
+/// Allow 5 s for one cleanup exec and 1 s for its reply to return.
+pub(super) const TERMINATION_RESERVE: Duration = Duration::from_secs(6);
 
 pub(super) struct TerminalAccess<'a> {
     backend: &'a InstaboxSandboxBackend,
@@ -69,18 +75,6 @@ impl<'a> TerminalAccess<'a> {
             provider_log_path: record.identity.log_path(&self.layout()?),
             state: record.state,
         })
-    }
-
-    pub(super) async fn initialize(&self, completion: Instant) -> Result<()> {
-        let output = self
-            .helper("terminal-init", Manifest::TerminalInit, completion)
-            .await?;
-        if !output.succeeded() {
-            return Err(Error::internal_message(
-                "InstaBox terminal storage initialization was not confirmed",
-            ));
-        }
-        Ok(())
     }
 
     pub(super) async fn prepare(&self, manifest: Manifest, cutoff: Instant) -> Result<Attempt> {
