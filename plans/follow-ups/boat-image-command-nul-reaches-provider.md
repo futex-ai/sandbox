@@ -1,6 +1,6 @@
 # NUL image commands reach provider access first
 
-- **Severity:** Medium. **Likelihood:** Rare. **Effort:** Small. **Confidence:** High. **Harder later:** No.
+- **Severity:** Medium. **Likelihood:** Rare. **Effort:** Medium. **Confidence:** High. **Harder later:** Yes.
 - **Kind:** Needs decision.
 - **Category:** Product bug.
 - **Added:** 2026-11-30, from the branch
@@ -8,39 +8,54 @@
   finding 5 and its finding check. The final call of 2026-11-30 was fix after
   merge with the early check in the image phase, and the error type for the
   user. Options A, B, and C are the error options that the user received on
-  2026-11-30.
+  2026-11-30. Extended on 2026-12-04 from branch
+  `calummoore/instabox-image-preparation-q24v`, review round 1, finding 4,
+  and its finding check: the same gap in the InstaBox adapter, and the NUL
+  byte in any InstaBox process argument. Options D, E, and F come from that
+  check.
 - **Location:** `crates/sandbox-boat/src/backend/image_phase.rs:52-88`,
   `crates/sandbox-boat/src/backend/image_phase.rs:92-125`,
   `crates/sandbox-boat/src/backend/images.rs:43-48`,
+  `crates/sandbox-instabox/src/backend/image_phase.rs:52-84`,
+  `crates/sandbox-instabox/src/backend/image_phase.rs:88-120`,
+  `crates/sandbox-instabox/src/backend/images.rs:43-48`,
+  `crates/sandbox-instabox/src/process/settings.rs:11-38`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:38`,
   `crates/sandbox-interface/src/error.rs:13-15`,
-  `docs/boat-runtime.md:216-217`.
+  `crates/sandbox-boat/tests/boat_control/image_prepare_tests.rs:9`,
+  `crates/sandbox-instabox/tests/instabox_control/image_source_tests.rs:45`,
+  `docs/boat-runtime.md:216-217`, `docs/instabox-runtime.md:200-201`.
 - **Reason:** No variant of the shared `Error` enum fits the early refusal,
-  and a new interface error is a choice for the user.
+  and a new interface error is a choice for the user. One answer settles
+  Boat and InstaBox.
 
 - **Terms:**
   - **Image preparation:** the `prepare_image` call of
     `SandboxImagePreparation`. Boat implements it in
-    `crates/sandbox-boat/src/backend/images.rs`. It stages caller files in a
-    source sandbox, runs setup and ordered verification, scrubs the source,
-    and measures its size.
+    `crates/sandbox-boat/src/backend/images.rs`, and InstaBox in
+    `crates/sandbox-instabox/src/backend/images.rs`. It stages caller files
+    in a source sandbox, runs setup and ordered verification, scrubs the
+    source, and measures its size.
   - **Image command:** the setup script or one verification command of a
-    `BackendPrepareImageRequest`. Boat runs each one with `/bin/sh -c` in
-    the capture helper
+    `BackendPrepareImageRequest`. Boat and InstaBox run each one with
+    `/bin/sh -c` in the capture helper
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_capture.py`.
   - **Trusted runner:** the root Python runtime under
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/`. It starts each
     workload process with `subprocess.Popen` (`process.py:38`).
-  - **Provider access:** the first Boat request of a call. For image
+  - **Provider access:** the first provider request of a call. For Boat image
     preparation it is the source read in `image_source::require_ready`
-    (`images.rs:48`).
+    (`crates/sandbox-boat/src/backend/images.rs:48`). For InstaBox it is the
+    machine read in `image_source::require_capture_lifetime`
+    (`crates/sandbox-instabox/src/backend/images.rs:48`).
 - **Background:**
   - `docs/boat-runtime.md:216-217` says: "Every image command is validated
     before provider access." `crates/sandbox-boat/README.md:258-259` says
     that `prepare_image` validates every staged file and command before
     provider access.
-  - `ImagePhaseRequest::new` (`image_phase.rs:52-88`) validates each image
-    command before the source read and any file write. It checks the
+  - The Boat `ImagePhaseRequest::new`
+    (`crates/sandbox-boat/src/backend/image_phase.rs:52-88`) validates each
+    image command before the source read and any file write. It checks the
     128 KiB argument bound with `CommandTooLarge` (`image_phase.rs:66-71`)
     and calls `process::validate` (`image_phase.rs:86`). `prepare_source`
     builds every phase request before `require_ready` (`images.rs:43-48`).
@@ -64,6 +79,28 @@
     raises `ValueError: embedded null byte`. A local Python run confirms that
     error. The phase stream ends without a start, and `run` returns
     `BackendUnavailable` (`image_phase.rs:92-125`).
+  - InstaBox has the same order and the same gap.
+    `docs/instabox-runtime.md:200-201` says: "Preparation requires a platform
+    owner and validates every staged file and command before provider
+    access."
+  - The InstaBox `ImagePhaseRequest::new`
+    (`crates/sandbox-instabox/src/backend/image_phase.rs:52-84`) checks the
+    128 KiB bound with `CommandTooLarge` (`:61-67`) and calls
+    `settings::validate` (`:82`). Its `prepare_source` builds every phase
+    request (`crates/sandbox-instabox/src/backend/images.rs:46-47`) before
+    the machine read (`:48`).
+  - The InstaBox `validate_common`
+    (`crates/sandbox-instabox/src/process/settings.rs:11-38`) checks the same
+    things as the Boat one, and no NUL byte. So a NUL byte in any InstaBox
+    process argument passes until after provider access, also on the general
+    process API. In image preparation, the adapter reads the source, writes
+    every input file, and runs the earlier phases before the trusted runner
+    fails. Its `run` then returns `BackendUnavailable`
+    (`crates/sandbox-instabox/src/backend/image_phase.rs:88-120`).
+  - Review round 1 of the InstaBox image-preparation branch found this gap on
+    4 December 2026. Its final call extended this item, because one error
+    choice serves both adapters. InstaBox copied the Boat image phase with
+    the gap, so each new adapter that copies it adds work to the fix.
   - On 2026-11-30 the final review call chose where the check lives. It
     rejects a NUL byte in the setup script and in each verification command
     inside `ImagePhaseRequest::new`. Its regression test sees zero provider
@@ -72,26 +109,24 @@
     the error type stays open.
   - The call did not choose these other places for the check. Each adds a
     refusal or a requirement that the contracts do not state, so each needs
-    the user:
-    - A NUL check for every Boat process argument in `validate_common`. Today
-      a NUL argument on the general Boat process API fails late, with a
-      `TransportFailure` outcome or a `BackendUnavailable` error. After this
-      change, it fails early with a refusal that the process contract does
-      not state. Effort: Small.
+    the user. The options below hold them:
+    - A NUL check for every process argument in the `validate_common` of each
+      adapter: option G. Today a NUL argument on the general Boat process API
+      fails late, with a `TransportFailure` outcome or a
+      `BackendUnavailable` error.
     - A rule "no argument contains a NUL byte" in
       `docs/sandbox-process-contract.md`, with one interface-owned argument
-      validator that both adapters run before provider access. It changes a
-      shared requirement and the E2B direct-process behaviour. It is the wider
-      fix of the class, because one rule then covers both adapters, also when
-      the runner later refuses another byte. Effort: Medium.
+      validator that every adapter runs before provider access: option F.
+      One rule then covers every adapter, also when the runner later refuses
+      another byte.
     - A rule "every image command passes validation before provider access"
       in `docs/sandbox-image-contract.md`, with one interface-owned validator
-      of `BackendPrepareImageRequest` that both adapters call.
+      of `BackendPrepareImageRequest` that every adapter calls: option D.
       `plans/follow-ups/e2b-image-commands-skip-early-validation.md` holds
-      this rule as its option C. Effort: Medium.
-    - A checked argument type for Boat process and image requests that cannot
-      hold a NUL byte. It is the structural form of the Boat-wide check, so it
-      adds the same refusal on every Boat process path. Effort: Medium.
+      this rule as its option C.
+    - A checked argument type for the process and image requests of each
+      adapter that cannot hold a NUL byte: option H. A checked command type
+      in the public request types is option E.
   - The call also left out three approaches. A narrower doc that promises
     only the size check is worse on every point at the same cost. Sending the
     script in the staged bundle or on stdin still gives the shell text that
@@ -104,76 +139,142 @@
     `ImageVerificationFailed` report a command that exited unsuccessfully
     (`crates/sandbox-interface/src/error.rs:241-258`), and
     `with_retained_source` attaches the retained source to them
-    (`images.rs:67-84`). A refused command never runs.
+    (`crates/sandbox-boat/src/backend/images.rs:67-84` and
+    `crates/sandbox-instabox/src/backend/images.rs:66-83`). A refused
+    command never runs.
   - The `Error` enum has no `#[non_exhaustive]` attribute
     (`error.rs:13-15`). A consumer outside the crate that matches it
     exhaustively must handle each new variant.
-- **Problem:** An image command with a NUL byte passes the early validation.
-  Image preparation then writes the staged files and runs the earlier phases
-  before the trusted runner fails, and the caller gets `BackendUnavailable`.
-  This breaks the promise in `docs/boat-runtime.md:216-217`.
+- **Problem:** An image command with a NUL byte passes the early validation of
+  Boat and of InstaBox. Image preparation then writes the staged files and
+  runs the earlier phases before the trusted runner fails, and the caller
+  gets `BackendUnavailable`. This breaks the promises in
+  `docs/boat-runtime.md:216-217` and `docs/instabox-runtime.md:200-201`.
 - **Impact if no action:** A request that can never succeed still changes the
   source sandbox, and the caller sees a provider outage instead of an error
   in its own input. The case stays rare, because it needs a malformed
   command.
-- **Root question:** Which typed error tells the caller that image
-  preparation refused an image command with a NUL byte, before provider
-  access?
+- **Root question:** How does image preparation refuse, before provider
+  access, an image command that the trusted runner cannot start, and tell the
+  caller that its input is wrong?
 - **Options:**
   - **A.** Return a new interface error for caller input that is not valid.
     The error names the field, for example the setup script or the index of
-    the verification command. Effort: Small. Cost: a new public variant of
+    the verification command. Effort: Medium. Cost: a new public variant of
     the shared `Error` enum, which exhaustive matches outside the crate must
     handle.
+    - The NUL check lives in `ImagePhaseRequest::new` of Boat and of
+      InstaBox, as the call of 2026-11-30 chose. Each adapter gets a
+      regression test that sees zero provider requests.
+    - Copy the size tests of each adapter. Boat:
+      `oversized_last_verification_command_prevents_all_provider_access`
+      (`crates/sandbox-boat/tests/boat_control/image_prepare_tests.rs:9`).
+      InstaBox:
+      `image_preparation_rejects_an_oversized_last_verification_before_provider_access`
+      (`crates/sandbox-instabox/tests/instabox_control/image_source_tests.rs:45`).
+    - The effort was Small for Boat alone. Two adapters now need the check
+      and the test.
   - **B.** Return a close existing variant. Effort: Small.
     `ImageSetupFailed` or `ImageVerificationFailed` with `command: None`
     names the phase and the index without an interface change. The caller
     then cannot tell a refused command from a command that ran and failed,
     and the adapter attaches the retained source although no phase ran.
     `InvalidLength` and `InvalidProcessRunContext` name the wrong check or
-    the wrong field.
+    the wrong field. The check lives in the same places as in A.
   - **C.** Keep the gap. The command keeps failing late with
-    `BackendUnavailable`, and the doc promise stays false for a NUL byte.
-    Effort: Small.
+    `BackendUnavailable`, and the doc promises of both adapters stay false
+    for a NUL byte. Effort: Small.
+  - **D.** Add the rule "every image command passes validation before
+    provider access" to `docs/sandbox-image-contract.md`. Effort: Medium.
+    - One interface validator of image commands takes the wrapper size of
+      each adapter. E2B, Boat, and InstaBox call it before provider access.
+      It returns the error of A.
+    - A conformance case puts a NUL byte in the last verification command
+      and expects zero provider requests.
+    - `plans/follow-ups/e2b-image-commands-skip-early-validation.md` holds
+      the same rule as its option C.
+    - Cost: it changes a shared requirement and the E2B image path, so it
+      needs the user.
+  - **E.** Put a checked command type in `RealizeImageRequest`
+    (`crates/sandbox-interface/src/requests.rs:19`) and
+    `BackendPrepareImageRequest`
+    (`crates/sandbox-interface/src/backend_images.rs:12`). Its constructor
+    refuses a NUL byte with the error of A. Effort: Medium.
+    - Cost: a breaking change to two public types. Every caller must build
+      the type and handle its error.
+  - **F.** Add the rule "no process argument contains a NUL byte" to
+    `docs/sandbox-process-contract.md`. Effort: Medium.
+    - One interface function checks the rule and returns the error of A.
+      The process validation of every adapter calls it: E2B `validate_argv`
+      (`crates/sandbox-e2b/src/backend/process_run.rs:51`), Boat
+      `validate_common`, and InstaBox `validate_common`.
+    - Today a NUL byte in any InstaBox process argument passes
+      `validate_common` (`crates/sandbox-instabox/src/process/settings.rs:11-38`)
+      and fails only after provider access, as on Boat. F also closes that
+      gap.
+    - F follows the pattern of the terminal input limit.
+      `docs/sandbox-terminal-screen-contract.md`, section Terminal Bounds And
+      Storage, makes adapters refuse larger terminal input with
+      `InputTooLarge { limit }` before provider access.
+    - Cost: it changes a shared requirement and the direct-process behaviour
+      of every adapter, so it needs the user.
+  - **G.** Add a NUL check for every process argument to the
+    `validate_common` of Boat and of InstaBox, with the error of A. Effort:
+    Small.
+    - A NUL argument on the general process API of both adapters then fails
+      before provider access, and image commands get the same check through
+      `ImagePhaseRequest::new`.
+    - Cost: a refusal that the process contract does not state, so it needs
+      the user. E2B keeps its own path, and the two copies can drift apart.
+  - **H.** Give the process and image requests of Boat and of InstaBox a
+    checked argument type that cannot hold a NUL byte. Effort: Medium.
+    - H is the structural form of G. No new process path can skip the
+      check.
+    - Cost: the refusal of G, and a type in each adapter crate. E2B keeps
+      its own path.
 - **Left out:**
   - Return `BackendUnavailable` before provider access. It fails the goal,
     because the caller still sees a provider outage for an error in its own
     input.
   - Return `Error::Internal`. It fails the goal, because it reports a fault
     of the adapter, not of the caller's input.
-  - An error type that only the Boat crate knows. It fails the goal, because
-    `prepare_image` returns the shared `Error` of `sandbox-interface`
-    (`images.rs:13-16`).
-- **Wider fix:** A. A general error for caller input that is not valid gives
-  each later input refusal a typed home, so no refusal must borrow a variant
-  with another meaning. The wider fix of where the check lives, a shared rule
-  for arguments, is in **Background**, and it needs its own decision.
+  - An error type that only one adapter crate knows. It fails the goal,
+    because `prepare_image` returns the shared `Error` of `sandbox-interface`
+    (`crates/sandbox-boat/src/backend/images.rs:13-16` and
+    `crates/sandbox-instabox/src/backend/images.rs:13-16`).
+  - One checked image-command type for Boat and InstaBox only, which the
+    review of 4 December 2026 proposed. D is better on every point. It gives
+    the same shared check, adds E2B, and adds the contract rule and the
+    conformance case that keep a new adapter in line. Both add a refusal, so
+    both need the user.
+- **Wider fix:** D, with the error of A. One interface validator and one
+  contract rule keep the image commands of every adapter in line, and the
+  conformance case catches an adapter that skips them. The general error of
+  A also gives each later input refusal a typed home, so no refusal must
+  borrow a variant with another meaning. D needs the user.
 - **Previous examples:** Commit `1ac4837` moved the size check of every image
   command before provider access, after a review found that an oversized
   verification command reached the source first.
 - **Related:**
   - `plans/follow-ups/e2b-image-commands-skip-early-validation.md`: the same
-    class in the E2B adapter. Its option C, the shared image rule, would also
-    close this item. Its NUL refusal waits for the error that the user
-    chooses here.
+    class in the E2B adapter. Its option C is the shared image rule of
+    option D here, so one choice can close both items. Its NUL refusal waits
+    for the error that the user chooses here.
   - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`: the same
     file, `crates/sandbox-interface/src/error.rs`, and the same kind of
     problem: a caller gets `BackendUnavailable` for a cause that is not a
     provider outage. Its options B and C add typed variants to `Error`, as
     option A here does. If the user chooses both, give the new variants one
     naming scheme.
-  - `docs/sandbox-terminal-screen-contract.md`, "Terminal Bounds And Storage":
-    both adapters check one shared terminal input limit before provider access.
-    The shared argument rule in **Background** would follow the same pattern.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: it changes
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py`,
     which this item cites only as evidence. The fixes do not conflict.
   - `plans/follow-ups/argv-limit-tests-use-the-constant.md`: the same code,
     `validate_common` in `crates/sandbox-boat/src/process/settings.rs`. Its
     option B moves the argv size check into one interface-owned function
-    that both adapters call. The shared argument validator in **Background**
-    here would add the NUL rule to that function. Neither item waits for the
-    other.
+    that E2B and Boat call. Option F here would add the NUL rule to that
+    function, and the InstaBox `validate_common` would call it too. Neither
+    item waits for the other.
   - `plans/follow-ups/boat-old-python-image-fails-after-caller-command.md`:
     a weaker link, the same runner start, `process.py:38`. Here
     `subprocess.Popen` refuses a NUL byte, so the phase fails before its
@@ -184,7 +285,9 @@
     the same file, `crates/sandbox-interface/src/process_run.rs`. Its option D
     adds a request conversion there. The changes do not conflict.
 - **Recommendation:** A. It moves the existing failure before provider access
-  with an error that names the caller's input, and it changes no shared rule.
+  in both adapters, with an error that names the caller's input, and it
+  changes no shared rule. D best protects the codebase, because one
+  validator and one contract rule keep every adapter in line.
 - **Action:** ask the user, because option A adds a new error at the shared
   interface boundary that no requirement covers, and consumers that match the
-  enum exhaustively must handle it.
+  enum exhaustively must handle it. One answer settles Boat and InstaBox.

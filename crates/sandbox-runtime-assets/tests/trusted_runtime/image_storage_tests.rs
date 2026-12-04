@@ -42,7 +42,7 @@ fn image_size_sums_roots_on_different_filesystems() {
 }
 
 #[test]
-fn image_size_requires_canonical_roots_and_full_coverage() {
+fn image_size_requires_canonical_roots_and_counts_each_entry_once_across_mounts() {
     run_fixture("size-root-coverage");
 }
 

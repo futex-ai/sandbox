@@ -40,7 +40,7 @@
     source, so one invalid later file cannot leave earlier files written."
     The shared image
     contract requires the early check for staged files only
-    (`docs/sandbox-image-contract.md:46`).
+    (`docs/sandbox-image-contract.md:61`).
   - The Boat adapter promises more: "Every image command is validated before
     provider access" (`docs/boat-runtime.md:216-217`). Boat checks the size
     of each command before provider access

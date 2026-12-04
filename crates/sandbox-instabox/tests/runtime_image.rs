@@ -69,6 +69,16 @@ fn image_port_agent_check_accepts_a_private_or_missing_credential() {
 }
 
 #[test]
+fn image_port_agent_check_refuses_workload_ownership_under_a_private_parent() {
+    check("agent-hidden-owned");
+}
+
+#[test]
+fn image_port_agent_check_accepts_root_ownership_under_a_private_parent() {
+    check("agent-hidden-private");
+}
+
+#[test]
 fn image_swap_scrub_zeroes_every_byte_including_a_swap_header() {
     check("swap-header");
 }

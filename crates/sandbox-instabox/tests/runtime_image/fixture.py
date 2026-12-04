@@ -56,13 +56,16 @@ def port_tokens(base, case):
 
 
 def port_agent(base, case):
+    if case in ('hidden-owned', 'hidden-private'):
+        base = base / 'private'
+        base.mkdir(mode=0o700)
     path = base / 'credential'
     if case != 'absent':
         path.write_bytes(b'credential')
-        path.chmod({'readable': 0o644, 'owned': 0o000, 'private': 0o600}[case])
-    if case == 'owned':
+        path.chmod({'readable': 0o644, 'owned': 0o000}.get(case, 0o600))
+    if case in ('owned', 'hidden-owned'):
         os.chown(path, workload.pw_uid, workload.pw_gid)
-    if case in ('readable', 'owned'):
+    if case in ('readable', 'owned', 'hidden-owned'):
         expect('image_port_agent_entry', controller, workload.pw_name, path, status=49)
     else:
         expect('image_port_agent_entry', controller, workload.pw_name, path, stdout=AGENT_ACK)

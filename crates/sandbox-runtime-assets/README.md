@@ -129,10 +129,12 @@ The codecs check each helper reply before an adapter uses it:
   `image::MEASURE` entry takes the roots to measure as arguments. With no
   root, it measures `/`, as Boat uses it. InstaBox passes `/` and `/data`.
   Each root must exist and be a canonical absolute path with no symlink
-  component. A later root on the filesystem of an earlier root must lie at or below that
-  root, and the entry does not count it again. Any other root on that
-  filesystem fails the measurement, so the total never leaves out a root or
-  counts bytes twice.
+  component. The entry passes every root to one `du` run and returns its
+  total. With two or more roots, `du` counts each file once. So a root inside
+  another root, or a bind mount of a measured directory, does not count
+  twice. With one root, such as the default `/` that Boat measures, `du`
+  counts a same-device bind mount twice: once at the mount and once at its
+  source.
 - `exit_codes` names the exit codes and the input acknowledgment of the helpers.
 
 `REGULAR_FILE_WRITE` replaces a regular file through held directory

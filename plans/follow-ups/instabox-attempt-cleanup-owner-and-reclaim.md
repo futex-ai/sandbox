@@ -323,6 +323,12 @@
     weaker link, the same file, `crates/sandbox-instabox/src/files/read.rs`.
     E changes the cleanup of a dropped read, and option B of that item sends
     a flag on the requests of the read. The changes do not conflict.
+  - `plans/follow-ups/instabox-login-startup-files-unverified.md`: a weaker
+    link, the same file, `crates/sandbox-instabox/src/process/cleanup.rs`.
+    That item cites the cleanup execs of `Reader::run` only as evidence that
+    the login startup runs after workload code. This item changes who owns
+    the cleanup. The changes do not conflict, and neither item waits for the
+    other.
 - **Recommendation:** G. E closes drops and refused steps for every route
   while the adapter runs. C covers what E cannot: an adapter loss, refused
   cleanup calls, and a workload that starts after the grace.

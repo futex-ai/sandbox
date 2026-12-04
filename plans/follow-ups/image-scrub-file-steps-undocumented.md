@@ -145,6 +145,12 @@
     option C adds a rule under "Preparation Safety" in
     `docs/sandbox-image-contract.md`, where option B here adds rules. Make
     the doc changes of both items in one branch.
+  - `plans/follow-ups/boat-image-size-counts-bind-mounts-twice.md`: a weaker
+    link, the same doc paragraphs. Its option B adds a sentence to the
+    section Image Preparation of `docs/boat-runtime.md:221-228` and of
+    `docs/e2b-terminals-images-and-screens.md`, where option A here adds
+    rules. If both doc changes land, make them in one branch. Neither item
+    waits for the other.
 - **Recommendation:** B. The image contract already holds the other shared
   scrub rules, and one statement there binds both adapters and each later
   adapter. A states each rule twice, in two adapter docs that can drift

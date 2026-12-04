@@ -9,6 +9,7 @@ use serde_json::json;
 
 use super::{
     runtime_access_tests::{logged, logs},
+    runtime_timing_tests::ManualClock,
     support::{
         image_fixture,
         image_phases::PhaseReply,
@@ -41,6 +42,7 @@ async fn image_preparation_writes_files_before_running_ordered_capture_wrappers(
         ])
     });
 
+    let _clock = ManualClock::pause();
     let result = fixture.backend().prepare_image(request).await;
     let expected = BackendPreparedImage {
         source_provider_ref,

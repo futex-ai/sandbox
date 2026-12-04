@@ -140,6 +140,11 @@
   - `plans/follow-ups/boat-terminal-harness-uses-wall-time.md`: the Boat
     accept case of option A runs in that terminal harness. It adds one case
     to the check of that item's option C. Neither item waits for the other.
+  - `plans/follow-ups/instabox-process-budget-start-untested.md`: a weaker
+    link, the same function, `exercise_backend`. Option C here adds the
+    input boundary to its terminal steps, and option C of that item adds a
+    budget-start case. The changes do not conflict, and neither item waits
+    for the other.
 - **Recommendation:** B, with A in the same change.
   - The source branch used both review fix rounds, so A no longer lands
     before B.
