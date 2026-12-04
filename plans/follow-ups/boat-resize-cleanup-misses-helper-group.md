@@ -122,7 +122,7 @@
       today. `Attempt::run` adds a budget only for `terminal-input`
       (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:131-146`), and
       `command::loader` appends it to the loader command
-      (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:57-59`).
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:68-70`).
       The loader turns the budget into one monotonic cutoff in the sandbox,
       as commit `49f4251` did for terminal input
       (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:30-43`).
@@ -161,11 +161,11 @@
       - Since 1 December 2026, read, write, and reconcile attempts write the
         root-owned `finished` marker, as process attempts do. They write it
         in one completion step at the end of `dispatch()`
-        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:94-122`).
+        (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:120-148`).
         A read is marked whenever its action ends, also on an error
-        (`:99-101`, `:119-122`). A write is marked only when the shared
+        (`:125-127`, `:145-148`). A write is marked only when the shared
         writer exits 0, and a reconciliation only when the reconciler exits
-        0 or 51 (`:104-110`). The step is best effort: a failure to save the
+        0 or 51 (`:130-136`). The step is best effort: a failure to save the
         marker (`OSError` or `ValueError`) does not change the exit status of
         the action. The test
         `completion_record_failures_preserve_committed_and_missing_file_results`
@@ -176,7 +176,7 @@
         (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`).
     - If B adds a helper module, add it to `source_map`
       (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:165-194`)
-      and to the source lists of the production loader (`loader.py:87-94`).
+      and to the source lists of the production loader (`loader.py:106-118`).
       The real-account tests then get it with no second list. Since
       1 December 2026, the real-account fixture builds each test bundle with
       `Bundle::new`, which takes its sources from `source_map`. It uses a
@@ -265,7 +265,7 @@
   - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: the same
     launcher. `attempt.rs` calls it, and it is now in
     `crates/sandbox-runtime-assets/src/trusted_runtime/command.rs` (`loader`
-    at `:38-61`, `python` at `:97-106`). Option B here adds a budget to the
+    at `:49-72`, `python` at `:118-127`). Option B here adds a budget to the
     `release` command, so the launcher tests of that item must cover it.
   - `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md`: it
     compares the E2B supervisor with this Boat runner (`process.py:21`,
@@ -277,9 +277,9 @@
     `process.py:17` only as evidence. The fixes do not conflict.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same loader,
     `loader.py`. Its option B adds a module to the source lists at
-    `loader.py:87-94`, and option B here adds the release cutoff to the same
+    `loader.py:106-118`, and option B here adds the release cutoff to the same
     file. The changes do not conflict.
-  - `plans/follow-ups/boat-reconcile-limit-shorter-than-e2b.md`: the same
+  - `plans/follow-ups/reconcile-limits-too-short.md`: the same
     function, `Attempt::cleanup`
     (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:148-157`). That
     item gives reconciliation a longer limit, and it keeps the 2-second
@@ -303,12 +303,26 @@
   - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same
     command path. Its option A and option B here each add a budget argument
     to an action through `command::loader`
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:57-59`)
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:68-70`)
     and `terminal_arguments` (`loader.py:30-43`). Today `terminal_arguments`
     accepts an argument only for `terminal-supervise` and `terminal-input`,
     so it refuses one for `release` and for `terminal-close`. Whichever item
     lands second must extend the same check. Neither item waits for the
     other.
+  - `plans/follow-ups/instabox-workload-confinement-wider-fix.md`: the same
+    process scope. Its option A gives each attempt a cgroup or a transient
+    systemd unit, as option C here does for the resize helper. One shared
+    process-scope helper can serve both. Neither item waits for the other.
+  - `plans/follow-ups/boat-release-wait-hides-late-pid.md`: the same reader
+    and the same release step. Its option B keeps reading output while release
+    is pending, and option B here sends a budget with the `release` command.
+    Whichever item lands second keeps the change of the other. Neither item
+    waits for the other.
+  - `plans/follow-ups/helper-stop-paths-not-shared.md`: the same resize
+    supervisor. Its option E routes the numeric group kill of the resize
+    supervisor through one shared stop routine, and option B here removes that
+    supervisor. Whichever item lands second keeps the change of the other.
+    Neither item waits for the other.
 - **Recommendation:** B. It closes both gaps with one change, it needs no
   provider call at the cutoff, and it costs less than C. C best protects the
   codebase, because it also stops processes that leave the group, but it

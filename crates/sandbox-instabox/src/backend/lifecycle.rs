@@ -18,7 +18,7 @@ use crate::{
 use super::{
     configured::InstaboxSandboxBackend,
     identity::{self, CreateIdentity, CreateSize, MachineLifetime},
-    mapping, spec_refusal, validation,
+    mapping, spec_refusal, validation, wake,
 };
 
 const MANAGED_INVENTORY_BUDGET: Duration = Duration::from_secs(60);
@@ -76,7 +76,8 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
         else {
             return Ok(None);
         };
-        self.observed_sandbox(machine, lifetime).await.map(Some)
+        let state = self.machine_state(&machine, lifetime).await;
+        Ok(Some(mapping::sandbox(machine, state)))
     }
 
     async fn list_managed_sandboxes(
@@ -93,7 +94,7 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
                 machine.metadata.get(identity::DEPLOYMENT) == Some(&deployment_id)
             }) {
                 let lifetime = identity::lifetime(&machine.metadata);
-                let state = self.observed_state(&machine, lifetime).await?;
+                let state = self.machine_state(&machine, lifetime).await;
                 rows.push(managed(machine, lifetime, state));
             }
             Ok(rows)
@@ -107,7 +108,8 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
     async fn inspect_sandbox(&self, provider_ref: ProviderRef) -> Result<BackendSandbox> {
         let machine = self.read_machine(provider_ref.as_str()).await?;
         let lifetime = identity::lifetime(&machine.metadata);
-        self.observed_sandbox(machine, lifetime).await
+        let state = self.machine_state(&machine, lifetime).await;
+        Ok(mapping::sandbox(machine, state))
     }
 
     async fn destroy_sandbox(&self, provider_ref: ProviderRef) -> Result<()> {
@@ -120,6 +122,16 @@ impl SandboxLifecycle for InstaboxSandboxBackend {
 }
 
 impl InstaboxSandboxBackend {
+    /// Reports machine state using the provider's wake evidence when needed.
+    pub(super) async fn machine_state(
+        &self,
+        machine: &Machine,
+        lifetime: MachineLifetime,
+    ) -> SandboxState {
+        let wake = wake::read(self.control.as_ref(), machine, lifetime, false).await;
+        mapping::sandbox_state_with_wake(machine, lifetime, wake)
+    }
+
     /// Reads the exact machine ID before returning data used for a capability.
     pub(super) async fn read_machine(&self, id: &str) -> Result<Machine> {
         if !valid_machine_id(id) {

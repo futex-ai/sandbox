@@ -142,13 +142,16 @@ fn capture_rejection(status: u16, body: &[u8], header: Option<&str>) -> Error {
     let Some(error) = InstaboxProviderError::from_envelope(body) else {
         return Error::DeliveryAmbiguous;
     };
-    match (status, error.code.as_str()) {
-        (400..=404, _) | (409, "machine_not_running") => acknowledgment::mutation_status(status),
-        (429, "quota_exceeded") => Error::SnapshotCaptureRefused(SnapshotCaptureRefusal {
+    if status == 429 && error.code == "quota_exceeded" {
+        return Error::SnapshotCaptureRefused(SnapshotCaptureRefusal {
             reason: TemporaryStartRefusalReason::UnspecifiedAccountQuota,
             retry: refusal::retry_timing(&error, header),
-        }),
-        _ => Error::DeliveryAmbiguous,
+        });
+    }
+    match acknowledgment::confirmed_mutation_rejection(status, &error) {
+        Some(Error::MachineNotRunning) => acknowledgment::mutation_status(status),
+        Some(error) => error,
+        None => Error::DeliveryAmbiguous,
     }
 }
 

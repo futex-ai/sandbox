@@ -5,12 +5,15 @@ use sandbox_interface::{
 };
 use serde_json::json;
 
-use super::support::{
-    fixture::Fixture,
-    one_shot::{ONE_SHOT_LIFETIME, conflicting_evidence, report_lifetime},
-    requests::CREATED_ID,
-    resumable::{MACHINE_LOGS_PATH, call_targets, observation, suspend_operation},
-    state::{MACHINE_ID, machine},
+use super::{
+    runtime_access_tests::{LOGS_PATH, logged, logs},
+    support::{
+        fixture::Fixture,
+        one_shot::{ONE_SHOT_LIFETIME, conflicting_evidence, report_lifetime},
+        requests::CREATED_ID,
+        resumable::{call_targets, observation},
+        state::{MACHINE_ID, machine},
+    },
 };
 
 #[tokio::test]
@@ -68,7 +71,16 @@ async fn incomplete_one_shot_labels_fail_inspection_inventory_and_resume() {
     let fixture = Fixture::empty().await;
     let backend = fixture.backend();
     let target = ProviderRef::new(MACHINE_ID);
-    fixture.set_machine_operations(MACHINE_ID, vec![suspend_operation(Some("memory_pressure"))]);
+    logs(
+        &fixture,
+        MACHINE_ID,
+        &[logged(
+            MACHINE_ID,
+            "suspend",
+            "succeeded",
+            Some("memory_pressure"),
+        )],
+    );
 
     let mut mismatches = Vec::new();
     for (case, ttl) in [
@@ -124,7 +136,7 @@ async fn incomplete_one_shot_labels_fail_inspection_inventory_and_resume() {
             let calls = fixture.captured();
             let unexpected_calls: Vec<_> = call_targets(&calls[before..])
                 .into_iter()
-                .filter(|&(method, path)| method != "GET" || path == MACHINE_LOGS_PATH)
+                .filter(|&(method, path)| method != "GET" || path == LOGS_PATH)
                 .collect();
             assert_eq!(
                 unexpected_calls,

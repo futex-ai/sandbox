@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import time
+import uuid
 
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
@@ -85,12 +86,14 @@ def write_at(directory, name, value, uid=0, gid=0):
         os.fsync(directory)
 
 
-def emit(kind, **fields):
+def emit(kind, *, output=1, maximum=None, **fields):
     value = {'version': 1, 'attempt': attempt, 'kind': kind, **fields}
     data = json.dumps(value, separators=(',', ':'), ensure_ascii=True).encode('ascii') + b'\n'
+    if maximum is not None and os.fstat(output).st_size + len(data) > maximum:
+        raise ValueError()
     view = memoryview(data)
     while view:
-        view = view[os.write(1, view):]
+        view = view[os.write(output, view):]
 
 
 def marker(name):
@@ -118,10 +121,26 @@ def wait_marker(name, until):
         time.sleep(0.01)
 
 
-def child_identity(pid):
+def process_stat(pid):
     with open('/proc/' + str(pid) + '/stat', 'rb') as source:
-        fields = source.read(65536).rsplit(b') ', 1)[1].split()
-    return fields[19].decode('ascii')
+        return source.read(65536).rsplit(b') ', 1)[1].split()
+
+
+def child_identity(pid):
+    return process_stat(pid)[19].decode('ascii')
+
+
+def process_running(pid, start):
+    try:
+        fields = process_stat(pid)
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    return fields[0] not in (b'Z', b'X', b'x') and fields[19].decode('ascii') == start
+
+
+def process_boot_id():
+    with open(boot_id_path, encoding='ascii') as source:
+        return str(uuid.UUID(source.read(64).strip()))
 
 
 @contextlib.contextmanager
@@ -138,33 +157,89 @@ def child_lock():
         os.close(fd)
 
 
+def verified_group_leader(pid, start, pidfd):
+    fields = process_stat(pid)
+    if fields[19].decode('ascii') != start or list(map(int, fields[2:4])) != [pid, pid]:
+        raise ValueError()
+    with open(f'/proc/self/fdinfo/{pidfd}', encoding='ascii') as info:
+        # A pidfd for a reaped leader reports -1, even if its numeric PID is reused.
+        if not any(line.split() == ['Pid:', str(pid)] for line in info):
+            raise ValueError()
+
+
+def group_member_start(pid, leader):
+    fields = process_stat(pid)
+    if fields[0] not in (b'Z', b'X', b'x') and list(map(int, fields[2:4])) == [leader, leader]:
+        return fields[19]
+    return None
+
+
+def signal_group_members(leader, start, leader_fd):
+    verified_group_leader(leader, start, leader_fd)
+    signaled = set()
+    while True:
+        previous = len(signaled)
+        for entry in os.listdir('/proc'):
+            if not entry.isdecimal() or int(entry) == leader:
+                continue
+            pid = int(entry)
+            try:
+                member_start = group_member_start(pid, leader)
+                if member_start is None or (pid, member_start) in signaled:
+                    continue
+                member_fd = os.pidfd_open(pid, 0)
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            try:
+                try:
+                    if group_member_start(pid, leader) != member_start:
+                        continue
+                except (FileNotFoundError, ProcessLookupError):
+                    continue
+                verified_group_leader(leader, start, leader_fd)
+                with contextlib.suppress(ProcessLookupError):
+                    signal.pidfd_send_signal(member_fd, signal.SIGKILL)
+                signaled.add((pid, member_start))
+            finally:
+                os.close(member_fd)
+        if len(signaled) == previous:
+            break
+    with contextlib.suppress(ProcessLookupError):
+        signal.pidfd_send_signal(leader_fd, signal.SIGKILL)
+
+
 def terminate_group():
+    """Return whether the supervisor can still finish on this boot."""
     with child_lock():
         try:
             identity = json.loads(read_file_at(state_fd, 'child.json', 1024))
         except FileNotFoundError:
             publish('cancel')
-            return
-        if marker('ended'):
-            return
+            return supervisor_running(may_be_unclaimed=True)
         pid = identity['pid']
-        try:
-            current = child_identity(pid)
-            supervisor = child_identity(identity['supervisor'])
-        except FileNotFoundError:
-            return
-        if (identity['attempt'] != attempt or pid <= 0 or current != identity['start']
-                or supervisor != identity['supervisor_start']):
+        if identity['attempt'] != attempt or pid <= 0:
             raise ValueError()
-        with open('/proc/' + str(pid) + '/stat', 'rb') as source:
-            parent = int(source.read(65536).rsplit(b') ', 1)[1].split()[1])
-        if parent != identity['supervisor']:
-            raise ValueError()
-        pidfd = os.pidfd_open(pid, 0)
+        if identity['boot_id'] != process_boot_id():
+            return False
+        supervisor = identity['supervisor']
+        supervisor_start = identity['supervisor_start']
+        if marker('ended'):
+            return process_running(supervisor, supervisor_start)
         try:
-            if child_identity(pid) != identity['start']:
+            pidfd = os.pidfd_open(pid, 0)
+        except ProcessLookupError:
+            return process_running(supervisor, supervisor_start)
+        try:
+            try:
+                fields = process_stat(pid)
+            except (FileNotFoundError, ProcessLookupError):
+                return process_running(supervisor, supervisor_start)
+            can_finish = process_running(supervisor, supervisor_start)
+            if (fields[19].decode('ascii') != identity['start']
+                    or (can_finish and int(fields[1]) != supervisor)):
                 raise ValueError()
-            os.killpg(pid, signal.SIGKILL)
+            signal_group_members(pid, identity['start'], pidfd)
+            return can_finish
         finally:
             os.close(pidfd)
 

@@ -5,28 +5,35 @@ use sandbox_interface::{
 };
 use serde_json::json;
 
-use super::support::{
-    fixture::Fixture,
-    one_shot::ONE_SHOT_LIFETIME,
-    requests::{CREATE_NAME_PATH, CREATED_ID, RECOVERY_LIST_PATH, create_request},
-    resumable::{MACHINE_LOGS_PATH, call_targets, machine_reads, observation, suspend_operation},
-    state::MACHINE_ID,
+use super::{
+    runtime_access_tests::{LOGS_PATH, logged, logs},
+    support::{
+        fixture::Fixture,
+        one_shot::ONE_SHOT_LIFETIME,
+        requests::{CREATE_NAME_PATH, CREATED_ID, RECOVERY_LIST_PATH, create_request},
+        resumable::{call_targets, machine_reads, observation},
+        state::MACHINE_ID,
+    },
 };
 
 #[tokio::test]
-async fn managed_inventory_reports_a_provider_paused_one_shot_machine() {
+async fn managed_inventory_reports_an_idle_suspended_one_shot_as_failed() {
     let fixture = Fixture::empty().await;
     let mut machine = observation("suspended", "one_shot");
     machine["metadata"]["sandbox.deployment"] = json!("fixture-deployment");
     fixture.put_machine(machine);
-    fixture.set_machine_operations(MACHINE_ID, vec![suspend_operation(Some("idle"))]);
+    logs(
+        &fixture,
+        MACHINE_ID,
+        &[logged(MACHINE_ID, "suspend", "succeeded", Some("idle"))],
+    );
     let result = fixture
         .backend()
         .list_managed_sandboxes("fixture-deployment".to_owned())
         .await;
     assert!(
         matches!(result.as_deref(), Ok([row]) if row.provider_ref.as_str() == MACHINE_ID
-            && row.state == SandboxState::Paused && row.lifetime == Some(ONE_SHOT_LIFETIME)),
+            && row.state == SandboxState::Failed && row.lifetime == Some(ONE_SHOT_LIFETIME)),
         "{result:?}"
     );
     assert_eq!(
@@ -36,7 +43,7 @@ async fn managed_inventory_reports_a_provider_paused_one_shot_machine() {
                 "GET",
                 "/v1/machines?limit=100&metadata=sandbox.deployment%3Afixture-deployment"
             ),
-            ("GET", MACHINE_LOGS_PATH),
+            ("GET", LOGS_PATH),
         ]
     );
 }
@@ -57,7 +64,16 @@ async fn recovery_reports_a_provider_paused_one_shot_machine() {
     machine["state"] = json!("suspended");
     machine["runtime"]["ready"] = json!(false);
     fixture.put_machine(machine);
-    fixture.set_machine_operations(CREATED_ID, vec![suspend_operation(Some("memory_pressure"))]);
+    logs(
+        &fixture,
+        CREATED_ID,
+        &[logged(
+            CREATED_ID,
+            "suspend",
+            "succeeded",
+            Some("memory_pressure"),
+        )],
+    );
     let result = backend.recover_sandbox_create(request).await;
     assert!(
         matches!(result, Ok(Some(ref row)) if row.provider_ref.as_str() == CREATED_ID
@@ -80,7 +96,16 @@ async fn one_shot_pause_rejects_every_state_after_one_machine_read() {
     let fixture = Fixture::empty().await;
     let backend = fixture.backend();
     let target = ProviderRef::new(MACHINE_ID);
-    fixture.set_machine_operations(MACHINE_ID, vec![suspend_operation(Some("memory_pressure"))]);
+    logs(
+        &fixture,
+        MACHINE_ID,
+        &[logged(
+            MACHINE_ID,
+            "suspend",
+            "succeeded",
+            Some("memory_pressure"),
+        )],
+    );
     let mut mismatches = Vec::new();
     for state in [
         "creating",
@@ -115,14 +140,63 @@ async fn one_shot_resume_reports_the_observed_state_without_mutation() {
     let backend = fixture.backend();
     let target = ProviderRef::new(MACHINE_ID);
     let mut mismatches = Vec::new();
-    for (state, trigger, expected, read_history) in [
-        ("suspended", "memory_pressure", SandboxState::Paused, true),
-        ("resuming", "idle", SandboxState::Creating, true),
-        ("suspended", "spend_cap", SandboxState::Failed, true),
-        ("stopped", "memory_pressure", SandboxState::Failed, false),
+    for (case, state, entries, expected, read_history) in [
+        (
+            "host suspension",
+            "suspended",
+            vec![logged(
+                MACHINE_ID,
+                "suspend",
+                "succeeded",
+                Some("memory_pressure"),
+            )],
+            SandboxState::Paused,
+            true,
+        ),
+        (
+            "resume after an idle suspend",
+            "resuming",
+            vec![logged(MACHINE_ID, "suspend", "succeeded", Some("idle"))],
+            SandboxState::Failed,
+            true,
+        ),
+        (
+            "resume by use after host suspension",
+            "resuming",
+            vec![
+                logged(MACHINE_ID, "suspend", "succeeded", Some("memory_pressure")),
+                logged(MACHINE_ID, "resume", "running", Some("request")),
+            ],
+            SandboxState::Creating,
+            true,
+        ),
+        (
+            "spend cap",
+            "suspended",
+            vec![logged(
+                MACHINE_ID,
+                "suspend",
+                "succeeded",
+                Some("spend_cap"),
+            )],
+            SandboxState::Failed,
+            true,
+        ),
+        (
+            "stopped after host suspension",
+            "stopped",
+            vec![logged(
+                MACHINE_ID,
+                "suspend",
+                "succeeded",
+                Some("memory_pressure"),
+            )],
+            SandboxState::Failed,
+            false,
+        ),
     ] {
         fixture.put_machine(observation(state, "one_shot"));
-        fixture.set_machine_operations(MACHINE_ID, vec![suspend_operation(Some(trigger))]);
+        logs(&fixture, MACHINE_ID, &entries);
         let before = fixture.captured().len();
         let resume = backend.resume_sandbox(target.clone()).await;
         let calls = fixture.captured();
@@ -131,7 +205,7 @@ async fn one_shot_resume_reports_the_observed_state_without_mutation() {
             || targets != machine_reads(read_history)
         {
             mismatches.push(format!(
-                "{state} after {trigger}: expected {expected:?}, got {resume:?} and {targets:?}"
+                "{case}: expected {expected:?}, got {resume:?} and {targets:?}"
             ));
         }
     }

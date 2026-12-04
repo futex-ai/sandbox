@@ -49,7 +49,7 @@ async fn pause(
     if !lifetime.is_idle_auto_pause() {
         return Err(mapping::backend_unavailable(backend.config.backend_id()));
     }
-    let state = backend.observed_state(&machine, lifetime).await?;
+    let state = backend.machine_state(&machine, lifetime).await;
     if is_suspended(&machine, lifetime) {
         return Ok(mapping::sandbox(machine, state));
     }
@@ -62,7 +62,7 @@ async fn pause(
         Some(ResourceKind::Sandbox),
     )?;
     let (observed, lifetime) = read_until_suspension_settles(backend, id).await?;
-    let state = backend.observed_state(&observed, lifetime).await?;
+    let state = backend.machine_state(&observed, lifetime).await;
     if !is_suspended(&observed, lifetime) {
         return Err(Error::SandboxStateConflict { state });
     }
@@ -75,7 +75,7 @@ async fn resume(
     deadline: Instant,
 ) -> Result<BackendSandbox> {
     let (machine, lifetime) = read_until_suspension_settles(backend, id).await?;
-    let state = backend.observed_state(&machine, lifetime).await?;
+    let state = backend.machine_state(&machine, lifetime).await;
     if state == SandboxState::Ready {
         return Ok(mapping::sandbox(machine, state));
     }
@@ -132,7 +132,7 @@ async fn read_until_ready(
     loop {
         let machine = backend.read_machine(id).await?;
         let lifetime = identity::lifetime(&machine.metadata);
-        let state = backend.observed_state(&machine, lifetime).await?;
+        let state = backend.machine_state(&machine, lifetime).await;
         if state == SandboxState::Ready {
             return Ok(mapping::sandbox(machine, state));
         }

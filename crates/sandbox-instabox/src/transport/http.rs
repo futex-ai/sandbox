@@ -1,9 +1,9 @@
 //! Production HTTPS client with a fixed origin, no redirects, and bounded bodies.
 
-use std::fmt;
+use std::{fmt, time::Duration};
 
 use async_trait::async_trait;
-use reqwest::{Certificate, Client, Method, header};
+use reqwest::{Certificate, Client, ClientBuilder, Method, header};
 
 use crate::{
     config::InstaboxAdapterConfig,
@@ -50,8 +50,9 @@ pub trait InstaboxHttpTransport: Send + Sync {
 /// Bounded reqwest transport with account credentials outside the workload.
 pub struct ReqwestInstaboxHttpTransport {
     client: Client,
-    origin: String,
-    api_key: header::HeaderValue,
+    pub(super) runtime_client: Client,
+    pub(super) origin: String,
+    pub(super) api_key: header::HeaderValue,
     settings: InstaboxHttpSettings,
 }
 
@@ -74,32 +75,45 @@ impl ReqwestInstaboxHttpTransport {
             return Err(Error::InvalidRequest);
         };
         api_key.set_sensitive(true);
-        let mut builder = Client::builder()
-            .https_only(true)
-            .connect_timeout(settings.connect_timeout)
-            .read_timeout(settings.read_timeout)
-            .timeout(settings.request_timeout)
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never());
-        if let Some(pem) = extra_root_pem {
-            let certificates = match Certificate::from_pem_bundle(pem) {
+        let certificates = if let Some(pem) = extra_root_pem {
+            match Certificate::from_pem_bundle(pem) {
                 Ok(certificates) if !certificates.is_empty() => certificates,
                 _ => return Err(Error::InvalidRequest),
-            };
-            for certificate in certificates {
-                builder = builder.add_root_certificate(certificate);
             }
-        }
-        let client = match builder.build() {
-            Ok(client) => client,
-            Err(source) => return Err(Error::internal_with(source, "build InstaBox HTTPS client")),
+        } else {
+            Vec::new()
         };
+        let client = build_client(
+            https_builder(settings.connect_timeout, &certificates)
+                .read_timeout(settings.read_timeout)
+                .timeout(settings.request_timeout),
+        )?;
+        let runtime_client = build_client(https_builder(settings.connect_timeout, &certificates))?;
         Ok(Self {
             client,
+            runtime_client,
             origin: config.api_origin().to_owned(),
             api_key,
             settings,
         })
+    }
+}
+
+fn https_builder(connect_timeout: Duration, roots: &[Certificate]) -> ClientBuilder {
+    roots.iter().cloned().fold(
+        Client::builder()
+            .https_only(true)
+            .connect_timeout(connect_timeout)
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never()),
+        ClientBuilder::add_root_certificate,
+    )
+}
+
+fn build_client(builder: ClientBuilder) -> Result<Client> {
+    match builder.build() {
+        Ok(client) => Ok(client),
+        Err(source) => Err(Error::internal_with(source, "build InstaBox HTTPS client")),
     }
 }
 

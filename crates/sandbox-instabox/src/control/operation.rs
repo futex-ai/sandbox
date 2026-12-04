@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use serde::{Deserialize, Deserializer, de::IgnoredAny};
+use serde::Deserialize;
 
 use super::{machine::Machine, payload::InstaboxProviderError};
 
@@ -37,49 +37,6 @@ impl fmt::Debug for Operation {
             .field("state", &self.state)
             .finish_non_exhaustive()
     }
-}
-
-/// Operation data from a machine's recent history.
-#[derive(Clone, Deserialize, Eq, PartialEq)]
-pub struct MachineLogOperation {
-    /// Provider operation type, including types this adapter has not seen before.
-    #[serde(rename = "type")]
-    pub kind: String,
-    /// Provider operation state.
-    pub state: String,
-    /// Trigger supplied as text, when available.
-    #[serde(default, deserialize_with = "log_trigger")]
-    pub trigger: Option<String>,
-}
-
-impl fmt::Debug for MachineLogOperation {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("MachineLogOperation")
-            .finish_non_exhaustive()
-    }
-}
-
-/// Machine identity and operation history from the logs reply.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct MachineLogs {
-    pub(super) machine_id: String,
-    pub(super) operations: Vec<MachineLogOperation>,
-}
-
-fn log_trigger<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Trigger {
-        Text(String),
-        Other(IgnoredAny),
-    }
-
-    Ok(match Trigger::deserialize(deserializer)? {
-        Trigger::Text(trigger) => Some(trigger),
-        Trigger::Other(_) => None,
-    })
 }
 
 /// Change tracked by a provider operation.

@@ -40,9 +40,9 @@ def directory_parent(parts, owner, *, start_fd=None):
         os.close(fd)
 
 
-def directory(path, owner, private, create=False):
+def directory(path, owner, private, create=False, *, ancestor_owner=None):
     parts = directory_parts(path)
-    with directory_parent(parts[:-1], owner) as parent:
+    with directory_parent(parts[:-1], owner if ancestor_owner is None else ancestor_owner) as parent:
         if create:
             try:
                 os.mkdir(parts[-1], 0o700, dir_fd=parent)
@@ -134,12 +134,22 @@ def attempt_allocation(attempt_fd):
         fcntl.flock(attempt_fd, fcntl.LOCK_UN)
 
 
-def prepare(home, staging_root, state, workspace, controller_name, workload_name, attempt):
+def prepare(home, staging_root, state, workspace, controller_name, workload_name, attempt,
+            state_ancestor=None):
     if os.geteuid() != 0 or len(attempt) != 32 or any(c not in '0123456789abcdef' for c in attempt):
         raise ValueError()
-    state_fd = directory(state, 0, True, True)
+    ancestor_owner = 0
+    if state_ancestor == 'controller-ancestor':
+        ancestor_owner = pwd.getpwnam(controller_name).pw_uid
+        if ancestor_owner == 0:
+            raise ValueError()
+    elif state_ancestor is not None:
+        raise ValueError()
+    state_fd = directory(state, 0, True, True, ancestor_owner=ancestor_owner)
     attempt_fd = None
     try:
+        if state_ancestor is not None and stat.S_IMODE(os.fstat(state_fd).st_mode) != 0o700:
+            raise ValueError()
         os.mkdir(attempt, 0o700, dir_fd=state_fd)
         os.fsync(state_fd)
         attempt_fd = os.open(attempt, FLAGS, dir_fd=state_fd)

@@ -41,7 +41,7 @@ pub enum InstaboxRoute {
     CreateMachine,
     /// Machine read by ID or name, or machine deletion by ID.
     Machine(String),
-    /// Recent operations by machine ID, with one line of console output requested.
+    /// Recent operations for one machine ID, with one console line.
     MachineLogs(String),
     /// Suspend by machine ID.
     SuspendMachine(String),

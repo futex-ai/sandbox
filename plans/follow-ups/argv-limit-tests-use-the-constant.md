@@ -151,6 +151,13 @@
     check. Its option B checks the 128 KiB bound on the E2B image path. That
     check can call the shared function of option B here. Neither item waits
     for the other.
+  - `plans/follow-ups/tests-miss-argv-forwarding.md`: the same Boat file,
+    `crates/sandbox-boat/src/process/collected.rs`, and the same kind of fix.
+    This item cites its calls of `validate_common` (`collected.rs:35` and
+    `:83`), and option D of that item replaces its request conversions
+    (`:24-34` and `:72-82`) with shared ones in `sandbox-interface`, beside
+    the shared size check of option B here. Neither item waits for the
+    other.
 - **Recommendation:** B, with A in the same change. B puts the comparison in
   one place with one literal boundary test. A keeps an accept case and a
   refusal case on each adapter path, also on the Boat process path that has

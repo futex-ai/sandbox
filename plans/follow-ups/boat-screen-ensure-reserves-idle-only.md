@@ -150,6 +150,14 @@
     A there lets a close wait up to about 26 seconds of its 30-second
     budget. Options C and D here also cover close. Neither item waits for
     the other.
+  - `plans/follow-ups/boat-read-only-exec-extends-deadline.md`: the same
+    policy choice in `execution.rs:40-47`. That item gives read-only exec no
+    reservation, and this item changes the reservation of screen ensure.
+    Whichever item lands second keeps the change of the other. Neither item
+    waits for the other.
+  - `plans/follow-ups/tests-miss-argv-forwarding.md`: a weaker link,
+    the same file, `crates/sandbox-boat/src/process/collected.rs`. Its option
+    D changes the request conversions there. The changes do not conflict.
 - **Recommendation:** C. It gives every ordinary call its own deadline, as
   trusted maintenance already has. B is the smallest change that covers
   ensure alone.

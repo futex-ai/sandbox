@@ -141,6 +141,12 @@
     link, the same file, `process.py`. Its option B changes the runner,
     which holds the failing call at `process.py:41`. A check in bootstrap
     does not depend on that change, and neither item waits for the other.
+  - `plans/follow-ups/instabox-attempt-cleanup-owner-and-reclaim.md`: a weaker
+    link, the same file, `bootstrap.py`. Its option C adds the reclaim of
+    expired attempts to bootstrap. The changes do not conflict.
+  - `plans/follow-ups/boat-release-wait-hides-late-pid.md`: a weaker link, the
+    same file, `reader.rs`, which this item cites only as evidence. The
+    changes do not conflict.
 - **Recommendation:** A. One small check makes the README promise true.
 - **Action:** fix after merge, apply A, because the README sentence and the
   helpers are older than the reviewed diff, and A adds no new kind of

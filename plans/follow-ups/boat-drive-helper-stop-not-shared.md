@@ -85,7 +85,7 @@
   - The two paths ship in separate helper bundles. The terminal helpers load
     from the bundle source map (`source_map`,
     `crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:165-194`)
-    through `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:90-95`.
+    through `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:114-119`.
     The image helpers load from `BoatSandboxBackend::image_helper_source`
     (`crates/sandbox-boat/src/backend/image_scrub.rs:27-30`) through
     `image_loader.py`. That function adds Boat's `image_token.py` to the
@@ -182,7 +182,7 @@
       and `LC_ALL` (`image_scrub.py:28-32`). The terminal commands pass no
       environment (`terminal_cleanup.py:19-21`), so they get the empty
       environment that the launcher's `env -i` leaves
-      (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:97-101`).
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:118-122`).
       The shared module uses one of the two.
     - Move the restored-cleanup case that fakes `pgrep`
       (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_restore.py:40-63`)
@@ -256,13 +256,17 @@
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md` and
     `plans/follow-ups/boat-unrun-attempt-staging-stays.md`: the same loader,
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py`.
-    Option B here adds a module to its source lists at `loader.py:87-94`. The
+    Option B here adds a module to its source lists at `loader.py:106-118`. The
     changes do not conflict.
   - `plans/follow-ups/trusted-helpers-lack-one-directory-api.md`: the same
     helpers. That item gives the trusted helpers one directory API. If it
     lands first, the shared stop module of option B here removes the drive
     directory through that API. The unmount commands stay outside that API.
     Neither item waits for the other.
+  - `plans/follow-ups/helper-stop-paths-not-shared.md`: the same class, stop
+    code that several helpers copy. That item joins the process stop paths
+    into one routine. A shared module can serve both items. Neither item waits
+    for the other.
 - **Recommendation:** B. It gives both paths the tested pidfd stop and the
   unmount check, and one fix then reaches both.
 - **Action:** fix after merge, apply B, because it reaches the terminal

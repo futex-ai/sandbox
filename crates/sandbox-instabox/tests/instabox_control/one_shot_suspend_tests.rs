@@ -1,52 +1,62 @@
 //! Provider suspend causes in machine inspection.
 
-use sandbox_interface::{Error, ProviderRef, SandboxLifecycle, SandboxState};
+use sandbox_interface::{ProviderRef, SandboxLifecycle, SandboxState};
 use serde_json::json;
 
-use super::support::{
-    fixture::Fixture,
-    requests::OTHER_ID,
-    resumable::{MACHINE_LOGS_PATH, call_targets, machine_reads, observation, suspend_operation},
-    state::{MACHINE_ID, provider_error},
-    wire::Reply,
+use super::{
+    runtime_access_tests::{LOGS_PATH, logged, logs},
+    support::{
+        fixture::Fixture,
+        requests::OTHER_ID,
+        resumable::{call_targets, machine_reads, observation},
+        state::{MACHINE_ID, provider_error},
+        wire::Reply,
+    },
 };
 
 #[tokio::test]
-async fn one_shot_inspection_uses_the_newest_suspend_trigger() {
+async fn one_shot_inspection_uses_the_latest_operation_for_wake_evidence() {
     use SandboxState::{Creating, Failed, Paused};
 
     let fixture = Fixture::empty().await;
     let backend = fixture.backend();
     let target = ProviderRef::new(MACHINE_ID);
+    let mut unreadable_trigger = logged(MACHINE_ID, "suspend", "succeeded", None);
+    unreadable_trigger["trigger"] = json!(17);
     let cases = [
         (
-            "newest memory pressure",
+            "a newer operation follows the memory-pressure suspend",
             "suspended",
             vec![
-                suspend_operation(Some("spend_cap")),
-                suspend_operation(Some("memory_pressure")),
-                json!({"type": "future_operation", "state": "future_state", "trigger": "admin"}),
+                logged(MACHINE_ID, "suspend", "succeeded", Some("spend_cap")),
+                logged(MACHINE_ID, "suspend", "succeeded", Some("memory_pressure")),
+                logged(MACHINE_ID, "future_operation", "succeeded", Some("admin")),
             ],
-            Paused,
+            Failed,
         ),
         (
             "idle",
             "suspended",
-            vec![suspend_operation(Some("idle"))],
-            Paused,
+            vec![logged(MACHINE_ID, "suspend", "succeeded", Some("idle"))],
+            Failed,
         ),
         (
             "suspending under memory pressure",
             "suspending",
-            vec![json!({"type": "suspend", "state": "running", "trigger": "memory_pressure"})],
+            vec![logged(
+                MACHINE_ID,
+                "suspend",
+                "running",
+                Some("memory_pressure"),
+            )],
             Paused,
         ),
         (
             "resuming after memory pressure",
             "resuming",
             vec![
-                suspend_operation(Some("memory_pressure")),
-                json!({"type": "resume", "state": "running", "trigger": "request"}),
+                logged(MACHINE_ID, "suspend", "succeeded", Some("memory_pressure")),
+                logged(MACHINE_ID, "resume", "running", Some("request")),
             ],
             Creating,
         ),
@@ -54,8 +64,8 @@ async fn one_shot_inspection_uses_the_newest_suspend_trigger() {
             "newest suspend has no trigger",
             "suspended",
             vec![
-                suspend_operation(Some("memory_pressure")),
-                suspend_operation(None),
+                logged(MACHINE_ID, "suspend", "succeeded", Some("memory_pressure")),
+                logged(MACHINE_ID, "suspend", "succeeded", None),
             ],
             Failed,
         ),
@@ -63,27 +73,32 @@ async fn one_shot_inspection_uses_the_newest_suspend_trigger() {
             "newest suspend is a spend cap",
             "suspended",
             vec![
-                suspend_operation(Some("idle")),
-                suspend_operation(Some("spend_cap")),
+                logged(MACHINE_ID, "suspend", "succeeded", Some("memory_pressure")),
+                logged(MACHINE_ID, "suspend", "succeeded", Some("spend_cap")),
             ],
             Failed,
         ),
         (
             "unknown trigger",
             "suspended",
-            vec![suspend_operation(Some("future_trigger"))],
+            vec![logged(
+                MACHINE_ID,
+                "suspend",
+                "succeeded",
+                Some("future_trigger"),
+            )],
             Failed,
         ),
         (
             "unreadable trigger",
             "suspended",
-            vec![json!({"type": "suspend", "state": "succeeded", "trigger": 17})],
+            vec![unreadable_trigger],
             Failed,
         ),
         (
             "no suspend in history",
             "suspended",
-            vec![json!({"type": "resume", "state": "succeeded", "trigger": "idle"})],
+            vec![logged(MACHINE_ID, "resume", "succeeded", Some("idle"))],
             Failed,
         ),
     ];
@@ -104,7 +119,12 @@ async fn one_shot_inspection_uses_the_newest_suspend_trigger() {
             (
                 "missing deadline",
                 missing_deadline,
-                vec![suspend_operation(Some("idle"))],
+                vec![logged(
+                    MACHINE_ID,
+                    "suspend",
+                    "succeeded",
+                    Some("memory_pressure"),
+                )],
                 Failed,
                 false,
             ),
@@ -140,7 +160,7 @@ async fn one_shot_inspection_uses_the_newest_suspend_trigger() {
     let mut mismatches = Vec::new();
     for (case, machine, operations, expected, read_history) in observations {
         fixture.put_machine(machine);
-        fixture.set_machine_operations(MACHINE_ID, operations);
+        logs(&fixture, MACHINE_ID, &operations);
         let before = fixture.captured().len();
         let result = backend.inspect_sandbox(target.clone()).await;
         let calls = fixture.captured();
@@ -158,7 +178,7 @@ async fn one_shot_inspection_uses_the_newest_suspend_trigger() {
 }
 
 #[tokio::test]
-async fn failed_suspend_history_reads_are_retryable() {
+async fn failed_or_foreign_suspend_history_reports_a_failed_one_shot() {
     let fixture = Fixture::empty().await;
     fixture.put_machine(observation("suspended", "one_shot"));
     let backend = fixture.backend();
@@ -180,7 +200,10 @@ async fn failed_suspend_history_reads_are_retryable() {
             "wrong machine",
             Reply::json(
                 200,
-                json!({"machineId": OTHER_ID, "operations": [suspend_operation(Some("idle"))]}),
+                json!({
+                    "machineId": OTHER_ID,
+                    "operations": [logged(MACHINE_ID, "suspend", "succeeded", Some("memory_pressure"))],
+                }),
             ),
         ),
         (
@@ -191,16 +214,17 @@ async fn failed_suspend_history_reads_are_retryable() {
             ),
         ),
     ] {
-        fixture.reply_once("GET", MACHINE_LOGS_PATH, reply);
+        fixture.reply_once("GET", LOGS_PATH, reply);
         let before = fixture.captured().len();
         let result = backend.inspect_sandbox(ProviderRef::new(MACHINE_ID)).await;
         let calls = fixture.captured();
         let targets = call_targets(&calls[before..]);
-        if !matches!(result, Err(Error::BackendUnavailable { ref backend_id }) if backend_id == "fixture-backend")
+        if !matches!(result, Ok(ref row) if row.provider_ref.as_str() == MACHINE_ID
+            && row.state == SandboxState::Failed)
             || targets != machine_reads(true)
         {
             mismatches.push(format!(
-                "{case}: expected BackendUnavailable, got {result:?} and {targets:?}"
+                "{case}: expected Failed, got {result:?} and {targets:?}"
             ));
         }
     }

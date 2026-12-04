@@ -1,5 +1,6 @@
 //! Provider-neutral trusted Linux helper sources and wire formats.
 
+pub mod attach;
 pub mod command;
 pub mod exit_codes;
 pub mod image;

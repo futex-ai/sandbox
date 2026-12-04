@@ -6,11 +6,14 @@ use sandbox_interface::{
 use serde_json::json;
 use uuid::Uuid;
 
-use super::support::{
-    fixture::Fixture,
-    resumable::{MACHINE_LOGS_PATH, MACHINE_PATH, RESUME_PATH, SUSPEND_PATH, observation},
-    state::MACHINE_ID,
-    wire::Reply,
+use super::{
+    runtime_access_tests::LOGS_PATH,
+    support::{
+        fixture::Fixture,
+        resumable::{MACHINE_PATH, RESUME_PATH, SUSPEND_PATH, observation},
+        state::MACHINE_ID,
+        wire::Reply,
+    },
 };
 
 #[tokio::test]
@@ -210,7 +213,7 @@ async fn one_shot_and_unknown_lifetimes_only_verify_a_ready_machine() {
         [
             ("GET", MACHINE_PATH),
             ("GET", MACHINE_PATH),
-            ("GET", MACHINE_LOGS_PATH),
+            ("GET", LOGS_PATH),
             ("GET", MACHINE_PATH),
             ("GET", MACHINE_PATH),
             ("GET", MACHINE_PATH),

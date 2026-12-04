@@ -119,6 +119,10 @@
     paragraph of `docs/e2b-adapter.md`. That item replaces the two recovery
     sentences at lines 425-428, which end on the line where the scrub text
     at lines 428-430 starts. The edits do not conflict.
+  - `plans/follow-ups/helper-stop-paths-not-shared.md`: a weaker link. Its
+    option E makes one stop routine for the shared helpers, and it keeps the
+    descriptor stop of `image_processes.py` that option C here can reuse.
+    Neither item waits for the other.
 - **Recommendation:** C. It removes the self-match by process identity, with
   no new rejection, and it matches the tested Boat stop.
 - **Action:** fix after merge, apply C, because the case needs an image

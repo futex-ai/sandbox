@@ -10,7 +10,7 @@
 - **Location:** `crates/sandbox-boat/src/runtime/configured/terminals.rs:108`,
   `crates/sandbox-boat/src/runtime/configured/terminals.rs:140`,
   `crates/sandbox-boat/src/trusted_runtime/attempt.rs:170`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:123`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py:122-133`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/abandon.py:47`,
   `crates/sandbox-boat/src/process/launch.rs:64`,
   `crates/sandbox-boat/src/process/cleanup.rs:12`,
@@ -26,8 +26,8 @@
     (`crates/sandbox-boat/src/trusted_runtime/layout.rs:9-10`), and
     `attempt.rs:105-107` builds the path of a staged file under the staging
     root. Bootstrap creates both as private `0700` directories
-    (`bootstrap.py:143`, `:191`), and the loader checks their owners and modes
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:76-79`).
+    (`bootstrap.py:153`, `:201`), and the loader checks their owners and modes
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:95-98`).
   - **Bundle:** the staged `bundle.json` of an attempt, with the helper
     sources and the manifest. A process manifest holds the caller's argv,
     cwd, and environment.
@@ -36,8 +36,10 @@
     guard drops (`attempt.rs:170-190`).
   - **Write fence:** the root record `/var/lib/sandbox-boat/fences/<ID>`
     that an uncertain file write keeps, so that its attempt is not removed
-    while the write could still commit
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:77`).
+    while the write could still commit. Its value is `revoked`, or a
+    `commit:` record when the writer claimed the commit. The `writer`
+    function of the loader passes its path
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:103`).
 - **Background:**
   - A Boat stop refuses every command on the stopped sandbox. The live check
     of 2026-11-28 saw `POST /commands` answer HTTP 409 with
@@ -67,19 +69,24 @@
     a caller drops the read, or `clean` fails, the staged chunks stay. The
     transcript read sets the guard
     (`crates/sandbox-boat/src/runtime/configured/terminals/transcript.rs:32`).
+  - A cancelled file write also skips its cleanup and its reconciliation.
+    `plans/follow-ups/boat-cancelled-write-skips-cleanup.md` records it,
+    because its fix does not need a lease or a stopped sandbox.
   - Bootstrap already takes an attempt lock in `attempt_allocation`
-    (`bootstrap.py:123-134`), and the abandon helper takes the same lock
+    (`bootstrap.py:122-133`), and the abandon helper takes the same lock
     (`abandon.py:69`). The process path revokes a waiting supervisor with a
-    `cancel` marker (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:9`).
+    `cancel` marker. The `terminate` action publishes it, and `supervise`
+    checks it before it starts the child
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py`).
   - The image scrub removes only staging with a trusted `finished` marker,
     and it skips fenced attempts
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`).
     Read, write, and reconcile attempts write that marker in one completion
     step at the end of `dispatch()`
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:94-122`).
-    A read is marked whenever its action ends, also on an error (`:99-101`,
-    `:119-122`). A write is marked only when the shared writer exits 0, and a
-    reconciliation only when the reconciler exits 0 or 51 (`:104-110`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:120-148`).
+    A read is marked whenever its action ends, also on an error (`:125-127`,
+    `:145-148`). A write is marked only when the shared writer exits 0, and a
+    reconciliation only when the reconciler exits 0 or 51 (`:130-136`).
     - Since commit `62ace00` of 1 December 2026, a write that exits with
       another code keeps its staging without a marker until a reconciliation
       resolves it. The test
@@ -120,11 +127,14 @@
   - `crates/sandbox-boat/README.md:227` says: "Normal completion and
     confirmed cleanup remove transient attempt staging." No protocol doc
     requires the removal of the staging of a terminal launch that never ran.
-  - The finding check of 2026-11-29 graded the finding Low. The launch
-    leftover is about 97 KB: the 72,444 bytes of helper sources, which are
-    96,604 bytes as base64, and the manifest. The workload cannot read it.
-    The same check then found the input bytes and the process bundles. They
-    hold caller data, so this item grades Medium.
+  - The finding check of 2026-11-29 graded the finding Low. It measured the
+    launch leftover at about 97 KB: the 72,444 bytes of helper sources, which
+    were 96,604 bytes as base64, and the manifest. The sources grew since
+    then: at commit `f8f7956`, the 11 sources of `source_map()`
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:165-193`)
+    hold 80,725 bytes, or 107,644 bytes as base64, about 108 KB. The
+    workload cannot read the leftover. The same check then found the input
+    bytes and the process bundles. They hold caller data, so this item grades Medium.
   - The review of 2026-11-29 recommended B. The finding check changed the
     recommendation to D.
 - **Problem:** Staging that no live attempt owns stays on the sandbox disk
@@ -183,8 +193,39 @@
       - A trusted helper call has at most 300 seconds
         (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:133`).
     - Bootstrap runs for every later attempt. Under the attempt lock, it
-      removes expired attempts that hold no write fence. The terminal loader
-      holds that lock, as in C.
+      reclaims expired attempts by one reclaim rule, which the InstaBox lease
+      shares. The kind of the attempt, which its bundle gives, decides:
+      - A process attempt: first stop a child that still matches its PID,
+        start time, and boot ID through `terminate_group`, which binds the
+        stop to the verified group members. Then remove the staging and the
+        state.
+      - A write attempt with a `finished` marker: remove the staging and the
+        state. The writer or the reconciler that published the marker
+        already removed the destination temporary.
+      - A write attempt with no fence or a `revoked` fence, and no
+        `finished` marker: first run `reconcile`. It writes a `revoked`
+        fence when none exists, removes the payload, and removes a
+        destination temporary that a killed writer left
+        (`.sandbox-boat-write-<ID>` beside the destination,
+        `crates/sandbox-boat/src/trusted_runtime/layout.rs:14`). It renames
+        nothing over the destination. Only the bundle names the destination,
+        and `docs/sandbox-file-safety.md:13-16` requires that cleanup. Remove
+        the staging and the state only after exit 0 or 51. After exit 52,
+        keep the attempt for the next reclaim.
+      - A write attempt with a `commit:` fence and no `finished` marker:
+        keep the attempt. Its writer claimed the commit, and a late handoff
+        could replace a newer write of the same path. Its call ended with
+        `FileWriteUnconfirmed`, which tells the caller to stop writes on the
+        sandbox until it is reconciled or destroyed, or the caller dropped
+        the call.
+      - Each other attempt, or an attempt with no bundle: remove the staging
+        and the state.
+    - The reclaim keeps every fence. It runs `reconcile`, not
+      `reconcile-resolved`, because it cannot prove that no writer remains,
+      for example after a stop and resume that kept a writer process. The
+      marker rule of `docs/sandbox-file-safety.md:25-30` keeps the fence of
+      an uncertain writer.
+    - The terminal loader holds that lock, as in C.
     - It covers terminal launches, collected helpers, terminal input, process
       starts, and file reads. It still covers file reads outside image
       preparation. It can also let the image staging step accept an expired
@@ -192,7 +233,9 @@
     - It also covers the staging of a completed read, write, or
       reconciliation that has no marker, because the save of the marker and
       the bounded `clean` both failed. The lease expires, and bootstrap
-      removes that staging when no write fence holds it.
+      removes that staging under the reclaim rule above. The one exception is
+      a reconciliation that kept a `commit:` fence: without its marker, the
+      rule cannot tell it from a pending handoff, so that attempt stays.
     - Cost: a new trusted deletion path in shared code. It reaches process
       and file attempts. Each lease must outlast every live use, including a
       detached supervisor that keeps its bundle until it publishes its record.
@@ -225,7 +268,7 @@
   `finished` marker. Process supervisors publish it. Since 1 December 2026,
   the completion step of `dispatch()` also publishes it for each read, for a
   write that exits 0, and for a reconciliation that exits 0 or 51
-  (`files.py:94-122`).
+  (`files.py:120-148`).
 - **Related:**
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     attempt lifecycle in `attempt.rs` and `process/cleanup.rs`. Its option B
@@ -234,22 +277,22 @@
     the same code. Its option C replaces the transcript export whose drop
     guard this item copies to `files/read.rs`.
   - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: its option
-    D replaces `python` (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:97-106`),
+    D replaces `python` (`crates/sandbox-runtime-assets/src/trusted_runtime/command.rs:118-127`),
     which starts the bootstrap and abandon helpers that options C and D here
     change. If both land, test the new helper work through the new builder.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same loader,
     `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py`. Its
-    option B adds a module to the source lists at `loader.py:87-94`. The
+    option B adds a module to the source lists at `loader.py:106-118`. The
     changes do not conflict.
   - `plans/follow-ups/trusted-helpers-lack-one-directory-api.md`: the same
     code. That item gives the trusted helpers one descriptor-based directory
     API for creation, opening, and removal, including bootstrap and
-    `clean_attempt`
-    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:172-181`).
+    `clean_attempt` in
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py`.
     Option D here adds a trusted deletion path for expired attempts to
     bootstrap. Build that deletion on the API of that item if it lands
     first. Neither item waits for the other.
-  - `plans/follow-ups/boat-reconcile-limit-shorter-than-e2b.md`: the same
+  - `plans/follow-ups/reconcile-limits-too-short.md`: the same
     function, `Attempt::cleanup`
     (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:148-157`). That
     item gives reconciliation a longer limit, and it keeps the 2 seconds of
@@ -268,6 +311,41 @@
     the same staging code. Its option C gives each read a lease through its
     download. Build it on the lease of option D here. Neither item waits for
     the other.
+  - `plans/follow-ups/instabox-attempt-cleanup-owner-and-reclaim.md`: the
+    same lease for InstaBox, as its option C, with the same reclaim rule,
+    the stop of a matching process child included. Build one lease in the
+    shared helpers for both adapters. Neither item waits for the other.
+  - `plans/follow-ups/boat-cancelled-write-skips-cleanup.md`: the same file
+    family and the same leftover. A cancelled write skips its cleanup and its
+    reconciliation. Its fix is a task that owns the write, and the lease of D
+    later reclaims what that task cannot clean. Its option D, one owner for
+    every Boat route, would give the file read that owner instead of the
+    `abandon_on_drop` guard that this item adds. Neither item waits for the
+    other.
+  - `plans/follow-ups/boat-rejected-write-skips-clean.md`: the same leftover.
+    There a failed `reconcile-resolved` after a definitive writer rejection
+    skips `clean`, and the fence stays `revoked`. The lease of D reclaims
+    that staging later. Neither item waits for the other.
+  - `plans/follow-ups/boat-refused-writer-reports-unconfirmed.md`: the same
+    transport cause. Option A here adds typed start refusals to the runtime
+    transport, and that item needs the same typed refusal for a refused
+    writer. Build one typed refusal for both. Neither item waits for the
+    other.
+  - `plans/follow-ups/boat-release-wait-hides-late-pid.md`: the same
+    leftover. Its no-PID drop path sends no `clean`, so a process bundle with
+    argv, cwd, and environment stays. The lease of option D here would
+    reclaim it. Neither item waits for the other.
+  - `plans/follow-ups/resolved-cleanup-can-recover-a-commit.md`: a weaker
+    link, the same reconciler. The Background here says that
+    `reconcile-resolved` exits 51 in
+    `image_staging_keeps_a_write_with_a_late_sync_failure_until_reconciled`.
+    Option D of that item changes that exit to 0, so the fix of that item
+    also updates that sentence. Neither item waits for the other.
+  - `plans/follow-ups/boat-runtime-requests-inherit-control-read-timer.md`:
+    a weaker link, the same transport function, `runtime_response`
+    (`crates/sandbox-boat/src/transport/runtime.rs:66-71`). Option A here
+    adds typed start refusals to its status mapping, and that item changes
+    the client of the runtime requests. The changes do not conflict.
 - **Recommendation:** D. It covers every attempt kind that a stop can
   strand, not only detached starts.
 - **Action:** fix after merge, apply D, because the case is rare and the
