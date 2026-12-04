@@ -15,8 +15,14 @@ pub struct Machine {
     pub id: String,
     /// Machine name within the workspace.
     pub name: String,
+    /// Lifecycle state that the provider works toward, when reported.
+    #[serde(default)]
+    pub desired_state: Option<MachineState>,
     /// Provider lifecycle state.
     pub state: MachineState,
+    /// Active provider operation, if any.
+    #[serde(default)]
+    pub operation_id: Option<String>,
     /// Exact labels stored on the machine.
     pub metadata: MachineMetadata,
     /// Readiness and process preservation facts.
@@ -52,7 +58,9 @@ impl fmt::Debug for Machine {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Machine")
+            .field("desired_state", &self.desired_state)
             .field("state", &self.state)
+            .field("active_operation", &self.operation_id.is_some())
             .finish_non_exhaustive()
     }
 }

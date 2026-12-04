@@ -89,8 +89,13 @@ it creates nothing. An accepted create can still fail before placement. When
 it started from a template or from a system-files-only snapshot, InstaBox
 deletes its machine. Recovery then stays in progress until the consumer's
 bound ends. When it started from a snapshot with storage, its machine stays
-`stopped`. Recovery adopts that machine and reports it as `Failed`, so that
-the caller can destroy it. A refusal that the
+`stopped` with no active operation. Recovery adopts that machine and reports
+it as `Failed`, so that the caller can destroy it. A machine from a snapshot
+also reads as `stopped` at first, while its create operation is still active.
+Every read path reports a `stopped` or `stopping` machine as `Creating` when
+it has a non-null `operationId` and `desiredState: running`. Every read path
+reports a `stopped` or `stopping` machine with no active operation, or with
+another desired state, as `Failed`. A refusal that the
 [refusal rules](instabox-capacity-and-refusals.md#start-refusals) type never
 enters recovery. Every other non-`202` answer is delivery-ambiguous, and
 recovery reads run. The adapter also recovers after a duplicate machine name,

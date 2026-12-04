@@ -85,6 +85,9 @@ pub(super) fn sandbox_state_with_wake(
         MachineState::Resuming if idle_auto_pause || (one_shot && wake == Wake::Resuming) => {
             SandboxState::Creating
         }
+        MachineState::Stopping | MachineState::Stopped if is_starting(machine) => {
+            SandboxState::Creating
+        }
         MachineState::Stopping
         | MachineState::Stopped
         | MachineState::Suspending
@@ -94,6 +97,11 @@ pub(super) fn sandbox_state_with_wake(
         MachineState::Deleting => SandboxState::Destroying,
         MachineState::Deleted => SandboxState::Destroyed,
     }
+}
+
+/// Whether an active provider operation still moves the machine to `running`.
+fn is_starting(machine: &Machine) -> bool {
+    machine.operation_id.is_some() && machine.desired_state == Some(MachineState::Running)
 }
 
 /// Verifies the provider settings required by a recorded one-shot lifetime.
