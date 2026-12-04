@@ -9,10 +9,11 @@ it. Applications depend on `sandbox-interface`, and a composition root depends
 on the adapter that it selects. `sandbox-boat` uses every part except the
 adapter options and the `attach` codec. `sandbox-instabox` uses the layout,
 the attempt commands with the adapter options, the bundle, the exit codes, and
-the process, file, and `attach` codecs. It also runs its own boundary helper
-through `image::root_command`. `sandbox-e2b` uses only the atomic file writer
-and its reconciler. This crate depends on `sandbox-interface` and on no adapter
-crate.
+the process, file, `attach`, and `image` codecs. It uses the image maintenance
+source with its own extension and the image capture wrapper. It also runs its
+own boundary helper through `image::root_command`. `sandbox-e2b` uses only the
+atomic file writer and its reconciler. This crate depends on
+`sandbox-interface` and on no adapter crate.
 
 ## Responsibilities
 
@@ -124,7 +125,16 @@ The codecs check each helper reply before an adapter uses it:
   `TerminalIdentity` gives the transcript name and its path under the checked
   terminal directory.
 - `image` adds an adapter extension to the image maintenance source, builds the
-  root image commands, and parses the size and capture results.
+  root image commands, and parses the size and capture results. The
+  `image::MEASURE` entry takes the roots to measure as arguments. With no
+  root, it measures `/`, as Boat uses it. InstaBox passes `/` and `/data`.
+  Each root must exist and be a canonical absolute path with no symlink
+  component. The entry passes every root to one `du` run and returns its
+  total. With two or more roots, `du` counts each file once. So a root inside
+  another root, or a bind mount of a measured directory, does not count
+  twice. With one root, such as the default `/` that Boat measures, `du`
+  counts a same-device bind mount twice: once at the mount and once at its
+  source.
 - `exit_codes` names the exit codes and the input acknowledgment of the helpers.
 
 `REGULAR_FILE_WRITE` replaces a regular file through held directory
@@ -195,13 +205,17 @@ provider and need no credential.
 `cargo test -p sandbox-runtime-assets --lib` runs the layout, terminal record,
 resize, and `attach` codec unit tests. `cargo test -p sandbox-boat` tests the
 codecs through the Boat callers. `cargo test -p sandbox-instabox` tests the
-detached `supervise`, `attach`, and inline `assemble` calls and the `attach`
-codec through the InstaBox callers on a local TLS fake server. That fake server
-does not run the helpers. `cargo test -p sandbox-e2b regular_file` tests the
-writer and the reconciler through E2B. The Boat target
-`cargo test -p sandbox-boat --test trusted_runtime` includes the fixture
-modules of this crate through `#[path]` and tests the Boat image token helper.
-Run it after you change a fixture module.
+detached `supervise`, `attach`, and inline `assemble` calls, the image
+commands, and the `attach` and `image` codecs through the InstaBox callers on a
+local TLS fake server. That fake server does not run the helpers.
+`cargo test -p sandbox-e2b regular_file` tests the writer and the reconciler
+through E2B. The Boat target `cargo test -p sandbox-boat --test trusted_runtime`
+includes the fixture modules of this crate through `#[path]` and tests the Boat
+image token helper. Run it after you change a fixture module. The InstaBox
+target `cargo test -p sandbox-instabox --test runtime_image` runs the InstaBox
+image extension as root through the image loader of this crate. That extension
+calls functions of the image maintenance source. Run that target after you
+change an image helper.
 
 Adapter values reach the helpers only through the layout, the bundle, or
 command arguments. Do not write the path or name of one adapter into a helper.

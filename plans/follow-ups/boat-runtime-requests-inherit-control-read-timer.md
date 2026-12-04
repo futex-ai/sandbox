@@ -128,6 +128,15 @@
     (`crates/sandbox-boat/src/transport/runtime.rs:66-71`). Its option A adds
     typed start refusals to the status mapping, and A here changes the
     client. The changes do not conflict.
+  - `plans/follow-ups/instabox-quiet-stream-needs-provider-keepalive.md`: the
+    same code. That item records that the InstaBox stall limit, `BODY_STALL`,
+    which this item names as the model fix, depends on provider pings for a
+    quiet streamed exec. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: a weaker
+    link, the same Boat attach path. The read timer of this item ends a Boat
+    image phase that is silent for more than 30 seconds, so the silent-phase
+    test of option B there needs heartbeats in the fake reply. Neither item
+    waits for the other.
 - **Recommendation:** A. It removes the inherited control timer from every
   Boat runtime request, as the InstaBox fix does, and it keeps early stall
   detection on attach streams.

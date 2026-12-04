@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 use super::{
-    runtime_routes,
+    image_phases, runtime_routes,
     runtime_state::{Fault, RuntimeState},
     wire::{Body, Reply, Segment},
 };
@@ -81,14 +81,12 @@ pub(super) fn attach(state: &mut RuntimeState, attempt: &str, offset: u64) -> Re
                 b"stream-stderr".to_vec()
             };
         }
-        workload(
-            attempt,
-            fault,
-            stdout,
-            stderr,
-            state.exit_code,
-            state.exited,
-        )
+        let (stdout, stderr, exit_code, exited) =
+            match image_phases::output(&mut state.image.phases, &process.manifest) {
+                Some(phase) => (phase.stdout, phase.stderr, phase.exit_code, phase.exited),
+                None => (stdout, stderr, state.exit_code, state.exited),
+            };
+        workload(attempt, fault, stdout, stderr, exit_code, exited)
     } else {
         std::mem::take(&mut process.remaining)
     };

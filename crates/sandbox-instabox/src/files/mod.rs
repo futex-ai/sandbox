@@ -2,7 +2,7 @@
 
 mod attempt;
 pub(crate) mod read;
-mod validation;
+pub(crate) mod validation;
 pub(crate) mod write;
 
 #[cfg(test)]

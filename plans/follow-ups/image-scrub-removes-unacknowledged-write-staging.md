@@ -6,10 +6,19 @@
 - **Added:** 2026-12-01, from the branch
   `calummoore/instabox-shared-helpers-and-fixes-n11o`, review round 2
   finding 8. Commit `62ace00` applied the direct fix, and the final call
-  split off this wider fix.
+  split off this wider fix. Extended on 2026-12-04 from branch
+  `calummoore/instabox-image-preparation-q24v`, review round 1, finding 5,
+  and its finding check: the same race in the InstaBox adapter. Option F
+  comes from that review, and option G from its check.
 - **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/files.py:130-136`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_staging.py:72-94`,
-  `crates/sandbox-boat/src/files/write.rs:77-118`.
+  `crates/sandbox-boat/src/files/write.rs:77-118`,
+  `crates/sandbox-instabox/src/files/write.rs:57-102` (`replace`) and
+  `:154-166` (`reconcile`),
+  `crates/sandbox-instabox/src/backend/image_scrub.rs:90-93` (the
+  `image::STAGING` step of `scrub_and_measure`),
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:96`
+  (the `finished` marker of a process attempt).
 - **Reason:** The direct fix of commit `62ace00` closed the demonstrated case.
   The remaining case needs a lost write result and an image scrub of the same
   source inside one write call. Option B covers only one adapter instance,
@@ -28,7 +37,7 @@
     an uncertain write committed (exit 51) or revokes it (exit 0). It reads
     the staged bundle of the attempt.
   - **Image staging step:** the step of the image scrub that removes
-    completed staging before Boat captures an image source.
+    completed staging before Boat or InstaBox captures an image source.
 - **Background:**
   - The image staging step removes an attempt that has a valid `finished`
     marker and no write fence (`image_staging.py:72-94`).
@@ -40,7 +49,7 @@
     reconciliation resolves it.
   - The test
     `image_staging_keeps_a_write_with_a_late_sync_failure_until_reconciled`
-    (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:163-224`)
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:184-245`)
     covers that direct fix. A fence sync fails after the commit, so the
     write exits 49. The scrub keeps the bundle, `reconcile-resolved` exits
     51, and the next scrub removes the attempt.
@@ -48,15 +57,26 @@
     fence. So its staging has a marker and no fence, and the staging step
     removes it.
   - Only the adapter knows whether it received that exit 0. Boat runs the
-    writer with `attempt.run("write")` (`write.rs:77`). When the transport
-    loses the result, Boat has no exit code, so it runs `reconcile`
-    (`:85-104`).
+    writer with `attempt.run("write")`
+    (`crates/sandbox-boat/src/files/write.rs:77`). When the transport loses
+    the result, Boat has no exit code, so it runs `reconcile` (`:85-104`).
   - If an image scrub on the same source runs between the write and the
     reconciliation, it removes the bundle. The loader then cannot open the
     attempt
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/loader.py:93`),
     so it exits 49 before the reconciler runs (`:125-130`). Boat then returns
     `FileWriteUnconfirmed` (`write.rs:115-118`).
+  - The InstaBox image scrub runs the same shared staging step:
+    `image::STAGING` in `scrub_and_measure`
+    (`crates/sandbox-instabox/src/backend/image_scrub.rs:90-93`). It passes
+    the staging root `/data/home/.sandbox-instabox` and the state root
+    `/data/.sandbox-instabox`.
+  - The InstaBox file write meets the same race. `replace` in
+    `crates/sandbox-instabox/src/files/write.rs` runs the writer with
+    `attempt.run_prepared` (`:75`). When the transport loses the result, it
+    calls `reconcile` (`:101`), which runs the `reconcile` action
+    (`:154-166`). After a scrub removed the bundle, the loader exits 49, and
+    InstaBox returns `FileWriteUnconfirmed` (`:165`).
   - `docs/sandbox-file-safety.md:23-25` says: "If no outcome can be proven,
     the backend returns `FileWriteUnconfirmed`; the caller must not retry on
     that sandbox until it is reconciled or destroyed."
@@ -84,13 +104,14 @@
     `crates/sandbox-boat/src/process/launch.rs:49-61`). So this item calls the
     new adapter step of option D "resolve".
 - **Problem:** A write that exits 0 publishes `finished` and removes its fence
-  at once. If Boat does not receive that exit, it still needs the staged
-  bundle to reconcile. An image scrub in that window removes the bundle, so
-  Boat returns `FileWriteUnconfirmed` for a write that committed.
+  at once. If the adapter does not receive that exit, it still needs the
+  staged bundle to reconcile. An image scrub in that window removes the
+  bundle, so Boat or InstaBox returns `FileWriteUnconfirmed` for a write that
+  committed.
 - **Impact if no action:** After a write that committed, the caller must stop
   retrying on that sandbox until it is reconciled or destroyed. The case is
   rare, because it needs a lost write result and an image scrub of the same
-  source in that window. The InstaBox adapter will run the same helpers, so
+  source in that window. Boat and InstaBox both run these helpers now, so
   each new adapter adds work to the fix.
 - **Root question:** How does the image scrub keep a write's staging until
   the adapter has resolved the write, when only the adapter knows whether it
@@ -108,8 +129,8 @@
     - Cost: the adapter must track unresolved writes for each source, and
       the rule holds only for the calls through that adapter instance.
   - **C.** Restage the request and reconcile again after a lost bundle. When
-    the reconcile call exits 49, Boat stages the same manifest in a new
-    attempt and reconciles again. Effort: Medium.
+    the reconcile call exits 49, the adapter stages the same manifest in a
+    new attempt and reconciles again. Effort: Medium.
     - Cost: the new attempt has no state record of the first write. So the
       reconciler can prove only that the target holds the expected bytes,
       not that this write put them there.
@@ -130,7 +151,7 @@
       covers process, read, and write attempts. D changes only when that
       rule counts an attempt as complete, so it needs no user decision.
     - The test `image_staging_cleanup_removes_completed_file_write_without_clean`
-      (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:145-161`)
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:166-182`)
       changes. The staging of a confirmed write whose `clean` does not run
       goes after its lease expires.
     - Cost: it changes the staging rules of the process and write helpers and
@@ -139,12 +160,45 @@
     result. The staging step already skips fenced attempts. Effort: Large.
     - Cost: it changes when successful writes release their fences, and it
       adds a provider call to acknowledge each write.
+  - **F.** Take a durable lease on the source for preparation. The lease
+    lets the running file calls finish before the staging step, and it
+    holds until the capture ends. Effort: Large.
+    - Cost: preparation and the capture are separate calls, so the caller
+      and the adapter must coordinate the lease through a durable record.
+      Other calls on the source then wait or fail, which the contract does
+      not state, so F needs the user.
+  - **G.** Reserve the source for preparation in the image contract. Effort:
+    Small.
+    - `docs/sandbox-image-contract.md` and `docs/juno-adoption.md` then say
+      that the caller sends no other call to the source from the start of
+      preparation until the snapshot creation ends, and that an overlapping
+      call can fail.
+    - For file writes, an overlapping write can return
+      `FileWriteUnconfirmed` after it committed, as it can today.
+    - Today `docs/juno-adoption.md`, section Durable Image Orchestration,
+      tells the consumer only to create the source once and to call
+      `prepare_image` once. No doc forbids other calls on the source during
+      preparation.
+    - The same rule is option I of
+      `plans/follow-ups/image-scrub-removes-export-chunks-before-download.md`
+      and option B of
+      `plans/follow-ups/instabox-image-scrub-races-port-publish.md`. One
+      user decision covers all three items.
+    - Cost: a new caller rule in the shared contract, so it needs the user.
+      Nothing in the adapter enforces it.
 - **Left out:**
   - Retry the reconciliation after the scrub. A retry cannot restore the
     deleted bundle.
 - **Wider fix:** D. One completion rule then counts a write or a process
   attempt as complete only after its adapter has resolved it, or after its
-  lease expires.
+  lease expires. A process attempt needs the rule too. On InstaBox, the
+  detached supervisor publishes `finished` after the adapter's `ack`
+  (`supervise` in `process.py`, `:96`). The adapter's last `attach` must
+  still see that marker and the end of the event log, and after a reconnect
+  it opens a new `attach`. The staging step removes the root state of an
+  attempt with the marker, and that state holds the marker and the event
+  log. So a scrub in that window can end a completed process stream with
+  `TransportFailure`.
 - **Previous examples:** Commit `62ace00` of 1 December 2026 fixed the case of
   a write that exits with an unclear result. Its staging now stays without a
   marker until a reconciliation resolves it.
@@ -160,7 +214,8 @@
     needs for staging whose `clean` fails. Build both on one lease. Neither
     item waits for the other.
   - `plans/follow-ups/reconcile-limits-too-short.md`: the same
-    reconcile path (`write.rs:99-118`). Both items report a false
+    reconcile path (`write.rs:99-118`), and on InstaBox `reconcile` in
+    `crates/sandbox-instabox/src/files/write.rs`. Both items report a false
     `FileWriteUnconfirmed` for a write that committed. That item gives
     reconciliation a longer limit, and option C here adds a second reconcile
     call on that path. Neither item waits for the other.
@@ -187,6 +242,47 @@
     staging rules. Its option D changes the expected exit of the test
     `image_staging_keeps_a_write_with_a_late_sync_failure_until_reconciled`
     from 51 to 0. Neither item waits for the other.
+  - `plans/follow-ups/instabox-image-scrub-races-port-publish.md`: the same
+    cause. The scrub removes state that another call on the same source
+    still uses. Option G here is the same caller rule as option B there, so
+    one user decision covers both. Neither item waits for the other.
+  - `plans/follow-ups/instabox-login-startup-files-unverified.md`: the same
+    InstaBox scrub path, `scrub_and_measure` in
+    `crates/sandbox-instabox/src/backend/image_scrub.rs`. Its staging step
+    runs through the login startup of that item. Its option F adds a seal
+    check to the first scrub step, and this item changes what the staging
+    step removes. Whichever fix lands second keeps the rule of the other.
+    Neither item waits for the other.
+  - `plans/follow-ups/helper-stop-paths-not-shared.md`: a weaker link, the
+    same `finally` block of `supervise` in
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py`.
+    Option D here can change when a process attempt publishes `finished`,
+    and that item changes the group stop in the same block. Whichever item
+    lands second keeps the change of the other. Neither item waits for the
+    other.
+  - `plans/follow-ups/boat-refused-writer-reports-unconfirmed.md`: a weaker
+    link, the same writer step of the Boat write
+    (`crates/sandbox-boat/src/files/write.rs:77-118`), next to the refused
+    writer arm of the InstaBox `replace`
+    (`crates/sandbox-instabox/src/files/write.rs:76-87`). Both items report
+    a false `FileWriteUnconfirmed`. That item handles a writer that Boat
+    refused before it started, and option C here adds a second reconcile
+    call after a lost bundle. The changes do not conflict, and neither item
+    waits for the other.
+  - `plans/follow-ups/boat-cancelled-write-skips-cleanup.md`: a weaker link,
+    the same writer step of the Boat write, and the same lease. Its option C
+    relies on the durable lease of option D of
+    `plans/follow-ups/boat-unrun-attempt-staging-stays.md`, which option D
+    here also needs. Build both on one lease. Neither item waits for the
+    other.
+  - `plans/follow-ups/image-source-accepts-calls-until-capture.md`: the same
+    cause for process calls. Option G here is option A there, so one user
+    decision covers both. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: a weaker
+    link, the same staging step, `image::STAGING`, and the same scrub budget.
+    The shared runner of option C there changes how the step runs, and
+    option D here changes which attempts the step removes. Neither item waits
+    for the other.
 - **Recommendation:** D. It keeps the choice of 1 December 2026, because one
   completion rule still covers process, read, and write attempts, and it
   keeps each write until its adapter has resolved it.

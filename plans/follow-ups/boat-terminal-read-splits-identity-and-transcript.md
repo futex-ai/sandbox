@@ -132,8 +132,8 @@
       - The tests
         `image_staging_cleanup_removes_completed_file_reads_without_clean`
         and `image_staging_cleanup_removes_completed_file_write_without_clean`
-        (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:119-143`,
-        `:145-161`) cover the removal of completed reads and writes.
+        (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:140-164`,
+        `:166-182`) cover the removal of completed reads and writes.
     - Reuse the identity functions of `terminal_identity.py` and
       `terminal_record::decode`
       (`crates/sandbox-runtime-assets/src/trusted_runtime/terminal_record.rs:67-106`),

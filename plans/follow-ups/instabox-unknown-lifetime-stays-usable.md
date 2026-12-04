@@ -8,7 +8,7 @@
   finding 75: the wider fix C that the final call split off.
 - **Location:** `crates/sandbox-instabox/src/backend/mapping.rs:100-112`
   (`has_lifetime_evidence`, with the unknown lifetime at `:108-110`),
-  `crates/sandbox-instabox/src/backend/identity.rs:104-132`
+  `crates/sandbox-instabox/src/backend/identity.rs:121-149`
   (`MachineLifetime` and `lifetime`), and the test at
   `crates/sandbox-instabox/tests/instabox_control/resumable_tests.rs:172-193`.
 - **Reason:** C adds a new rejection, and only the user adds one.
@@ -24,7 +24,7 @@
     declare one-shot, for example no `sandbox.lifetime` label.
 - **Background:**
   - The adapter parses the lifetime labels into three cases
-    (`identity.rs:104-132`): a complete lifetime, an incomplete one-shot
+    (`identity.rs:121-149`): a complete lifetime, an incomplete one-shot
     declaration (`sandbox.lifetime` is `one_shot`, and `sandbox.ttl` is
     missing or invalid), and an unknown lifetime. An unknown lifetime has no
     `sandbox.lifetime` label, an unknown value, or a contradictory pair such
@@ -154,6 +154,12 @@
     Today port ingress gives retryable `BackendUnavailable` for a ready
     machine with an unknown lifetime, and C here changes that result to
     `SandboxStateConflict { Failed }`. Neither item waits for the other.
+  - `plans/follow-ups/browser-session-image-sources-pass-preparation.md`: a
+    weaker link, the same file, `crates/sandbox-instabox/src/backend/identity.rs`,
+    and the same question for another label: a missing label fails closed or
+    passes. Its option B refuses a source with a missing or unknown consumer
+    class, as C here fails closed for a missing lifetime. Neither item waits
+    for the other.
 - **Recommendation:** C. One rule closes every form of edited labels with a
   Small change and no new type.
 - **Action:** ask the user, because C adds a new rejection: a running machine

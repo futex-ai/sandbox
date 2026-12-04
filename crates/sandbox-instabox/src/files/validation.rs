@@ -2,7 +2,8 @@
 
 use sandbox_interface::{Error, FILE_TRANSFER_MAX_BYTES, FILE_TRANSFER_PATH_MAX_BYTES, Result};
 
-pub(super) fn validate(root: &str, path: &str, size: usize) -> Result<()> {
+/// Checks a file's lexical paths and size before any runtime request.
+pub(crate) fn validate(root: &str, path: &str, size: usize) -> Result<()> {
     for (field, value) in [("root", root), ("path", path)] {
         if value.len() > FILE_TRANSFER_PATH_MAX_BYTES {
             return Err(Error::TextTooLarge {

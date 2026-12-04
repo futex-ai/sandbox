@@ -91,7 +91,7 @@
       another code keeps its staging without a marker until a reconciliation
       resolves it. The test
       `image_staging_keeps_a_write_with_a_late_sync_failure_until_reconciled`
-      (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:163-224`)
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:184-245`)
       covers it. A fence sync fails after the commit, so the write exits 49.
       The scrub keeps the bundle, `reconcile-resolved` exits 51, and the next
       scrub removes the attempt.
@@ -99,7 +99,7 @@
       action ran, also when the caller dropped the read or its `clean`
       failed. The test
       `image_staging_cleanup_removes_completed_file_reads_without_clean`
-      (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:119-143`)
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_storage_tests.rs:140-164`)
       covers it. Outside image preparation, those chunks still stay until
       the sandbox is deleted.
     - A read that stops before its `read` action runs leaves its bundle

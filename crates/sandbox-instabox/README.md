@@ -1,7 +1,7 @@
 # sandbox-instabox
 
 Status: These parts are not built yet:
-[terminals](../../plans/instabox-adapter.md#milestone-10-terminals), [image preparation](../../plans/instabox-adapter.md#milestone-11-image-preparation),
+[terminals](../../plans/instabox-adapter.md#milestone-10-terminals),
 [screens and the complete harness](../../plans/instabox-adapter.md#milestone-13-screens),
 and [the live tests](../../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
 
@@ -15,10 +15,11 @@ should receive only the interface trait objects that they need.
 `sandbox-e2b` and `sandbox-boat` are separate providers and are not
 dependencies of this crate. This crate owns the InstaBox transport and wiring.
 The shared trusted helpers that run inside a sandbox come from
-`sandbox-runtime-assets`, which `sandbox-boat` uses too. This crate adds two
-InstaBox helpers. The boundary helper checks the workload boundary and disables
-the built-in desktop. The port-token helper keeps the private-port token
-records in root-only state.
+`sandbox-runtime-assets`, which `sandbox-boat` uses too. This crate adds four
+InstaBox helpers. `boundary.py` checks the workload boundary and disables
+the built-in desktop. `image_ports.py` and `image_swap.py` run the InstaBox
+image scrub steps. `port_tokens.py` keeps private-port token records in
+root-only storage.
 
 ## Responsibilities
 
@@ -39,8 +40,9 @@ records in root-only state.
 ## What This Crate Does
 
 `InstaboxSandboxBackend` implements `SandboxLifecycle`,
-`SandboxResumableLifecycle`, `SandboxSnapshots`, `SandboxProcesses`,
-`SandboxFiles`, `SandboxPortIngress`, and `SandboxAccountCapacity`.
+`SandboxResumableLifecycle`, `SandboxSnapshots`, `SandboxImagePreparation`,
+`SandboxProcesses`, `SandboxFiles`, `SandboxPortIngress`, and
+`SandboxAccountCapacity`.
 Composition roots share one backend with `Arc` and give each service only the
 capability objects that it needs. The
 [InstaBox adapter contract](../../docs/instabox-adapter.md) and the
@@ -162,6 +164,30 @@ InstaBox reason for each.
   retryable `BackendUnavailable`. So does a machine that stops running after
   the state check (`409 machine_not_running`). During a stream, either reply
   ends the stream with `TransportFailure`.
+- `prepare_image` requires a platform owner. Another owner returns
+  `PlatformOwnerRequired` before any other check. Before any provider request,
+  the adapter checks each input file with the root, path, and size rules of a
+  file write. It also checks that setup and each verification command, with
+  the capture wrapper, fit the shared argv limit of 128 KiB. A larger command
+  returns `CommandTooLarge`. The source must be an `IdleAutoPause` machine. The
+  first provider request reads the source. A browser-session source returns
+  `RuntimeConsumerRequired` first, as capture does, whatever its lifetime.
+  Another source whose labels do not give that lifetime returns
+  `SandboxStateConflict` with the `Failed` state. A refused source gets no
+  runtime request. The adapter writes the input files in request order with
+  its own `write_file`. Then setup and each verification command run in order
+  as the workload in a non-login `/bin/sh`, with 300 seconds each. A
+  failure returns `ImageSetupFailed` or `ImageVerificationFailed` with only the
+  exit and capture facts and with the source in `retained_sandbox`. The scrub
+  steps and the measurement run as root and share one 300-second budget. Each
+  step reads the machine first. A manual suspend fails the step with
+  `SandboxStateConflict`. A machine that InstaBox suspended for idleness wakes
+  on use. A failed scrub step returns `ImageScrubFailed`, and a failed
+  measurement returns `ImageSizeUnavailable`. A full exec pool also gives these
+  errors, not `BackendUnavailable`. Neither error carries command text, paths,
+  or output.
+  [Image Preparation](../../docs/instabox-runtime.md#image-preparation) gives
+  the scrub steps and the measured filesystems.
 - Port ingress refuses ports 0 to 1023, 5901, and 6768 with `InvalidPort`
   before any provider request. Each call has a 60-second budget. It reads the
   machine first and applies the state rules of process and file calls. Then a
@@ -290,8 +316,8 @@ use sandbox_instabox::{
     InstaboxSize,
 };
 use sandbox_interface::{
-    SandboxAccountCapacity, SandboxFiles, SandboxLifecycle, SandboxPortIngress,
-    SandboxProcesses, SandboxResumableLifecycle, SandboxSnapshots,
+    SandboxAccountCapacity, SandboxFiles, SandboxImagePreparation, SandboxLifecycle,
+    SandboxPortIngress, SandboxProcesses, SandboxResumableLifecycle, SandboxSnapshots,
 };
 
 # fn example(key: String) -> Result<(), Box<dyn std::error::Error>> {
@@ -308,6 +334,7 @@ let backend = Arc::new(InstaboxSandboxBackend::new(config)?);
 let lifecycle: Arc<dyn SandboxLifecycle> = backend.clone();
 let resumable: Arc<dyn SandboxResumableLifecycle> = backend.clone();
 let snapshots: Arc<dyn SandboxSnapshots> = backend.clone();
+let images: Arc<dyn SandboxImagePreparation> = backend.clone();
 let processes: Arc<dyn SandboxProcesses> = backend.clone();
 let files: Arc<dyn SandboxFiles> = backend.clone();
 let ingress: Arc<dyn SandboxPortIngress> = backend.clone();
@@ -328,6 +355,7 @@ outside the workload.
 cargo build -p sandbox-instabox
 cargo test -p sandbox-instabox
 cargo test -p sandbox-instabox --test runtime_boundary
+cargo test -p sandbox-instabox --test runtime_image
 cargo test -p sandbox-instabox --test runtime_port_tokens
 cargo clippy -p sandbox-instabox --all-targets -- -D warnings
 cargo xtask smoke-test
@@ -335,11 +363,17 @@ cargo xtask smoke-test
 
 The integration tests use the production HTTPS client and a local TLS fake
 server. On that server, they run the shared lifecycle, one-shot, resumable,
-snapshot, process, file, and port-ingress probes. The fake server also answers
-exec, SSE exec, the operation log, the private file routes, and the port
-routes. It acts out the trusted helper actions from the exact commands and
-bundles that the adapter sends. It also acts out the port-token helper from
-its exact command and stdin manifest.
+snapshot, process, file, and port-ingress probes. The shared image probe has
+no independent entry point, so the tests run it inside the shared backend
+harness. In that run, stand-ins replace terminals and port ingress.
+
+The fake server also answers exec, SSE exec, the operation log, the private
+file routes, and the port routes. It acts out the trusted helper actions from
+the exact commands and bundles that the adapter sends. It answers each image
+helper step with its acknowledgment and records the step and its arguments.
+It also acts out the port-token helper from its exact command and stdin
+manifest.
+
 Default tests need no provider key and contact no InstaBox, Boat, or E2B
 service. `cargo xtask smoke-test` constructs the backend with placeholder
 credentials and sends no provider request.
@@ -350,6 +384,15 @@ target uses disposable directories, a stand-in `systemctl`, and the `nobody`
 account as the workload. It changes no system account and starts no
 desktop. It needs Linux, passwordless `sudo`, and Python 3.10 or later at
 `/usr/bin/python3`. A host without them fails the target. The plain
+`cargo test -p sandbox-instabox` command runs this target too.
+
+The `runtime_image` target runs the InstaBox image steps as root on the local
+host: the port-token removal, the port-agent check, and the swapfile step. As
+in `runtime_boundary`, the current user is the controller and must not be
+root, and the `nobody` account is the workload. The target uses disposable
+directories, a stand-in `swapoff`, and a stand-in swaps table. It never turns
+real swap on or off. It has the same host needs as `runtime_boundary`: Linux,
+passwordless `sudo`, and Python 3.10 or later at `/usr/bin/python3`. The plain
 `cargo test -p sandbox-instabox` command runs this target too.
 
 The `runtime_port_tokens` target runs the port-token helper as root against
@@ -380,9 +423,15 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/backend/wake.rs` reads the newest operations of a machine to prove a suspend that wakes on use.
 - `src/backend/processes.rs` and `src/process/` run collected, streaming, and read-only processes over the detached supervisor, with SSE framing, output bounds, and cleanup.
 - `src/backend/files.rs` and `src/files/` check file requests and run bounded reads and atomic writes with inline or chunked payloads.
+- `src/backend/images.rs` implements `SandboxImagePreparation` and adds the retained source to setup and verification errors.
+- `src/backend/image_source.rs` checks each input file with the file-write rules and requires the `IdleAutoPause` lifetime of the source.
+- `src/backend/image_phase.rs` checks setup and verification commands against the argv limit and runs each one under the capture wrapper.
+- `src/backend/image_scrub.rs` composes the image helper source with the InstaBox extension and runs the ordered scrub steps and the measurement as root under one 300-second budget.
 - `src/backend/ingress/` implements port ingress, checks each port listing and publish reply, and publishes or rotates only under its lease.
 - `src/trusted_runtime/` builds the checked layout of each login user, prepares each attempt with one bootstrap exec and, for a large bundle, one staged upload, and owns bounded attempt cleanup.
 - `src/trusted_runtime/helpers/boundary.py` refuses a running desktop, disables the desktop, and checks the workload's access to the login profiles and credentials.
+- `src/trusted_runtime/helpers/image_ports.py` removes the port-token store and checks that the workload cannot read or own the port-agent credential.
+- `src/trusted_runtime/helpers/image_swap.py` turns an active swapfile off and zeroes every byte of it in place.
 - `src/trusted_runtime/port_tokens.rs` and `src/trusted_runtime/helpers/port_tokens.py` keep the token record and the lease of each port in root-only state.
 - `src/runtime/` decodes the exec result and keeps only sizes and exit facts in `Debug` output.
 - `src/control/api.rs` defines the typed, injectable control boundary, `InstaboxControlApi`.
@@ -395,11 +444,14 @@ up what it creates. A live snapshot can take minutes to become ready.
 - `src/transport/runtime.rs` defines `InstaboxRuntimeTransport` and sends bounded exec and SSE exec requests with no replay. `src/transport/runtime_files.rs` transfers private staging chunks and verifies each acknowledgment and length.
 - `tests/instabox_control/mod.rs` runs the HTTP contracts and the shared probes.
 - `tests/instabox_control/runtime_process_tests.rs` and `file_tests.rs` run the shared process and file probes. The other `runtime_*` and `file_*` test files cover runtime access, wake evidence, faults, timing, and reconciliation.
+- `tests/instabox_control/image_conformance_tests.rs` runs the shared image probe in the shared backend harness with stand-in terminals and port ingress, and the other `image_*` test files cover input checks, the source lifetime, the phase order, phase failures, and scrub access.
 - `tests/instabox_control/ingress_tests.rs` runs the shared port-ingress probe and covers reuse, rotation, and redaction. `ingress_timing_tests.rs` covers the lease wait and the lease window, and `ingress_validation_tests.rs` covers refusals and reply checks.
 - `tests/instabox_control/support/fixture.rs` points the production clients at the local TLS fake server.
 - `tests/instabox_control/support/runtime_routes.rs` and `file_routes.rs` act out exec, the operation log, and the private file routes on the fake server.
+- `tests/instabox_control/support/image_routes.rs`, `image_phases.rs`, and `image_fixture.rs` answer the image helper steps and the capture wrapper on the fake server and seed an `IdleAutoPause` source.
 - `tests/instabox_control/support/port_routes.rs` and `port_tokens.rs` act out the port routes and the port-token helper on the fake server.
 - `tests/runtime_boundary.rs` runs the boundary helper as root against disposable desktop, profile, and credential paths.
+- `tests/runtime_image.rs` runs the InstaBox image steps as root against disposable port-token, credential, and swapfile paths.
 - `tests/runtime_port_tokens.rs` runs the port-token helper as root against disposable store directories with a fixed helper clock.
 
 ### Related Docs

@@ -323,12 +323,23 @@
     weaker link, the same file, `crates/sandbox-instabox/src/files/read.rs`.
     E changes the cleanup of a dropped read, and option B of that item sends
     a flag on the requests of the read. The changes do not conflict.
+  - `plans/follow-ups/instabox-login-startup-files-unverified.md`: a weaker
+    link, the same file, `crates/sandbox-instabox/src/process/cleanup.rs`.
+    That item cites the cleanup execs of `Reader::run` only as evidence that
+    the login startup runs after workload code. This item changes who owns
+    the cleanup. The changes do not conflict, and neither item waits for the
+    other.
   - `plans/follow-ups/instabox-port-ingress-desktop-rule-scope.md`: a weaker
     link, the same code, the attempts of
     `crates/sandbox-instabox/src/trusted_runtime/attempt.rs`. Its option A
     runs the bootstrap before each port-ingress call and cleans up the
     temporary attempt. So it adds one more owner of attempt cleanup, which
     the fix here must cover. Neither item waits for the other.
+  - `plans/follow-ups/image-source-accepts-calls-until-capture.md`: a weaker
+    link, the same shared attempt storage. Option C here reclaims abandoned
+    attempts, and option D there cancels the attempts that have not started
+    their child during the image scrub. Build both on one rule for finding
+    unstarted attempts. Neither item waits for the other.
 - **Recommendation:** G. E closes drops and refused steps for every route
   while the adapter runs. C covers what E cannot: an adapter loss, refused
   cleanup calls, and a workload that starts after the grace.

@@ -220,6 +220,10 @@
     of cause, real time that decides a test result. That item covers the
     fake-server terminal harness, and this item covers the real-UID fixture,
     so the fixes stay separate. Neither item waits for the other.
+  - `plans/follow-ups/instabox-tls-tests-read-wall-time.md`: a weaker link,
+    the same kind of cause, real time that decides a test result. That item
+    covers the InstaBox TLS fixture, so the fixes stay separate. Neither item
+    waits for the other.
 - **Recommendation:** A. It follows the fake-clock rule, and it builds the
   controls once for both cases. Take the close case of C only if the clock of
   A cannot be built.

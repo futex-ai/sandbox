@@ -40,7 +40,7 @@
     source, so one invalid later file cannot leave earlier files written."
     The shared image
     contract requires the early check for staged files only
-    (`docs/sandbox-image-contract.md:46`).
+    (`docs/sandbox-image-contract.md:61`).
   - The Boat adapter promises more: "Every image command is validated before
     provider access" (`docs/boat-runtime.md:216-217`). Boat checks the size
     of each command before provider access
@@ -112,6 +112,16 @@
     Its option B moves the 128 KiB argv size check into one interface-owned
     function. The size check of option B here can call that function. Neither
     item waits for the other.
+  - `plans/follow-ups/image-scrub-step-loop-copied-per-adapter.md`: a weaker
+    link, the same rules of image commands. Its option D adds one shared
+    builder of the Boat and InstaBox image phase requests, which must call
+    the validator of option C here and not copy its rules. Neither item
+    waits for the other.
+  - `plans/follow-ups/image-contract-omits-source-class-rule.md`: the same
+    section, Preparation Safety of `docs/sandbox-image-contract.md`. Option C
+    here adds the rule of image commands there, and option B there adds a
+    sentence on the source class there. Make the doc changes of both items in
+    one branch. Neither item waits for the other.
 - **Recommendation:** C. It gives both adapters one rule for every image
   command, so they cannot drift apart again. B is the smallest change on
   E2B alone.

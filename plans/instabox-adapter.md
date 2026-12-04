@@ -529,9 +529,15 @@ Depends on: 8, 15
 
 Depends on: 7, 9
 
-- [ ] Implement staging, setup, verification, the scrub with its InstaBox
+- [x] Implement staging, setup, verification, the scrub with its InstaBox
       steps, and measurement.
-- [ ] Run the image probe on the fake server.
+      Branch: `calummoore/instabox-image-preparation-q24v`.
+- [x] Run the image probe on the fake server.
+      Branch: `calummoore/instabox-image-preparation-q24v`.
+
+Milestone completed after the lane orchestrator checked the code. Evidence:
+`.context/instabox-adapter/reports/milestone-11.md` in the
+image-preparation workspace.
 
 ## Milestone 12: Port ingress
 

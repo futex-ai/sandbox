@@ -54,7 +54,7 @@ pub const STAGING: Step = Step {
     acknowledgment: "__SANDBOX_IMAGE_STAGING_CLEANED__",
 };
 
-/// Measure image size on the selected filesystem.
+/// Measure image size across the selected filesystems.
 pub const MEASURE: &str = "image_measure";
 
 /// Builds an isolated image command with an encoded source and argument list.

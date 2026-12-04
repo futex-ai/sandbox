@@ -17,22 +17,43 @@ use super::{
 
 const SCRIPT: &str = include_str!("image_storage_fixture.py");
 
+fn run_fixture(case: &str) {
+    assert_result(&image_fixture::run(&Fixture::new(), SCRIPT, case), 0, b"");
+}
+
 #[test]
 fn image_cache_cleanup_unlinks_child_symlinks_and_refuses_a_symlink_parent() {
-    let result = image_fixture::run(&Fixture::new(), SCRIPT, "cache");
-    assert_result(&result, 0, b"");
+    run_fixture("cache");
 }
 
 #[test]
 fn image_loader_refuses_standalone_cache_cleanup() {
-    let result = image_fixture::run(&Fixture::new(), SCRIPT, "cache-entry-refused");
-    assert_result(&result, 0, b"");
+    run_fixture("cache-entry-refused");
 }
 
 #[test]
 fn image_size_observes_apparent_bytes_and_rejects_a_partial_traversal_total() {
-    let result = image_fixture::run(&Fixture::new(), SCRIPT, "size");
-    assert_result(&result, 0, b"");
+    run_fixture("size");
+}
+
+#[test]
+fn image_size_sums_roots_on_different_filesystems() {
+    run_fixture("size-distinct-devices");
+}
+
+#[test]
+fn image_size_requires_canonical_roots_and_counts_each_entry_once_across_mounts() {
+    run_fixture("size-root-coverage");
+}
+
+#[test]
+fn image_size_refuses_a_symlink_root_even_on_an_already_measured_device() {
+    run_fixture("size-symlink");
+}
+
+#[test]
+fn image_size_refuses_a_missing_root_instead_of_returning_a_partial_sum() {
+    run_fixture("size-missing");
 }
 
 #[test]

@@ -203,6 +203,11 @@
     `BackendUnavailable` for such a machine instead of
     `SandboxStateConflict { Failed }`. The results that the answer here
     states must follow the answer there. Neither item waits for the other.
+  - `plans/follow-ups/instabox-image-scrub-races-port-publish.md`: the same
+    port-ingress results. Its option A adds a new cause of retryable
+    `BackendUnavailable`: a publish whose store the image scrub removed. The
+    results that the answer here states must include it. Neither item waits
+    for the other.
 - **Recommendation:** B. A retry cannot clear the limit, and
   `docs/boat-runtime.md` gives `InvalidPort` for a port that Boat refuses.
 - **Action:** ask the user, because option B adds requirements for boundary

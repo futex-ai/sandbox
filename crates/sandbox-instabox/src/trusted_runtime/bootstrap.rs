@@ -11,6 +11,8 @@ use crate::{
     transport::runtime::{ExecCommand, MAX_STDIN_BYTES},
 };
 
+use super::layout::PORT_AGENT_CREDENTIAL;
+
 const BOUNDARY: &str = include_str!("helpers/boundary.py");
 pub(super) const INLINE_BUNDLE_LIMIT: usize = MAX_STDIN_BYTES / 4 * 3;
 
@@ -38,7 +40,7 @@ pub(super) fn command(
             "/proc/net/unix",
             "/usr/bin/systemctl",
             "/etc/profile.d",
-            "/run/instabox-port/agent.json",
+            PORT_AGENT_CREDENTIAL,
             "/run/instabox/secrets",
             "/etc/profile",
             "/etc/bash.bashrc",

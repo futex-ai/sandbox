@@ -6,7 +6,7 @@ pub(crate) mod execution;
 mod framing;
 mod launch;
 mod reader;
-mod settings;
+pub(crate) mod settings;
 mod sse;
 mod stream;
 mod wait;

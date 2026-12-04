@@ -155,6 +155,18 @@
     link, the same class in the shared runtime tests: a test copy of product
     code that misses product changes. The items share no code. Neither item
     waits for the other.
+  - `plans/follow-ups/instabox-port-token-store-name-defined-twice.md`: the
+    same class, a second definition of token-store facts, and the same TLS
+    fake, `support/port_tokens.rs`. Option A there changes the argument match
+    of that fake (`:69`), and option C here replaces its copied rules with
+    scripted replies. Whichever change lands second keeps the other. Neither
+    item waits for the other.
+  - `plans/follow-ups/instabox-image-scrub-races-port-publish.md`: the same
+    token-store rules. Option A there adds a rule and a reply, `removed`, to
+    the helper and to the TLS fake that copies its rules. Both items change
+    `crates/sandbox-instabox/tests/runtime_port_tokens/fixture.py`.
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
 - **Recommendation:** C. It keeps each persistence rule in the helper and its
   root tests, and the TLS fake keeps only the replies of the protocol. D runs
   a root process for each helper call of 18 tests.

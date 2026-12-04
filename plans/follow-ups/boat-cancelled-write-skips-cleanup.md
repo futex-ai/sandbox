@@ -166,6 +166,12 @@
     link. The drop plan of A and the phase before writer dispatch of B run
     `reconcile-resolved`, the mode that that item changes. Neither item
     waits for the other.
+  - `plans/follow-ups/image-scrub-removes-unacknowledged-write-staging.md`:
+    a weaker link, the same writer step of the Boat write, and the same
+    lease. Option C here relies on the durable lease of option D of
+    `plans/follow-ups/boat-unrun-attempt-staging-stays.md`, which option D
+    there also needs. Build both on one lease. Neither item waits for the
+    other.
 - **Recommendation:** B. It keeps the writer reply, so a drop adds no
   uncertain writer, and it matches the InstaBox file fix at Medium cost. D is
   the wider fix. Build it with the InstaBox owner, so that both adapters get
