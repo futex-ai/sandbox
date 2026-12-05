@@ -15,7 +15,7 @@
   `crates/sandbox-boat/src/backend/snapshots.rs:101-121`,
   `crates/sandbox-e2b/src/backend/snapshots.rs:41-100` (create, recovery,
   and `complete_snapshot`), and
-  `crates/sandbox-instabox/src/backend/snapshots.rs:91-116`.
+  `crates/sandbox-instabox/src/backend/snapshots.rs:81-106`.
 - **Reason:** Each option needs the user: A adds a test for the class, and B
   and C override public APIs that `origin/main` already has.
 
@@ -46,7 +46,7 @@
     `crates/sandbox-instabox/src/backend/snapshots.rs:45-47`), and their
     recovery returns `ReconciliationRequired` for it before any request
     (`crates/sandbox-boat/src/backend/snapshots.rs:106-108`,
-    `crates/sandbox-instabox/src/backend/snapshots.rs:97-99`). E2B create
+    `crates/sandbox-instabox/src/backend/snapshots.rs:87-89`). E2B create
     and recovery share one check, `complete_snapshot`
     (`crates/sandbox-e2b/src/backend/snapshots.rs:88-100`): a reference that
     the earlier inventory lists gives no completion, and the source stays
@@ -90,7 +90,7 @@
     (`backend.rs:127`), which any code can build. The three adapters build
     it at `crates/sandbox-boat/src/backend/snapshots.rs:118`,
     `crates/sandbox-e2b/src/backend/snapshots.rs:82`, and
-    `crates/sandbox-instabox/src/backend/snapshots.rs:113`. Nine test sites
+    `crates/sandbox-instabox/src/backend/snapshots.rs:103`. Nine test sites
     build it:
     - `crates/sandbox-interface/tests/backend_conformance/alternate_backend.rs:174`
     - `crates/sandbox-interface/src/_tests_/conformance_partial_tests.rs:39`
@@ -104,7 +104,7 @@
     `BackendSnapshot` (`backend.rs:109`). The three adapters build it at
     `crates/sandbox-boat/src/backend/snapshots.rs:88`,
     `crates/sandbox-e2b/src/backend/snapshots.rs:53`, and
-    `crates/sandbox-instabox/src/backend/snapshots.rs:73`. Test sites build
+    `crates/sandbox-instabox/src/backend/snapshots.rs:64`. Test sites build
     it too, for example
     `crates/sandbox-interface/src/_tests_/conformance_partial_tests.rs:30`
     and `crates/sandbox-interface/src/_tests_/conformance_snapshot_recovery_tests.rs:105`.
@@ -195,8 +195,8 @@
   request.
 - **Related:**
   - `plans/follow-ups/instabox-snapshot-list-malformed-id.md`: it changes
-    InstaBox recovery at `crates/sandbox-instabox/src/backend/snapshots.rs:100-109`,
-    in the same function that B changes at `:113`. The changes do not
+    InstaBox recovery at `crates/sandbox-instabox/src/backend/snapshots.rs:90-99`,
+    in the same function that B changes at `:103`. The changes do not
     conflict.
   - `plans/follow-ups/snapshot-inventory-drops-earlier-names.md`: the
     earlier inventory that its option B widens is the list that this item

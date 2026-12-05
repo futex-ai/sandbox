@@ -6,7 +6,8 @@
   `calummoore/instabox-control-plane-5t45`, the finding check of review
   finding 18. Narrowed on 2026-12-03 in the branch
   `calummoore/instabox-shared-types-and-control-fixes-hp8m`, which built the
-  abuse-lock part of decision 18 of `plans/instabox-adapter.md`. Updated
+  abuse-lock part of decision 18 of the InstaBox adapter plan
+  (<https://github.com/futex-ai/sandbox/blob/f87375d3ebf3d51b680fc1067555c71bc83d7fd7/plans/instabox-adapter.md#L160-L162>). Updated
   on 2026-12-04 in the branch `calummoore/instabox-sandbox-provider-egfl`,
   after the live run of the InstaBox adapter did not reach the cap.
 - **Location:** `crates/sandbox-instabox/src/control/refusal.rs:14-51`

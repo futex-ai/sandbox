@@ -70,7 +70,7 @@
     Image Phases of that doc (`docs/sandbox-image-contract.md:34-52`).
   - On 1 December 2026, Cal decided to fix the three High helper defects in
     the shared helpers, in the plan decision "Inherited helper defects: B and
-    C" (`plans/instabox-adapter.md:67-72`). Commit `f42721a`
+    C" (<https://github.com/futex-ai/sandbox/blob/f87375d3ebf3d51b680fc1067555c71bc83d7fd7/plans/instabox-adapter.md#L69-L74>). Commit `f42721a`
     applied the recommended option B of that deleted item, as its message
     says: "Each fix applies the recommended option of its follow-up item."
     Option A of that item was "a completion record for reads only", and it

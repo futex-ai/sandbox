@@ -12,8 +12,8 @@
   `crates/sandbox-e2b/src/backend/screen_resize.rs:50-96`,
   `crates/sandbox-e2b/src/backend/screen_resize.rs:98-104`,
   `crates/sandbox-e2b/src/backend/screen_resize.rs:198-216`.
-- **Reason:** The InstaBox plan keeps the E2B adapter unchanged, so the move
-  of E2B waits until after the merge.
+- **Reason:** The InstaBox adapter change left the E2B adapter unchanged, so
+  the move of E2B is separate E2B work. Nothing blocks it now.
 
 - **Terms:**
   - **Resize supervisor:** the trusted Python script that starts the screen
@@ -183,7 +183,7 @@
     the change of the other. Neither item waits for the other.
 - **Recommendation:** C. It gives both adapters one supervisor and one
   acknowledgment rule, and it removes the array case.
-- **Action:** fix after merge, apply C, because the InstaBox plan keeps E2B
-  unchanged. C also makes E2B reject an array reply that it accepts today.
+- **Action:** fix after merge, apply C, because it is separate E2B work that
+  the InstaBox adapter change did not include. C also makes E2B reject an array reply that it accepts today.
   `docs/e2b-terminals-images-and-screens.md:110-112` already requires the exact object, so that
   rejection restores a documented requirement and needs no user decision.

@@ -29,8 +29,8 @@
   `docs/instabox-runtime.md`, section Suspend And Resume, and the runtime
   access and inspection bullets of `crates/sandbox-instabox/README.md`.
 - **Reason:** The recommended option adds a result at the boundary that no
-  requirement covers, and it changes the plan's design call of 3 December
-  2026 for a failed log read.
+  requirement covers, and it changes the orchestrator's design call of
+  3 December 2026 for a failed log read.
 
 - **Terms:**
   - **One-shot sandbox:** a sandbox with the `OneShot` lifetime. It keeps
@@ -61,8 +61,10 @@
     (`https://instabox.sh/docs/api-reference/openapi.yaml`) names only `idle`
     and `memory_pressure` as suspends that the next use wakes. An absent
     trigger means a client request, such as a manual suspend.
-  - An orchestrator design call of 3 December 2026, in
-    `plans/instabox-adapter.md:336-340`, set this rule: "Only
+  - An orchestrator design call of 3 December 2026, in the InstaBox adapter
+    plan
+    (<https://github.com/futex-ai/sandbox/blob/f87375d3ebf3d51b680fc1067555c71bc83d7fd7/plans/instabox-adapter.md#L338-L342>),
+    set this rule: "Only
     `memory_pressure` and `idle` count as a suspend that wakes on use. An
     unknown or unreadable trigger counts as a suspend that does not wake, so
     a one-shot machine is `Failed`." It is not a user decision. The code
@@ -176,8 +178,8 @@
       wakes on use, is a verified suspend that does not wake. An empty list
       is a complete provider answer, and a retry can get the same answer, so
       a retryable error could fail each later call for that machine. The
-      plan's design call of 3 December 2026 also counts an unknown reason as
-      a suspend that does not wake.
+      orchestrator's design call of 3 December 2026 also counts an unknown
+      reason as a suspend that does not wake.
     - The access gate and `machine_state` return retryable
       `BackendUnavailable` for unavailable evidence, and runtime dispatch
       stays blocked. `machine_state` serves inspection, recovery, inventory,
@@ -219,8 +221,8 @@
       already expects `Paused`. Update the runtime access and inspection
       bullets of the crate README, and the section Suspend And Resume where
       it needs it.
-    - Cost: it changes the plan's design call of 3 December 2026, which the
-      merge of 4 December 2026 applies to a failed log read. One unavailable
+    - Cost: it changes the orchestrator's design call of 3 December 2026,
+      which the merge of 4 December 2026 applies to a failed log read. One unavailable
       row fails the whole inventory call, as
       `docs/sandbox-transport-safety.md:28` requires. A later reader can
       still build "no wake" without a read, from a default value or by name.
@@ -336,7 +338,8 @@
   from building "no wake" without a read, for one small type change. It
   keeps `Failed` for a decoded reason that does not wake.
 - **Action:** ask the user, because E adds a result at the boundary that no
-  requirement covers, and it changes the plan's design call of 3 December
-  2026, which the merge of 4 December 2026 applies to a failed log read. E
+  requirement covers, and it changes the orchestrator's design call of
+  3 December 2026, which the merge of 4 December 2026 applies to a failed log
+  read. E
   replaces a returned state with a retryable error in inspection,
   inventory, recovery, and `resume`.

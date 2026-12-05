@@ -15,8 +15,8 @@
   `crates/sandbox-instabox/README.md:307-309`, and `docs/instabox-runtime.md`,
   section Processes And Files.
 - **Reason:** The stall limit, the fake server, and the doc are the same on
-  the primary branch, and the live check belongs to the live tests of the
-  InstaBox adapter, which do not exist yet.
+  the primary branch, and the live InstaBox tests that passed on
+  4 December 2026 have no case for a quiet stream.
 
 - **Terms:**
   - **Streamed exec:** an InstaBox exec with `Accept: text/event-stream`.
@@ -80,12 +80,28 @@
 - **Root question:** How do the tests and the docs show that a quiet InstaBox
   stream stays open for its whole budget?
 - **Options:**
-  - **A.** Check the pings live. In the milestone Live tests and docs of
-    `plans/instabox-adapter.md`, run a silent command of more than 35 seconds
-    through the streamed exec of the adapter, require success, and record the
-    ping interval. Effort: Small.
+  - **A.** Check the pings live with a new live test. Effort: Small.
+    - Add the test `live_instabox_quiet_stream_outlives_the_stall_limit` to
+      `crates/sandbox-instabox/tests/live_instabox/process_file_tests.rs`.
+      The `live_instabox` target compiles only with the `live-instabox`
+      feature (`#![cfg(feature = "live-instabox")]` in
+      `crates/sandbox-instabox/tests/live_instabox.rs`). Give the test
+      `#[ignore = "requires INSTABOX_API_KEY and incurs live provider usage"]`,
+      as each other test there has, and run it through `run_live`.
+    - The test creates an `IdleAutoPause` sandbox and calls
+      `SandboxProcesses::stream_process` with `sh -c 'sleep 40; printf done'`
+      and an `idle_timeout` of 60 seconds. It requires exit code 0 and the
+      stdout `done`, and it prints the elapsed time.
+    - Run it with `INSTABOX_API_KEY=... cargo test --locked -p
+      sandbox-instabox --features live-instabox --test live_instabox
+      live_instabox_quiet_stream_outlives_the_stall_limit -- --ignored
+      --nocapture`. Update the test count in
+      `crates/sandbox-instabox/README.md`, which says "Each of its 13 tests
+      is also ignored" and "The general command runs 12 tests".
     - Cost: it needs the `instabox` secret, and it can cost money. It shows
-      the provider behaviour of one day only.
+      the provider behaviour of one day only. The adapter hides the pings,
+      so the test proves only that the stream survives, not the ping
+      interval.
   - **B.** Emulate the documented pings in the fake server, and record the
     dependency. Effort: Small.
     - A quiet streaming reply of the fake server sends `: ping` every 15
@@ -145,8 +161,8 @@
     35-second stall limit. A test of a phase that is silent after its headers
     needs the pings of option B here. Neither item waits for the other.
 - **Recommendation:** B. It closes the test gap and the doc gap at a small
-  cost. Run the live check of A in the live-test milestone too, because only
-  a live run shows the provider pings.
+  cost. Add the live test of A too, and run it once, because only a live
+  run shows that InstaBox sends the pings.
 - **Action:** fix after merge, apply B, because the fake server and the docs
   are the same on the primary branch, and the code needs no change while
   InstaBox keeps its documented pings.

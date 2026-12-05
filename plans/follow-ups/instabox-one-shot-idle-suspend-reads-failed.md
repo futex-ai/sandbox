@@ -18,8 +18,8 @@
   (`crates/sandbox-instabox/tests/instabox_control/one_shot_suspend_tests.rs:18`),
   `docs/instabox-runtime.md:95-115`, section Suspend And Resume, and
   `crates/sandbox-instabox/README.md:104-118`.
-- **Reason:** The owner's brief and the plan's design call count `idle` as
-  a suspend that wakes, while `docs/instabox-runtime.md` and the tested code
+- **Reason:** The owner's brief and the orchestrator's design call of
+  3 December 2026 count `idle` as a suspend that wakes, while `docs/instabox-runtime.md` and the tested code
   give `Failed`.
 
 - **Terms:**
@@ -43,25 +43,32 @@
     `memory_pressure` or `idle` (read from the `trigger` of the machine's
     last operation) to `Paused`, and any other suspend or stop of a one-shot
     machine, or an unknown trigger, to `Failed`."
-  - The host-pause decision is at `plans/instabox-adapter.md:103-109`. It
+  - The host-pause decision is recorded in the deleted InstaBox adapter
+    plan
+    (<https://github.com/futex-ai/sandbox/blob/f87375d3ebf3d51b680fc1067555c71bc83d7fd7/plans/instabox-adapter.md#L105-L111>).
+    The rule in force is in `docs/sandbox-contract.md`, section Sandbox Lifetimes, and in
+    `docs/instabox-runtime.md`, section Suspend And Resume. The decision
     says that "a provider may suspend one for host reasons and wake it on use
     when the processes and the original deadline stay", and: "InstaBox
     reports a memory-pressure pause as `Paused` and a pause that does not
     wake as `Failed`." It does not name `idle`.
   - A design call of the orchestrator of the same day
-    (`plans/instabox-adapter.md:336-340`) says: "Only `memory_pressure` and
-    `idle` count as a suspend that wakes on use." Commit `b6cb0f4` of
-    3 December 2026 built that rule on this branch: an `idle` suspend of a
-    one-shot machine gave `Paused`. The merged code does not follow this
-    call for `idle`. So option A also means that the call changes. The plan
-    is outside the scope of this branch.
+    (<https://github.com/futex-ai/sandbox/blob/f87375d3ebf3d51b680fc1067555c71bc83d7fd7/plans/instabox-adapter.md#L338-L342>)
+    says: "Only `memory_pressure` and `idle` count as a suspend that wakes on
+    use." Commit `b6cb0f4` of 3 December 2026 built that rule on this
+    branch: an `idle` suspend of a one-shot machine gave `Paused`. The merged
+    code does not follow this
+    call for `idle`. So under option A the call no longer holds. The plan
+    that recorded the call is deleted, so option A edits no plan.
+    `docs/instabox-runtime.md` and the crate README already state the rule
+    of option A.
   - The branch `calummoore/instabox-sandbox-provider-egfl` built the same
     state in its runtime base milestone, with the rule in `backend/wake.rs`.
     On 4 December 2026 the merge commit `4d3acae` kept that rule and removed
-    the rule of commit `b6cb0f4`, by a call of the orchestrator: the plan
-    gives the feature to that milestone, its rule is merged and tested, and
-    it matches `docs/instabox-runtime.md` and the text of the host-pause
-    decision.
+    the rule of commit `b6cb0f4`, by a call of the orchestrator: the
+    InstaBox adapter plan gave the feature to that milestone, its rule is
+    merged and tested, and it matches `docs/instabox-runtime.md` and the text
+    of the host-pause decision.
   - Under the kept rule, `idle` wakes only an `IdleAutoPause` machine
     (`wake.rs:89`), while `memory_pressure` wakes a machine with any complete
     lifetime (`wake.rs:86-88`). So a one-shot machine that InstaBox
@@ -107,9 +114,11 @@
   - **A.** Keep `Failed`, the code of today. It matches the doc of today,
     and the host-pause decision speaks of a suspend "for host reasons". It
     fails closed when the provider breaks the one-shot settings. Cost: a
-    consumer then destroys a machine that could wake. The design call at
-    `plans/instabox-adapter.md:336-340` must also change. The plan is outside
-    the scope of this branch, so another change edits it. Effort: Small.
+    consumer then destroys a machine that could wake. The design call
+    (<https://github.com/futex-ai/sandbox/blob/f87375d3ebf3d51b680fc1067555c71bc83d7fd7/plans/instabox-adapter.md#L338-L342>)
+    then no longer holds. The plan that recorded it is deleted, so no plan
+    changes. `docs/instabox-runtime.md` and the crate
+    README already state this rule. Effort: Small.
   - **B.** Report `Paused`, as for `memory_pressure`, as the brief said.
     Change `wakes` in `backend/wake.rs`, its tests, the section Suspend And
     Resume of `docs/instabox-runtime.md`, and the crate README. Cost: the
@@ -162,6 +171,7 @@
   needs no code change. The host-pause decision speaks of a suspend "for
   host reasons", while an `idle` suspend of a one-shot machine means that
   the provider did not keep the `autoSuspendAfterSeconds: 0` of the create.
-- **Action:** ask the user, because the owner's brief and the plan's design
-  call count `idle` as a suspend that wakes, and `docs/instabox-runtime.md`
+- **Action:** ask the user, because the owner's brief and the
+  orchestrator's design call of 3 December 2026 count `idle` as a suspend
+  that wakes, and `docs/instabox-runtime.md`
   and the tested code give `Failed`.
