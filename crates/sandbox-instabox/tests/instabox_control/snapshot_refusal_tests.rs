@@ -122,7 +122,7 @@ fn matches_outcome(result: &Result<BackendSnapshotCreateOutcome>, expected: &Exp
         ),
         Expected::QuotaRefused(expected) => matches!(
             result,
-            Ok(BackendSnapshotCreateOutcome::Refused(SnapshotCaptureRefusal {
+            Ok(BackendSnapshotCreateOutcome::Refused(SnapshotCaptureRefusal::Temporary {
                 reason: TemporaryStartRefusalReason::UnspecifiedAccountQuota,
                 retry,
             })) if retry == expected

@@ -75,7 +75,7 @@ pub enum PlanSizeRefusalReason {
     TrialSizeNotAllowed,
 }
 
-/// Billing and account-allowance reasons that block a start.
+/// Billing and account-allowance reasons that block a start or a capture.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BillingRefusalReason {
     /// The account must configure or repair billing.

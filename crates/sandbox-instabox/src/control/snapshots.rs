@@ -143,7 +143,7 @@ fn capture_rejection(status: u16, body: &[u8], header: Option<&str>) -> Error {
         return Error::DeliveryAmbiguous;
     };
     if status == 429 && error.code == "quota_exceeded" {
-        return Error::SnapshotCaptureRefused(SnapshotCaptureRefusal {
+        return Error::SnapshotCaptureRefused(SnapshotCaptureRefusal::Temporary {
             reason: TemporaryStartRefusalReason::UnspecifiedAccountQuota,
             retry: refusal::retry_timing(&error, header),
         });

@@ -2,7 +2,7 @@
 
 use sandbox_interface::{
     BackendCreateSnapshotRequest, BackendInspectSnapshotRequest, BackendSnapshot,
-    BackendSnapshotInventory, OperationId, ProviderRef, SnapshotId, SnapshotState,
+    BackendSnapshotInventory, ProviderRef, SnapshotId, SnapshotState,
 };
 use serde_json::{Value, json};
 
@@ -10,8 +10,14 @@ use super::support::{INSTANCE_ID, Reply};
 
 /// Correlation used for the independently calculated digest.
 pub(super) const CORRELATION: &str = "private-capture-correlation";
-/// Exact description for the fixture source and correlation.
-pub(super) const DESCRIPTION: &str = "source=box0000001 correlation=private-capture-correlation";
+/// Operation of the fixture capture request.
+pub(super) const OPERATION: &str = "0190c8e2-0000-7000-8000-000000000001";
+/// Exact description for the fixture operation, source, and correlation.
+pub(super) const DESCRIPTION: &str = "operation=0190c8e2-0000-7000-8000-000000000001 source=box0000001 correlation=private-capture-correlation";
+/// Description of another operation with the fixture source and correlation.
+pub(super) const OTHER_OPERATION: &str = "operation=0190c8e2-0000-7000-8000-000000000002 source=box0000001 correlation=private-capture-correlation";
+/// Fixture source and correlation in a description that names no operation.
+pub(super) const NO_OPERATION: &str = "source=box0000001 correlation=private-capture-correlation";
 /// Initial 32 hexadecimal digits of the independently calculated SHA-256.
 pub(super) const NAME: &str = "sandbox-snapshot-ea971031795a85b855dca2bcec9029eb";
 /// The expected provider reference with its fixed revision pin.
@@ -29,7 +35,7 @@ pub(super) const CAPTURE: &str = "/v1/instances/box0000001/snapshot";
 pub(super) fn capture_request() -> BackendCreateSnapshotRequest {
     BackendCreateSnapshotRequest {
         snapshot_id: SnapshotId::new(),
-        operation_id: OperationId::new(),
+        operation_id: OPERATION.parse().unwrap(),
         source_provider_ref: ProviderRef::new(INSTANCE_ID),
         correlation_name: CORRELATION.to_owned(),
         before: BackendSnapshotInventory::default(),

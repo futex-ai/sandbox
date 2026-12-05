@@ -35,7 +35,7 @@ async fn refused_snapshot_keeps_retry_timing_and_never_recovers() {
                 Arc::new(move |_, _| {
                     creates.fetch_add(1, Ordering::Relaxed);
                     Ok(BackendSnapshotCreateOutcome::Refused(
-                        SnapshotCaptureRefusal {
+                        SnapshotCaptureRefusal::Temporary {
                             reason: TemporaryStartRefusalReason::UnspecifiedAccountQuota,
                             retry: SandboxStartRetry {
                                 retry_after: Some(Duration::from_secs(17)),
@@ -70,7 +70,7 @@ async fn refused_snapshot_keeps_retry_timing_and_never_recovers() {
     assert!(
         matches!(
             &outcome,
-            Err(Error::SnapshotCaptureRefused(SnapshotCaptureRefusal {
+            Err(Error::SnapshotCaptureRefused(SnapshotCaptureRefusal::Temporary {
                 reason: TemporaryStartRefusalReason::UnspecifiedAccountQuota,
                 retry,
             })) if retry.retry_after == Some(Duration::from_secs(17))

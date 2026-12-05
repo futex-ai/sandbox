@@ -31,9 +31,10 @@ pub trait SandboxSnapshots: Send + Sync {
     ) -> Result<BackendSnapshotCreateOutcome>;
     /// Reconciles ambiguous snapshot creation without replaying it.
     ///
-    /// A provider that pauses the source during capture must keep it paused for
-    /// `InProgress` or `ReconciliationRequired` and may reconnect only after
-    /// proving one completed snapshot.
+    /// An adapter sends no connect for the source for `InProgress` or
+    /// `ReconciliationRequired`, and may connect only after it proves one
+    /// completed snapshot. The source need not stay paused during recovery: a
+    /// provider can resume it when its capture ends.
     async fn recover_snapshot_create(
         &self,
         request: BackendCreateSnapshotRequest,

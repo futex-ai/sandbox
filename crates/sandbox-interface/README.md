@@ -259,13 +259,15 @@ source, and calls `prepare_image` once. After persisting its measured size, the
 caller records one snapshot request and dispatches it once; every retry uses
 `recover_snapshot_create` with that same request. A
 `BackendSnapshotCreateOutcome::Refused` outcome ends the request instead. Its
-`SnapshotCaptureRefusal` holds a `TemporaryStartRefusalReason` and the
-provider's `SandboxStartRetry`. The refusal proves that the provider made no
-snapshot for the request, so the caller calls no recovery. A provider that
-pauses the source for capture must keep it paused while recovery finds zero or
-multiple candidates and resume it only after exactly one completed candidate
-is proven. Only after the completed snapshot and size are durable may the
-caller destroy the source. This division keeps eventual-consistency gaps from
+`SnapshotCaptureRefusal` is either `Temporary`, with a
+`TemporaryStartRefusalReason` and the provider's `SandboxStartRetry`, or
+`Billing`, with a `BillingRefusalReason`. The refusal proves that the provider made no
+snapshot for the request, so the caller calls no recovery. An adapter sends
+no connect for the source while recovery finds zero or multiple candidates. It
+may connect only after a completed create or exactly one proven completed
+candidate. A provider can resume the source when its capture ends, so the
+caller must not rely on a paused source during recovery. Only after the
+completed snapshot and size are durable may the caller destroy the source. This division keeps eventual-consistency gaps from
 allocating another source, replaying build scripts, or dispatching another
 snapshot. The
 [durable image phases](../../docs/sandbox-image-contract.md#durable-image-phases)

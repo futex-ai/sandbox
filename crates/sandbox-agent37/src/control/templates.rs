@@ -89,7 +89,7 @@ pub(super) async fn read(client: &HttpsClient, name: &SnapshotName) -> Result<Op
     }
 }
 
-/// Dispatches one capture and decodes only a 201 response.
+/// Dispatches one capture, decodes only a 201 response, and maps a billing refusal.
 pub(super) async fn capture(
     client: &HttpsClient,
     source: &InstanceId,
@@ -107,7 +107,7 @@ pub(super) async fn capture(
         .send(Route::CaptureSnapshot(source), Some(body))
         .await?;
     if response.status != StatusCode::CREATED {
-        return Err(Error::Unavailable);
+        return Err(refusal::capture_failure(&response));
     }
     decode(&response.body)
 }
