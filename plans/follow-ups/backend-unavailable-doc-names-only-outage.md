@@ -118,6 +118,9 @@
     weaker link. Its option D adds an InstaBox cause of `BackendUnavailable`,
     a port-ingress call that waits for a lease hold until its budget ends.
     That is a local deadline, which option A here names.
+  - `plans/follow-ups/instabox-snapshot-list-name-filter-request.md`: a
+    provider `name` filter on the InstaBox snapshot list would remove the
+    cause of a list over its reply limit. Neither item waits for the other.
 - **Recommendation:** A. It aligns the shared definition with the behaviour
   in force, and it changes no result. C best protects callers, but it
   changes results on `origin/main`.

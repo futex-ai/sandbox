@@ -150,6 +150,9 @@
     adds a provider flag to the exec body of read-only calls, and option B
     of that item computes the `timeoutSeconds` of the same body from a
     separate execution limit. The changes do not conflict.
+  - `plans/follow-ups/instabox-snapshot-list-name-filter-request.md`:
+    another request to InstaBox, for a snapshot list `name` filter. Send
+    both requests together. Neither item waits for the other.
 - **Recommendation:** B. It is the only option that keeps the promise, and
   its record of the gap tells consumers the truth until InstaBox ships the
   flag.

@@ -32,12 +32,12 @@ InstaBox error codes decide the handled refusal of a create or a resume:
 | `no_capacity` | Temporary refusal with the `OutOfCapacity` reason. Keep the supplied retry timing. |
 | `template_unavailable`, `kernel_unavailable` | Temporary refusal with the `NoReadyMachine` reason. Keep the supplied retry timing. |
 | `concurrency_limit` | Temporary refusal with the `AccountConcurrencyLimit` reason. Keep supplied retry timing, and invent no delay. |
-| `quota_exceeded` | Refusal with the shared reason for an account quota with an unspecified limit, because the code covers several limits, such as the machine count and stored data, and only its `message` names the limit. Keep the supplied retry timing. |
+| `quota_exceeded` | Temporary refusal with the shared reason for an account quota with an unspecified limit, because InstaBox marks the code retryable. The code covers several limits, such as the machine count and stored data, and only its `message` names the limit. Keep the supplied retry timing, and invent no delay. |
 | `credit_exhausted` | Billing refusal with the `TrialComputeLimitReached` reason. |
 | Every other `402` code | Billing refusal with the `BillingRequired` reason. |
 | `template_not_allowed`, `template_job_only` | Plan-size refusal with the `PlanRequired` reason. |
-| `template_limit` | Refusal with the shared reason for a template limit. |
-| `spec_not_allowed` | For a create, the classification below. |
+| `template_limit` | Temporary refusal with the shared reason for a template limit, because the limit clears when machines of that template are deleted. Keep the supplied retry timing, and invent no delay. |
+| `spec_not_allowed` | For a create, the classification below. For a resume, a plan-size refusal with the `PlanRequired` reason and no read, because a resume names no size. |
 
 After a definitive `spec_not_allowed` refusal of a create, the adapter reads
 `GET /v1/me` once, and the snapshot when the create named one. It classifies

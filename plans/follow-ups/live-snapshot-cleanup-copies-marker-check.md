@@ -148,6 +148,10 @@
     description itself
     (`crates/sandbox-agent37/tests/live_agent37/snapshot_tests.rs:164`).
     Neither item waits for the other.
+  - `plans/follow-ups/instabox-snapshot-list-name-filter-request.md`: when
+    InstaBox ships a snapshot list `name` filter, that item changes
+    `snapshots_by_name`, which B and C here use. The changes do not
+    conflict.
 - **Recommendation:** C. Recovery then proves a pending capture once for
   every adapter, and the copied check of InstaBox and the name rule of the
   Boat live suite both go. A is the cheapest choice, because the copy is a

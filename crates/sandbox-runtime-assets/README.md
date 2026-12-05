@@ -268,6 +268,11 @@ arguments to the writer and the reconciler, so a change to their arguments or
 exit codes also needs an E2B change. Provider transport and wiring belong in
 the adapter.
 
+Put a provider-neutral helper or codec in this crate. Do not copy it into an
+adapter. Earlier copies drifted apart, and one copy keeps each fix in step for
+every adapter. Only a provider-only step, such as the Boat image token helper,
+stays in its adapter.
+
 ### Key Code
 
 - `src/trusted_runtime/layout.rs` checks `LayoutParameters` and returns a `RuntimeLayout`.

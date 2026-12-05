@@ -231,6 +231,9 @@
   - `plans/follow-ups/e2b-capture-pauses-one-shot-source.md`: a weaker link,
     the same E2B functions, `create` and `complete_snapshot`. The changes do
     not conflict. Neither item waits for the other.
+  - `plans/follow-ups/instabox-snapshot-list-name-filter-request.md`: a
+    weaker link. It changes the snapshot list read of the same InstaBox
+    recovery function. The changes do not conflict.
 - **Recommendation:** C. One constructor for every create and recovery
   result stops the case for every adapter, also one without a snapshot
   probe, and it answers both halves of the root question. Its cost is a
