@@ -142,9 +142,9 @@
   - `plans/follow-ups/agent37-adapter-doc-split.md`: the split moves lines
     11-16 and the section "Assumptions That Need A Live Run", which Done
     when edits. Neither item waits for the other.
-  - `plans/follow-ups/agent37-snapshot-description-lacks-ids.md`: fact 9,
-    that a template `description` comes back exactly, decides whether its
-    option A can work.
+  - `plans/follow-ups/agent37-snapshot-recovery-lacks-operation-proof.md`:
+    fact 9, that a template `description` comes back exactly, decides
+    whether its options A and E can work.
   - `plans/follow-ups/agent37-listener-guard-fails-on-new-sockets.md`: fact
     4, that the listener guard can map each socket to its holders, holds
     under each of its options.

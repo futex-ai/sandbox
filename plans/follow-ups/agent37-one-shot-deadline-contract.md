@@ -155,6 +155,11 @@
     the two rules one wording. Neither item waits for the other.
   - `plans/follow-ups/agent37-adapter-doc-split.md`: option A edits the doc
     that it splits. Do the split first, or in the same change.
+  - `plans/follow-ups/agent37-exec-wake-deleted-sandbox.md`: a weaker link,
+    the same one-shot rules of `docs/sandbox-contract.md`. Its option E adds
+    an Agent37 exception for a one-shot wake that loses processes. If the
+    user chooses that option, write both contract changes together. Neither
+    item waits for the other.
 - **Recommendation:** A. It states the rule once, matches what the Agent37
   adapter already does, and changes no type.
 - **Action:** ask the user, because A changes a requirement of the shared

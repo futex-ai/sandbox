@@ -128,6 +128,10 @@
     link, the same function, `image_clean_workload`, which runs the cache
     cleanup after the file rules that option B there moves into a shared
     asset. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: a weaker
+    link, the same function, `image_clean_workload`. That item changes the
+    credential-file check, which runs before the cache cleanup. The changes
+    do not conflict.
 - **Recommendation:** B. It makes the test name true for every helper that is
   not a step, and it needs no new name.
 - **Action:** ask the user, because B adds a new refusal to the shared loader,

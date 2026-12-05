@@ -136,9 +136,9 @@
   - `plans/follow-ups/boat-open-label-hides-inherited-network-policy.md`:
     the same Boat recovery code (`lifecycle.rs:72-74`). The changes do not
     conflict.
-  - `plans/follow-ups/agent37-snapshot-description-lacks-ids.md`: the same
-    question for snapshot creates, which request values recovery can check.
-    Neither item waits for the other.
+  - `plans/follow-ups/agent37-snapshot-recovery-lacks-operation-proof.md`:
+    the same question for Agent37 snapshot creates, which request values
+    recovery can check. Neither item waits for the other.
   - `plans/follow-ups/control-client-extends-one-shot-deadline.md` and
     `plans/follow-ups/e2b-image-preparation-outlives-timeout.md`: both use
     the E2B lifetime marker that `sandbox_metadata::for_create` writes

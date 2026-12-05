@@ -132,6 +132,10 @@
   - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: the same
     rules. Its option C is option B here. If the user chooses B, make both
     changes in one branch.
+  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: the same
+    credential-file step. That item chooses when an unreachable credential
+    path fails preparation. A doc text for the credential step must state
+    that absence rule. Neither item waits for the other.
   - `plans/follow-ups/docs-miss-decisions-in-force.md`: both change the E2B
     protocol pages. Option A here changes
     `docs/e2b-terminals-images-and-screens.md`. The edits do not conflict.

@@ -83,7 +83,8 @@
     `terminal_storage.py` stay private there. For example, `command.rs:9`
     holds `LOADER` as a private constant.
   - Decision 2 also asked to record the open defects that the copy inherits.
-    These items on this branch name Boat's copy, which has the same code:
+    These items record the same defects in the shared helpers of
+    `sandbox-runtime-assets`, which Boat and InstaBox run:
     - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`
     - `plans/follow-ups/boat-close-wait-misses-final-sync.md`
     - `plans/follow-ups/boat-capture-completion-can-report-failed.md`
@@ -172,9 +173,9 @@
     after this swap. Neither item waits for the other.
   - `plans/follow-ups/shared-recorder-shell-start-failures.md`: its fix
     changes the shared recorder, and it reaches Agent37 through this swap.
-  - `plans/follow-ups/resize-deadline-test-flaky.md`: the copied resize
-    deadline fixture already has the fix that the Boat copy lacks. The swap
-    deletes the Agent37 copy of that test. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: its fix
+    changes the shared credential-file check, and it reaches Agent37
+    through this swap. Neither item waits for the other.
   - `plans/follow-ups/agent37-offline-tests-skip-sent-commands.md`: its
     option C builds an offline executor on the harness of
     `tests/trusted_runtime/`, which option B here partly deletes, and it

@@ -89,9 +89,11 @@
     `plans/follow-ups/agent37-listener-guard-fails-on-new-sockets.md`,
     `plans/follow-ups/agent37-exec-slot-limits-reset.md`,
     `plans/follow-ups/agent37-process-results-wait-for-cleanup.md`,
-    `plans/follow-ups/contract-sandbox-absence-not-found.md`, and
-    `plans/follow-ups/agent37-one-shot-deadline-contract.md`: each edits
-    this doc. Do the split first, or with the first of them.
+    `plans/follow-ups/contract-sandbox-absence-not-found.md`,
+    `plans/follow-ups/agent37-snapshot-recovery-lacks-operation-proof.md`,
+    `plans/follow-ups/agent37-snapshot-delete-races-new-revision.md`,
+    and `plans/follow-ups/agent37-one-shot-deadline-contract.md`: each
+    edits this doc. Do the split first, or with the first of them.
 - **Recommendation:** B. Four pages keep each page near the target, and the
   template rules get one home.
 - **Action:** fix after merge, apply B, because the split moves every

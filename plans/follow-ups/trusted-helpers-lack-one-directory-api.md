@@ -256,6 +256,10 @@
     storage directory, a swapped state directory, and an unsafe parent. C
     here moves the walk onto one API, and those cases still test the
     supervisor's own storage call. Neither item waits for the other.
+  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: a weaker
+    link. Its option D adds one more path walk to the image scrub helper,
+    which C here would move onto one directory API. Neither item waits for
+    the other.
 - **Recommendation:** C. It makes one checked walk the only way that a helper
   creates, opens, or removes a directory, before the InstaBox adapter adds
   callers.

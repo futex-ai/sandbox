@@ -216,6 +216,14 @@
     (`crates/sandbox-interface/src/conformance.rs:148-152`). Options B and C
     there regroup that flow. Whichever change lands second keeps the other.
     Neither item waits for the other.
+  - `plans/follow-ups/agent37-snapshot-recovery-lacks-operation-proof.md`:
+    the same shared recovery result. Agent37 recovery, which this item's
+    **Location** leaves out, adopts a template without operation proof. Its
+    option C, a shared proof value, is close to option B here, and its
+    option D, a shared conformance probe, is close to option A here. Both
+    items change `crates/sandbox-interface/src/backend.rs`. If the user
+    chooses a shared proof, make one change for both. Neither item waits
+    for the other.
 - **Recommendation:** C. One constructor for every create and recovery
   result stops the case for every adapter, also one without a snapshot
   probe, and it answers both halves of the root question. Its cost is a

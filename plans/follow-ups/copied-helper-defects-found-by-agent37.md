@@ -141,9 +141,10 @@
     image keeps the key.
     - Agent37 guard: none. Image preparation runs the copied quiesce step
       unchanged (`src/backend/image_scrub.rs:25-40`).
-    - Boat runs the same check
-      (`crates/sandbox-boat/src/trusted_runtime/helpers/image_scrub.py:80-82`).
-      E2B has the same gap, because `test ! -e` passes for an unreadable
+    - Boat and InstaBox run the same check in the shared helper
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:80-82`).
+      `plans/follow-ups/image-scrub-unreadable-credential-path.md` holds the
+      fix of that shared check and its open decision. E2B has the same gap, because `test ! -e` passes for an unreadable
       parent (`crates/sandbox-e2b/src/backend/image_realization.rs:66-68`).
   - **The capture helper keeps all output for a zero limit.**
     `image_capture.py:17-21` runs `del tail[:-limit]`. For a limit of 0, that
@@ -177,7 +178,8 @@
       `data` field. So an array line needs a fault of the trusted
       supervisor.
   - Four more defects of the copy already have their own items. Each item
-    names Boat's copy, which has the same code. The Agent37 facts are here:
+    records the same defect in the shared helpers that Boat and InstaBox
+    run. The Agent37 facts are here:
     - The storage-lock timeout exits 49 like a record fault:
       `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`.
       The Agent37 root wrapper waits for the shared lock within its budget
@@ -247,6 +249,12 @@
   - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: it shares
     the credential rule between E2B and Boat. Make the unreadable-parent fix
     in that shared rule.
+  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: the same
+    credential-file defect in the shared helper that Boat and InstaBox run.
+    That item holds the fix and its open decision. When it lands, update the
+    credential entry here: the shared helper is fixed, and only the Agent37
+    copy and E2B keep the gap. The Agent37 copy gets the fix through the
+    swap. Neither item waits for the other.
   - `plans/follow-ups/boat-deletion-replies-accept-json-arrays.md`: the same
     class as the read header and event decoder defects here, a derived
     decoder that accepts a JSON array, in the Boat deletion replies. Neither

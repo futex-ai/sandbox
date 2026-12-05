@@ -186,10 +186,17 @@
   added a test that pins the workload identity of these Boat file steps.
 - **Related:**
   - `plans/follow-ups/copied-helper-defects-found-by-agent37.md`: the same
-    credential rule. The Boat, Agent37, and E2B checks miss a credential
-    file below a directory that the workload cannot read, because
-    `os.path.exists` and `test -e` report it as absent. Make that fix in the
-    shared rule. Neither item waits for the other.
+    credential rule. The shared helper that Boat and InstaBox run, the
+    Agent37 copy, and the E2B script miss a credential file below a
+    directory that the workload cannot read, because `os.path.exists` and
+    `test -e` report it as absent. Make that fix in the shared rule. Neither
+    item waits for the other.
+  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: the same
+    credential rule. It fixes the unreadable-path gap only in the shared
+    Python helper that Boat and InstaBox run. Its recommended option makes
+    the Python rule stricter than the E2B `test ! -e` lines. When it lands,
+    record here that the two rules differ until option B here gives E2B the
+    same rule. Neither item waits for the other.
   - `plans/follow-ups/image-scrub-file-steps-undocumented.md`: the same
     rules. That item decides where the docs state them, and its option B is
     option C here. If the user chooses that doc rule, make both changes in

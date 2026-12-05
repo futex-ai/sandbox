@@ -142,6 +142,12 @@
     return the reference of a pending capture, which would let the Boat
     `find_pending` fallback go. Whichever change lands second keeps the
     other. Neither item waits for the other.
+  - `plans/follow-ups/agent37-snapshot-recovery-lacks-operation-proof.md`:
+    a weaker link. Its options A and E add an operation marker to the
+    Agent37 template description, and the Agent37 live test builds that
+    description itself
+    (`crates/sandbox-agent37/tests/live_agent37/snapshot_tests.rs:164`).
+    Neither item waits for the other.
 - **Recommendation:** C. Recovery then proves a pending capture once for
   every adapter, and the copied check of InstaBox and the name rule of the
   Boat live suite both go. A is the cheapest choice, because the copy is a
