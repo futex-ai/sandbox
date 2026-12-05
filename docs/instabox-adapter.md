@@ -136,7 +136,11 @@ evidence. InstaBox must report `autoSuspendAfterSeconds: null`,
 maximum lifetime plus 60 seconds. The 60 seconds cover the time until InstaBox
 accepts the deadline. Every read path reports a one-shot machine without this
 evidence as `Failed` with its machine ID, so that the caller can destroy it.
-Recovery treats such a machine as a conflicting candidate. Create keeps its
+Recovery treats such a machine as a conflicting candidate. Every read path
+reports a one-shot machine whose `deleteAt` has passed as `Destroying`, also
+when InstaBox still reports it as running or suspended, and a runtime call
+neither runs on it nor wakes it. Recovery still adopts such a machine, so that
+the caller can find and destroy it. Create keeps its
 `Creating` result and sends no extra read. Recovery ignores the idle timeout
 of an `IdleAutoPause` machine, because configuration can change after the
 create. The adapter checks this evidence instead of the create settings,

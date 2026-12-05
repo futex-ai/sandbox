@@ -2,6 +2,7 @@
 
 pub(crate) mod access_gate;
 mod capacity;
+pub(super) mod clock;
 pub(super) mod configured;
 mod files;
 mod identity;

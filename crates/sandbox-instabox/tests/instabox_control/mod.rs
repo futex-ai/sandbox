@@ -22,6 +22,7 @@ mod ingress_timing_tests;
 mod ingress_timing_transport;
 mod ingress_validation_tests;
 mod inventory_tests;
+mod one_shot_expiry_tests;
 mod one_shot_lifetime_tests;
 mod one_shot_suspend_tests;
 mod one_shot_transition_tests;

@@ -9,11 +9,14 @@ use crate::{
     transport::{http::ReqwestInstaboxHttpTransport, runtime::InstaboxRuntimeTransport},
 };
 
+use super::clock::{InstaboxClock, SystemClock};
+
 /// InstaBox backend with its validated configuration and control client.
 pub struct InstaboxSandboxBackend {
     pub(super) config: InstaboxAdapterConfig,
     pub(super) control: Arc<dyn InstaboxControlApi>,
     pub(crate) runtime: Option<Arc<dyn InstaboxRuntimeTransport>>,
+    pub(super) clock: Arc<dyn InstaboxClock>,
 }
 
 impl InstaboxSandboxBackend {
@@ -34,6 +37,7 @@ impl InstaboxSandboxBackend {
             config,
             control,
             runtime: None,
+            clock: Arc::new(SystemClock),
         }
     }
 
@@ -48,6 +52,14 @@ impl InstaboxSandboxBackend {
             config,
             control,
             runtime: Some(runtime),
+            clock: Arc::new(SystemClock),
         }
+    }
+
+    /// Uses the supplied clock to evaluate one-shot deletion deadlines.
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn InstaboxClock>) -> Self {
+        self.clock = clock;
+        self
     }
 }

@@ -1,6 +1,6 @@
 //! Provider-neutral machine states and adapter error translation.
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use chrono::{DateTime, TimeDelta};
 use sandbox_interface::{
@@ -59,13 +59,20 @@ pub(super) fn sandbox(machine: Machine, state: SandboxState) -> BackendSandbox {
 }
 
 /// Maps a provider state after checking the required lifetime evidence.
+///
+/// A one-shot machine whose deletion deadline has passed reports `Destroying`
+/// until the provider reports it deleted, because provider deletion is due.
 pub(super) fn sandbox_state_with_wake(
     machine: &Machine,
     lifetime: MachineLifetime,
     wake: Wake,
+    now: SystemTime,
 ) -> SandboxState {
     if !has_lifetime_evidence(machine, lifetime) {
         return SandboxState::Failed;
+    }
+    if machine.state != MachineState::Deleted && one_shot_expired(machine, lifetime, now) {
+        return SandboxState::Destroying;
     }
     let idle_auto_pause = lifetime.is_idle_auto_pause();
     let one_shot = matches!(
@@ -97,6 +104,22 @@ pub(super) fn sandbox_state_with_wake(
         MachineState::Deleting => SandboxState::Destroying,
         MachineState::Deleted => SandboxState::Destroyed,
     }
+}
+
+/// Whether the provider deletion deadline of a one-shot machine has passed.
+pub(super) fn one_shot_expired(
+    machine: &Machine,
+    lifetime: MachineLifetime,
+    now: SystemTime,
+) -> bool {
+    matches!(
+        lifetime,
+        MachineLifetime::Complete(SandboxLifetime::OneShot { .. })
+    ) && machine
+        .delete_at
+        .as_deref()
+        .and_then(|delete_at| DateTime::parse_from_rfc3339(delete_at).ok())
+        .is_some_and(|delete_at| now >= SystemTime::from(delete_at))
 }
 
 /// Whether an active provider operation still moves the machine to `running`.

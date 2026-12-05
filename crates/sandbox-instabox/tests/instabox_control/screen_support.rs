@@ -12,6 +12,7 @@ use sandbox_interface::{
 };
 
 use super::support::{
+    clock::fixture_clock,
     fixture::{Fixture, profile},
     screen_replies::ScreenReply,
     state::{MACHINE_ID, provider_error},
@@ -52,7 +53,8 @@ impl ScreenFixture {
         .unwrap();
         let transport = Arc::new(api.transport(Default::default()));
         let control = Arc::new(ReqwestInstaboxControlApi::with_transport(transport.clone()));
-        let backend = InstaboxSandboxBackend::with_runtime_transport(config, control, transport);
+        let backend = InstaboxSandboxBackend::with_runtime_transport(config, control, transport)
+            .with_clock(fixture_clock());
         api.runtime(|runtime| runtime.screen.helper = Some(HELPER));
         Self { api, backend }
     }

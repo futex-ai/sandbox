@@ -9,10 +9,21 @@ use tokio::time::Instant;
 use crate::{
     InstaboxSandboxBackend,
     backend::access_gate::AccessPolicy,
-    trusted_runtime::{attempt::Attempt, budget::preparation_error},
+    trusted_runtime::{
+        attempt::{Attempt, CLEANUP_TIMEOUT},
+        budget::preparation_error,
+    },
 };
 
-pub(super) const FILE_BUDGET: Duration = Duration::from_secs(300);
+/// The bound for a read and for a write that its writer confirms.
+const FILE_BUDGET: Duration = Duration::from_secs(300);
+/// The transfer and writer work ends early enough that the trailing `clean` fits.
+const WORK_BUDGET: Duration = FILE_BUDGET.saturating_sub(CLEANUP_TIMEOUT);
+
+/// Returns the deadline for access, preparation, transfer, and writer work.
+pub(super) fn work_deadline() -> Instant {
+    Instant::now() + WORK_BUDGET
+}
 
 pub(super) async fn prepare(
     backend: &InstaboxSandboxBackend,

@@ -9,7 +9,7 @@ use sandbox_runtime_assets::trusted_runtime::{
     manifest::Manifest,
     staged::{CHUNK_BYTES, StagedPayload},
 };
-use tokio::{sync::oneshot, time::Instant};
+use tokio::sync::oneshot;
 
 use crate::{
     InstaboxSandboxBackend, error,
@@ -22,19 +22,19 @@ use crate::{
 };
 
 use super::{
-    attempt::{FILE_BUDGET, prepare},
+    attempt::{prepare, work_deadline},
     validation,
 };
 
 const MAX_INLINE_BYTES: usize = MAX_STDIN_BYTES / 4 * 3;
 
-/// Replaces a regular file, reconciles any uncertain writer result, and cleans after the result.
+/// Replaces a regular file, reconciles any uncertain writer result, and cleans before the result.
 pub(crate) async fn write(
     backend: &InstaboxSandboxBackend,
     request: BackendWriteFileRequest,
 ) -> Result<()> {
     validation::validate(&request.root, &request.path, request.bytes.len())?;
-    let deadline = Instant::now() + FILE_BUDGET;
+    let deadline = work_deadline();
     let manifest = || Manifest::Write {
         root: request.root,
         path: request.path,
@@ -46,10 +46,10 @@ pub(crate) async fn write(
     let (finished, result) = oneshot::channel();
     let _worker = tokio::spawn(async move {
         let settled = replace(&attempt, &request.bytes, &finished, unavailable).await;
-        let _ = finished.send(settled.result);
         if settled.clean {
             let _ = attempt.cleanup("clean").await;
         }
+        let _ = finished.send(settled.result);
     });
     match result.await {
         Ok(result) => result,

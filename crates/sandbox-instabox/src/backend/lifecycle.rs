@@ -128,8 +128,9 @@ impl InstaboxSandboxBackend {
         machine: &Machine,
         lifetime: MachineLifetime,
     ) -> SandboxState {
-        let wake = wake::read(self.control.as_ref(), machine, lifetime, false).await;
-        mapping::sandbox_state_with_wake(machine, lifetime, wake)
+        let now = self.clock.now();
+        let wake = wake::read(self.control.as_ref(), machine, lifetime, false, now).await;
+        mapping::sandbox_state_with_wake(machine, lifetime, wake, now)
     }
 
     /// Reads the exact machine ID before returning data used for a capability.

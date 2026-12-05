@@ -5,7 +5,7 @@ use sandbox_interface::{
     FILE_TRANSFER_PATH_MAX_BYTES, ProviderRef, SandboxFiles, SandboxState, conformance,
 };
 
-use super::support::{fixture::Fixture, resumable::observation, settle::cleans, state::MACHINE_ID};
+use super::support::{fixture::Fixture, resumable::observation, state::MACHINE_ID};
 
 const EXEC: &str = "/v1/machines/m_abcdefghijklmnopqrstuvwxyz/exec";
 const UPLOAD: &str = "/v1/machines/m_abcdefghijklmnopqrstuvwxyz/files?";
@@ -36,18 +36,21 @@ async fn exercise_files_passes_on_the_local_tls_fake() {
     conformance::exercise_files(&fixture.backend(), ProviderRef::new(MACHINE_ID))
         .await
         .unwrap();
-    cleans(&fixture, 2).await;
     fixture.runtime(|state| {
         assert_eq!(state.active_attempts(), 0);
         assert!(state.files.fences.is_empty());
-        let (cleaned, work): (Vec<&str>, Vec<&str>) =
-            state.actions.iter().partition(|action| **action == "clean");
         assert_eq!(
-            work,
-            ["bootstrap", "assemble stdin", "write", "bootstrap", "read"]
+            state.actions,
+            [
+                "bootstrap",
+                "assemble stdin",
+                "write",
+                "clean",
+                "bootstrap",
+                "read",
+                "clean"
+            ]
         );
-        assert_eq!(cleaned.len(), 2);
-        assert_eq!(state.actions.last(), Some(&"clean"));
     });
 }
 
@@ -91,7 +94,6 @@ async fn inline_stdin_fits_the_exact_base64_limit_and_the_next_byte_uses_native_
             && row.body["cmd"].as_str().unwrap().ends_with(" assemble")
             && row.body.get("stdin").is_none()
     }));
-    cleans(&fixture, 2).await;
     assert_eq!(fixture.runtime(|state| state.active_attempts()), 0);
 }
 
@@ -130,7 +132,6 @@ async fn multi_chunk_transfers_preserve_binary_ranges_and_keep_caller_paths_off_
             .unwrap()
             .contains("caller file.bin")
     }));
-    cleans(&fixture, 2).await;
     assert_eq!(fixture.runtime(|state| state.active_attempts()), 0);
 }
 
@@ -157,7 +158,6 @@ async fn empty_files_and_empty_ranges_keep_the_original_file_size() {
             .iter()
             .all(|row| !row.path.contains("/files"))
     );
-    cleans(&fixture, 5).await;
     assert_eq!(fixture.runtime(|state| state.active_attempts()), 0);
 }
 

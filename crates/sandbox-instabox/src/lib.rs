@@ -15,7 +15,7 @@ mod terminal;
 pub mod transport;
 mod trusted_runtime;
 
-pub use backend::configured::InstaboxSandboxBackend;
+pub use backend::{clock::InstaboxClock, configured::InstaboxSandboxBackend};
 pub use config::{InstaboxAdapterConfig, InstaboxProfile};
 pub use error::Error as InstaboxAdapterError;
 pub use runtime_conventions::InstaboxRuntimeConventions;

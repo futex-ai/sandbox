@@ -12,6 +12,7 @@ use sandbox_interface::{
 };
 
 use super::{
+    clock::fixture_clock,
     fixture::{Fixture, profile},
     state::MACHINE_ID,
     terminal_routes::{BOOT, PID, START},
@@ -43,7 +44,8 @@ impl TerminalFixture {
         .unwrap();
         let transport = Arc::new(api.transport(Default::default()));
         let control = Arc::new(ReqwestInstaboxControlApi::with_transport(transport.clone()));
-        let backend = InstaboxSandboxBackend::with_runtime_transport(config, control, transport);
+        let backend = InstaboxSandboxBackend::with_runtime_transport(config, control, transport)
+            .with_clock(fixture_clock());
         Self { api, backend }
     }
 }

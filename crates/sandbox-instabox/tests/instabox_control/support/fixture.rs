@@ -12,7 +12,7 @@ use serde_json::Value;
 use tokio::task::{JoinHandle, JoinSet};
 
 use super::{
-    routes, runtime_routes,
+    clock, routes, runtime_routes,
     runtime_state::RuntimeState,
     state::{Override, State},
     tls,
@@ -59,7 +59,6 @@ impl Fixture {
                                 let delay = runtime_routes::exec_reply_delay(&state.runtime, &request);
                                 let reply = routes::handle(&mut state, &request);
                                 state.requests.push(request);
-                                state.runtime.handled.notify_one();
                                 let hold = if matches!(&reply.body, wire::Body::Streaming { .. }) {
                                     state.runtime.stream_headers_hold.take()
                                 } else {
@@ -114,6 +113,7 @@ impl Fixture {
             Arc::new(ReqwestInstaboxControlApi::with_transport(transport.clone())),
             transport,
         )
+        .with_clock(clock::fixture_clock())
     }
 
     /// Inspects or updates one isolated runtime fixture.

@@ -1,5 +1,7 @@
 //! Wake-on-use evidence from the exact machine's recent operations.
 
+use std::time::SystemTime;
+
 use sandbox_interface::SandboxLifetime;
 
 use crate::control::{
@@ -24,11 +26,14 @@ pub(super) enum Wake {
 }
 
 /// Reads the latest operation evidence for a machine that may wake on use.
+///
+/// An expired one-shot machine has no wake evidence, and the read sends no request.
 pub(super) async fn read(
     control: &dyn InstaboxControlApi,
     machine: &Machine,
     lifetime: MachineLifetime,
     for_access: bool,
+    now: SystemTime,
 ) -> Wake {
     let one_shot = matches!(
         lifetime,
@@ -39,7 +44,9 @@ pub(super) async fn read(
         MachineState::Suspending | MachineState::Resuming if one_shot => (),
         _ => return Wake::No,
     }
-    if !mapping::has_lifetime_evidence(machine, lifetime) {
+    if !mapping::has_lifetime_evidence(machine, lifetime)
+        || mapping::one_shot_expired(machine, lifetime, now)
+    {
         return Wake::No;
     }
     let Ok(log) = control.machine_logs(&machine.id).await else {

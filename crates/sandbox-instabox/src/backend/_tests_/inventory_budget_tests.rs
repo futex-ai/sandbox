@@ -1,8 +1,13 @@
 //! Virtual-time checks for the managed inventory deadline.
 
-use std::{future::pending, sync::Arc, time::Duration};
+use std::{
+    future::pending,
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
 
 use async_trait::async_trait;
+use chrono::DateTime;
 use sandbox_interface::{Error, SandboxLifecycle};
 use serde_json::json;
 use tokio::time::{Instant, sleep, timeout};
@@ -11,6 +16,7 @@ use unimock::{MockFn, Unimock, matching};
 use crate::{
     InstaboxAdapterConfig, InstaboxProfile, InstaboxRuntimeConventions, InstaboxSandboxBackend,
     InstaboxSize,
+    backend::clock::InstaboxClockMock,
     control::client::ReqwestInstaboxControlApi,
     error::Result,
     transport::{
@@ -52,7 +58,12 @@ async fn inventory_deadline_includes_listing_and_pending_history() {
             }),
     )));
     let control = ReqwestInstaboxControlApi::with_transport(Arc::new(transport));
-    let backend = InstaboxSandboxBackend::with_clients(config(), Arc::new(control));
+    let now: SystemTime = DateTime::parse_from_rfc3339("2026-12-03T12:00:30Z")
+        .unwrap()
+        .into();
+    let clock = Unimock::new(InstaboxClockMock::now.each_call(matching!()).returns(now));
+    let backend = InstaboxSandboxBackend::with_clients(config(), Arc::new(control))
+        .with_clock(Arc::new(clock));
 
     let start = Instant::now();
     let result = timeout(

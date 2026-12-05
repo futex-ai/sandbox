@@ -34,7 +34,7 @@ mod terminal;
 pub(crate) use terminal::LaunchResult;
 
 // One cleanup exec takes up to 2 s in live measurements. Allow 3 s + 2 s margin.
-const CLEANUP_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const CLEANUP_TIMEOUT: Duration = Duration::from_secs(5);
 // A helper exec gets the smaller of its remaining attempt budget and 300 s.
 const HELPER_TIMEOUT: Duration = Duration::from_secs(300);
 const HELPER_REPLY_LIMIT: usize = 64 * 1024;

@@ -46,8 +46,9 @@ impl InstaboxSandboxBackend {
         let machine = self.read_machine(id).await?;
         let lifetime = identity::lifetime(&machine.metadata);
         let allow_wake = policy == AccessPolicy::WakeOnUse;
-        let wake = wake::read(self.control.as_ref(), &machine, lifetime, allow_wake).await;
-        let state = mapping::sandbox_state_with_wake(&machine, lifetime, wake);
+        let now = self.clock.now();
+        let wake = wake::read(self.control.as_ref(), &machine, lifetime, allow_wake, now).await;
+        let state = mapping::sandbox_state_with_wake(&machine, lifetime, wake, now);
         let wakes = allow_wake
             && state == SandboxState::Paused
             && machine.state == MachineState::Suspended

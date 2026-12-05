@@ -5,22 +5,22 @@ use sandbox_interface::{
     Result,
 };
 use sandbox_runtime_assets::trusted_runtime::{exit_codes, manifest::Manifest, staged::ReadResult};
-use tokio::{sync::oneshot, time::Instant};
+use tokio::sync::oneshot;
 
 use crate::{InstaboxSandboxBackend, trusted_runtime::attempt::Attempt};
 
 use super::{
-    attempt::{FILE_BUDGET, prepare},
+    attempt::{prepare, work_deadline},
     validation,
 };
 
-/// Reads a bounded file range and cleans the private export after the result.
+/// Reads a bounded file range and cleans the private export before the result.
 pub(crate) async fn read(
     backend: &InstaboxSandboxBackend,
     request: BackendReadFileRequest,
 ) -> Result<BackendFileContent> {
     validation::validate(&request.root, &request.path, request.max_bytes)?;
-    let deadline = Instant::now() + FILE_BUDGET;
+    let deadline = work_deadline();
     let manifest = || Manifest::Read {
         root: request.root,
         path: request.path,
@@ -39,8 +39,8 @@ pub(crate) async fn read(
             unavailable,
         )
         .await;
-        let _ = finished.send(result);
         let _ = attempt.cleanup("clean").await;
+        let _ = finished.send(result);
     });
     match result.await {
         Ok(result) => result,

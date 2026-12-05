@@ -142,6 +142,7 @@ async fn capture_snapshot(case: &mut LiveCase, source: &ProviderRef) -> LiveResu
             Some(snapshot.provider_ref)
         }
         BackendSnapshotCreateOutcome::Refused(refusal) => {
+            case.snapshot = SnapshotCleanup::Unused;
             return Err(sandbox_interface::Error::SnapshotCaptureRefused(refusal))
                 .stage("capture image once");
         }
