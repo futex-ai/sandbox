@@ -118,6 +118,9 @@
     refusal mapping that a failed resume operation uses. C maps the
     operation that it joins through the same mapping, so C keeps that
     change.
+  - `plans/follow-ups/instabox-failed-resume-unchecked-live.md`: it finds
+    the live machine state after a failed resume. The join tests of this fix
+    set that state, so its facts can change them.
   - `plans/follow-ups/instabox-suspend-trigger-reads-lack-budget.md`: it
     covers the log read of `resume` and its budget of 180 seconds. The
     waits of C fit in that budget.

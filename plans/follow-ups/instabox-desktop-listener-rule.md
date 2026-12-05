@@ -83,9 +83,11 @@
     port from 5900 to 5999, for example 5902, passes the check today. C or
     D can then refuse every runtime call on that template. So each such
     template that users adopt before the fix adds work to it.
-  - No live InstaBox test exists yet. `crates/sandbox-instabox/Cargo.toml`
-    declares only the empty `live-instabox` feature. A live test needs that
-    feature, `#[ignore]`, and the `INSTABOX_API_KEY` credential.
+  - The `live-instabox` feature compiles the live tests in
+    `crates/sandbox-instabox/tests/live_instabox/`. A live test needs that
+    feature, `#[ignore]`, and the `INSTABOX_API_KEY` credential. On 4
+    December 2026 every test of the general live command passed. No live
+    test lists the listeners of a machine.
   - The severity is High, because the harm of the gap is controller access:
     a workload that reaches a passwordless controller VNC server acts as the
     controller, which has passwordless sudo.
@@ -200,6 +202,10 @@
     listener tests (`:41-60`) and the `tcp-` scenarios (`fixture.py:79-84`).
     Whichever change lands second keeps the other. Neither item waits for
     the other.
+  - `plans/follow-ups/instabox-screen-live-test-never-run.md`: the answer
+    here decides which VNC servers an InstaBox screen template may run, so
+    that task builds its template after this decision or checks it against
+    the answer.
 - **Recommendation:** D. It refuses each controller listener that the
   workload can reach on the usual VNC ports. It ignores the workload's own
   servers, and it costs as little as B or C.

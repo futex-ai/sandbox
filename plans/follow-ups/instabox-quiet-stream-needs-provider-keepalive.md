@@ -67,8 +67,9 @@
   - `docs/sandbox-process-contract.md:62-64` says that the idle timer resets
     only on fresh stdout or stderr, "never start, keep-alive, exit, or delayed
     consumer delivery". So a ping must not count as output.
-  - No live InstaBox test exists yet. The milestone Live tests and docs of
-    `plans/instabox-adapter.md` adds them before the InstaBox adapter merges.
+  - The live InstaBox tests in `crates/sandbox-instabox/tests/live_instabox/`
+    passed on 4 December 2026. None of them runs a streamed exec that stays
+    quiet for more than 35 seconds.
 - **Problem:** No test covers a quiet streamed exec of more than 35 seconds,
   because the fake server never sends the documented pings. No doc records
   that quiet streams depend on those pings, and the README sentence on a

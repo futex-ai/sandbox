@@ -66,11 +66,15 @@
   and only the documented command is wrong.
 - **Previous examples:** Commit `f38453e` fixed the same gap in the Boat
   README.
-- **Related:** `plans/follow-ups/docs-miss-decisions-in-force.md`: the same
-  file, `crates/sandbox-e2b/README.md`. That item adds a sentence after the
-  `private_tempdir` paragraph, which is now at lines 355-359, directly before
-  the live commands that option A here changes. Make both changes in one
-  branch, or rebase the second one.
+- **Related:**
+  - `plans/follow-ups/docs-miss-decisions-in-force.md`: the same file,
+    `crates/sandbox-e2b/README.md`. That item adds a sentence after the
+    `private_tempdir` paragraph, which is now at lines 355-359, directly
+    before the live commands that option A here changes. Make both changes
+    in one branch, or rebase the second one.
+  - `plans/follow-ups/instabox-screen-live-test-never-run.md`: the same need
+    for a screen template, in the InstaBox live tests. Neither item waits for
+    the other.
 - **Recommendation:** A. It matches the Boat README, keeps the general run
   usable without a screen template, and keeps the screen test strict.
 - **Action:** fix after merge, apply A, because the lines are outside the

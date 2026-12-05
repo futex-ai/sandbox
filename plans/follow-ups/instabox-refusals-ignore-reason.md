@@ -6,16 +6,18 @@
   `calummoore/instabox-control-plane-5t45`, the finding check of review
   finding 18. Narrowed on 2026-12-03 in the branch
   `calummoore/instabox-shared-types-and-control-fixes-hp8m`, which built the
-  abuse-lock part of decision 18 of `plans/instabox-adapter.md`.
+  abuse-lock part of decision 18 of `plans/instabox-adapter.md`. Updated
+  on 2026-12-04 in the branch `calummoore/instabox-sandbox-provider-egfl`,
+  after the live run of the InstaBox adapter did not reach the cap.
 - **Location:** `crates/sandbox-instabox/src/control/refusal.rs:14-51`
   (`start_refusal`, with the `429` codes at `:28`, `:33`, and `:34`),
   `crates/sandbox-instabox/src/control/payload.rs:18`
   (`InstaboxProviderError.reason`), and two places of
-  `docs/instabox-capacity-and-refusals.md`: the status line at `:3-4` and the
-  refusal table row at `:31`.
-- **Reason:** Only a live run that reaches the daily cap can show the code
-  of its refusal, and that run needs an owner or admin setting and paid
-  extra starts.
+  `docs/instabox-capacity-and-refusals.md`: the status line at `:3-4`, which
+  links this item, and the refusal table row at `:31`.
+- **Reason:** The live run of 4 December 2026 did not reach the daily cap,
+  because only a run that pays for extra starts after an owner or admin
+  setting can reach it, so the code of its refusal stays unconfirmed.
 
 - **Terms:**
   - **`reason`:** the optional InstaBox error field that qualifies a code,
@@ -62,13 +64,15 @@
   - `docs/instabox-capacity-and-refusals.md` requires a `429` with the
     reason `extra_starts_daily_cap` to give `RateLimited` and to keep
     `retryAfterSeconds` or `Retry-After` (`:31`). Its status line names the
-    daily start cap as not built yet. `docs/instabox-adapter.md:39-40` says
+    daily start cap as not built yet and links this item.
+    `docs/instabox-adapter.md:36-37` says
     that the `reason` decides a result where the contract names a reason.
   - On 3 December 2026 the user chose option B: a shared refusal reason for
     a provider abuse lock, and a live run that confirms the code of the
-    daily start cap before the adapter maps it by its reason. That live run
-    may not add cost. When it cannot reach the cap without extra cost, the
-    adapter keeps the mapping by code, and this item stays open.
+    daily start cap before the adapter maps it by its reason. A design call
+    of the orchestrator on the same day added that the live run may not add
+    cost. When it cannot reach the cap without extra cost, the adapter
+    keeps the mapping by code, and this item stays open.
   - The abuse-lock part of B is done. The shared temporary reason
     `AbuseLock` exists (`crates/sandbox-interface/src/start_refusal.rs:66`).
     A resume refused with `409 machine_cooldown` gives `AbuseLock` when its
@@ -90,10 +94,22 @@
     has no `reason` parameter. `resumable_error_tests.rs:31-37` already sends
     `extra_starts_daily_cap` as a `machine_cooldown` reason and expects
     `RateLimited`.
-  - No live InstaBox test exists yet. The `live-instabox` feature
-    (`crates/sandbox-instabox/Cargo.toml:9`) compiles the live tests. Each
-    live test is also `#[ignore]` and reads `INSTABOX_API_KEY`
-    (`crates/sandbox-instabox/README.md:461-462`).
+  - The `live-instabox` feature (`crates/sandbox-instabox/Cargo.toml:9`)
+    compiles the live tests in `crates/sandbox-instabox/tests/live_instabox/`.
+    Each live test is also `#[ignore]` and reads `INSTABOX_API_KEY`
+    (`crates/sandbox-instabox/README.md:458-487`). On 4 December 2026 every
+    test of the general live command passed. No test tries to reach the
+    daily cap, and the run did not set `limits.extraStarts` to `pay`. So no
+    create met the cap, and the run saw no refusal with the reason
+    `extra_starts_daily_cap`. The crate README lists the daily start cap
+    under the cases that the live suite does not cover (`:580-583`). As the
+    design call of 3 December 2026 says for this case, the adapter keeps the
+    mapping by code that the user chose on 3 December 2026 until the code is
+    known.
+  - The live logger prints an error code only when it is in a fixed list
+    of handled codes (`crates/sandbox-instabox/tests/live_instabox/transport.rs:16-39`),
+    so a run that reaches the cap must read the refusal body directly to see
+    an unknown code.
 - **Problem:** Nobody has seen the daily-cap refusal, so its code is
   unknown. The adapter gives `RateLimited` for it only when the code is
   `rate_limited` (`control/refusal.rs:28`). With `concurrency_limit` it
@@ -120,9 +136,10 @@
     `RateLimited` with its timing, by its reason. Add a fake-server case
     with that reason, which needs a `reason` parameter in `provider_error`.
     Remove the status line of `docs/instabox-capacity-and-refusals.md`, which
-    names only the daily start cap. Cost: credentials, an owner or admin
-    setting, paid extra starts, and a start quota that InstaBox enforces.
-    Effort: Medium.
+    names only the daily start cap. The run reads the code from the refusal
+    body itself, because the live logger hides unknown codes. Cost:
+    credentials, an owner or admin setting, paid extra starts, and a start
+    quota that InstaBox enforces. Effort: Medium.
   - **C.** Map a `429` with the reason `extra_starts_daily_cap` to
     `RateLimited` by its reason now, with the same fake-server case, and
     without a live run. Cost: a mapping by a value outside the documented
@@ -133,13 +150,13 @@
 - **Left out:**
   - Copying `reason` or `message` into the error text couples callers to
     provider words, and the protocol doc says that the adapter never copies
-    `message` (`docs/instabox-adapter.md:40-41`).
+    `message` (`docs/instabox-adapter.md:37-38`).
   - A billing refusal for a cap on spending breaks the `RateLimited`
     requirement of the refusal table
     (`docs/instabox-capacity-and-refusals.md:31`), which
     the choice of 3 December 2026 set.
 - **Wider fix:** None. The rule that a named `reason` decides the result is
-  already in force (`docs/instabox-adapter.md:39-40`).
+  already in force (`docs/instabox-adapter.md:36-37`).
 - **Previous examples:** `429 quota_exceeded` also covers several limits and
   names the limit only in `message`. The shared reason
   `UnspecifiedAccountQuota`
@@ -158,6 +175,12 @@
   - `plans/follow-ups/instabox-joined-resume-loses-retry-timing.md`: its
     option C maps the failed resume operation that a call joins through the
     same `start_refusal` mapping, so it keeps the change of B here.
+  - `plans/follow-ups/instabox-failed-resume-unchecked-live.md`: the same
+    failed-resume mapping (`control/refusal.rs:82-98`,
+    `control/transition.rs:122`), which that task checks live.
+  - `plans/follow-ups/live-loggers-print-raw-provider-codes.md`: it decides
+    which provider codes the live logger prints. Option B here needs the
+    unknown code of the daily cap, so the two options conflict.
 - **Recommendation:** B, which the user chose on 3 December 2026. Only B
   checks the code against InstaBox before the adapter depends on a value
   outside the documented `reason` list. If the user does not approve the

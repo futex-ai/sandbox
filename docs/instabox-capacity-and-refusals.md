@@ -1,7 +1,7 @@
 # InstaBox Account Capacity And Refusals
 
 Status: This part is not built yet:
-[the typed refusal of the daily start cap](../plans/instabox-adapter.md#milestone-14-live-tests-and-docs).
+[the typed refusal of the daily start cap](../plans/follow-ups/instabox-refusals-ignore-reason.md).
 
 These requirements apply to InstaBox account capacity and to the refusals of
 a create or a resume. They are part of the

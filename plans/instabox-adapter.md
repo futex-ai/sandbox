@@ -398,6 +398,34 @@ follows decision 6 or the shared terminal contract:
   call of 4 December 2026, which failed in the live run; one budget for each
   exec, which hides the total of a call from its caller.
 
+Calls of 4 December 2026 on the live tests of Milestone 14, made by the lane
+orchestrator:
+
+- A snapshot in the live tests has its own readiness budget of 600 seconds,
+  polled every 5 seconds. Reason: a live snapshot took about 4 minutes, the
+  shared probes stay unchanged, and each poll reads the whole snapshot list.
+- Live machines use a 600-second idle timeout. Reason: the adapter sends
+  `deleteAfterSeconds` only for one-shot machines, so a machine that an
+  interrupted run leaves suspends after 10 idle minutes, and a source stays
+  awake through the snapshot wait.
+- The live recovery returns a recovered machine at once, and only
+  standalone setup waits for `Ready`. Reason: option A of
+  `plans/follow-ups/boat-live-recovery-waits-before-identity.md`, so that a
+  failed probe deletes its machine without an extra wait.
+- Live cleanup accepts a 404 or the `Destroyed` state as proof of deletion.
+  Reason: the adapter maps the InstaBox `deleted` state to `Destroyed`.
+- The image test publishes a private port before preparation. Reason: the
+  scrub then removes a real port-token record.
+- A request without the cookie must get a 4xx status, not one exact status.
+  Reason: no doc gives the status that the InstaBox proxy returns.
+- The live target has no test without `#[ignore]`, so it has no counterpart
+  of the Boat test that runs the screen test without its variable. Reason:
+  the brief of this lane requires `#[ignore]` on every test.
+- The documented live commands pass `--nocapture`. Reason: the test harness
+  shows the output of a test only when it fails, so without it the IDs of a
+  killed run, and the terminal times and the one-shot deadline of a passing
+  run, never appear.
+
 Tests and docs:
 
 - Default tests use a local TLS fake server with the production client, as
@@ -741,42 +769,54 @@ Depends on: 6, 7, 9, 10, 11, 12, 13
 
 - [x] Add the ignored `live-instabox` tests for every capability.
       Branch: `calummoore/instabox-live-tests-7gkj`.
-- [ ] Run them once with the `instabox` secret, and save the results under
+- [x] Run them once with the `instabox` secret, and save the results under
       `.context/instabox/`.
-- [ ] Check live, and record: the terminal time budgets, the code of the
+- [x] Check live, and record: the terminal time budgets, the code of the
       daily start cap (`extra_starts_daily_cap`), the one-shot fields
       `deleteAt`, `autoSuspendAfterSeconds`, and `maxRunMinutes`, and a
       failed resume operation, as far as each can be reached without extra
       cost.
-- [ ] Bring the three docs in line with the code.
+- [x] Bring the three docs in line with the code.
 
-Design calls of 4 December 2026 for the live tests, made by the lane
-orchestrator. Move them to "Design" when this lane merges:
+The design calls of 4 December 2026 for the live tests are in
+[Design](#design).
 
-- A snapshot in the live tests has its own readiness budget of 600 seconds,
-  polled every 5 seconds. Reason: a live snapshot took about 4 minutes, the
-  shared probes stay unchanged, and each poll reads the whole snapshot list.
-- Live machines use a 600-second idle timeout. Reason: the adapter sends
-  `deleteAfterSeconds` only for one-shot machines, so a machine that an
-  interrupted run leaves suspends after 10 idle minutes, and a source stays
-  awake through the snapshot wait.
-- The live recovery returns a recovered machine at once, and only
-  standalone setup waits for `Ready`. Reason: option A of
-  `plans/follow-ups/boat-live-recovery-waits-before-identity.md`, so that a
-  failed probe deletes its machine without an extra wait.
-- Live cleanup accepts a 404 or the `Destroyed` state as proof of deletion.
-  Reason: the adapter maps the InstaBox `deleted` state to `Destroyed`.
-- The image test publishes a private port before preparation. Reason: the
-  scrub then removes a real port-token record.
-- A request without the cookie must get a 4xx status, not one exact status.
-  Reason: no doc gives the status that the InstaBox proxy returns.
-- The live target has no test without `#[ignore]`, so it has no counterpart
-  of the Boat test that runs the screen test without its variable. Reason:
-  the brief of this lane requires `#[ignore]` on every test.
-- The documented live commands pass `--nocapture`. Reason: the test harness
-  shows the output of a test only when it fails, so without it the IDs of a
-  killed run, and the terminal times and the one-shot deadline of a passing
-  run, never appear.
+Live results of 4 December 2026. Evidence: `.context/instabox/live-run-1.log`
+to `live-run-5.log`, `live-diag-1.log`, and `live-diag-2.log`.
+
+- Each of the 12 tests of the general command passed in its last run:
+  capacity, the lifecycle and one-shot probes, one-shot lifetime evidence,
+  processes and files, the port ingress probe, private ingress with the
+  cookie, both resumable tests, the snapshot restore, image preparation, and
+  both terminal tests. Every run ended with no machine and no snapshot left.
+- The live run found two defects. A machine created from a prepared image
+  first reads as `stopped` with an active `operationId` and
+  `desiredState: running`, and the adapter reported it as `Failed`. Commit
+  `d0db5fe` reports that case as `Creating`, and the image test then passed.
+  The old terminal budgets were too short, because each InstaBox exec takes
+  about 1.9 seconds and an access helper exec 3.0 to 5.4 seconds.
+  [PR #40](https://github.com/futex-ai/sandbox/pull/40), merged in `472813d`,
+  set the budgets of the call of 5 December 2026 in Design.
+- On `472813d`, both terminal tests passed within the new budgets. The
+  measured times against the budgets were: create 23.26 of 45 seconds,
+  inspection 11.80 of 20, input 20.62 of 45, a zero-wait read 11.65 of 20,
+  and close 8.89 of 45.
+- A one-shot machine with a 300-second lifetime reported `deleteAt` 300
+  seconds after `createdAt`, `autoSuspendAfterSeconds: null`, and
+  `maxRunMinutes: -1`, the lifetime evidence of decision 13.
+- Not run: the screen test, because no saved screen snapshot exists, and
+  making one needs a screen template build. Not reached without extra cost:
+  the daily start cap, which needs paid extra starts, and a failed resume
+  operation, which needs a provider fault. The adapter keeps the code
+  mapping of decision 18. Follow-up items:
+  `plans/follow-ups/instabox-refusals-ignore-reason.md`,
+  `plans/follow-ups/instabox-failed-resume-unchecked-live.md`, and
+  `plans/follow-ups/instabox-screen-live-test-never-run.md`.
+- Docs check of the same day: a check of the values, names, and status
+  lines of the four InstaBox pages against the code and the crate README
+  found no stale text and no disagreement on a requirement. The status line
+  of `docs/instabox-capacity-and-refusals.md` now links the daily start cap
+  item instead of this milestone.
 
 Review of 4 December 2026 against the primary branch, two rounds, each with
 one finding check per finding. Round 1 found four findings. Its checks removed
