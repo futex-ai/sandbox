@@ -1,7 +1,7 @@
 # InstaBox machine with unknown lifetime stays usable
 
 - **Severity:** High. **Likelihood:** Rare. **Effort:** Small. **Confidence:** High. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-03, from the branch
   `calummoore/instabox-shared-types-and-control-fixes-hp8m`, review round 2
@@ -11,7 +11,9 @@
   `crates/sandbox-instabox/src/backend/identity.rs:121-149`
   (`MachineLifetime` and `lifetime`), and the test at
   `crates/sandbox-instabox/tests/instabox_control/resumable_tests.rs:172-193`.
-- **Reason:** C adds a new rejection, and only the user adds one.
+- **Reason:** Cal chose option C on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Lifetime labels:** the machine labels `sandbox.lifetime`, `one_shot`
@@ -168,6 +170,6 @@
   Small change and no new type.
 - **Decision:** Cal decided on 5 December 2026 to apply option C, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because C adds a new rejection: a running machine
-  whose labels give no lifetime becomes `Failed`, and no requirement or
-  decision covers that.
+- **Action:** fix after merge, apply C, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

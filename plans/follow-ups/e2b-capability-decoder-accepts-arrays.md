@@ -1,7 +1,7 @@
 # E2B capability decoder accepts array replies
 
 - **Severity:** Low. **Effort:** Small. **Confidence:** High. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Code structure.
 - **Added:** 2026-12-04, from branch `calummoore/instabox-screens-orzl`, the
   screens milestone of the InstaBox adapter, when it added the shared
@@ -15,8 +15,9 @@
   `crates/sandbox-runtime-assets/README.md:16-17` and `:183-187`,
   `docs/e2b-terminals-images-and-screens.md:109-110`, and
   `docs/sandbox-terminal-screen-contract.md:75-84`.
-- **Reason:** The move to the shared decoder makes E2B refuse a reply that it
-  accepts today, and no protocol doc states the form of that reply.
+- **Reason:** Cal chose option B on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Capability reply:** the JSON that the template screen helper prints for
@@ -152,6 +153,6 @@
   builders can rely on it.
 - **Decision:** Cal decided on 5 December 2026 to apply option B, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because the recommended option adds a stricter
-  validation of the capability reply and a new shared requirement, and no
-  recorded user decision covers either.
+- **Action:** fix after merge, apply B, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

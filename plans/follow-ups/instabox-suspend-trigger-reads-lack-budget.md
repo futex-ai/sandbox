@@ -1,7 +1,7 @@
 # InstaBox wake-evidence reads lack call budgets
 
 - **Severity:** Medium. **Likelihood:** Rare. **Effort:** Medium. **Confidence:** High. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-03, from two branches. The branch
   `calummoore/instabox-shared-types-and-control-fixes-hp8m`, review round 1:
@@ -25,9 +25,9 @@
   limits of one request),
   `crates/sandbox-instabox/src/backend/_tests_/inventory_budget_tests.rs`,
   and `crates/sandbox-instabox/tests/instabox_control/inventory_tests.rs`.
-- **Reason:** Its work waits for the answer of the open decision item
-  `plans/follow-ups/instabox-wake-evidence-outage-reports-failed.md`, which
-  decides what a failed or stopped log read gives.
+- **Reason:** Cal chose option B on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Wake evidence:** the operations in `GET /v1/machines/{id}/logs` that
@@ -248,6 +248,6 @@
   that the bound of B still fails calls.
 - **Decision:** Cal decided on 5 December 2026 to apply option B, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because the work depends on the answer of the
-  open wake-evidence item, and before that answer no handling of a failed
-  or stopped log read is clearly best.
+- **Action:** fix after merge, apply B, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

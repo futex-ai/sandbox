@@ -1,7 +1,7 @@
 # InstaBox one-shot idle suspend reads Failed
 
 - **Severity:** Medium. **Likelihood:** Rare. **Effort:** Small. **Confidence:** High. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-04, from the branch
   `calummoore/instabox-shared-types-and-control-fixes-hp8m`: review round 1
@@ -18,9 +18,9 @@
   (`crates/sandbox-instabox/tests/instabox_control/one_shot_suspend_tests.rs:18`),
   `docs/instabox-runtime.md:95-115`, section Suspend And Resume, and
   `crates/sandbox-instabox/README.md:104-118`.
-- **Reason:** The owner's brief and the orchestrator's design call of
-  3 December 2026 count `idle` as a suspend that wakes, while `docs/instabox-runtime.md` and the tested code
-  give `Failed`.
+- **Reason:** Cal chose option A on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Suspend trigger:** the `trigger` field of an InstaBox operation, such
@@ -173,7 +173,6 @@
   the provider did not keep the `autoSuspendAfterSeconds: 0` of the create.
 - **Decision:** Cal decided on 5 December 2026 to apply option A, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because the owner's brief and the
-  orchestrator's design call of 3 December 2026 count `idle` as a suspend
-  that wakes, and `docs/instabox-runtime.md`
-  and the tested code give `Failed`.
+- **Action:** fix after merge, apply A, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

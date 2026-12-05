@@ -1,7 +1,7 @@
 # Recovery of earlier snapshots has no shared guard
 
 - **Severity:** Medium. **Effort:** Medium. **Confidence:** High. **Harder later:** Yes.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Code structure.
 - **Added:** 2026-12-03, from the branch
   `calummoore/instabox-shared-types-and-control-fixes-hp8m`, review round 1:
@@ -16,8 +16,9 @@
   `crates/sandbox-e2b/src/backend/snapshots.rs:41-100` (create, recovery,
   and `complete_snapshot`), and
   `crates/sandbox-instabox/src/backend/snapshots.rs:81-106`.
-- **Reason:** Each option needs the user: A adds a test for the class, and B
-  and C override public APIs that `origin/main` already has.
+- **Reason:** Cal chose option C on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Earlier inventory:** the `before` field of a snapshot create request,
@@ -243,8 +244,6 @@
   want to change a public type.
 - **Decision:** Cal decided on 5 December 2026 to apply option C, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because A adds a test for the class, which
-  needs the user's approval, and B and C override an API on `origin/main`,
-  the payload of `BackendSnapshotRecovery::Recovered` and, for C, of
-  `BackendSnapshotCreateOutcome::Created`, which the user decides even
-  though `CLAUDE.md` accepts breaking changes.
+- **Action:** fix after merge, apply C, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

@@ -1,7 +1,7 @@
 # Publish window is not carried with the lease
 
 - **Severity:** Medium. **Effort:** Medium. **Confidence:** High. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Code structure.
 - **Added:** 2026-12-04, from the branch
   `calummoore/instabox-port-ingress-86of`, review round 2, finding 10: the
@@ -16,9 +16,9 @@
   (`ingress_does_not_publish_after_its_lease_window`), and
   `crates/sandbox-instabox/tests/instabox_control/ingress_timing_transport.rs`
   (`DelayedReply` and `observed_with_hold`).
-- **Reason:** The window type of C must also carry the extended window of
-  option D of `plans/follow-ups/instabox-late-port-rotation-revokes-newer-token.md`,
-  which waits for the user.
+- **Reason:** Cal chose option C on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Lease:** the 30-second permission in the root-owned token record that
@@ -135,5 +135,6 @@
   so no change of `resolve` can move its start.
 - **Decision:** Cal decided on 5 December 2026 to apply option C, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because the window type of C depends on the
-  answer to `plans/follow-ups/instabox-late-port-rotation-revokes-newer-token.md`.
+- **Action:** fix after merge, apply C, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

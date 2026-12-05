@@ -1,7 +1,7 @@
 # Read-only calls count as InstaBox activity
 
 - **Severity:** Medium. **Likelihood:** Common. **Effort:** Large. **Confidence:** High. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-03, from branch
   `calummoore/instabox-runtime-base-ip5a`, review round 1, a new problem from
@@ -15,8 +15,9 @@
   (`SandboxReadOnly`), `crates/sandbox-interface/src/capability_processes.rs`
   (`read_only_exec`), and the Remaining Gaps table of
   `docs/instabox-adapter.md`.
-- **Reason:** Each option either records that the adapter breaks a shared
-  interface promise, changes that promise, or needs a provider change.
+- **Reason:** Cal chose option B on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **`SandboxReadOnly`:** the shared trait for "lifecycle-invisible reads
@@ -158,5 +159,6 @@
   flag.
 - **Decision:** Cal decided on 5 December 2026 to apply option B, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because B needs a provider change, and until then
-  it records that the adapter breaks a promise of the shared interface.
+- **Action:** fix after merge, apply B, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

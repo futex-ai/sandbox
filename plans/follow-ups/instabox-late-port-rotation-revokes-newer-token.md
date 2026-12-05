@@ -1,7 +1,7 @@
 # A late rotation can revoke a newer token
 
 - **Severity:** High. **Likelihood:** Rare. **Effort:** Medium. **Confidence:** Medium. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-04, from the branch
   `calummoore/instabox-port-ingress-86of`, review round 1, finding 2, with
@@ -34,9 +34,9 @@
   `crates/sandbox-instabox/src/control/acknowledgment.rs:24-34`
   (`confirmed_mutation_rejection`), `docs/instabox-runtime.md`, section Port
   Ingress, and the port-ingress bullets of `crates/sandbox-instabox/README.md`.
-- **Reason:** The recommended option keeps later publications blocked beyond
-  the 30-second lease that `docs/instabox-runtime.md` states, so it changes a
-  requirement.
+- **Reason:** Cal chose option D on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Token record:** the root-owned file for one port under
@@ -263,6 +263,6 @@
   where it applies the write.
 - **Decision:** Cal decided on 5 December 2026 to apply option D, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because option D keeps later publications blocked
-  beyond the 30-second lease that `docs/instabox-runtime.md` states, so it
-  changes a requirement.
+- **Action:** fix after merge, apply D, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

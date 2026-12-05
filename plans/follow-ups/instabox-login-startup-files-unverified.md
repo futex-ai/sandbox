@@ -1,7 +1,7 @@
 # Login checks miss files that profiles load
 
 - **Severity:** High. **Effort:** Large. **Confidence:** High. **Harder later:** Yes.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Security.
 - **Added:** 2026-12-03, from branch
   `calummoore/instabox-runtime-base-ip5a`, review round 1, finding 1, and
@@ -28,8 +28,9 @@
   Preparation Safety, `docs/instabox-runtime.md`, section Workload Boundary,
   and `docs/instabox-terminals-images-and-screens.md`, section Image
   Preparation.
-- **Reason:** The recommended option adds a refusal and a protocol rule, and
-  it needs a live check on InstaBox with credentials.
+- **Reason:** Cal chose option F on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Controller:** the InstaBox login user, `Machine.guestUser`. It runs
@@ -363,6 +364,6 @@
   that isolation.
 - **Decision:** Cal decided on 5 December 2026 to apply option F, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because F adds a refusal and a protocol rule
-  that no requirement covers, and it needs a live check on InstaBox with
-  credentials.
+- **Action:** fix after merge, apply F, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

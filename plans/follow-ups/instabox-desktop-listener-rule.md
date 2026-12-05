@@ -1,7 +1,7 @@
 # Doc and code differ on refused VNC listeners
 
 - **Severity:** High. **Effort:** Small. **Confidence:** Medium. **Harder later:** Yes.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Security.
 - **Added:** 2026-12-03, from branch
   `calummoore/instabox-runtime-base-ip5a`, review round 1, check of
@@ -15,8 +15,9 @@
   `crates/sandbox-instabox/tests/runtime_boundary.rs:41-60` (the listener
   tests), and `crates/sandbox-instabox/tests/runtime_boundary/fixture.py:79-84`
   (the `tcp-` scenarios).
-- **Reason:** Each option except A adds a refusal that the doc does not
-  state, and A narrows the words of a user decision.
+- **Reason:** Cal chose option D on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Controller:** the InstaBox login user. It runs the built-in desktop and
@@ -211,5 +212,6 @@
   servers, and it costs as little as B or C.
 - **Decision:** Cal decided on 5 December 2026 to apply option D, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because each option except A adds a refusal that
-  the doc does not state, and A narrows the words of a user decision.
+- **Action:** fix after merge, apply D, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

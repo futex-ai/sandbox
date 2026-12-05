@@ -1,7 +1,7 @@
 # InstaBox workload is not confined from the controller
 
 - **Severity:** High. **Effort:** Large. **Confidence:** High. **Harder later:** Yes.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Security.
 - **Added:** 2026-12-03, from branch
   `calummoore/instabox-runtime-base-ip5a`, review round 1, the blocked wider
@@ -15,9 +15,9 @@
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py`
   (`terminate_group`), and
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/bootstrap.py`.
-- **Reason:** Each option needs kernel features or systemd behaviour that no
-  check has shown on InstaBox, and that check needs a live machine with
-  credentials.
+- **Reason:** Cal chose option D on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Controller:** the InstaBox login user. It runs every provider exec and
@@ -218,6 +218,6 @@
   background servers working and changes no process rule that callers see.
 - **Decision:** Cal decided on 5 December 2026 to apply option D, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because every option needs kernel features or
-  systemd behaviour that no check has shown on InstaBox, and that live check
-  needs credentials.
+- **Action:** fix after merge, apply D, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

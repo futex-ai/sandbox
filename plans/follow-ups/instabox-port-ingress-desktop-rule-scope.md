@@ -1,7 +1,7 @@
 # Port ingress skips the desktop check
 
 - **Severity:** Medium. **Effort:** Small. **Confidence:** High. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Security.
 - **Added:** 2026-12-04, from the branch
   `calummoore/instabox-port-ingress-86of`, review round 1, finding 1, with
@@ -28,8 +28,9 @@
   `crates/sandbox-instabox/tests/instabox_control/support/runtime_state.rs:73`
   (`boundary_exit`), and
   `crates/sandbox-instabox/tests/instabox_control/support/port_tokens.rs`.
-- **Reason:** Option D changes the words of a requirement in
-  `docs/instabox-runtime.md`, and options D and E have real trade-offs.
+- **Reason:** Cal chose option D on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Controller:** the InstaBox login user. It runs every provider exec and
@@ -230,6 +231,6 @@
   service.
 - **Decision:** Cal decided on 5 December 2026 to apply option D, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because option D changes the words of a
-  requirement in `docs/instabox-runtime.md`, and options D and E have real
-  trade-offs.
+- **Action:** fix after merge, apply D, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

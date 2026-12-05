@@ -1,7 +1,7 @@
 # InstaBox port publish has no precondition
 
 - **Severity:** High. **Likelihood:** Rare. **Effort:** Large. **Confidence:** Medium. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-04, from the branch
   `calummoore/instabox-port-ingress-86of`, review round 1, finding 7. The
@@ -17,8 +17,9 @@
   `crates/sandbox-instabox/README.md:231-232`, and the `PublishPortRequest`
   schema of the InstaBox OpenAPI document
   (`https://instabox.sh/docs/api-reference/openapi.yaml`).
-- **Reason:** Option A needs a change to the InstaBox API and a request to
-  InstaBox that only the user can send.
+- **Reason:** Cal chose option A on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Publication ID:** the InstaBox ID of one version of a published port.
@@ -136,5 +137,6 @@
   received.
 - **Decision:** Cal decided on 5 December 2026 to apply option A, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because option A is blocked: only the user can ask
-  InstaBox for a change to its API.
+- **Action:** fix after merge, apply A, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

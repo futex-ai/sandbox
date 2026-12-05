@@ -1,7 +1,7 @@
 # InstaBox misreports a refused inherited snapshot size
 
 - **Severity:** Medium. **Likelihood:** Rare. **Effort:** Small. **Confidence:** High. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-03, from the branch
   `calummoore/instabox-shared-types-and-control-fixes-hp8m`, review round 2
@@ -11,8 +11,9 @@
   and `:90-101` (`from_status`),
   `crates/sandbox-instabox/tests/instabox_control/spec_refusal_tests.rs:77-85`,
   and `docs/instabox-capacity-and-refusals.md:42-59`.
-- **Reason:** The best option changes the rule order of a decision of the
-  owner, and only the owner can change it.
+- **Reason:** Cal chose option E on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Size-locked snapshot:** an InstaBox snapshot with `sizeLocked: true`,
@@ -132,6 +133,6 @@
   feedback.
 - **Decision:** Cal decided on 5 December 2026 to apply option E, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because E changes the rule order of the
-  create-refusal decision of 3 December 2026 (plan facts first, the status
-  rule only as a fallback), and no recorded decision covers that change.
+- **Action:** fix after merge, apply E, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

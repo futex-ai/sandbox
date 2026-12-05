@@ -1,7 +1,7 @@
 # Unreadable wake evidence reports a paused sandbox failed
 
 - **Severity:** High. **Likelihood:** Rare. **Effort:** Medium. **Confidence:** High. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-03, from branch
   `calummoore/instabox-runtime-base-ip5a`, review round 1, finding 5, and a
@@ -28,9 +28,9 @@
   (`failed_or_foreign_suspend_history_reports_a_failed_one_shot`),
   `docs/instabox-runtime.md`, section Suspend And Resume, and the runtime
   access and inspection bullets of `crates/sandbox-instabox/README.md`.
-- **Reason:** The recommended option adds a result at the boundary that no
-  requirement covers, and it changes the orchestrator's design call of
-  3 December 2026 for a failed log read.
+- **Reason:** Cal chose option E on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **One-shot sandbox:** a sandbox with the `OneShot` lifetime. It keeps
@@ -339,9 +339,6 @@
   keeps `Failed` for a decoded reason that does not wake.
 - **Decision:** Cal decided on 5 December 2026 to apply option E, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because E adds a result at the boundary that no
-  requirement covers, and it changes the orchestrator's design call of
-  3 December 2026, which the merge of 4 December 2026 applies to a failed log
-  read. E
-  replaces a returned state with a retryable error in inspection,
-  inventory, recovery, and `resume`.
+- **Action:** fix after merge, apply E, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

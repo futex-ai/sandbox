@@ -1,7 +1,7 @@
 # NUL image commands reach provider access first
 
 - **Severity:** Medium. **Likelihood:** Rare. **Effort:** Medium. **Confidence:** High. **Harder later:** Yes.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-11-30, from the branch
   `calummoore/boat-adapter-capability-parity-v3l7`, final review round 1
@@ -26,9 +26,9 @@
   `crates/sandbox-instabox/tests/instabox_control/image_source_tests.rs:45`,
   `docs/boat-runtime.md:216-217`,
   `docs/instabox-terminals-images-and-screens.md:57-58`.
-- **Reason:** No variant of the shared `Error` enum fits the early refusal,
-  and a new interface error is a choice for the user. One answer settles
-  Boat and InstaBox.
+- **Reason:** Cal chose option A on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Image preparation:** the `prepare_image` call of
@@ -316,6 +316,6 @@
   validator and one contract rule keep every adapter in line.
 - **Decision:** Cal decided on 5 December 2026 to apply option A, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because option A adds a new error at the shared
-  interface boundary that no requirement covers, and consumers that match the
-  enum exhaustively must handle it. One answer settles Boat and InstaBox.
+- **Action:** fix after merge, apply A, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

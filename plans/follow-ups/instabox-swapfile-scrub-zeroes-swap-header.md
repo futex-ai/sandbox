@@ -1,7 +1,7 @@
 # Swapfile scrub zeroes the swap header page
 
 - **Severity:** Medium. **Likelihood:** Common. **Effort:** Small. **Confidence:** Low. **Harder later:** Yes.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-04, from branch
   `calummoore/instabox-image-preparation-q24v`, review round 1. The
@@ -18,9 +18,9 @@
   `crates/sandbox-instabox/README.md:493`, and
   `docs/instabox-terminals-images-and-screens.md:74-79`, section Image
   Preparation.
-- **Reason:** The recommended option changes a requirement of
-  `docs/instabox-terminals-images-and-screens.md`, and nobody has checked
-  what a machine created from a snapshot does with the swapfile.
+- **Reason:** Cal chose option B on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Image scrub:** the trusted cleanup that InstaBox image preparation runs
@@ -165,6 +165,6 @@
   whatever InstaBox does at boot.
 - **Decision:** Cal decided on 5 December 2026 to apply option B, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because B changes the requirement of
-  `docs/instabox-terminals-images-and-screens.md` that the scrub zeroes every
-  byte of `/data/swapfile`, and no recorded user decision covers that change.
+- **Action:** fix after merge, apply B, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

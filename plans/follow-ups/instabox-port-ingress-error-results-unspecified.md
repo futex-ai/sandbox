@@ -1,7 +1,7 @@
 # Port ingress error results have no requirement
 
 - **Severity:** Medium. **Effort:** Small. **Confidence:** High. **Harder later:** Yes.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Docs or spec.
 - **Added:** 2026-12-04, from the branch
   `calummoore/instabox-port-ingress-86of`, the open implementation item A of
@@ -24,8 +24,9 @@
   (`read_status`), `crates/sandbox-instabox/src/backend/mapping.rs:19-46`
   (`control_result`), and
   `crates/sandbox-instabox/tests/instabox_control/ingress_validation_tests.rs`.
-- **Reason:** Each option that states the results adds requirements for
-  boundary behaviour that no requirement covers yet.
+- **Reason:** Cal chose option B on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **`InvalidPort`:** the shared error for a port that the adapter cannot
@@ -222,5 +223,6 @@
   `docs/boat-runtime.md` gives `InvalidPort` for a port that Boat refuses.
 - **Decision:** Cal decided on 5 December 2026 to apply option B, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because option B adds requirements for boundary
-  behaviour that no requirement covers yet.
+- **Action:** fix after merge, apply B, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

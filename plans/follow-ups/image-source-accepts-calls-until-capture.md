@@ -1,7 +1,7 @@
 # Image sources accept other calls until capture
 
 - **Severity:** High. **Likelihood:** Rare. **Effort:** Large. **Confidence:** High. **Harder later:** Yes.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-04, from branch
   `calummoore/instabox-image-preparation-q24v`, review round 2, finding 7,
@@ -24,8 +24,9 @@
   `docs/boat-runtime.md:207-210` and `:223-225`,
   `docs/sandbox-image-contract.md:34-52`, and `docs/juno-adoption.md`,
   section Durable Image Orchestration.
-- **Reason:** Each option adds a refusal or a caller rule at the boundary,
-  and the recommended option reopens a recorded Boat decision.
+- **Reason:** Cal chose option C on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Image preparation:** the `prepare_image` call, which stages files, runs
@@ -270,6 +271,6 @@
   dispatch, for every call kind, every adapter instance, and every adapter.
 - **Decision:** Cal decided on 5 December 2026 to apply option C, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because A adds a caller rule, B, C, and D each add
-  refusals at the boundary, and C reopens the recorded Boat decision of
-  28 November 2026.
+- **Action:** fix after merge, apply C, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

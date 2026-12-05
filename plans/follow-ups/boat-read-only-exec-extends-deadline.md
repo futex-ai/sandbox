@@ -1,7 +1,7 @@
 # Boat read-only exec extends the sandbox deadline
 
 - **Severity:** Medium. **Likelihood:** Common. **Effort:** Small. **Confidence:** High. **Harder later:** No.
-- **Kind:** Outside the scope.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-03, from branch
   `calummoore/instabox-runtime-base-ip5a`, review round 2, a problem outside
@@ -17,8 +17,9 @@
   `crates/sandbox-interface/src/capability_processes.rs:27-28`
   (`read_only_exec`), and `crates/sandbox-interface/src/read_only.rs`
   (`SandboxReadOnly`).
-- **Reason:** The Boat code is outside the diff of the branch that found the
-  gap, and the fix changes a rule that `docs/boat-runtime.md` states.
+- **Reason:** Cal chose option A on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Reservation:** the `PATCH ttlSeconds` that the Boat access gate sends
@@ -153,5 +154,6 @@
   doc sentence, and the cost is a failed call in a rare timing.
 - **Decision:** Cal decided on 5 December 2026 to apply option A, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because A changes the reservation rule that
-  `docs/boat-runtime.md:121-127` states for every process call.
+- **Action:** fix after merge, apply A, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

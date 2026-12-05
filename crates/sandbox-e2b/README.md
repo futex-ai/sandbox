@@ -115,7 +115,8 @@ more than one, or one that `before` lists, the adapter sends no connect for the
 source. It
 connects the source only after a completed create or an adopted snapshot, and
 never for a snapshot that `before` lists. That connect refreshes the idle
-timeout of a persistent source; it does not resume the source.
+timeout of a running persistent source. It resumes a source that E2B paused
+for idleness during recovery.
 
 Earlier adapter versions used the correlation name itself as the alias.
 Inspection also accepts a snapshot of the source with that alias. Recovery

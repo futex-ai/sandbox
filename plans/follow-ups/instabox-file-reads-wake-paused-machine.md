@@ -1,7 +1,7 @@
 # File reads can wake an idle-suspended InstaBox machine
 
 - **Severity:** Medium. **Likelihood:** Common. **Effort:** Small. **Confidence:** Medium. **Harder later:** Yes.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Product bug.
 - **Added:** 2026-12-03, from branch
   `calummoore/instabox-runtime-base-ip5a`, review round 1, a new problem from
@@ -16,8 +16,9 @@
   `crates/sandbox-instabox/README.md`,
   `crates/sandbox-interface/src/read_only.rs` (`read_only_file`), and
   `crates/sandbox-interface/src/capability_files.rs` (`read_file`).
-- **Reason:** The recommended option changes the wake rule that the protocol
-  doc states for file calls, and no requirement covers file reads.
+- **Reason:** Cal chose option B on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Access gate:** `open_runtime`, the exact machine read that each process
@@ -187,6 +188,6 @@
   between the gate read and the exec, and it matches E2B and Boat.
 - **Decision:** Cal decided on 5 December 2026 to apply option B, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because B changes the wake rule that the section
-  Suspend And Resume states for file calls, and no requirement covers file
-  reads.
+- **Action:** fix after merge, apply B, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

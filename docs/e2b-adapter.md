@@ -182,8 +182,8 @@ and `SandboxSnapshotRequest.memory` in the
 "The source sandbox keeps running in both cases". When recovery sees no such
 snapshot, more than one, or one that the earlier inventory lists, the adapter
 sends no connect. Only a completed create or one adopted snapshot sends one
-connect, which refreshes the idle timeout of a persistent source and does not
-resume it. Inventory
+connect. It refreshes the idle timeout of a running persistent source, and
+it resumes a source that E2B paused for idleness during recovery. Inventory
 returns each snapshot of the source with an alias derived from the requested
 correlation name. Inspection accepts such a snapshot. It also accepts a
 snapshot of the source whose alias is the correlation name itself, so that

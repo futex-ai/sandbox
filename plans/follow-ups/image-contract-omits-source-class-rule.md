@@ -1,7 +1,7 @@
 # Image contract omits the source class rule
 
 - **Severity:** Medium. **Effort:** Small. **Confidence:** High. **Harder later:** Yes.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Docs or spec.
 - **Added:** 2026-12-04, from branch
   `calummoore/instabox-image-preparation-q24v`, review round 2, finding 8:
@@ -16,8 +16,9 @@
   `crates/sandbox-interface/src/conformance_image.rs:13` (the image probe)
   and `:166-181` (`source_request`), and
   `crates/sandbox-interface/src/conformance.rs:271-289` (`sandbox_request`).
-- **Reason:** Each option that states the rule adds a requirement to a shared
-  contract, and only the user adds one.
+- **Reason:** Cal chose option C on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Consumer class:** `SandboxConsumer`, the class that each sandbox
@@ -158,5 +159,6 @@
   its conformance case also catches an adapter that skips the rule.
 - **Decision:** Cal decided on 5 December 2026 to apply option C, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because B, C, and D each add a requirement to the
-  shared contracts that no recorded user decision covers.
+- **Action:** fix after merge, apply C, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.

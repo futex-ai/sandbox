@@ -1,7 +1,7 @@
 # Cache refusal test passes after the cleanup runs
 
 - **Severity:** Low. **Effort:** Small. **Confidence:** High. **Harder later:** No.
-- **Kind:** Needs decision.
+- **Kind:** Fix after merge.
 - **Category:** Test.
 - **Added:** 2026-12-04, from branch
   `calummoore/instabox-image-preparation-q24v`, review round 2, a problem
@@ -16,8 +16,9 @@
   (`image_cache_cleanup`), and
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:71-86`
   (`image_clean_workload`) and `:86-89` (`image_quiesce`).
-- **Reason:** Every option that keeps the cache cleanup from running as a root
-  entry adds a new refusal to a trusted helper, and only the user adds one.
+- **Reason:** Cal chose option B on 5 December 2026. The work is outside
+  the purpose of the InstaBox adapter branch, so a branch after its merge
+  applies it.
 
 - **Terms:**
   - **Image loader:** `image_loader.py`, the root Python program of each
@@ -132,6 +133,6 @@
   not a step, and it needs no new name.
 - **Decision:** Cal decided on 5 December 2026 to apply option B, the
   recommendation. A branch after the merge of PR #34 applies it.
-- **Action:** ask the user, because B adds a new refusal to the shared loader,
-  and no test-only option meets the goal: a test cannot keep the loader from
-  running a helper, and a case that checks a seeded cache fails today.
+- **Action:** fix after merge, apply B, because Cal chose it on 5
+  December 2026 and the work is outside the purpose of the InstaBox
+  adapter branch.
