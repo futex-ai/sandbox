@@ -94,6 +94,9 @@
     `plans/follow-ups/agent37-snapshot-delete-races-new-revision.md`,
     and `plans/follow-ups/agent37-one-shot-deadline-contract.md`: each
     edits this doc. Do the split first, or with the first of them.
+  - `plans/follow-ups/agent37-capture-hides-billing-refusal.md`: options A and
+    B there edit the Saved Snapshots section of this doc. Do the split first,
+    or in the same change.
 - **Recommendation:** B. Four pages keep each page near the target, and the
   template rules get one home.
 - **Action:** fix after merge, apply B, because the split moves every

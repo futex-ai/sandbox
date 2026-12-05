@@ -185,6 +185,11 @@
     link, the same file, `crates/sandbox-instabox/src/backend/identity.rs`,
     and the same question as option B here: a missing label fails closed or
     passes. Neither item waits for the other.
+  - `plans/follow-ups/e2b-capture-pauses-one-shot-source.md`: the same code,
+    E2B capture in `create` of `crates/sandbox-e2b/src/backend/snapshots.rs`.
+    That item adds a one-shot check that reads the source detail before
+    capture, which the E2B class check here also needs. Use one read for both
+    checks. Neither item waits for the other.
 - **Recommendation:** D. It applies the existing class rule in every adapter
   through one check, so no adapter can miss it again.
 - **Action:** fix after merge, apply D, because the existing class rule

@@ -388,6 +388,11 @@
     name, and its real-account tests build their own inputs. An offline
     executor for one adapter could serve both. Neither item waits for the
     other.
+  - `plans/follow-ups/boat-terminal-storage-initialized-twice.md`: a weaker
+    link, the same test file,
+    `crates/sandbox-boat/tests/boat_control/terminal_lifecycle_tests.rs`. Its
+    fix can move the line `:72` that this item cites. Neither item waits for
+    the other.
 - **Recommendation:** D. It removes the duplicate launcher and proves the
   product command once, for every trusted helper.
 - **Action:** fix after merge, apply D, because the problem is in launcher

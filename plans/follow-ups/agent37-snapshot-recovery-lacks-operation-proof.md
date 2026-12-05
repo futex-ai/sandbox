@@ -10,7 +10,9 @@
   of 2026-12-02, from the branch `calummoore/agent37-sandbox-provider-jnf8`.
   That item graded the same gap Low before the shared contract required
   operation proof. Its option A is close to option E here, its option B is
-  part of option B here, and its option C is under **Left out**.
+  part of option B here, and its option C is under **Left out**. Review
+  round 2 of `calummoore/instabox-sandbox-provider-egfl` found the same gap
+  again on 2026-12-05, as finding 53, with no new fact.
 - **Location:** `docs/sandbox-image-contract.md:15-22`,
   `docs/agent37-adapter.md:597-655`,
   `crates/sandbox-agent37/src/control/templates.rs:99-102`,
@@ -202,6 +204,14 @@
     weaker link. Options A and E add an operation marker, and the Agent37
     live test builds the description itself (`snapshot_tests.rs:164`), the
     kind of copy that item records. Neither item waits for the other.
+  - `plans/follow-ups/agent37-capture-hides-billing-refusal.md`: the same
+    code. Both fixes change `create_snapshot` in
+    `crates/sandbox-agent37/src/backend/snapshots.rs` and the capture outcome
+    tests in
+    `crates/sandbox-agent37/tests/agent37_control/snapshot_capture_tests.rs`.
+    When both are chosen, apply them together. A definitive `402` there also
+    ends a request that the recovery race here could otherwise adopt. Neither
+    item waits for the other.
 - **Recommendation:** E. It uses the same in-adapter marker as A, drops the
   compatibility path that the project status does not need, and fixes the
   field order for the free-text correlation. Choose A only if old templates

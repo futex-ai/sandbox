@@ -109,3 +109,6 @@
   - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`: it
     covers the `BackendUnavailable` result that an unmapped failed resume
     code gives.
+  - `plans/follow-ups/instabox-one-shot-deadline-not-carried.md`: the same
+    function, `sandbox_state_with_wake`. Keep its expiry check before the wake
+    rule. Neither item waits for the other.

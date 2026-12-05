@@ -162,6 +162,9 @@
     call begins before the sandbox connection. That rule keeps process calls
     out of the wake exec of option C there. Neither item waits for the
     other.
+  - `plans/follow-ups/instabox-one-shot-deadline-not-carried.md`: a weaker
+    link, the same process budget, which its option B caps at the one-shot
+    deletion deadline. Neither item waits for the other.
 - **Recommendation:** A. It checks the rule where the timing logic runs, on a
   paused clock, with one held exec.
 - **Action:** fix after merge, apply A, because the code under test is the

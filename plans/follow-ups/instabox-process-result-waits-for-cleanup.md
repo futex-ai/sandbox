@@ -15,7 +15,10 @@
   after a stalled cleanup grew from up to 4 to up to 10 seconds. Review
   finding 1 of that branch, Medium and Rare, found that delay, and the
   branch deferred it to option D here. Finding 3 of the same review updated
-  the values of this item.
+  the values of this item. Updated 2026-12-05, from branch
+  `calummoore/instabox-sandbox-provider-egfl`, review round 2, finding 58:
+  the sentence on file reads and writes, after file results again waited
+  for a bounded `clean` inside their budget.
 - **Location:**
   - Code: `crates/sandbox-instabox/src/process/stream.rs:76-107` (the worker
     of `events`), `crates/sandbox-instabox/src/process/cleanup.rs:9-40`
@@ -123,14 +126,22 @@
     of read-only exec (`crates/sandbox-interface/src/read_only.rs:102-104`),
     and the resize, which runs on the process stream. Two other kinds of call
     stay out of the scope:
-    - File reads and writes also await `clean` before they return
-      (`crates/sandbox-instabox/src/files/read.rs:42-43`,
-      `crates/sandbox-instabox/src/files/write.rs:90-92`, `:145-146`, `:157`,
-      and `:161`). But their requests carry no deadline
+    - File reads and writes also await a bounded `clean` before they
+      return. The spawned task of `read` in
+      `crates/sandbox-instabox/src/files/read.rs` and of `write` in
+      `crates/sandbox-instabox/src/files/write.rs` runs it before it sends
+      the result. The transfer and writer work ends `CLEANUP_TIMEOUT`,
+      5 seconds, before the 300-second `FILE_BUDGET` deadline (`WORK_BUDGET`
+      in `crates/sandbox-instabox/src/files/attempt.rs`). So a read, and a
+      write that its writer confirms, run `clean` inside that budget. A
+      write that first needs `reconcile-resolved` or `reconcile` can return
+      up to 5 seconds later. A write that `reconcile` does not settle
+      returns `FileWriteUnconfirmed` with no `clean`, because a later
+      reconciliation needs its staging. Their requests carry no deadline
       (`crates/sandbox-interface/src/backend_files.rs:7-31`), so that wait
       breaks no deadline. A write also uses the result of its
-      `reconcile-resolved` or its `reconcile` before it returns
-      (`write.rs:94-101`, `:144-148`, and `:154-166`).
+      `reconcile-resolved` or its `reconcile` before it returns (`resolve`
+      and `reconcile` in `write.rs`).
     - Terminal calls already end their `clean` at their completion deadline
       (`AbandonAttempt::clean`,
       `crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs:137-147`).
@@ -290,7 +301,11 @@
   - Send the result of file reads and writes before their `clean` too. Their
     requests carry no deadline, so no deadline needs it, and a write must
     still wait for the result of its `reconcile-resolved` or its
-    `reconcile`.
+    `reconcile`. Also, a caller can stop its Tokio runtime right after the
+    result, which cancels the `clean` and leaves the private staging.
+    Commit `04e502f` of 5 December 2026 sent file results first for a short
+    time, and review round 2 of branch
+    `calummoore/instabox-sandbox-provider-egfl` found that leftover.
 - **Wider fix:** D. No result of an InstaBox process call, the resize
   included, then waits for a cleanup request, and no failed preparation
   waits for its abandon. File and terminal calls stay out of the class, as

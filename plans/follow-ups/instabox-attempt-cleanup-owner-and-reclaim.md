@@ -16,7 +16,12 @@
   option C, and the rename of `BootstrapGuard` to `AbandonAttempt`. Updated
   2026-12-05, from branch `calummoore/instabox-terminal-budgets-8jhk`,
   review round 1, finding 3: `CLEANUP_TIMEOUT` is 5 seconds since a design
-  call of that day.
+  call of that day. Updated 2026-12-05, from branch
+  `calummoore/instabox-sandbox-provider-egfl`, review round 2, finding 58
+  and its finding check: file results again wait for a bounded `clean`, and
+  option C here is the after-merge part of that finding. It covers file
+  staging that a caller exit, a drop whose cleanup fails, or a lost adapter
+  leaves.
 - **Location:** `crates/sandbox-instabox/src/trusted_runtime/attempt.rs`
   (`Attempt::prepare`, `AbandonAttempt`, and `Attempt::cleanup`),
   `crates/sandbox-instabox/src/trusted_runtime/attempt/terminal.rs`
@@ -87,10 +92,33 @@
       at the first poll that can dispatch release (`LaunchLease::disarm`).
     - Since a review fix of the same branch, the file routes run the rest of
       each call in a spawned task that owns the attempt
-      (`files/read.rs:31-48` and `files/write.rs:44-55`). After a drop, the
+      (the spawned task of `read` in `files/read.rs` and of `write` in
+      `files/write.rs`). After a drop, the
       task finishes the request in flight, starts no new step, and runs the
       cleanup of its phase. `file_drop_tests.rs` tests a drop at the
       download, upload, and writer replies.
+    - On a normal return, each file task awaits a bounded `clean` before it
+      sends the result. The transfer and writer work ends `CLEANUP_TIMEOUT`,
+      5 seconds, before the 300-second `FILE_BUDGET` deadline (`WORK_BUDGET`
+      and `work_deadline` in `files/attempt.rs`). So a read, and a write that
+      its writer confirms, run `clean` inside the budget. A write that first
+      needs `reconcile-resolved` or `reconcile` can return up to 5 seconds
+      later. A write that `reconcile` does not settle returns
+      `FileWriteUnconfirmed` and runs no `clean`, because a later
+      reconciliation needs its staging. The Boat file read uses the same
+      order.
+    - On 5 December 2026, commit `04e502f` briefly sent the file result
+      first and left `clean` to the task. A caller could then stop its Tokio
+      runtime right after the result, and the runtime shutdown cancelled the
+      task before `clean` reached InstaBox. Review round 2 of branch
+      `calummoore/instabox-sandbox-provider-egfl`, finding 58, found this,
+      and the same branch restored the wait.
+    - The task still runs on the runtime of the caller. A caller that exits,
+      or stops its runtime, while a file call runs still cancels the task
+      and its cleanup. A drop whose cleanup InstaBox refuses and a lost
+      adapter process also leave the staging. A file read can export up to
+      256 MiB of private bytes into staging, and a write can stage up to
+      256 MiB of payload.
   - The Boat file read also missed its guard
     (`crates/sandbox-boat/src/files/read.rs`), while the Boat transcript read
     sets it. The InstaBox image attempts come later, and each will need its
@@ -351,6 +379,10 @@
       an uncertain writer.
     - Build it in the shared helpers, so that Boat gets the same reclaim with
       the same rule.
+    - C covers file staging that no live call cleans: after a caller exit or
+      a stopped runtime during a file call, after a drop whose cleanup
+      InstaBox refuses, and after a lost adapter. It keeps the data that an
+      uncertain write needs for `reconcile`.
     - Cost: a new trusted deletion path in shared code. Each lease must
       outlast every live use, including a detached supervisor that keeps its
       bundle until it publishes its record. Each reclaimed write leaves its

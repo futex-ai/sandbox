@@ -311,6 +311,10 @@
     the same helper action and the same storage lock. That item changes how
     each poll of the read form measures the transcript. The changes do not
     conflict.
+  - `plans/follow-ups/boat-terminal-storage-initialized-twice.md`: a weaker
+    link, the same `terminal_storage`. That item removes the Boat
+    `terminal-init` step, as the InstaBox change here did. Neither item waits
+    for the other.
 - **Recommendation:** A. It keeps exit 49 for real record faults, and it
   gives a busy sandbox a retryable result on both adapters.
 - **Action:** fix after merge, apply A, because the fix changes the shared

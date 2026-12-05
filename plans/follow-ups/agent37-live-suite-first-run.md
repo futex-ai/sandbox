@@ -148,3 +148,6 @@
   - `plans/follow-ups/agent37-listener-guard-fails-on-new-sockets.md`: fact
     4, that the listener guard can map each socket to its holders, holds
     under each of its options.
+  - `plans/follow-ups/agent37-capture-hides-billing-refusal.md`: a live run
+    can confirm that the Agent37 `402 insufficient_balance` capture reply
+    proves that no template exists, which options A and B there assume.

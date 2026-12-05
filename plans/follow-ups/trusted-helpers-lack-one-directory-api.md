@@ -260,6 +260,10 @@
     link. Its option D adds one more path walk to the image scrub helper,
     which C here would move onto one directory API. Neither item waits for
     the other.
+  - `plans/follow-ups/boat-terminal-storage-initialized-twice.md`: the same
+    helper, `terminal_storage(create=True)`. Its option B removes
+    `terminal-init`, one of the three actions that create terminal storage.
+    Neither item waits for the other.
 - **Recommendation:** C. It makes one checked walk the only way that a helper
   creates, opens, or removes a directory, before the InstaBox adapter adds
   callers.

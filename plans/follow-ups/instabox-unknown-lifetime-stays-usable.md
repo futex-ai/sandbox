@@ -160,6 +160,10 @@
     passes. Its option B refuses a source with a missing or unknown consumer
     class, as C here fails closed for a missing lifetime. Neither item waits
     for the other.
+  - `plans/follow-ups/instabox-one-shot-deadline-not-carried.md`: the same
+    function, `has_lifetime_evidence` in `mapping.rs`. That item caps calls on
+    a machine with a known one-shot deadline, and this item decides the state
+    of a machine with no complete lifetime. Neither item waits for the other.
 - **Recommendation:** C. One rule closes every form of edited labels with a
   Small change and no new type.
 - **Action:** ask the user, because C adds a new rejection: a running machine

@@ -149,6 +149,10 @@
     that `exercise_backend` calls, and option C there regroups that call.
     Whichever change lands second keeps the case. Neither item waits for the
     other.
+  - `plans/follow-ups/e2b-capture-pauses-one-shot-source.md`: a weaker link.
+    That item applies a lifetime rule to E2B capture, and this item asks which
+    snapshot operations the browser class forbids. Neither item waits for the
+    other.
 - **Recommendation:** C. It states every part of the rule where adapter
   builders read it, at a small cost. D best protects the codebase, because
   its conformance case also catches an adapter that skips the rule.

@@ -219,6 +219,12 @@
     replaces the request part of `sandbox_metadata::for_create`, which also
     writes the lifetime marker that this item needs. That option must keep
     the marker. Neither item waits for the other.
+  - `plans/follow-ups/e2b-capture-pauses-one-shot-source.md`: the same file,
+    `client.rs`, and the same classification. That item adds a one-shot check
+    to the E2B snapshot route, which decides "one-shot" from the lifetime
+    marker, as pause does. Option A here classifies from `lifecycle.onTimeout`
+    instead. Build that check on this classification if it lands first.
+    Neither item waits for the other.
 - **Recommendation:** A, because provider detail stays correct across process
   restarts and custom metadata prefixes, without making safety depend on
   caller-supplied metadata.

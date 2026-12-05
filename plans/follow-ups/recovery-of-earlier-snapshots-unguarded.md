@@ -224,6 +224,13 @@
     items change `crates/sandbox-interface/src/backend.rs`. If the user
     chooses a shared proof, make one change for both. Neither item waits
     for the other.
+  - `plans/follow-ups/e2b-recovery-promises-paused-source.md`: the same test,
+    `snapshot_create_and_recovery_keep_source_paused_for_a_reference_in_before`,
+    which this item cites. Options D and E there rename it. Update the name
+    here in the same change. Neither item waits for the other.
+  - `plans/follow-ups/e2b-capture-pauses-one-shot-source.md`: a weaker link,
+    the same E2B functions, `create` and `complete_snapshot`. The changes do
+    not conflict. Neither item waits for the other.
 - **Recommendation:** C. One constructor for every create and recovery
   result stops the case for every adapter, also one without a snapshot
   probe, and it answers both halves of the root question. Its cost is a

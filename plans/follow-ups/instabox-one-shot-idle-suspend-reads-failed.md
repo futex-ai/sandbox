@@ -153,6 +153,11 @@
     machines the access gate admits. Option B there gives each admitted call
     on a suspended machine a wake allowance, so a change of `wakes` here
     also changes which calls get it. Neither item waits for the other.
+  - `plans/follow-ups/instabox-one-shot-deadline-not-carried.md`: the same
+    function, `sandbox_state_with_wake`, and the wake read. An expired
+    one-shot machine reads as `Destroying` before the wake rule applies.
+    Whichever change lands second keeps that expiry check. Neither item waits
+    for the other.
 - **Recommendation:** A. It keeps the code and the doc of today, and it
   needs no code change. The host-pause decision speaks of a suspend "for
   host reasons", while an `idle` suspend of a one-shot machine means that

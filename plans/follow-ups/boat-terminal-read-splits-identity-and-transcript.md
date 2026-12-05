@@ -514,6 +514,9 @@
     sends a zero budget, so a Boat read never waits. Option B there changes
     how each poll measures the transcript, and a zero budget still gives one
     check. Neither item waits for the other.
+  - `plans/follow-ups/boat-terminal-storage-initialized-twice.md`: the same
+    helper, `terminal_identity`. That item makes it the only storage step of
+    Boat create and recovery. Neither item waits for the other.
 - **Recommendation:** C. It reads the record and the transcript under one
   lock in one helper call, which also removes the identity cleanup from the
   export window.

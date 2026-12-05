@@ -234,6 +234,13 @@
     link, the same rule for process calls. That item tests that the absolute
     budget of a process call begins before the sandbox connection, which
     keeps process calls out of C here. Neither item waits for the other.
+  - `plans/follow-ups/boat-terminal-storage-initialized-twice.md`: a weaker
+    link. It removes the `terminal-init` call that Boat still runs before its
+    first identity read. Neither item waits for the other.
+  - `plans/follow-ups/instabox-one-shot-deadline-not-carried.md`: the same
+    code, `RuntimeAccess`, `check_runtime`, and the terminal `COMMAND_BUDGET`.
+    Its option B caps that budget at the one-shot deletion deadline. Whichever
+    change lands second keeps the other. Neither item waits for the other.
 - **Recommendation:** B, after a live measurement of a wake on use. It gives
   the extra time only to a call that wakes a machine, so a stalled call on
   an awake machine still fails at its present budget.

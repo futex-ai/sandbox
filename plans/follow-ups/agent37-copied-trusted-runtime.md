@@ -181,6 +181,10 @@
     `tests/trusted_runtime/`, which option B here partly deletes, and it
     uses `RESIZE_PROCESS_SOURCE`, whose include option B moves. Neither item
     waits for the other.
+  - `plans/follow-ups/boat-terminal-storage-initialized-twice.md`: the Agent37
+    copy also runs `terminal-init` before `terminal-identity`. When this item
+    moves Agent37 to the shared helpers, option B there also removes that
+    call. Neither item waits for the other.
 - **Recommendation:** B. It ends the drift and keeps every Agent37 wrapper.
 - **Action:** fix after merge, apply B, because the shared helpers must reach
   `main` before the swap can import them.

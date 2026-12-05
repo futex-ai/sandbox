@@ -92,6 +92,9 @@
     same delete function. A conditional delete of option C would change the
     delete answer that the shared rule of that item covers. Neither item
     waits for the other.
+  - `plans/follow-ups/agent37-capture-hides-billing-refusal.md`: a weaker
+    link, the same file, `crates/sandbox-agent37/src/backend/snapshots.rs`.
+    The changes do not conflict. Neither item waits for the other.
 - **Recommendation:** B. It removes the race between two adapter requests
   by construction and also proves the operation for recovery. Choose A when
   the user picks option E of the operation-proof item. C best protects the

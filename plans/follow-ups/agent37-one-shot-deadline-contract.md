@@ -160,6 +160,10 @@
     an Agent37 exception for a one-shot wake that loses processes. If the
     user chooses that option, write both contract changes together. Neither
     item waits for the other.
+  - `plans/follow-ups/instabox-one-shot-deadline-not-carried.md`: its option E
+    adds a shared one-shot expiry rule to `sandbox-interface`. This item adds
+    a shared rule for adapters that end one-shot work themselves. Write both
+    rules in one change if both are chosen. Neither item waits for the other.
 - **Recommendation:** A. It states the rule once, matches what the Agent37
   adapter already does, and changes no type.
 - **Action:** ask the user, because A changes a requirement of the shared

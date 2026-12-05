@@ -146,6 +146,9 @@
     there with a clock keeper like `FixedClockTransport`. The fixes stay
     separate, because the two adapters have separate test fixtures. Neither
     item waits for the other.
+  - `plans/follow-ups/boat-terminal-storage-initialized-twice.md`: a weaker
+    link, the same test file, `terminal_lifecycle_tests.rs`, and the same
+    terminal budgets. Neither item waits for the other.
 - **Recommendation:** C. It removes wall time from the whole terminal
   harness, so the class cannot recur. The constructor and the clock keeper
   that it needs already exist.

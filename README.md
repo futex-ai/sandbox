@@ -34,9 +34,13 @@ Consumers receive explicit `Arc<dyn Capability>` dependencies.
 `SandboxRegistry` resolves each capability by stable backend ID and returns
 `None` for an optional unsupported capability.
 Sandbox create requests carry their runtime-or-browser consumer class and typed
-lifetime through provider metadata. Interactive sandboxes keep idle auto-pause;
-bounded one-shot sandboxes remain running until explicit destroy or their
-provider timeout and are never resumed. Shared durations accept six hours.
+lifetime through provider metadata. Interactive sandboxes keep idle auto-pause.
+A bounded one-shot sandbox ends at explicit destruction or at its original
+provider deadline. An adapter never pauses, resumes, or wakes it. A provider
+may suspend it for host reasons and wake it on use only when its processes and
+its original deadline stay. The
+[lifetime rules](docs/sandbox-contract.md#sandbox-lifetimes) state the
+requirements. Shared durations accept six hours.
 E2B keeps its 3,600-second maximum. Boat accepts one-shot lifetimes through
 30 days, preserves six-hour requests, and reports typed trial refusals.
 Agent37 accepts one-shot lifetimes through 86,400 seconds, and the adapter

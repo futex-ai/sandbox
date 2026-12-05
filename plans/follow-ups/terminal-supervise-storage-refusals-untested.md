@@ -108,6 +108,10 @@
     walks of the helpers onto one directory API. The cases of A here still
     test the supervisor's own storage call under C. Neither item waits for
     the other.
+  - `plans/follow-ups/boat-terminal-storage-initialized-twice.md`: the same
+    tests. Its option B removes `terminal-init`, so the refusal cases that
+    create storage with it must move to another action. Neither item waits for
+    the other.
 - **Recommendation:** A. It closes the gap of the one action that creates
   storage without refusal cases, with fixtures that the tests already have.
 - **Action:** fix after merge, apply A, because the gap is older than the

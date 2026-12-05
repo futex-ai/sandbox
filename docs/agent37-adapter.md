@@ -783,7 +783,7 @@ supervisor starts only after the adapter sends a release:
   `BackendUnavailable`, because no helper ran.
 - After a release that may have arrived, the resize accepts only the three
   proven outcomes of the
-  [E2B contract](e2b-adapter.md#files-processes-terminals-and-screens).
+  [E2B contract](e2b-terminals-images-and-screens.md#screens).
 - A proven outcome returns without a wait for the staging cleanup. That
   cleanup runs within its own short budget and keeps its place among the
   8 detached supervisors until it ends.

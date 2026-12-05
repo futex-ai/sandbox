@@ -178,6 +178,10 @@
     sets, also file calls that keep waking under this item. Process calls
     are not among them, because their absolute budget begins before the
     sandbox connection. Neither item waits for the other.
+  - `plans/follow-ups/instabox-one-shot-deadline-not-carried.md`: the same
+    functions, `open_runtime` and `check_runtime`. Its option B carries the
+    one-shot deletion deadline from admission into each call. Neither item
+    waits for the other.
 - **Recommendation:** B. It keeps the promise of `read_only_file` with one
   policy parameter of the file preparation, except in the short window
   between the gate read and the exec, and it matches E2B and Boat.

@@ -238,6 +238,9 @@
     log under the deadline of its terminal call, before the first exec. The
     wake allowance of option B there must cover that log read too. Neither
     item waits for the other.
+  - `plans/follow-ups/instabox-one-shot-deadline-not-carried.md`: a weaker
+    link, the same call budgets, which its option B caps at the one-shot
+    deletion deadline. Neither item waits for the other.
 - **Recommendation:** B. It bounds every path, keeps the whole-call budget
   in force, and its concurrency limit divides the read time, so several slow
   log reads cannot use up the bound one after the other. C keeps more page

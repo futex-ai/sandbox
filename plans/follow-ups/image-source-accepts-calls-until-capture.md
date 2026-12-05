@@ -261,6 +261,11 @@
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:211-218`
     and `process.py:34-36`). Build both on one rule. Neither item waits for
     the other.
+  - `plans/follow-ups/e2b-recovery-promises-paused-source.md`: E2B resumes the
+    source itself after a checkpoint, so the sentence here that E2B capture
+    keeps the source paused for recovery is wrong. Its options D and E correct
+    that sentence and the E2B risk window here. Neither item waits for the
+    other.
 - **Recommendation:** C. It keeps every other call off the source before
   dispatch, for every call kind, every adapter instance, and every adapter.
 - **Action:** ask the user, because A adds a caller rule, B, C, and D each add

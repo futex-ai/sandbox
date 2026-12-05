@@ -325,6 +325,10 @@
     `wake::read`, whose result for an unreadable log this item changes.
     Whichever change lands second keeps the other. Neither item waits for
     the other.
+  - `plans/follow-ups/instabox-one-shot-deadline-not-carried.md`: the same
+    function, `sandbox_state_with_wake`. An expired one-shot machine reads as
+    `Destroying` before the wake rule applies. Keep that check first. Neither
+    item waits for the other.
 - **Recommendation:** E. The first recommendation was B. Since the merge of
   4 December 2026, B also removes an unproven `Failed` from all five readers,
   `resume` included, so E adds only a result type that only `wake.rs` can
