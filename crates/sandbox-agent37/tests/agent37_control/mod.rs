@@ -34,6 +34,7 @@ mod snapshot_access_tests;
 mod snapshot_capture_tests;
 mod snapshot_delete_tests;
 mod snapshot_fixture;
+mod snapshot_operation_tests;
 mod snapshot_probe_tests;
 mod snapshot_restore_tests;
 mod snapshot_template_read_tests;

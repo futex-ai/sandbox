@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::{
     ControlSandboxAccess, E2bAdapterConfig, E2bAdapterError, E2bControlApiMock, E2bProfile,
-    ProcessRunOutput, ProcessTransportMock,
+    ProcessRunOutput, ProcessTransportMock, SnapshotNameFilter::Exact,
 };
 
 use super::configured::E2bSandboxBackend;
@@ -67,7 +67,10 @@ async fn preparation_failure_leaves_the_persisted_source_caller_owned() {
 async fn empty_snapshot_recovery_does_not_rebuild_or_redispatch() {
     let control = Unimock::new(
         E2bControlApiMock::list_snapshots
-            .next_call(matching!("persisted-source", "image-operation"))
+            .next_call(matching!(
+                "persisted-source",
+                Exact("89bc52b9de5dfaf68ecca9a0-0123456789abcdef0123456789abcdef")
+            ))
             .returns(Ok(Vec::new())),
     );
     let recovery = backend(control, Unimock::new(()))
@@ -122,7 +125,9 @@ fn source_request() -> BackendCreateSandboxRequest {
 fn snapshot_request() -> BackendCreateSnapshotRequest {
     BackendCreateSnapshotRequest {
         snapshot_id: SnapshotId::new(),
-        operation_id: OperationId::new(),
+        operation_id: OperationId::from_uuid(Uuid::from_u128(
+            0x01234567_89ab_cdef_0123_456789abcdef,
+        )),
         source_provider_ref: ProviderRef::new("persisted-source"),
         correlation_name: "image-operation".to_owned(),
         before: BackendSnapshotInventory::default(),

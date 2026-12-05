@@ -1,6 +1,9 @@
 //! Runtime routes restricted to the configured HTTPS authority.
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    trusted_runtime::layout::LAYOUT,
+};
 
 use super::request::valid_sandbox_id;
 
@@ -64,7 +67,10 @@ impl RuntimeRoute {
 }
 
 pub(crate) fn valid_stage_path(path: &str) -> bool {
-    let Some(rest) = path.strip_prefix("/home/user/.sandbox-boat/") else {
+    let Some(rest) = path
+        .strip_prefix(LAYOUT.parameters().staging_root)
+        .and_then(|tail| tail.strip_prefix('/'))
+    else {
         return false;
     };
     let Some((attempt, name)) = rest.split_once('/') else {

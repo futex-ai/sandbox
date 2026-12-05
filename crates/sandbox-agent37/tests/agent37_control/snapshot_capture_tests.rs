@@ -1,16 +1,17 @@
-//! Exact snapshot dispatch and ambiguous or pre-existing capture outcomes.
+//! Exact snapshot dispatch and refused, ambiguous, or pre-existing capture outcomes.
 
 use sandbox_agent37::Agent37RuntimeConventions;
 use sandbox_interface::{
-    BackendSnapshot, BackendSnapshotCreateOutcome, BackendSnapshotRecovery, Error, ProviderRef,
-    SandboxSnapshots, SnapshotState,
+    BackendSnapshot, BackendSnapshotCreateOutcome, BackendSnapshotRecovery, BillingRefusalReason,
+    Error, ProviderRef, SandboxSnapshots, SnapshotCaptureRefusal, SnapshotState,
 };
 use serde_json::json;
 
 use super::{
     create_tests::idle_body,
     snapshot_fixture::{
-        CAPTURE, DESCRIPTION, NAME, PINNED, SOURCE, TEMPLATE, capture_request, template,
+        CAPTURE, DESCRIPTION, NAME, OTHER_OPERATION, PINNED, SOURCE, TEMPLATE, capture_request,
+        template,
     },
     support::{
         CREATED, Fixture, INSTANCE_ID, Reply,
@@ -122,7 +123,7 @@ async fn capture_returns_ambiguity_for_any_reply_without_the_expected_201_identi
         Reply::json(200, template("ready")),
         Reply::json(202, template("saving")),
         Reply::error(400, "invalid_request"),
-        Reply::error(402, "insufficient_balance"),
+        Reply::error(402, "invalid_request"),
         Reply::error(409, "try_again"),
         Reply::error(409, "invalid_request"),
         Reply::error(502, "provisioning_failed"),
@@ -133,6 +134,7 @@ async fn capture_returns_ambiguity_for_any_reply_without_the_expected_201_identi
         ("name", json!("another-template")),
         ("scope", json!("system")),
         ("description", json!("another capture")),
+        ("description", json!(OTHER_OPERATION)),
         ("revision", json!(2)),
         ("status", json!("unknown")),
     ] {
@@ -153,6 +155,23 @@ async fn capture_returns_ambiguity_for_any_reply_without_the_expected_201_identi
     assert_requests(
         &fixture,
         &[("GET", TEMPLATE), ("GET", SOURCE), ("POST", CAPTURE)].repeat(count),
+    );
+}
+
+#[tokio::test]
+async fn capture_returns_a_billing_refusal_for_an_empty_wallet_and_sends_nothing_more() {
+    let fixture = Fixture::start().await;
+    script_capture(&fixture, Reply::error(402, "insufficient_balance"));
+    let result = fixture.backend.create_snapshot(capture_request()).await;
+    assert_eq!(
+        result.unwrap(),
+        BackendSnapshotCreateOutcome::Refused(SnapshotCaptureRefusal::Billing {
+            reason: BillingRefusalReason::BillingRequired,
+        })
+    );
+    assert_requests(
+        &fixture,
+        &[("GET", TEMPLATE), ("GET", SOURCE), ("POST", CAPTURE)],
     );
 }
 

@@ -605,9 +605,19 @@ The template name is the configured prefix plus 32 hexadecimal characters of
 a SHA-256 digest. The digest covers the backend ID, the source, and the
 correlation name. The backend ID stands for the deployment, because snapshot
 requests carry no deployment ID. The `description` is exactly
-`source=<instance ID> correlation=<correlation name>`, and the provider
-reference is `<name>@1`. A correlation name has 1 to 256 bytes, with no
-control character and no whitespace at either end.
+`operation=<operation ID> source=<instance ID> correlation=<correlation name>`,
+and the provider reference is `<name>@1`. The operation ID is the operation of
+the capture request, in lowercase hyphenated UUID form. A correlation name has
+1 to 256 bytes, with no control character and no whitespace at either end.
+
+The operation ID in the description is the proof of creation that the
+[snapshot contract](sandbox-image-contract.md#snapshot-identity-and-sources)
+requires, because the capture request takes only a name and a description.
+The operation comes first, because the correlation name is free text that can
+hold spaces. Rejected alternative: a name derived from the operation, which
+would need a template list to find a snapshot by its source and correlation.
+A description without a leading operation ID proves no capture: no operation
+reads it as a match.
 
 A snapshot under a used name publishes the next revision, and the call has no
 idempotency key. So these rules apply:
@@ -626,26 +636,33 @@ idempotency key. So these rules apply:
   differ from its settings digest gets `Failed`. For an accepted source, it
   dispatches once.
 - Only a `201` with the exact name, workspace scope, description, and
-  revision 1 is a created snapshot. Any other answer is delivery-ambiguous,
-  and the adapter never sends the capture again.
+  revision 1 is a created snapshot. The description must name the operation
+  of the request. A `402 insufficient_balance` in the control-plane error
+  object is a typed capture refusal with the `BillingRequired` reason, so the
+  caller ends the request without recovery. Any other answer is
+  delivery-ambiguous, and the adapter never sends the capture again.
 - Inventory and recovery read the template by its name and never resend.
-  Inventory lists it only when its description matches. Recovery adopts it
-  only when its description matches and revision 1 is its only revision.
-  Recovery fails closed on another template with that name, and when the
+  Inventory lists it only when its description has an operation ID and the
+  requested source and correlation, because an inventory request carries no
+  operation ID. Recovery adopts it only when its description is exactly the
+  description of the request, with the same operation, and revision 1 is its
+  only revision. Recovery fails closed on a template with that name from
+  another operation, on another template with that name, and when the
   caller's inventory is not empty.
 - `saving` stays in progress, and only `ready` is complete. `failed` returns
   the failed capture with its identity, so that cleanup can delete it.
 - Inspection checks the reference, the description, and the single revision.
-  A missing template returns `NotFound`.
+  It accepts any operation ID in the description, because an inspection
+  request carries no operation ID. A missing template returns `NotFound`.
 - A template read whose answer names another template is retryable
   `BackendUnavailable` in every operation.
 - A reference without the configured prefix, the digest, and the `@1` pin
   fails before any request.
 - Deletion reads the template first. It sends `DELETE /v1/templates/{name}`
-  only when the description derives the same name and revision 1 is the only
-  revision. Otherwise it keeps the template and returns
-  `SnapshotReconciliationRequired`. A missing template completes the
-  deletion. The delete answer follows the rules of
+  only when the description has an operation ID, its source and correlation
+  derive the same name, and revision 1 is the only revision. Otherwise it
+  keeps the template and returns `SnapshotReconciliationRequired`. A missing
+  template completes the deletion. The delete answer follows the rules of
   [destruction](#destruction-and-data-retention), with the template `name`
   in place of the instance `id`. Deleting the source keeps the snapshot.
 
@@ -783,7 +800,7 @@ supervisor starts only after the adapter sends a release:
   `BackendUnavailable`, because no helper ran.
 - After a release that may have arrived, the resize accepts only the three
   proven outcomes of the
-  [E2B contract](e2b-adapter.md#files-processes-terminals-and-screens).
+  [E2B contract](e2b-terminals-images-and-screens.md#screens).
 - A proven outcome returns without a wait for the staging cleanup. That
   cleanup runs within its own short budget and keeps its place among the
   8 detached supervisors until it ends.
@@ -947,8 +964,11 @@ helper system call, or the data disk mount fails.
 8. An embed link host has the form `{id}-{port}-{40 hex}`, is bound to its
    port, and needs no other credential. On each active custom domain,
    `domain_urls` holds the same host label.
-9. A template `description` comes back exactly, a failed snapshot reads
-   `failed`, and a new name starts at revision 1.
+9. A template `description` of up to 333 bytes is accepted and comes back
+   exactly, a failed snapshot reads `failed`, and a new name starts at
+   revision 1. The adapter sends at most 333 bytes: the operation ID, the
+   10-character instance ID, a correlation name of up to 256 bytes, and the
+   field names.
 10. `mount_path` at `/workspace` works on a deployment template, and a
     restore accepts and keeps it. The data disk is a separate mount at
     `mount_path`.
@@ -962,3 +982,6 @@ helper system call, or the data disk mount fails.
 15. A running `background: true` command does not count toward the 48
     commands that one instance runs at a time. Each open terminal keeps its
     supervisor running as such a command.
+16. A `402 insufficient_balance` answer to a snapshot request proves that
+    Agent37 created no template. The snapshot page lists the answer for an
+    empty wallet, but it does not say that no template exists.

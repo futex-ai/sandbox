@@ -141,6 +141,11 @@ async fn capture_snapshot(case: &mut LiveCase, source: &ProviderRef) -> LiveResu
             case.track_snapshot(&snapshot.provider_ref)?;
             Some(snapshot.provider_ref)
         }
+        BackendSnapshotCreateOutcome::Refused(refusal) => {
+            case.snapshot = SnapshotCleanup::Unused;
+            return Err(sandbox_interface::Error::SnapshotCaptureRefused(refusal))
+                .stage("capture image once");
+        }
         BackendSnapshotCreateOutcome::InProgress
         | BackendSnapshotCreateOutcome::DeliveryAmbiguous => None,
     };
@@ -157,7 +162,8 @@ async fn capture_snapshot(case: &mut LiveCase, source: &ProviderRef) -> LiveResu
         .await?
         .ok_or_else(|| io::Error::other("saved template is absent"))?;
     let description = format!(
-        "source={} correlation={}",
+        "operation={} source={} correlation={}",
+        request.operation_id,
         source.as_str(),
         request.correlation_name
     );
@@ -189,7 +195,7 @@ async fn wait_for_snapshot(
             match snapshots
                 .recover_snapshot_create(request.clone())
                 .await
-                .stage("recover capture by exact description and revision")?
+                .stage("recover capture by exact operation, description, and revision")?
             {
                 BackendSnapshotRecovery::Recovered(snapshot) => return Ok(snapshot),
                 BackendSnapshotRecovery::InProgress => sleep(Duration::from_secs(2)).await,

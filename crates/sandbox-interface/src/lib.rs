@@ -48,6 +48,7 @@ mod registry;
 mod requests;
 mod screen_stack;
 mod service;
+mod snapshot_capture_refusal;
 mod start_refusal;
 mod states;
 
@@ -95,7 +96,7 @@ pub use self::domain::{
     FileContent, RealizedImage, ResourceOwner, RetainedSandboxRef, Sandbox, SandboxSnapshot,
     Terminal, TerminalAction, TerminalActionResult, TerminalStatus, TranscriptWindow,
 };
-pub use self::error::{Error, Result};
+pub use self::error::Error;
 pub use self::error_kinds::{QuotaKind, ResourceKind};
 pub use self::ids::{ActionId, OperationId, SandboxId, SnapshotId, TerminalId};
 pub use self::image_command_failure::ImageCommandFailure;
@@ -138,6 +139,7 @@ pub use self::screen_stack::{
     ScreenStackCapabilities, ScreenStackOutcome, ScreenViewportSize,
 };
 pub use self::service::{DynSandboxService, SandboxService, SandboxServiceMock};
+pub use self::snapshot_capture_refusal::SnapshotCaptureRefusal;
 pub use self::start_refusal::{
     BillingRefusalReason, PlanSizeRefusalReason, SandboxStartRefusal, SandboxStartRetry,
     TemporaryStartRefusalReason,
@@ -146,3 +148,6 @@ pub use self::states::{
     CleanupState, SandboxState, SnapshotState, TerminalActionKind, TerminalActionState,
     TerminalState,
 };
+
+/// Shared sandbox result alias.
+pub type Result<T> = std::result::Result<T, Error>;

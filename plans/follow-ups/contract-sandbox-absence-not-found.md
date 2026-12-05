@@ -105,6 +105,11 @@
     the same limit of the stream outcome type. Its option C would change
     the exhaustive match of `TerminalAccess::result` that the absence rule
     relies on. Neither item waits for the other.
+  - `plans/follow-ups/agent37-exec-wake-deleted-sandbox.md`: the same
+    Agent37 state map after a wake refusal, and the same deleting-sandbox
+    case of the Agent37 terminal lane. Its option A returns that mapped
+    state before a resend, so a change of the result here changes that
+    result too. Neither item waits for the other.
 - **Recommendation:** B. It gives the consumer one result to act on, and it
   needs no type change.
 - **Action:** ask the user, because B adds a requirement to the shared

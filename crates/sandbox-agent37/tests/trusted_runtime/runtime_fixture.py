@@ -372,6 +372,10 @@ def pipeline(root, controller, workload):
         assert writer.wait(timeout=10) == 0
 
 
+# `unshare --fork` from util-linux 2.37 starts this fixture with SIGINT and SIGTERM
+# ignored, and every actor inherits that, so restore the usual start state.
+signal.signal(signal.SIGINT, signal.default_int_handler)
+signal.signal(signal.SIGTERM, signal.SIG_DFL)
 signal.alarm(35)
 with tempfile.TemporaryDirectory(prefix='trusted-runtime-') as temporary:
     root = Path(temporary)

@@ -33,7 +33,7 @@
   - Boat's write sets the deadline to its apply time plus the TTL. It has no
     form that only extends the deadline or that compares first. Boat's
     auto-stop page, <https://docs.boat.dev/long-running-tasks/auto-stop.md>,
-    which `docs/boat-adapter.md:109` links, says that a new TTL gives a
+    which `docs/boat-adapter.md:112` links, says that a new TTL gives a
     deadline of "now plus the TTL".
   - Since commit `f38453e`, each deadline write sends the largest of the
     call's reservation, the latest deadline that this process reserved, and
@@ -131,6 +131,15 @@
     files. Its option B changes the `control_result` calls of the two write
     paths, at `access_gate.rs:76` and `resumable.rs:70`. The changes do not
     conflict.
+  - `plans/follow-ups/boat-read-only-exec-extends-deadline.md`: a weaker link,
+    the same reservation writes of the Boat access gate. Its option A sends no
+    write for read-only exec. The changes do not conflict.
+  - `plans/follow-ups/instabox-late-port-rotation-revokes-newer-token.md` and
+    `plans/follow-ups/instabox-port-publish-has-no-precondition.md`: the same
+    class on InstaBox. An earlier port rotation that InstaBox applies after a
+    later rotation revokes the newer token. The wider fix there is also a
+    rule at the provider, as option C here is. The adapters share no code for
+    it. Neither item waits for the other.
 - **Recommendation:** A. It closes the rest with work only when a write has
   no reply, so normal calls send no extra provider request. C best protects
   the codebase, because Boat then enforces the rule for every write order and

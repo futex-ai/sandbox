@@ -183,9 +183,9 @@
     here builds on, and it moves the include that builds
     `RESIZE_PROCESS_SOURCE` (`src/runtime/resize.rs:19`). Build C on the
     harness files that the swap keeps. Neither item waits for the other.
-  - `plans/follow-ups/boat-tests-copy-helper-source-map.md`: the same cause
-    in Boat. The Boat real-UID tests build their own helper source map
-    instead of the product bundle. Neither item waits for the other.
+  - The same cause in Boat, where the real-UID tests built their own helper
+    source map, is fixed by commit `e463cdb`. The Boat tests now use the
+    product bundle.
   - `plans/follow-ups/agent37-process-results-wait-for-cleanup.md`: its
     option B moves cleanup off the result path, so the tests that read the
     recorded actions of the HTTPS fixture must wait for cleanup. Options B

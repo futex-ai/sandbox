@@ -103,10 +103,21 @@ snapshot request, and dispatch intent. Call create once. Every restart,
 ambiguous response, or in-progress result must use
 `recover_snapshot_create` with that same request. Zero candidates remain in
 progress, while multiple candidates need operator reconciliation; neither case
-may reconnect the paused source, call preparation, or dispatch snapshot create
-again. Persist the completed image and size before destroying the source. A
+may connect the source, call preparation, or dispatch snapshot create again.
+Do not rely on a paused source during recovery: E2B resumes the source when its
+checkpoint ends, and a checkpoint that fails for a reason that E2B cannot
+retry kills the source. Persist the completed image and size before destroying
+the source. A
 crash after intent but before confirmed delivery must fail closed for operator
 action rather than guess and duplicate work.
+
+Finish each snapshot capture before the cutover. The shared E2B adapter gives
+each snapshot an alias derived from the correlation name and the operation ID.
+Its recovery finds only that alias. So a capture that an adapter dispatched
+with the correlation name as its alias stays in progress, and the adapter sends
+no connect for its source. Inspection still accepts a completed snapshot whose
+alias is the
+correlation name.
 
 `FileWriteUnconfirmed` requires the sandbox to stay fenced until it is
 reconciled or destroyed; do not immediately retry the write.

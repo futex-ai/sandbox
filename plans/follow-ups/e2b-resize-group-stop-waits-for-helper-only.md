@@ -1,4 +1,4 @@
-# E2B resize group stop waits only for the helper
+# E2B resize group stop waits for helper only
 
 - **Severity:** High. **Likelihood:** Rare. **Effort:** Medium. **Confidence:** Low. **Harder later:** No.
 - **Kind:** Outside the scope.
@@ -31,7 +31,7 @@
   - On 2026-11-24 the user chose the rule for a resize with a deadline. Only
     three normal supervisor exits prove that the helper ended: 0, 3, and 124.
     Status 124 means that the supervisor killed the helper's process group
-    and reaped the helper. `docs/e2b-adapter.md:456-463` says that this proof
+    and reaped the helper. `docs/e2b-terminals-images-and-screens.md:120-127` says that this proof
     is that "the adapter stopped the helper and every process in its group".
   - After the cutoff or a watched signal, the supervisor calls
     `os.killpg(helper.pid, signal.SIGKILL)`, ignores `ProcessLookupError`,
@@ -41,10 +41,15 @@
     (`screen_resize.rs:146-147`), and the caller can release its fence.
   - The review raised the same claim for the Boat copy of this supervisor: a
     group member can still be alive when the adapter treats 124 as proof.
-    The finding check removed it for Boat on 2026-11-30. Every Boat group
+    The finding check removed it for Boat on 2026-11-30. The Boat supervisor
+    is now
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py`.
+    Boat runs it through `stream_process`
+    (`crates/sandbox-boat/src/backend/screens.rs:155-168`). Every Boat group
     member runs as the same workload account with no new privileges
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/process.py:21`,
-    `crates/sandbox-boat/src/trusted_runtime/helpers/common.py:184-191`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:8-10`
+    and `:42`,
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:259-266`).
     So the `SIGKILL` reaches every member, and `signal(7)` says that no
     process can catch, block, or ignore it. A member that is still alive
     when 124 is reported cannot run more code.
@@ -134,6 +139,25 @@
     through `mapping.rs:80-94`, and this item cites the workload account at
     `mapping.rs:107` and `mapping.rs:133` only as evidence. The fixes do not
     conflict.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same E2B
+    script. That item moves E2B onto the shared resize supervisor. If it
+    lands first, the fix here goes into the shared script, which Boat also
+    runs. Neither item waits for the other.
+  - `plans/follow-ups/instabox-workload-confinement-wider-fix.md`: the same
+    process scope. Its option A gives each attempt a cgroup, as option D here
+    does for the resize helper. Each needs its own live check: option D here
+    needs cgroup v2 control inside an E2B sandbox, and that item needs a
+    check on InstaBox. One check does not unblock the other. Neither item
+    waits for the other.
+  - `plans/follow-ups/helper-stop-paths-not-shared.md`: the same stop. If
+    `e2b-resize-supervisor-not-shared.md` lands first, the fix here goes into
+    the shared
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/screen_resize_supervisor.py:39-42`,
+    the lines that option E of that item changes. Option C here adds a
+    numeric `os.killpg(helper.pid, 0)` poll, and option E there allows no
+    numeric group signal. If both land, the empty-group check of C uses the
+    member routine of that item instead of the numeric poll. Neither item
+    waits for the other.
 - **Recommendation:** C. It makes status 124 true for every process that
   stays in the helper's group, whatever user ID it gains, and it changes no
   template rule. D best protects the codebase, because it also confirms

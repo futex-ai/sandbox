@@ -92,7 +92,9 @@ async fn image_preparation_measures_after_verification_and_gates_every_helper() 
             "user",
             "sandbox-workload",
             "scrub-helper-v2",
-            "image-agent.v3"
+            "image-agent.v3",
+            "/drives/me",
+            "/tmp/sandbox-drive",
         ]
     );
     assert!(!first_command.contains("scrub-helper-v2"));

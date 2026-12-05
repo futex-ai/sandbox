@@ -157,7 +157,7 @@
   gets the same result with a lock, at a Large cost.
 - **Previous examples:** The E2B rule dates from commit `c96c308` of
   2026-09-22. The Boat read copied it in commit `ef4f952` of 2026-11-28
-  (`crates/sandbox-boat/src/backend/terminal_output.rs:88-105`), but the
+  (`crates/sandbox-boat/src/backend/terminal_output.rs:91-108`), but the
   Boat read counts only `NotFound(File)` as a missing transcript.
 - **Related:**
   - `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`:
@@ -167,6 +167,11 @@
     class, a 404 that names no resource and becomes a typed absence. That
     item covers the Boat control mapping. The E2B process mapping has its own
     `Terminal` default. Neither item waits for the other.
+  - `plans/follow-ups/instabox-terminal-read-waits-on-missing-transcript.md`:
+    the same class on InstaBox. While a read waits, the shared read form
+    there counts a missing transcript as zero bytes, as no output yet. E2B
+    has its own helpers and no read form, so the fixes are separate. Neither
+    item waits for the other.
 - **Recommendation:** C, with a confirmed kill in restored cleanup. It
   answers from a second look at the terminal, covers both unlink orders, and
   keeps the new-terminal case.

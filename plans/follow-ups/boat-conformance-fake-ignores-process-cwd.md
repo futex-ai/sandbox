@@ -10,7 +10,7 @@
   `crates/sandbox-boat/tests/boat_control/support/runtime_frames.rs:45-52`,
   `crates/sandbox-boat/tests/boat_control/complete_conformance_tests.rs:26`,
   `crates/sandbox-boat/tests/boat_control/runtime_tests.rs:32`,
-  `crates/sandbox-boat/src/process/execution.rs:61-67`.
+  `crates/sandbox-boat/src/process/execution.rs:62-68`.
 - **Reason:** `origin/main` already has the same fake and the same gap, so
   the branch that found it did not cause it.
 
@@ -19,7 +19,7 @@
     `crates/sandbox-boat/tests/boat_control/support/`. It answers Boat API
     and trusted-runtime requests in tests.
   - **Process manifest:** the JSON that the adapter stages for the trusted
-    runner. `Manifest::Process` (`execution.rs:61-67`) carries the command,
+    runner. `Manifest::Process` (`execution.rs:62-68`) carries the command,
     the arguments, `cwd`, the environment, and the timeout.
   - **Process probes:** the shared collected and streaming process checks of
     the conformance harness, in
@@ -38,17 +38,18 @@
     (`runtime_frames.rs:45-52`). When the manifest has a `SANDBOX_PROBE`
     environment entry, the fake writes `/workspace\n<value>` to stdout. It
     never reads the manifest `cwd`.
-  - Two tests run the probes through that fake. The branch adds
-    `boat_adapter_satisfies_the_shared_conformance_harness`, which calls
-    `exercise_backend` (`complete_conformance_tests.rs:26`). `origin/main`
-    already has `process_and_file_conformance_run_through_verified_runtime_https`,
-    which calls `exercise_processes` (`runtime_tests.rs:32`).
+  - Two tests run the probes through that fake.
+    `boat_adapter_satisfies_the_shared_conformance_harness` calls
+    `exercise_backend` (`complete_conformance_tests.rs:26`).
+    `process_and_file_conformance_run_through_verified_runtime_https` calls
+    `exercise_processes` (`runtime_tests.rs:32`). `origin/main` already has
+    both tests.
   - No fake-server test checks that the adapter puts the request `cwd` in
-    the process manifest (`execution.rs:64`). The trusted-runtime tests pass
+    the process manifest (`execution.rs:65`). The trusted-runtime tests pass
     a `cwd` to the real runner, but they do not run the adapter.
-  - `origin/main` has the same code at other lines. Its fake block is at
-    `runtime_frames.rs:37-44`, its manifest `cwd` line is at
-    `execution.rs:39`, and it has the same `runtime_tests.rs` caller.
+  - `origin/main`, at commit `2a2ac83`, has the same code. Its fake block is
+    at `runtime_frames.rs:45-52`, and its manifest `cwd` line is at
+    `execution.rs:64`. It has both test callers at the same lines.
 - **Problem:** A change that drops `cwd` from the Boat process manifest keeps
   both conformance tests green, because the fake writes `/workspace` without
   reading the manifest `cwd`.
@@ -76,8 +77,14 @@
   resize supervisor now checks that the helper and its child end.
 - **Related:** `plans/follow-ups/boat-screen-ensure-reserves-idle-only.md`:
   the same file, `crates/sandbox-boat/src/process/execution.rs`. That item
-  changes the reservation at `execution.rs:39-46`, and this item reads the
-  manifest `cwd` at `execution.rs:64`. The fixes do not conflict.
+  changes the reservation at `execution.rs:40-47`, and this item reads the
+  manifest `cwd` at `execution.rs:65`. The fixes do not conflict.
+  `plans/follow-ups/tests-miss-argv-forwarding.md` has the same
+  cause, a fake that answers without a read of the manifest. Its option D
+  asserts the whole Boat manifests, which also covers the cwd, so one branch
+  can fix both. `plans/follow-ups/boat-fake-accepts-wrong-bundle-digest.md`
+  records that the same fake ignores the bundle digest of each loader
+  command. Neither item waits for this one.
 - **Recommendation:** B. It closes the gap for each caller of the fake with a
   small change in one file.
 - **Action:** fix after merge, apply B, because the same gap is on

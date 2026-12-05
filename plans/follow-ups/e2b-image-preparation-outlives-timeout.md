@@ -11,7 +11,7 @@
   `crates/sandbox-e2b/src/backend/mapping.rs:68-94`,
   `crates/sandbox-e2b/src/control/client.rs:134-137`,
   `crates/sandbox-e2b/src/backend/image_command_diagnostic.rs:12`,
-  `docs/e2b-adapter.md:260-265`.
+  `docs/e2b-files-and-processes.md:75-80`.
 - **Reason:** The branch that found it changed only the Boat adapter, and
   the fix changes an E2B rule that a protocol doc states.
 
@@ -48,9 +48,9 @@
     one-shot sandbox that carries the lifetime marker, the control client
     never extends the deadline, at
     `crates/sandbox-e2b/src/control/client.rs:139-151`.
-  - `docs/e2b-adapter.md:260-265` states the stream rule. Before a stream,
-    the adapter connects with the greater of the stream deadline and the
-    configured timeout, up to the 3,600-second ceiling. It adds: "existing
+  - `docs/e2b-files-and-processes.md:75-80` states the stream rule. Before a
+    stream, the adapter connects with the greater of the stream deadline and
+    the configured timeout, up to the 3,600-second ceiling. It adds: "existing
     connection paths continue using the configured timeout."
   - The image contract prepares a source once, at
     `docs/sandbox-image-contract.md:26-28`. A failed preparation cannot
@@ -73,7 +73,8 @@
     `mapping::connection_with_timeout` at `mapping.rs:80-94`, which streams
     already use. A one-shot source with the lifetime marker keeps its
     deadline, because the control client does not extend such a sandbox. It
-    changes the rule at `docs/e2b-adapter.md:264-265`. Effort: Small.
+    changes the rule at `docs/e2b-files-and-processes.md:79-80`. Effort:
+    Small.
     - The file-write phase has no 300-second bound of its own. It writes the
       input files one by one (`image_realization.rs:172-188`). Each write
       runs an upload and then a helper with its own 300-second
@@ -103,9 +104,9 @@
   `ab7a58c` of 2026-11-29 made it reserve only the time that is left after
   the readiness read.
 - **Related:**
-  - `plans/follow-ups/docs-miss-decisions-in-force.md`: both change
-    `docs/e2b-adapter.md`. That item owns the split of that doc, and the
-    first change that lands splits it.
+  - `plans/follow-ups/docs-miss-decisions-in-force.md`: both change the E2B
+    protocol pages. Option A here changes `docs/e2b-files-and-processes.md`.
+    The edits do not conflict.
   - `plans/follow-ups/control-client-extends-one-shot-deadline.md`: the same
     connect path. A connect to a one-shot source without the lifetime marker
     extends its deadline. Each extra connect of option A here repeats that
@@ -120,16 +121,20 @@
     `image_realization.rs`. The changes do not conflict.
   - `plans/follow-ups/boat-screen-ensure-reserves-idle-only.md`: the same
     class in Boat, a long call that reserves only the idle timeout. Its
-    option C departs from the E2B rule at `docs/e2b-adapter.md:264-265`
-    that option A here changes. Answer the two items together, so that the
+    option C departs from the E2B rule at
+    `docs/e2b-files-and-processes.md:79-80` that option A here changes.
+    Answer the two items together, so that the
     two adapters keep one rule.
   - `plans/follow-ups/image-scrub-file-steps-undocumented.md`: its option A
-    also changes `docs/e2b-adapter.md`. If both items take option A, make
-    both doc changes with one split.
+    changes `docs/e2b-terminals-images-and-screens.md`, and option A here
+    changes `docs/e2b-files-and-processes.md`. The edits do not conflict.
   - `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md`: the
     same file, `mapping.rs`. That item cites the workload account at
     `mapping.rs:107` and `mapping.rs:133` only as evidence, and option A here
     uses `mapping::connection_with_timeout`. The fixes do not conflict.
+  - `plans/follow-ups/e2b-cancelled-write-skips-cleanup.md`: a weaker link,
+    the same file, `regular_file_write.rs`, which this item cites for
+    `WRITE_TIMEOUT`. The changes do not conflict.
   - `plans/follow-ups/shared-create-identity-builder.md`: its option C
     changes `sandbox_metadata::for_create`, which writes the lifetime marker
     that the connects of option A here depend on. That option must keep the
@@ -137,5 +142,5 @@
 - **Recommendation:** A. It removes the gap for every phase with one small
   change, and it follows the Boat rule for maintenance helpers.
 - **Action:** ask the user, because A changes the documented E2B timeout
-  rule at `docs/e2b-adapter.md:264-265`, and no recorded decision covers
-  E2B.
+  rule at `docs/e2b-files-and-processes.md:79-80`, and no recorded decision
+  covers E2B.

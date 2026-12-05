@@ -1,6 +1,6 @@
 //! Typed failures with credential-free diagnostics.
 
-use sandbox_interface::{SandboxStartRefusal, SandboxState};
+use sandbox_interface::{SandboxStartRefusal, SandboxState, SnapshotCaptureRefusal};
 use thiserror::Error;
 
 /// Configuration and provider boundary failures.
@@ -101,6 +101,12 @@ pub enum Error {
     StartRefused {
         /// Exact reason and any provider-supplied retry timing.
         refusal: SandboxStartRefusal,
+    },
+    /// The provider confirms that no snapshot was created.
+    #[error("[sandbox_agent37/control] provider refused snapshot capture: {refusal}")]
+    CaptureRefused {
+        /// Exact reason for the refusal.
+        refusal: SnapshotCaptureRefusal,
     },
     /// The snapshot reference is outside the configured namespace or lacks its pin.
     #[error("[sandbox_agent37/snapshots] invalid snapshot reference")]

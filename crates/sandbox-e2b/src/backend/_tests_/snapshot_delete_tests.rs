@@ -7,14 +7,21 @@ use unimock::{MockFn, Unimock, matching};
 
 use crate::{
     ControlSnapshot, E2bAdapterConfig, E2bAdapterError, E2bControlApiMock, E2bProfile,
-    E2bSandboxBackend,
+    E2bSandboxBackend, SnapshotNameFilter::Inspection,
 };
 
 #[tokio::test]
 async fn snapshot_inspection_rejects_a_mismatched_provider_identity() {
     let control = Unimock::new(
         E2bControlApiMock::get_snapshot
-            .next_call(matching!("source", "operation", "expected"))
+            .next_call(matching!(
+                "source",
+                Inspection {
+                    correlation_prefix: "9bf5a24e4aa779981ac41f1a-",
+                    legacy_alias: "operation",
+                },
+                "expected"
+            ))
             .returns(Ok(ControlSnapshot {
                 snapshot_id: "different".to_owned(),
             })),

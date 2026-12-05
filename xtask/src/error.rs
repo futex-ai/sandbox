@@ -33,6 +33,10 @@ pub(crate) enum Error {
     SmokeBoatConfig {
         source: sandbox_boat::BoatAdapterError,
     },
+    #[error("[xtask/smoke] InstaBox configuration or backend construction failed: {source}")]
+    SmokeInstaboxConfig {
+        source: sandbox_instabox::InstaboxAdapterError,
+    },
     #[error("[xtask/smoke] Agent37 construction failed: {source}")]
     SmokeAgent37 {
         source: sandbox_agent37::Agent37AdapterError,

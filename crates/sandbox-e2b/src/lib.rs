@@ -18,7 +18,7 @@ pub use self::config::{E2bAdapterConfig, E2bProfile};
 pub use self::control::{
     ControlCreateSandbox, ControlSandbox, ControlSandboxAccess, ControlSandboxReadAccess,
     ControlSandboxState, ControlSnapshot, DynE2bControlApi, E2bControlApi, E2bControlApiMock,
-    ReqwestE2bControlApi, SandboxMetadata,
+    ReqwestE2bControlApi, SandboxMetadata, SnapshotNameFilter,
 };
 pub use self::error::{Error as E2bAdapterError, Result as E2bAdapterResult};
 pub use self::lifetime::E2B_ONE_SHOT_MAX_LIFETIME;

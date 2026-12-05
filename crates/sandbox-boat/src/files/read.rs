@@ -6,15 +6,12 @@ use sandbox_interface::{
     BackendFileContent, BackendReadFileRequest, Error, FILE_TRANSFER_MAX_BYTES, ResourceKind,
     Result,
 };
+use sandbox_runtime_assets::trusted_runtime::{exit_codes, manifest::Manifest};
 use tokio::time::Instant;
 
 use crate::{
-    runtime::{client::decode, configured::BoatTrustedRuntime},
-    trusted_runtime::{
-        attempt::Attempt,
-        manifest::Manifest,
-        staged::{ReadResult, read_verified_chunks},
-    },
+    runtime::configured::BoatTrustedRuntime,
+    trusted_runtime::{attempt::Attempt, staged::read_verified_chunks},
 };
 
 use super::validation;
@@ -76,26 +73,22 @@ async fn read_chunks(
     }
     match output.exit_code {
         Some(0) => {}
-        Some(44) => {
+        Some(exit_codes::NOT_FOUND) => {
             return Err(Error::NotFound {
                 resource: ResourceKind::File,
             });
         }
-        Some(45) => return Err(Error::InvalidFilePath { field: "root" }),
-        Some(46) => return Err(Error::FileNotRegular),
-        Some(47) => {
+        Some(exit_codes::INVALID_ROOT) => return Err(Error::InvalidFilePath { field: "root" }),
+        Some(exit_codes::NOT_REGULAR) => return Err(Error::FileNotRegular),
+        Some(exit_codes::TOO_LARGE) => {
             return Err(Error::FileTooLarge {
                 limit: FILE_TRANSFER_MAX_BYTES,
             });
         }
-        Some(48) => return Err(Error::InvalidFilePath { field: "path" }),
+        Some(exit_codes::INVALID_PATH) => return Err(Error::InvalidFilePath { field: "path" }),
         _ => return Err(runtime.unavailable()),
     }
-    let result: ReadResult = match decode(output.stdout.as_bytes()) {
-        Ok(value) => value,
-        Err(_) => return Err(runtime.unavailable()),
-    };
-    match read_verified_chunks(attempt, result, offset, maximum).await {
+    match read_verified_chunks(attempt, &output.stdout, offset, maximum).await {
         Ok(content) => Ok(content),
         Err(_) => Err(runtime.unavailable()),
     }

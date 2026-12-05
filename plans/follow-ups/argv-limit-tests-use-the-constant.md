@@ -39,7 +39,7 @@
   - Boat has its own copy of the check in `validate_common`
     (`crates/sandbox-boat/src/process/settings.rs:13-24`). Collected runs
     (`collected.rs:35`), read-only exec (`collected.rs:83`), and streams
-    (`execution.rs:35`, through `settings::validate`) call it.
+    (`execution.rs:36`, through `settings::validate`) call it.
   - Three E2B tests set one argument of `PROCESS_RUN_MAX_ARGV_BYTES` bytes
     beside a short command. Each expects
     `CommandTooLarge { limit: PROCESS_RUN_MAX_ARGV_BYTES }`:
@@ -101,7 +101,7 @@
     Effort: Medium.
     - Three suites run it:
       `crates/sandbox-interface/tests/backend_conformance/conformance_tests.rs:11`,
-      `crates/sandbox-e2b/src/backend/_tests_/backend_conformance/harness_tests.rs:183`,
+      `crates/sandbox-e2b/src/backend/_tests_/backend_conformance/harness_tests.rs:196`,
       and `crates/sandbox-boat/tests/boat_control/complete_conformance_tests.rs:26`.
     - The interface test backend has no argv size check. It panics on any
       run script that it does not expect, and its stream accepts only exact
@@ -151,6 +151,22 @@
     check. Its option B checks the 128 KiB bound on the E2B image path. That
     check can call the shared function of option B here. Neither item waits
     for the other.
+  - `plans/follow-ups/tests-miss-argv-forwarding.md`: the same Boat file,
+    `crates/sandbox-boat/src/process/collected.rs`, and the same kind of fix.
+    This item cites its calls of `validate_common` (`collected.rs:35` and
+    `:83`), and option D of that item replaces its request conversions
+    (`:24-34` and `:72-82`) with shared ones in `sandbox-interface`, beside
+    the shared size check of option B here. Neither item waits for the
+    other.
+  - `plans/follow-ups/instabox-process-budget-start-untested.md`: a weaker
+    link, the same function, `exercise_backend`. Option C here adds the argv
+    boundary there, and its option C adds a budget-start case there. The
+    changes do not conflict, and neither item waits for the other.
+  - `plans/follow-ups/conformance-harness-holds-private-checks.md`: a weaker
+    link, the same function, `exercise_backend`. Option C here adds the argv
+    boundary to it, and options B and C there regroup it. Whichever change
+    lands second keeps the cases of the other. Neither item waits for the
+    other.
 - **Recommendation:** B, with A in the same change. B puts the comparison in
   one place with one literal boundary test. A keeps an accept case and a
   refusal case on each adapter path, also on the Boat process path that has

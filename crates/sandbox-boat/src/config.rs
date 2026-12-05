@@ -3,12 +3,14 @@
 use std::{collections::BTreeMap, fmt};
 
 use sandbox_interface::{SANDBOX_PROFILE_MAX_ITEMS, valid_sandbox_profile_name};
+use sandbox_runtime_assets::trusted_runtime::layout::DEFAULT_WORKLOAD_USER;
 use url::Url;
 
 use crate::{
     catalogue,
     error::{Error, Result},
     runtime_conventions::BoatRuntimeConventions,
+    trusted_runtime::layout::LAYOUT,
 };
 
 /// Deployment-owned Boat size and network requirements.
@@ -92,7 +94,7 @@ impl BoatAdapterConfig {
             api_key,
             org: None,
             profiles,
-            workload_user: "sandbox-workload".to_owned(),
+            workload_user: DEFAULT_WORKLOAD_USER.to_owned(),
             runtime_conventions: BoatRuntimeConventions::default(),
         })
     }
@@ -117,7 +119,8 @@ impl BoatAdapterConfig {
         let user = user.into();
         if user.is_empty()
             || user.len() > 31
-            || matches!(user.as_str(), "root" | "user")
+            || user == "root"
+            || user == LAYOUT.parameters().controller
             || !user.as_bytes()[0].is_ascii_lowercase()
             || !user
                 .bytes()

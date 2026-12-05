@@ -11,7 +11,7 @@ use serde_json::json;
 use super::{
     create_tests::assert_adapter_error,
     snapshot_fixture::{
-        CORRELATION, DESCRIPTION, NAME, OTHER_PIN, PINNED, TEMPLATE, capture_request,
+        CORRELATION, DESCRIPTION, NAME, OPERATION, OTHER_PIN, PINNED, TEMPLATE, capture_request,
         inspect_request, snapshot, template, with_field,
     },
     support::{
@@ -255,7 +255,8 @@ async fn template_inventory_inspection_and_delete_use_exact_identity() {
 
 #[tokio::test]
 async fn delete_refuses_templates_without_proof_of_a_single_owned_revision() {
-    let other_capture = format!("source=box0000002 correlation={CORRELATION} {API_KEY}");
+    let other_capture =
+        format!("operation={OPERATION} source=box0000002 correlation={CORRELATION} {API_KEY}");
     for (case, reply) in [
         (
             "second published revision",

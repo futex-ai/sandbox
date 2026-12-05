@@ -7,22 +7,24 @@ use sandbox_interface::{
     BackendInputRequest, BackendOutputRequest, BackendTerminal, BackendTerminalCreateRequest,
     BackendTerminalOutput, Error, FILE_TRANSFER_MAX_BYTES, ProviderRef, Result, SandboxTerminals,
 };
+use sandbox_runtime_assets::trusted_runtime::{
+    manifest::Manifest,
+    terminal_record::{TerminalRecord, terminal_tag},
+};
 use tokio::time::{Instant, sleep_until};
 
 use crate::{
     runtime::configured::{
         BoatTrustedRuntime,
-        terminals::{TERMINAL_STORAGE, TERMINATION_RESERVE, TerminalAccess},
+        terminals::{TERMINATION_RESERVE, TerminalAccess},
     },
-    trusted_runtime::manifest::Manifest,
+    trusted_runtime::layout::LAYOUT,
 };
 
 use super::{
     access_gate::ReservePolicy,
     configured::BoatSandboxBackend,
-    mapping,
-    terminal_identity::{TerminalIdentity, terminal_tag},
-    terminal_operations, terminal_output,
+    mapping, terminal_identity, terminal_operations, terminal_output,
     terminal_record::{self, IDENTITY_READ_LIMIT},
 };
 
@@ -50,7 +52,7 @@ impl SandboxTerminals for BoatSandboxBackend {
         sandbox: ProviderRef,
         terminal: ProviderRef,
     ) -> Result<BackendTerminal> {
-        let identity = TerminalIdentity::parse(&terminal)?;
+        let identity = terminal_identity::parse(&terminal)?;
         let completion = Instant::now() + IDENTITY_READ_LIMIT;
         let access = access(
             self,
@@ -61,7 +63,7 @@ impl SandboxTerminals for BoatSandboxBackend {
         .await?;
         let record =
             terminal_record::resolve(&access, &identity, tag_prefix(self), completion).await?;
-        Ok(record.identity.terminal(record.state))
+        Ok(backend_terminal(record))
     }
 
     async fn read_terminal(&self, request: BackendOutputRequest) -> Result<BackendTerminalOutput> {
@@ -101,12 +103,11 @@ async fn create(
     if let Some(record) =
         terminal_record::read(&access, id, operation, None, prefix, completion).await?
     {
-        return Ok(record.identity.terminal(record.state));
+        return Ok(backend_terminal(record));
     }
     access
         .launch(
             Manifest::TerminalSupervise {
-                storage: TERMINAL_STORAGE,
                 terminal_id: id,
                 operation_id: request.operation_id,
                 log_limit: request.provider_log_limit,
@@ -124,7 +125,7 @@ async fn create(
         if let Some(record) =
             terminal_record::read(&access, id, operation, None, prefix, completion).await?
         {
-            return Ok(record.identity.terminal(record.state));
+            return Ok(backend_terminal(record));
         }
         let poll = Instant::now() + RECORD_POLL_INTERVAL;
         if poll >= cutoff {
@@ -157,18 +158,20 @@ async fn recover(
         completion,
     )
     .await
-    .map(|record| record.map(|record| record.identity.terminal(record.state)))
+    .map(|record| record.map(backend_terminal))
+}
+
+fn backend_terminal(record: TerminalRecord) -> BackendTerminal {
+    BackendTerminal {
+        provider_ref: terminal_identity::encode(&record.identity),
+        provider_log_path: record.identity.log_path(&LAYOUT),
+        state: record.state,
+    }
 }
 
 async fn initialize(access: &TerminalAccess, completion: Instant) -> Result<()> {
     let output = access
-        .helper(
-            "terminal-init",
-            Manifest::TerminalInit {
-                storage: TERMINAL_STORAGE,
-            },
-            completion,
-        )
+        .helper("terminal-init", Manifest::TerminalInit, completion)
         .await?;
     if !BoatTrustedRuntime::helper_succeeded(&output) {
         return Err(Error::internal_message(

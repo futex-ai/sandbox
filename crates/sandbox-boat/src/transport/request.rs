@@ -46,6 +46,8 @@ pub enum BoatRoute {
     SandboxNetwork(String),
     /// Initial saved-snapshot creation.
     SavedSnapshots,
+    /// Saved-snapshot inventory scoped to a literal name prefix.
+    SavedSnapshotList(String),
     /// Exact saved-snapshot name.
     SavedSnapshot(String),
     /// Advisory account capacity.
@@ -143,6 +145,13 @@ impl BoatRoute {
                 format!("/sandboxes/{id}/network")
             }
             (Self::SavedSnapshots, BoatHttpMethod::Post) => "/saved-snapshots".to_owned(),
+            (Self::SavedSnapshotList(prefix), BoatHttpMethod::Get)
+                if valid_snapshot_name(prefix) =>
+            {
+                let mut query = url::form_urlencoded::Serializer::new(String::new());
+                query.append_pair("namePrefix", prefix);
+                format!("/saved-snapshots?{}", query.finish())
+            }
             (Self::SavedSnapshot(name), BoatHttpMethod::Get | BoatHttpMethod::Delete)
                 if valid_snapshot_name(name) =>
             {

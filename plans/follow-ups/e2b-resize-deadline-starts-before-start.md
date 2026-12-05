@@ -32,7 +32,7 @@
   - On 2026-11-24 the user chose the rule for a resize with a deadline. Only
     three normal supervisor exits prove that the helper ended: 0, 3, and 124.
     Status 124 means that the supervisor killed the helper's process group
-    and reaped the helper. `docs/e2b-adapter.md:453-472` states the rule.
+    and reaped the helper. `docs/e2b-terminals-images-and-screens.md:117-136` states the rule.
   - A resize with a deadline gives the helper the time left minus the
     allowance, at most 15 seconds (`screen_resize.rs:152-158`,
     `screen_resize.rs:171`). The command runs the supervisor with that
@@ -54,7 +54,7 @@
   - The output then has no exit code, so resize returns
     `ScreenViewportResizeUnconfirmed` (`screen_resize.rs:144-149`). The
     caller keeps its session fence, as
-    `docs/sandbox-terminal-screen-contract.md:78-80` requires.
+    `docs/sandbox-terminal-screen-contract.md:82-84` requires.
   - The E2B process start already has a `stdin` flag, which the adapter sets
     to `false` (`wire.rs:84`). The adapter calls envd's `SendInput`
     (`crates/sandbox-e2b/src/process/connect.rs:197`) only with PTY input:
@@ -125,6 +125,27 @@
   - `plans/follow-ups/e2b-split-output-normal-exit-helper.md`: the same file,
     with the result match at `screen_resize.rs:144`. The fixes do not
     conflict.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same E2B
+    resize code, and a conflict. That item moves E2B onto the shared resize
+    supervisor. Option C here gives the supervisor its budget on stdin, so
+    after that move the change goes into the shared script. Boat starts the
+    supervisor with no stdin
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/process.py:40`),
+    and its exec request documents no stdin (`docs/boat-runtime.md:19-20`).
+    So a budget on stdin in the shared script needs a Boat change, or that
+    change stays out of the shared script. Whichever item lands second must
+    resolve it.
+  - `plans/follow-ups/resize-deadline-cap-untested.md`: a weaker link, the
+    same E2B function, `command` (`screen_resize.rs:170-183`). Its option B
+    computes the helper's budget in the shared resize module, and option C
+    here sends that budget after the start. The changes do not conflict, and
+    neither item waits for the other.
+  - `plans/follow-ups/e2b-collected-run-waits-for-kill.md`: the same lines,
+    `split_run.rs:106-108`. Its option A returns the result of the split
+    collection before the kill, and option B here sends `SIGTERM` first and
+    waits a short time before `SIGKILL`. Under A there, that sequence runs
+    after the result. Whichever item lands second keeps the change of the
+    other. Neither item waits for the other.
 - **Recommendation:** C. It keeps the whole allowance without a provider call
   at the deadline. B is a smaller change, but it relies on a provider call at
   the critical moment.

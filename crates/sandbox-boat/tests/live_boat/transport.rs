@@ -65,7 +65,7 @@ fn control_path(route: &BoatRoute) -> &'static str {
         BoatRoute::SandboxStopStatus { .. } => "/sandboxes/{id}/stops/{stop_id}",
         BoatRoute::SandboxResume(_) => "/sandboxes/{id}/resume",
         BoatRoute::SandboxNetwork(_) => "/sandboxes/{id}/network",
-        BoatRoute::SavedSnapshots => "/saved-snapshots",
+        BoatRoute::SavedSnapshots | BoatRoute::SavedSnapshotList(_) => "/saved-snapshots",
         BoatRoute::SavedSnapshot(_) => "/saved-snapshots/{name}",
         BoatRoute::Limits => "/limits",
     }

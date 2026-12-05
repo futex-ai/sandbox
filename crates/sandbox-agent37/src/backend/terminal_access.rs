@@ -159,6 +159,7 @@ impl TerminalAccess<'_> {
                 | AdapterError::RuntimeSelfCheck
                 | AdapterError::ForeignPortListener
                 | AdapterError::StartRefused { .. }
+                | AdapterError::CaptureRefused { .. }
                 | AdapterError::InvalidSnapshotRef
                 | AdapterError::RecoveryConflict),
             ) => Err(self.backend.failure(error)),
