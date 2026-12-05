@@ -209,5 +209,7 @@
 - **Recommendation:** D. It refuses each controller listener that the
   workload can reach on the usual VNC ports. It ignores the workload's own
   servers, and it costs as little as B or C.
+- **Decision:** Cal decided on 5 December 2026 to apply option D, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because each option except A adds a refusal that
   the doc does not state, and A narrows the words of a user decision.

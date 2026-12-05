@@ -94,11 +94,13 @@ allowlist before provider access.
 Image consumers also own the durable phase transitions: source creation,
 one-shot preparation, snapshot dispatch, recover-only retries, and final source
 cleanup are separate backend calls so eventual consistency cannot silently
-duplicate provider work. When capture pauses the source, as on E2B, the source
-remains paused while snapshot recovery finds no completed result or more than
-one candidate; it reconnects only after the adapter proves exactly one
-completed snapshot. The Boat, InstaBox, and Agent37 adapters do not pause the
-source for capture.
+duplicate provider work. An adapter sends no connect for the source while
+snapshot recovery finds no completed result or more than one candidate; it
+connects only after it proves exactly one completed snapshot. A caller must
+not rely on a paused source during recovery. E2B pauses the source only for
+its checkpoint and resumes it when the checkpoint ends, and a checkpoint that
+fails for a reason that E2B cannot retry kills the source. The Boat, InstaBox,
+and Agent37 adapters do not pause the source for capture.
 Snapshot probes in the shared conformance harness accept immediate or
 asynchronous completion. Independent lifecycle, one-shot, process, file, and
 snapshot probes need only their supported capability. The standalone snapshot

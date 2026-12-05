@@ -337,6 +337,8 @@
   build. E stays the recommendation, because that type keeps a later reader
   from building "no wake" without a read, for one small type change. It
   keeps `Failed` for a decoded reason that does not wake.
+- **Decision:** Cal decided on 5 December 2026 to apply option E, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because E adds a result at the boundary that no
   requirement covers, and it changes the orchestrator's design call of
   3 December 2026, which the merge of 4 December 2026 applies to a failed log

@@ -133,5 +133,7 @@
     check able to fail. Neither item waits for the other.
 - **Recommendation:** C. It keeps the window with the lease that it protects,
   so no change of `resolve` can move its start.
+- **Decision:** Cal decided on 5 December 2026 to apply option C, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because the window type of C depends on the
   answer to `plans/follow-ups/instabox-late-port-rotation-revokes-newer-token.md`.

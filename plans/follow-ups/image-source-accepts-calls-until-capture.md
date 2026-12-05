@@ -64,8 +64,9 @@
   - E2B has a wider window. Its scrub script `QUIESCE_AND_SCRUB`
     (`crates/sandbox-e2b/src/backend/image_realization.rs:22-70`) stops only
     the configured named processes, the drive helpers, and the jobs of its
-    own shell. E2B capture pauses the source and keeps it paused for recovery
-    (`docs/e2b-terminals-images-and-screens.md`, section Image Preparation).
+    own shell. E2B capture pauses the source only for its checkpoint and
+    resumes it when the checkpoint ends (`docs/e2b-adapter.md`, section
+    Transport And Reconciliation).
     So on E2B, any workload process, also one that an earlier call started,
     can change the source from the start of preparation until the capture
     pauses it.
@@ -261,13 +262,14 @@
     (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py:211-218`
     and `process.py:34-36`). Build both on one rule. Neither item waits for
     the other.
-  - `plans/follow-ups/e2b-recovery-promises-paused-source.md`: E2B resumes the
-    source itself after a checkpoint, so the sentence here that E2B capture
-    keeps the source paused for recovery is wrong. Its options D and E correct
-    that sentence and the E2B risk window here. Neither item waits for the
-    other.
+  - `plans/follow-ups/image-contract-omits-source-state-after-capture.md`:
+    the same phase of image construction. Its options state the source state
+    after capture, and the options here change which calls reach the source
+    before capture. Neither item waits for the other.
 - **Recommendation:** C. It keeps every other call off the source before
   dispatch, for every call kind, every adapter instance, and every adapter.
+- **Decision:** Cal decided on 5 December 2026 to apply option C, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because A adds a caller rule, B, C, and D each add
   refusals at the boundary, and C reopens the recorded Boat decision of
   28 November 2026.

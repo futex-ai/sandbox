@@ -166,6 +166,8 @@
     of a machine with no complete lifetime. Neither item waits for the other.
 - **Recommendation:** C. One rule closes every form of edited labels with a
   Small change and no new type.
+- **Decision:** Cal decided on 5 December 2026 to apply option C, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because C adds a new rejection: a running machine
   whose labels give no lifetime becomes `Failed`, and no requirement or
   decision covers that.

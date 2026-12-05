@@ -156,5 +156,7 @@
 - **Recommendation:** B. It is the only option that keeps the promise, and
   its record of the gap tells consumers the truth until InstaBox ships the
   flag.
+- **Decision:** Cal decided on 5 December 2026 to apply option B, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because B needs a provider change, and until then
   it records that the adapter breaks a promise of the shared interface.

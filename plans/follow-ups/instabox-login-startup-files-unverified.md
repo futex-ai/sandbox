@@ -361,6 +361,8 @@
   it keeps imported images usable. It still needs a live check of the
   immutable attribute. C best protects the codebase when InstaBox supports
   that isolation.
+- **Decision:** Cal decided on 5 December 2026 to apply option F, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because F adds a refusal and a protocol rule
   that no requirement covers, and it needs a live check on InstaBox with
   credentials.

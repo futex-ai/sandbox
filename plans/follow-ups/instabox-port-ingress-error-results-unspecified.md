@@ -220,5 +220,7 @@
     one-shot deletion deadline. Neither item waits for the other.
 - **Recommendation:** B. A retry cannot clear the limit, and
   `docs/boat-runtime.md` gives `InvalidPort` for a port that Boat refuses.
+- **Decision:** Cal decided on 5 December 2026 to apply option B, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because option B adds requirements for boundary
   behaviour that no requirement covers yet.

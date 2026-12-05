@@ -130,6 +130,8 @@
   C, the wider fix, needs a change by InstaBox, so no branch of this
   repository can apply it. Ask InstaBox for it when the provider takes
   feedback.
+- **Decision:** Cal decided on 5 December 2026 to apply option E, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because E changes the rule order of the
   create-refusal decision of 3 December 2026 (plan facts first, the status
   rule only as a fallback), and no recorded decision covers that change.

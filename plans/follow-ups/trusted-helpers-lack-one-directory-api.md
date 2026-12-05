@@ -256,10 +256,6 @@
     storage directory, a swapped state directory, and an unsafe parent. C
     here moves the walk onto one API, and those cases still test the
     supervisor's own storage call. Neither item waits for the other.
-  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: a weaker
-    link. Its option D adds one more path walk to the image scrub helper,
-    which C here would move onto one directory API. Neither item waits for
-    the other.
   - `plans/follow-ups/boat-terminal-storage-initialized-twice.md`: the same
     helper, `terminal_storage(create=True)`. Its option B removes
     `terminal-init`, one of the three actions that create terminal storage.

@@ -71,10 +71,14 @@
   - Every refusal of this kind happens before dispatch, so it needs a
     result:
     - The typed capture refusal, `BackendSnapshotCreateOutcome::Refused`
-      with `SnapshotCaptureRefusal`, ends the request without recovery. Its
-      `reason` accepts only `TemporaryStartRefusalReason`
-      (`crates/sandbox-interface/src/snapshot_capture_refusal.rs:10-15`),
-      so it cannot carry a lifetime reason today.
+      with `SnapshotCaptureRefusal`, ends the request without recovery. It
+      is an enum with two variants
+      (`crates/sandbox-interface/src/snapshot_capture_refusal.rs:7-24`):
+      `Temporary`, with a `TemporaryStartRefusalReason` and the provider
+      retry timing, and `Billing`, with a `BillingRefusalReason` and no
+      retry. So it cannot carry a lifetime reason today. A new variant for
+      a lifetime reason follows the model of `Billing`, which the Agent37
+      capture reply `402 insufficient_balance` uses since 5 December 2026.
     - A plain error, such as the `Error::Unavailable` that `pause_sandbox`
       returns, reaches the caller as an `Err` of `create`
       (`snapshots.rs:56`). The shared conformance caller,
@@ -109,9 +113,9 @@
     Effort: Small.
     - Choose the error type in the fix. A plain error keeps the bounded
       recovery waits of the shared caller. A typed capture refusal ends the
-      request at once, but it needs a reason that is not temporary, which
-      `plans/follow-ups/agent37-capture-hides-billing-refusal.md` also
-      needs.
+      request at once, but it needs a new variant of
+      `SnapshotCaptureRefusal` for a lifetime reason, because neither the
+      temporary nor the billing reasons name it.
   - **B.** Give the E2B pause route and the snapshot route one eligibility
     check, so that every operation that can pause the source uses the same
     lifetime rule. Keep passive reads available. This changes the control
@@ -131,23 +135,19 @@
     from a one-shot source (`docs/boat-adapter.md:175-176`), which is the
     model for the fix.
 - **Related:**
-  - `plans/follow-ups/e2b-recovery-promises-paused-source.md`: the same
-    code, `crates/sandbox-e2b/src/backend/snapshots.rs`, and the same
-    provider cause, the pause and resume of an E2B checkpoint. That item
-    corrects what the docs promise about the source state after a capture.
-    If this item refuses capture of a one-shot source, the corrected text
-    must say so. Neither item waits for the other.
+  - `plans/follow-ups/image-contract-omits-source-state-after-capture.md`:
+    the same provider cause, the pause and resume of an E2B checkpoint. Its
+    option B asks each adapter page to state the source state after a
+    capture.
+    If this item refuses capture of a one-shot source, the E2B text there
+    and in `docs/e2b-adapter.md`, section Transport And Reconciliation, must
+    say so. Neither item waits for the other.
   - `plans/follow-ups/control-client-extends-one-shot-deadline.md`: the
     same file, `client.rs`, and the same classification. Both pause and the
     new capture check decide "one-shot" from the lifetime marker alone. Its
     option A classifies from E2B's `lifecycle.onTimeout` instead. Build the
     check of this item on that classification if it lands first. Neither
     item waits for the other.
-  - `plans/follow-ups/agent37-capture-hides-billing-refusal.md`: the same
-    result question. If the fix here uses a typed capture refusal, it needs
-    a reason that is not temporary, as the billing refusal there does. Make
-    one change of `SnapshotCaptureRefusal` for both. Neither item waits for
-    the other.
   - `plans/follow-ups/browser-session-image-sources-pass-preparation.md`:
     the same code. Its options add a browser-class check to E2B capture in
     `create` (`snapshots.rs:41-58`), and that check needs the same read of

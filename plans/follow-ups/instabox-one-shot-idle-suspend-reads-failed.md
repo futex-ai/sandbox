@@ -171,6 +171,8 @@
   needs no code change. The host-pause decision speaks of a suspend "for
   host reasons", while an `idle` suspend of a one-shot machine means that
   the provider did not keep the `autoSuspendAfterSeconds: 0` of the create.
+- **Decision:** Cal decided on 5 December 2026 to apply option A, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because the owner's brief and the
   orchestrator's design call of 3 December 2026 count `idle` as a suspend
   that wakes, and `docs/instabox-runtime.md`

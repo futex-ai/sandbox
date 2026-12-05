@@ -14,7 +14,7 @@
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:43`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:61`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_processes.py:139`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:98`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:101`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:175`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:11`,
   `crates/sandbox-boat/src/backend/image_scrub.rs:27`,
@@ -31,7 +31,7 @@
     serves the drive mount `/drives/me` and the directory
     `/tmp/sandbox-drive`.
   - **Image scrub:** the trusted root step `image_scrub`
-    (`image_scrub.py:98-110`) that runs before Boat captures an image source.
+    (`image_scrub.py:101-113`) that runs before Boat captures an image source.
   - **Restored cleanup:** the trusted root action
     `terminal-restore-cleanup` (`terminal_cleanup.py:77-105`) that removes
     all terminal state after a restore.
@@ -47,15 +47,15 @@
     credential helpers with bounded TERM/KILL polling and fail unless their
     exit is confirmed." Boat applies it "as on E2B"
     (`docs/boat-runtime.md:200-202`).
-  - The image scrub runs these steps in order (`image_scrub.py:98-103`):
+  - The image scrub runs these steps in order (`image_scrub.py:101-106`):
     1. It stops the configured image process names with
-       `image_stop_processes` (`image_scrub.py:100`).
+       `image_stop_processes` (`image_scrub.py:103`).
     2. It unmounts the drive and checks that `mountpoint` reports no mount
-       (`image_unmount`, `image_scrub.py:35-60`, called at `:101`).
+       (`image_unmount`, `image_scrub.py:35-60`, called at `:104`).
     3. It stops the drive helpers with `image_stop_processes`
-       (`image_scrub.py:102`).
+       (`image_scrub.py:105`).
     4. It removes the drive directory without following links
-       (`image_remove_drive`, `image_scrub.py:63-68`, called at `:103`).
+       (`image_remove_drive`, `image_scrub.py:63-68`, called at `:106`).
   - `image_stop_processes` is at `image_processes.py:139-168`. It excludes
     its own launch chain (`image_launch_chain`, `image_processes.py:62-75`).
     It holds one pidfd for each target through TERM and KILL. It confirms
@@ -75,7 +75,7 @@
     drive directory `/tmp/sandbox-drive`
     (`crates/sandbox-runtime-assets/src/trusted_runtime/layout.rs:22-26`).
     The image scrub takes both paths as arguments, with no defaults
-    (`image_scrub.py:98`, entry at `:113-118`), and Boat passes
+    (`image_scrub.py:101`, entry at `:116-121`), and Boat passes
     `DRIVE_PATHS` to it (`crates/sandbox-boat/src/backend/image_scrub.rs:48-49`).
     The restored-cleanup manifest carries the same value
     (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:107-113`,

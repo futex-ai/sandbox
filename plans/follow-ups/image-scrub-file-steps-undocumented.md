@@ -43,12 +43,12 @@
     `image_realization.rs:153-159`.
   - Boat runs the three scrub file steps as the workload, through
     `image_as_workload` at
-    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:86-89`.
+    `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:89-92`.
     The test case `credential_links` at
-    `crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py:313`
+    `crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py:322`
     pins that identity.
   - Boat runs its credential-environment check as root. Root reads the
-    environment of each live workload process, at `image_scrub.py:104-109`.
+    environment of each live workload process, at `image_scrub.py:107-112`.
   - Boat also runs the named-process stop, the drive work, the token
     removal, the staging cleanup, and the measurement as root.
   - Since 1 December 2026, the workload stop of the Boat scrub also selects
@@ -132,10 +132,15 @@
   - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: the same
     rules. Its option C is option B here. If the user chooses B, make both
     changes in one branch.
-  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: the same
-    credential-file step. That item chooses when an unreachable credential
-    path fails preparation. A doc text for the credential step must state
-    that absence rule. Neither item waits for the other.
+  - The credential-file absence rule: since 5 December 2026, the shared
+    helper that Boat and InstaBox run counts a credential path as absent
+    only when `os.stat` as the workload fails with `FileNotFoundError` or
+    `NotADirectoryError`. Every other error, such as "permission denied",
+    fails preparation
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:80-85`).
+    The E2B `test ! -e` lines and the Agent37 copy still accept an
+    unreachable path as absent. A doc text for the credential step must
+    state the rule of each adapter.
   - `plans/follow-ups/docs-miss-decisions-in-force.md`: both change the E2B
     protocol pages. Option A here changes
     `docs/e2b-terminals-images-and-screens.md`. The edits do not conflict.

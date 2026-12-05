@@ -7,7 +7,7 @@
   `calummoore/agent37-sandbox-provider-jnf8`. Each milestone of the Agent37
   adapter plan added to the doc, and the plan kept the split for after the
   merge.
-- **Location:** `docs/agent37-adapter.md:1-964`, `README.md:69`,
+- **Location:** `docs/agent37-adapter.md:1-987`, `README.md:69`,
   `crates/sandbox-agent37/README.md:43`,
   `crates/sandbox-agent37/README.md:63`,
   `crates/sandbox-agent37/README.md:117-118`,
@@ -21,20 +21,23 @@
   - The `documentation` skill sets a target of about 250 lines for a protocol
     doc. It says: "When you touch a doc that passes the target, split it into
     linked pages in the same change."
-  - `docs/agent37-adapter.md` has 964 lines. These are its sections, each
+  - `docs/agent37-adapter.md` has 987 lines. These are its sections, each
     with its first line:
     - Remaining Gaps (18), Authentication And Transport (37), Profiles And
       Templates (86), Secrets And Network (219), and Sizes (252).
     - Creation And Recovery (280), Lifetimes (361), Pause, Resume, And Wakes
       (413), Processes And Files (495), and Saved Snapshots (597).
-    - Image Preparation, Terminals, And Screens (677), Port Ingress (802),
-      Destruction And Data Retention (868), and Conformance And Live Tests
-      (890).
-    - Differences From E2B And Boat (900), and Assumptions That Need A Live
-      Run (924).
+    - Image Preparation, Terminals, And Screens (694), Port Ingress (819),
+      Destruction And Data Retention (885), and Conformance And Live Tests
+      (907).
+    - Differences From E2B And Boat (917), and Assumptions That Need A Live
+      Run (941).
   - Review round 1 of the Agent37 branch on 2 December 2026 added about
     80 lines of requirements to the doc and kept it in one file. Review
-    round 2 on 3 December 2026 added about 70 more lines.
+    round 2 on 3 December 2026 added about 70 more lines. The Agent37
+    snapshot operation proof and capture billing refusal of 5 December 2026
+    added about 20 more lines to Saved Snapshots and to the assumptions, and
+    did not split the doc, because this item owns the split.
   - Boat splits its contract into `docs/boat-adapter.md`, 250 lines, and
     `docs/boat-runtime.md`, 240 lines. The adapter page holds the gaps,
     authentication, creation, lifetimes, secrets, capacity, snapshots, and
@@ -54,7 +57,7 @@
   - Follow-up items cite lines of this doc, for example
     `plans/follow-ups/agent37-one-shot-deadline-contract.md`. Search
     `plans/follow-ups/` for `agent37-adapter.md` and update each citation.
-- **Problem:** `docs/agent37-adapter.md` has 964 lines, nearly four times
+- **Problem:** `docs/agent37-adapter.md` has 987 lines, nearly four times
   the target of 250 lines.
 - **Impact if no action:** Each reader and each agent reads the whole page for
   one rule, and each later change makes the split larger.
@@ -90,13 +93,9 @@
     `plans/follow-ups/agent37-exec-slot-limits-reset.md`,
     `plans/follow-ups/agent37-process-results-wait-for-cleanup.md`,
     `plans/follow-ups/contract-sandbox-absence-not-found.md`,
-    `plans/follow-ups/agent37-snapshot-recovery-lacks-operation-proof.md`,
     `plans/follow-ups/agent37-snapshot-delete-races-new-revision.md`,
     and `plans/follow-ups/agent37-one-shot-deadline-contract.md`: each
     edits this doc. Do the split first, or with the first of them.
-  - `plans/follow-ups/agent37-capture-hides-billing-refusal.md`: options A and
-    B there edit the Saved Snapshots section of this doc. Do the split first,
-    or in the same change.
 - **Recommendation:** B. Four pages keep each page near the target, and the
   template rules get one home.
 - **Action:** fix after merge, apply B, because the split moves every

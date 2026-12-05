@@ -261,6 +261,8 @@
   that InstaBox supports E, so the probe is part of the question. C best
   protects the codebase, because InstaBox can then enforce the condition
   where it applies the write.
+- **Decision:** Cal decided on 5 December 2026 to apply option D, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because option D keeps later publications blocked
   beyond the 30-second lease that `docs/instabox-runtime.md` states, so it
   changes a requirement.

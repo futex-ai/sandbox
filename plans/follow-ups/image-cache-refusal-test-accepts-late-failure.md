@@ -14,7 +14,7 @@
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_loader.py:6-15`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_cache_cleanup.py:8-16`
   (`image_cache_cleanup`), and
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:71-83`
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:71-86`
   (`image_clean_workload`) and `:86-89` (`image_quiesce`).
 - **Reason:** Every option that keeps the cache cleanup from running as a root
   entry adds a new refusal to a trusted helper, and only the user adds one.
@@ -30,7 +30,7 @@
     paths `.cache`, `.npm/_cacache`, and `.cargo/registry/cache` below a home,
     through no-follow descriptors. It returns nothing.
   - The scrub calls it at the end of `image_clean_workload`
-    (`image_scrub.py:71-83`), and `image_quiesce` (`:86-89`) runs that
+    (`image_scrub.py:71-86`), and `image_quiesce` (`:89-92`) runs that
     function as the workload with `image_as_workload`.
   - The image loader runs any function of the helper source that the command
     names. It calls the function, writes the result to stdout, and exits 49
@@ -128,12 +128,10 @@
     link, the same function, `image_clean_workload`, which runs the cache
     cleanup after the file rules that option B there moves into a shared
     asset. Neither item waits for the other.
-  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: a weaker
-    link, the same function, `image_clean_workload`. That item changes the
-    credential-file check, which runs before the cache cleanup. The changes
-    do not conflict.
 - **Recommendation:** B. It makes the test name true for every helper that is
   not a step, and it needs no new name.
+- **Decision:** Cal decided on 5 December 2026 to apply option B, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because B adds a new refusal to the shared loader,
   and no test-only option meets the goal: a test cannot keep the loader from
   running a helper, and a case that checks a seeded cache fails today.

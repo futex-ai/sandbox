@@ -16,7 +16,7 @@ use super::backend_tests::{access, backend};
 const OPERATION_NAME: &str = "849acbcc163935d31e8d3675-0123456789abcdef0123456789abcdef";
 
 #[tokio::test]
-async fn snapshot_create_and_recovery_keep_source_paused_for_a_reference_in_before() {
+async fn snapshot_create_and_recovery_send_no_connect_for_a_reference_in_before() {
     let source = ProviderRef::new("source");
     let calls = Arc::new(Mutex::new(Vec::new()));
     let control = Unimock::new((
@@ -82,7 +82,7 @@ async fn snapshot_create_and_recovery_keep_source_paused_for_a_reference_in_befo
 }
 
 #[tokio::test]
-async fn snapshot_recovery_keeps_the_source_paused_without_one_candidate() {
+async fn snapshot_recovery_sends_no_connect_without_one_candidate() {
     let control = Unimock::new((
         E2bControlApiMock::list_snapshots
             .next_call(matching!("source", Exact(OPERATION_NAME)))

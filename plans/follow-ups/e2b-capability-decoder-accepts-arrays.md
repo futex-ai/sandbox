@@ -150,6 +150,8 @@
 - **Recommendation:** B. It moves E2B onto the decoder that InstaBox uses,
   and it states the form that every fixture already sends, so template
   builders can rely on it.
+- **Decision:** Cal decided on 5 December 2026 to apply option B, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because the recommended option adds a stricter
   validation of the capability reply and a new shared requirement, and no
   recorded user decision covers either.

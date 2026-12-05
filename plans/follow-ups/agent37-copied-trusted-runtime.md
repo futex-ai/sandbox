@@ -173,9 +173,14 @@
     after this swap. Neither item waits for the other.
   - `plans/follow-ups/shared-recorder-shell-start-failures.md`: its fix
     changes the shared recorder, and it reaches Agent37 through this swap.
-  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: its fix
-    changes the shared credential-file check, and it reaches Agent37
-    through this swap. Neither item waits for the other.
+  - `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py`:
+    since 5 December 2026, its credential-file check refuses a credential
+    path that the workload cannot reach. It counts a path as absent only
+    after `FileNotFoundError` or `NotADirectoryError`. The Agent37 copy
+    keeps the old `os.path.exists` check, and
+    `plans/follow-ups/copied-helper-defects-found-by-agent37.md` records
+    that gap. This swap brings the fix, and so the new refusal, to Agent37
+    image preparation.
   - `plans/follow-ups/agent37-offline-tests-skip-sent-commands.md`: its
     option C builds an offline executor on the harness of
     `tests/trusted_runtime/`, which option B here partly deletes, and it

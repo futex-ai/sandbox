@@ -333,6 +333,13 @@
   same day. The merge commit `fa11e0e` of 2026-09-23 dropped the `f010faf`
   version.
 - **Related:**
+  - `plans/follow-ups/image-contract-omits-source-state-after-capture.md`:
+    the same text. Its option B rewrites step 4 of Durable Image Phases in
+    `docs/sandbox-image-contract.md`, where the decision "The backend
+    reconnects the snapshot source itself" goes. That step now says that the
+    adapter sends one connect after proof, and that the connect does not
+    resume the source, so write the decision in those words. Make one edit
+    of step 4 for both. Neither item waits for the other.
   - `plans/follow-ups/docs-hold-history-and-provider-rule.md`: both change
     `docs/sandbox-contract.md`. This item owns the split and the move of code
     names, so do both in one branch.

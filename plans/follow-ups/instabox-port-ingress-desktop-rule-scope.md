@@ -228,6 +228,8 @@
   keeps the rule for every runtime call, E meets it at less cost than A or B.
   C best protects the codebase, because one namespace closes every controller
   service.
+- **Decision:** Cal decided on 5 December 2026 to apply option D, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because option D changes the words of a
   requirement in `docs/instabox-runtime.md`, and options D and E have real
   trade-offs.

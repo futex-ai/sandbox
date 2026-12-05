@@ -141,11 +141,25 @@
     image keeps the key.
     - Agent37 guard: none. Image preparation runs the copied quiesce step
       unchanged (`src/backend/image_scrub.rs:25-40`).
-    - Boat and InstaBox run the same check in the shared helper
-      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:80-82`).
-      `plans/follow-ups/image-scrub-unreadable-credential-path.md` holds the
-      fix of that shared check and its open decision. E2B has the same gap, because `test ! -e` passes for an unreadable
-      parent (`crates/sandbox-e2b/src/backend/image_realization.rs:66-68`).
+    - The shared helper that Boat and InstaBox run is fixed. The branch
+      `calummoore/instabox-sandbox-provider-egfl` fixed it on 5 December
+      2026, with the option that the user chose that day
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:80-85`).
+      The shared check calls `os.stat` as the workload, and it follows
+      symlinks. It counts a credential path as absent only after
+      `FileNotFoundError` or `NotADirectoryError`. Every other error, such
+      as "permission denied", fails image preparation, and Boat and
+      InstaBox report `ImageScrubFailed`. The fixture cases
+      `scrub_credentials` and `credential_links` in
+      `crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py`
+      cover the rule.
+    - Only the Agent37 copy and E2B keep the gap. This item owns the gap of
+      the Agent37 copy, which gets the fix through the swap of
+      `plans/follow-ups/agent37-copied-trusted-runtime.md`. E2B has the
+      same gap, because `test ! -e` passes for an unreadable parent
+      (`crates/sandbox-e2b/src/backend/image_realization.rs:66-68`).
+      `plans/follow-ups/image-scrub-rules-copied-per-provider.md` owns the
+      E2B gap. So the shared Python rule is now stricter than the E2B rule.
   - **The capture helper keeps all output for a zero limit.**
     `image_capture.py:17-21` runs `del tail[:-limit]`. For a limit of 0, that
     deletes nothing, so the helper keeps every byte and reports one count
@@ -249,12 +263,6 @@
   - `plans/follow-ups/image-scrub-rules-copied-per-provider.md`: it shares
     the credential rule between E2B and Boat. Make the unreadable-parent fix
     in that shared rule.
-  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: the same
-    credential-file defect in the shared helper that Boat and InstaBox run.
-    That item holds the fix and its open decision. When it lands, update the
-    credential entry here: the shared helper is fixed, and only the Agent37
-    copy and E2B keep the gap. The Agent37 copy gets the fix through the
-    swap. Neither item waits for the other.
   - `plans/follow-ups/boat-deletion-replies-accept-json-arrays.md`: the same
     class as the read header and event decoder defects here, a derived
     decoder that accepts a JSON array, in the Boat deletion replies. Neither

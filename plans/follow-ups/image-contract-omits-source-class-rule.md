@@ -156,5 +156,7 @@
 - **Recommendation:** C. It states every part of the rule where adapter
   builders read it, at a small cost. D best protects the codebase, because
   its conformance case also catches an adapter that skips the rule.
+- **Decision:** Cal decided on 5 December 2026 to apply option C, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because B, C, and D each add a requirement to the
   shared contracts that no recorded user decision covers.

@@ -8,7 +8,7 @@
   during that work, so nothing ran against the live API before the merge.
 - **Location:** `crates/sandbox-agent37/tests/live_agent37.rs`,
   `crates/sandbox-agent37/tests/live_agent37/`,
-  `docs/agent37-adapter.md:11-16`, `docs/agent37-adapter.md:924-964`,
+  `docs/agent37-adapter.md:11-16`, `docs/agent37-adapter.md:941-987`,
   `crates/sandbox-agent37/README.md:274-295`, `README.md:239-245`.
 - **Reason:** The run needs an Agent37 key and a paid workspace, and the
   repository rules forbid provider calls in the default tests and the gate.
@@ -30,7 +30,7 @@
     terminals, and the complete conformance harness. Each live test cleans up
     what it creates, and each can cost money.
   - `docs/agent37-adapter.md`, section "Assumptions That Need A Live Run"
-    (lines 924-964), lists 15 facts that only a live run can settle:
+    (lines 941-987), lists 16 facts that only a live run can settle:
     1. `GET /v1/instances` returns every instance in one answer.
     2. `metadata` keeps and echoes the adapter's string values exactly.
     3. The `env` override replaces the managed token and its two older names
@@ -54,8 +54,12 @@
     8. An embed link host has the form `{id}-{port}-{40 hex}`, binds to its
        port, and needs no other credential. `domain_urls` holds the same
        label on each active custom domain.
-    9. A template `description` comes back exactly, a failed snapshot reads
-       `failed`, and a new name starts at revision 1.
+    9. A template `description` of up to 333 bytes is accepted and comes
+       back exactly, a failed snapshot reads `failed`, and a new name starts
+       at revision 1. The adapter description holds the operation ID, the
+       source, and a correlation name of up to 256 bytes. Recovery adopts a
+       template only when its description names the operation of the
+       request, so a changed description fails every recovery closed.
     10. `mount_path` at `/workspace` works, a restore keeps it, and the data
         disk is a separate mount there.
     11. After the one-shot deadline, a request that the edge refuses or that
@@ -67,6 +71,11 @@
         every type.
     15. A running `background: true` command, such as a terminal supervisor,
         does not count toward the 48 commands of an instance.
+    16. A `402 insufficient_balance` answer to a snapshot request proves that
+        Agent37 created no template. The adapter returns a typed billing
+        capture refusal for it, and the caller then ends the request without
+        recovery. If Agent37 can still create a template after that answer,
+        the template is never recovered or deleted.
   - The adapter also leaves a performance question for a live run. Decision
     10 of the Agent37 adapter plan, of 2 December 2026, kept a helper cache
     for each instance as a later change. Each attempt uploads about 54 KB of
@@ -98,7 +107,7 @@
     (`crates/sandbox-agent37/tests/live_agent37/support.rs:101-110`).
     A screen needs `vm` or `performance`, so add the `--skip` above to each
     run with `AGENT37_TYPE=default`.
-  - Settle each of the 15 facts above. Remove each confirmed fact from the
+  - Settle each of the 16 facts above. Remove each confirmed fact from the
     doc list. Record each failed fact as a follow-up item with its evidence.
   - Measure the time of a collected process run, a file read, and a terminal
     input. Record whether a helper cache for each instance is worth its
@@ -108,7 +117,7 @@
     accounts on each type, whether a sleep during a checkpoint answers
     `409 try_again`, and when Agent37 sleeps and deletes an abandoned one-shot
     instance.
-- **Impact if no action:** The adapter rests on 15 unchecked provider facts.
+- **Impact if no action:** The adapter rests on 16 unchecked provider facts.
   A wrong fact can refuse all runtime work on one instance type, block every
   exec of an instance with open terminals, or leave a managed token usable.
 - **Needs:** an Agent37 API key of a workspace with balance, a deployment
@@ -118,8 +127,8 @@
 - **Done when:**
   - The live suite has run once on each used instance type. Each test passed,
     or its failure has a follow-up item.
-  - Each of the 15 facts is confirmed and removed from
-    `docs/agent37-adapter.md`, or it has a follow-up item. That doc has 964
+  - Each of the 16 facts is confirmed and removed from
+    `docs/agent37-adapter.md`, or it has a follow-up item. That doc has 987
     lines, so the `documentation` skill of `futex-ai/skills` requires its
     split in the change that edits it, unless
     `plans/follow-ups/agent37-adapter-doc-split.md` lands first.
@@ -142,12 +151,6 @@
   - `plans/follow-ups/agent37-adapter-doc-split.md`: the split moves lines
     11-16 and the section "Assumptions That Need A Live Run", which Done
     when edits. Neither item waits for the other.
-  - `plans/follow-ups/agent37-snapshot-recovery-lacks-operation-proof.md`:
-    fact 9, that a template `description` comes back exactly, decides
-    whether its options A and E can work.
   - `plans/follow-ups/agent37-listener-guard-fails-on-new-sockets.md`: fact
     4, that the listener guard can map each socket to its holders, holds
     under each of its options.
-  - `plans/follow-ups/agent37-capture-hides-billing-refusal.md`: a live run
-    can confirm that the Agent37 `402 insufficient_balance` capture reply
-    proves that no template exists, which options A and B there assume.

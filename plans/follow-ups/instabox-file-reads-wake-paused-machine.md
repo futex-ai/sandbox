@@ -185,6 +185,8 @@
 - **Recommendation:** B. It keeps the promise of `read_only_file` with one
   policy parameter of the file preparation, except in the short window
   between the gate read and the exec, and it matches E2B and Boat.
+- **Decision:** Cal decided on 5 December 2026 to apply option B, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because B changes the wake rule that the section
   Suspend And Resume states for file calls, and no requirement covers file
   reads.

@@ -151,5 +151,7 @@
     the other.
 - **Recommendation:** A. It keeps the promise with one policy value and one
   doc sentence, and the cost is a failed call in a rare timing.
+- **Decision:** Cal decided on 5 December 2026 to apply option A, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because A changes the reservation rule that
   `docs/boat-runtime.md:121-127` states for every process call.

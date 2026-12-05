@@ -54,6 +54,12 @@
     Boat snapshot name, in `find_pending`
     (`crates/sandbox-boat/tests/live_boat/snapshot.rs:150-174`). Commit
     `4889a5b` added it.
+  - Agent37 has the same kind of copy. Since 5 December 2026 the Agent37
+    template description is
+    `operation=<operation ID> source=<instance ID> correlation=<correlation name>`,
+    and the Agent37 live test builds that description itself to check the
+    saved template
+    (`crates/sandbox-agent37/tests/live_agent37/snapshot_tests.rs:164-173`).
   - The shared conformance harness reports reconciliation for a capture that
     is still pending at cleanup, and it deletes nothing
     (`recover_pending_snapshots`,
@@ -142,12 +148,6 @@
     return the reference of a pending capture, which would let the Boat
     `find_pending` fallback go. Whichever change lands second keeps the
     other. Neither item waits for the other.
-  - `plans/follow-ups/agent37-snapshot-recovery-lacks-operation-proof.md`:
-    a weaker link. Its options A and E add an operation marker to the
-    Agent37 template description, and the Agent37 live test builds that
-    description itself
-    (`crates/sandbox-agent37/tests/live_agent37/snapshot_tests.rs:164`).
-    Neither item waits for the other.
   - `plans/follow-ups/instabox-snapshot-list-name-filter-request.md`: when
     InstaBox ships a snapshot list `name` filter, that item changes
     `snapshots_by_name`, which B and C here use. The changes do not

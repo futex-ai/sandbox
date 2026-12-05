@@ -246,6 +246,8 @@
   log reads cannot use up the bound one after the other. C keeps more page
   time for a large list, and D and F stay later choices if live use shows
   that the bound of B still fails calls.
+- **Decision:** Cal decided on 5 December 2026 to apply option B, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because the work depends on the answer of the
   open wake-evidence item, and before that answer no handling of a failed
   or stopped log read is clearly best.

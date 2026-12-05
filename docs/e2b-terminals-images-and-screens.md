@@ -82,11 +82,15 @@ and size before connecting to the source, so one invalid later file cannot
 leave earlier files written. The caller separately records each create intent,
 dispatches it once, and uses the adapter's recover-only methods after dispatch
 starts. When recovery finds no snapshot with the alias of its operation, it
-remains `InProgress` and keeps the source paused. So an eventual-consistency
-gap cannot replay build commands, allocate a second paid sandbox, or create a
-second image. More than one such snapshot, or one that the earlier inventory
-lists, likewise keeps the source paused for reconciliation. The earlier
-inventory is the snapshot inventory that the caller read before dispatch.
+remains `InProgress` and sends no connect for the source. So an
+eventual-consistency gap cannot replay build commands, allocate a second paid
+sandbox, or create a second image. More than one such snapshot, or one that
+the earlier inventory lists, likewise needs reconciliation and sends no
+connect. The earlier inventory is the snapshot inventory that the caller read
+before dispatch. E2B resumes the source when its checkpoint ends, so the
+source runs during recovery; the
+[E2B adapter guarantees](e2b-adapter.md#transport-and-reconciliation) give the
+source state after each capture outcome.
 Image scrub sends TERM to both configured process names, waits for bounded
 disappearance, escalates to KILL, and fails unless both names are gone before
 size measurement. Both image scrub and restored-terminal cleanup also stop

@@ -134,5 +134,7 @@
     other.
 - **Recommendation:** A. Only the provider can order a write that it already
   received.
+- **Decision:** Cal decided on 5 December 2026 to apply option A, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because option A is blocked: only the user can ask
   InstaBox for a change to its API.

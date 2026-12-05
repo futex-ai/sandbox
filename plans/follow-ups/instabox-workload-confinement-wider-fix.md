@@ -216,6 +216,8 @@
   because the template already has `systemd-run`. Use the second form of A,
   which kills the group only without a normal end, because it keeps
   background servers working and changes no process rule that callers see.
+- **Decision:** Cal decided on 5 December 2026 to apply option D, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because every option needs kernel features or
   systemd behaviour that no check has shown on InstaBox, and that live check
   needs credentials.

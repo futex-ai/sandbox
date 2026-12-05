@@ -107,16 +107,21 @@ hold that exact alias and the `before` inventory does not list its snapshot.
 Otherwise the create is delivery-ambiguous, and recovery decides. Inventory
 returns the snapshots of the source whose alias has the form of the
 correlation. Recovery adopts exactly one snapshot with the alias of its
-operation that the `before` inventory does not list. When recovery finds no
-such snapshot, more than one, or one that `before` lists, the source stays
-paused. The adapter reconnects the source only after a completed create or an
-adopted snapshot, and never for a snapshot that `before` lists.
+operation that the `before` inventory does not list. E2B pauses the source only
+for its checkpoint and resumes it when the checkpoint ends, so the source runs
+after a completed or uncertain capture. A checkpoint that fails for a reason
+that E2B cannot retry kills the source. When recovery finds no such snapshot,
+more than one, or one that `before` lists, the adapter sends no connect for the
+source. It
+connects the source only after a completed create or an adopted snapshot, and
+never for a snapshot that `before` lists. That connect refreshes the idle
+timeout of a persistent source; it does not resume the source.
 
 Earlier adapter versions used the correlation name itself as the alias.
 Inspection also accepts a snapshot of the source with that alias. Recovery
 looks only for the alias of its own operation, so a capture that an earlier
-version dispatched stays in progress after an upgrade, and its source stays
-paused. Finish each capture before you upgrade the adapter.
+version dispatched stays in progress after an upgrade, and the adapter sends
+no connect for its source. Finish each capture before you upgrade the adapter.
 
 Terminal identities combine an E2B PID with the consumer terminal ID; start
 and inventory responses reject PID zero before exposing a process. Reads
@@ -278,10 +283,10 @@ or destroys a provider resource. Every staged input path and size is checked
 before the adapter connects or writes the first file. Consumers dispatch
 source and snapshot creates once, use only their recovery methods after each
 dispatch starts, and persist preparation's measured size before snapshot
-dispatch. Empty recovery inventory stays in progress and keeps the source
-paused instead of reconnecting it, replaying preparation, or allocating another
-resource. Multiple candidates likewise keep the source paused for
-reconciliation. Before measuring a prepared source, configured image processes
+dispatch. Empty recovery inventory stays in progress and does not connect the
+source, replay preparation, or allocate another resource. Multiple candidates
+likewise need reconciliation and send no connect. Before measuring a prepared
+source, configured image processes
 must exit after bounded TERM/KILL
 escalation. Size traversal or I/O failure returns `ImageSizeUnavailable`
 instead of accepting a partial total. The size-measurement command authenticates

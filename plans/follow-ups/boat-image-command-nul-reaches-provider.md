@@ -314,6 +314,8 @@
   in both adapters, with an error that names the caller's input, and it
   changes no shared rule. D best protects the codebase, because one
   validator and one contract rule keep every adapter in line.
+- **Decision:** Cal decided on 5 December 2026 to apply option A, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because option A adds a new error at the shared
   interface boundary that no requirement covers, and consumers that match the
   enum exhaustively must handle it. One answer settles Boat and InstaBox.

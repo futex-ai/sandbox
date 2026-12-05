@@ -49,14 +49,14 @@
     `crates/sandbox-instabox/src/backend/snapshots.rs:87-89`). E2B create
     and recovery share one check, `complete_snapshot`
     (`crates/sandbox-e2b/src/backend/snapshots.rs:88-100`): a reference that
-    the earlier inventory lists gives no completion, and the source stays
-    paused. Create then returns `DeliveryAmbiguous`, so that recovery
+    the earlier inventory lists gives no completion, and the adapter sends
+    no connect for the source. Create then returns `DeliveryAmbiguous`, so that recovery
     decides (`:51-54`), and recovery returns `ReconciliationRequired`
     (`:78-83`).
   - Each adapter pins this in its own test:
     `existing_name_wrong_source_and_failed_save_preserve_identity_without_post`
     (`crates/sandbox-boat/tests/boat_control/snapshot_recovery_tests.rs:111`),
-    `snapshot_create_and_recovery_keep_source_paused_for_a_reference_in_before`
+    `snapshot_create_and_recovery_send_no_connect_for_a_reference_in_before`
     (`crates/sandbox-e2b/src/backend/_tests_/snapshot_completion_tests.rs:19`),
     and `snapshot_capture_refuses_nonempty_inventory_before_dispatch`
     (`crates/sandbox-instabox/tests/instabox_control/snapshot_capture_tests.rs:178`).
@@ -123,6 +123,18 @@
       `crates/sandbox-boat/tests/live_boat/snapshot.rs:58` and `:197`
   - `CLAUDE.md` says that breaking changes are acceptable when they improve
     correctness, because the project is not in production.
+  - Agent37 recovery, which the **Location** leaves out, proves the
+    operation since 5 December 2026: the template description records the
+    operation ID, and recovery adopts a template only when it names the
+    operation of the request
+    (`crates/sandbox-agent37/src/backend/snapshots.rs:70-88`). The user chose
+    that adapter fix over two shared fixes. One was a shared proof value
+    that each adapter builds before it returns a recovered snapshot, close
+    to option B here. The other was a shared conformance probe in which a
+    second request with the same source and correlation, but another
+    operation ID, captures first, and recovery of the first request must not
+    return `Recovered` with that reference. That probe is close to option A
+    here and could join it.
 - **Problem:** No probe gives recovery a nonempty earlier inventory, so the
   check of the shared capture step never meets an adapter's answer for a
   listed snapshot. No type stops an adapter from returning one either.
@@ -216,18 +228,6 @@
     (`crates/sandbox-interface/src/conformance.rs:148-152`). Options B and C
     there regroup that flow. Whichever change lands second keeps the other.
     Neither item waits for the other.
-  - `plans/follow-ups/agent37-snapshot-recovery-lacks-operation-proof.md`:
-    the same shared recovery result. Agent37 recovery, which this item's
-    **Location** leaves out, adopts a template without operation proof. Its
-    option C, a shared proof value, is close to option B here, and its
-    option D, a shared conformance probe, is close to option A here. Both
-    items change `crates/sandbox-interface/src/backend.rs`. If the user
-    chooses a shared proof, make one change for both. Neither item waits
-    for the other.
-  - `plans/follow-ups/e2b-recovery-promises-paused-source.md`: the same test,
-    `snapshot_create_and_recovery_keep_source_paused_for_a_reference_in_before`,
-    which this item cites. Options D and E there rename it. Update the name
-    here in the same change. Neither item waits for the other.
   - `plans/follow-ups/e2b-capture-pauses-one-shot-source.md`: a weaker link,
     the same E2B functions, `create` and `complete_snapshot`. The changes do
     not conflict. Neither item waits for the other.
@@ -241,6 +241,8 @@
   under `CLAUDE.md`. B is the smaller change when the user wants to change
   only the recovered result. A is the smaller change when the user does not
   want to change a public type.
+- **Decision:** Cal decided on 5 December 2026 to apply option C, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because A adds a test for the class, which
   needs the user's approval, and B and C override an API on `origin/main`,
   the payload of `BackendSnapshotRecovery::Recovered` and, for C, of

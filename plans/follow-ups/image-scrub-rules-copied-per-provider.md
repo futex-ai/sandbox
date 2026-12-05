@@ -8,8 +8,8 @@
   holds the wider fixes B of review findings 19 and 21. The final call of
   2026-11-28 joined them into one follow-up with a fuller fixture.
 - **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:8-12`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:71-83`,
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:92-109`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:71-86`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:95-112`,
   `crates/sandbox-e2b/src/backend/image_realization.rs:63-69`,
   `crates/sandbox-runtime-assets/src/trusted_runtime/image.rs:11-26`.
 - **Reason:** The review fixed the Boat copy directly, and this wider fix
@@ -39,9 +39,16 @@
       The test reads the environment of the scrub shell itself, which is the
       default environment of a new workload process.
   - Boat ports these rules to Python. `image_clean_workload` at
-    `image_scrub.py:71-83` runs as the workload after the workload stop. It
+    `image_scrub.py:71-86` runs as the workload after the workload stop. It
     removes the temporary entries and skips dot names. It checks the
-    credential files with `os.path.exists`, and then it cleans caches.
+    credential files with `os.stat`, which follows symlinks, and then it
+    cleans caches.
+    - Since 5 December 2026, the Python check counts a credential path as
+      absent only after `FileNotFoundError` or `NotADirectoryError`. Every
+      other error, such as "permission denied" below a `~/.ssh` of mode
+      `0000`, fails preparation. The E2B `test ! -e` lines accept such a
+      path as absent. So the two credential rules differ until option B
+      here gives E2B the shared rule.
   - Since 1 December 2026, the workload stop before `image_clean_workload`
     also selects each process in a user namespace that the workload owns,
     signals it through its pidfd, and confirms its exit
@@ -57,9 +64,9 @@
       only the temporary entries that the workload UID owns
       (`image_scrub.py:71-79`). A later change of that rule for subordinate
       IDs belongs in the shared asset of option B.
-  - `image_credential_environment` at `image_scrub.py:92-95` fails on a
+  - `image_credential_environment` at `image_scrub.py:95-98` fails on a
     nonempty listed variable. `image_scrub` applies it to each live workload
-    process at `image_scrub.py:104-109`. It runs as root and reads
+    process at `image_scrub.py:107-112`. It runs as root and reads
     `/proc/<pid>/environ`, because each Boat scrub step runs as root, at
     `crates/sandbox-boat/src/backend/image_scrub.rs:60-63`.
   - So both copies use the same names and the same nonempty test, but they
@@ -124,6 +131,9 @@
     - The asset holds the variable names, the file names, the nonempty
       test, the dot-name exclusion, and symlink following for the credential
       files.
+    - E2B then gets the stricter absence rule of the Python check. A
+      credential path that the workload cannot reach becomes a new refusal
+      of E2B image preparation.
     - The temporary-entry cleanup and the credential-file check run as the
       workload in both adapters. E2B runs them through `trusted_python` in
       place of lines 65-68 of its script. Boat calls them from
@@ -186,17 +196,12 @@
   added a test that pins the workload identity of these Boat file steps.
 - **Related:**
   - `plans/follow-ups/copied-helper-defects-found-by-agent37.md`: the same
-    credential rule. The shared helper that Boat and InstaBox run, the
-    Agent37 copy, and the E2B script miss a credential file below a
-    directory that the workload cannot read, because `os.path.exists` and
-    `test -e` report it as absent. Make that fix in the shared rule. Neither
-    item waits for the other.
-  - `plans/follow-ups/image-scrub-unreadable-credential-path.md`: the same
-    credential rule. It fixes the unreadable-path gap only in the shared
-    Python helper that Boat and InstaBox run. Its recommended option makes
-    the Python rule stricter than the E2B `test ! -e` lines. When it lands,
-    record here that the two rules differ until option B here gives E2B the
-    same rule. Neither item waits for the other.
+    credential rule. The Agent37 copy and the E2B script miss a credential
+    file below a directory that the workload cannot read, because
+    `os.path.exists` and `test -e` report it as absent. The shared helper
+    that Boat and InstaBox run has refused such a path since 5 December
+    2026. Make the E2B fix in the shared rule. Neither item waits for the
+    other.
   - `plans/follow-ups/image-scrub-file-steps-undocumented.md`: the same
     rules. That item decides where the docs state them, and its option B is
     option C here. If the user chooses that doc rule, make both changes in

@@ -163,6 +163,8 @@
 - **Recommendation:** B. Page 0 holds no paged-out data, so B keeps the
   security goal. Machines created from the image keep a valid swap area,
   whatever InstaBox does at boot.
+- **Decision:** Cal decided on 5 December 2026 to apply option B, the
+  recommendation. A branch after the merge of PR #34 applies it.
 - **Action:** ask the user, because B changes the requirement of
   `docs/instabox-terminals-images-and-screens.md` that the scrub zeroes every
   byte of `/data/swapfile`, and no recorded user decision covers that change.

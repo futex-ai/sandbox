@@ -172,9 +172,18 @@ alias of its own operation. The earlier inventory does not list its snapshot.
 Otherwise the create is delivery-ambiguous, and recovery decides. Snapshot
 recovery walks bounded cursor pagination of the source's snapshots. It adopts
 exactly one snapshot with the alias of its own operation that the earlier
-inventory does not list. The source stays paused when recovery sees no such
-snapshot, more than one, or one that the earlier inventory lists. Only a
-completed create or exactly one adopted snapshot triggers reconnect. Inventory
+inventory does not list. E2B pauses the source only for its checkpoint and
+resumes it when the checkpoint ends, also when the reply is lost, so the
+source runs during recovery. A checkpoint that fails for a reason that E2B
+cannot retry kills the source. See the
+[checkpoint](https://github.com/e2b-dev/infra/blob/fd30365b77e8b30418863fd0062af0289ee0aa83/packages/api/internal/orchestrator/snapshot_template.go#L47-L196)
+and `SandboxSnapshotRequest.memory` in the
+[E2B API spec](https://github.com/e2b-dev/infra/blob/fd30365b77e8b30418863fd0062af0289ee0aa83/spec/openapi.yml):
+"The source sandbox keeps running in both cases". When recovery sees no such
+snapshot, more than one, or one that the earlier inventory lists, the adapter
+sends no connect. Only a completed create or one adopted snapshot sends one
+connect, which refreshes the idle timeout of a persistent source and does not
+resume it. Inventory
 returns each snapshot of the source with an alias derived from the requested
 correlation name. Inspection accepts such a snapshot. It also accepts a
 snapshot of the source whose alias is the correlation name itself, so that

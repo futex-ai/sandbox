@@ -108,6 +108,12 @@
   - Each trusted bootstrap runs through root exec. On a one-shot sandbox,
     it starts the root watchdog that ends every workload process at the
     deadline (`docs/agent37-adapter.md:380-382`).
+  - The Agent37 adapter predates two contract rules of the InstaBox branch:
+    the one-shot wake rule here and the snapshot operation proof. On
+    5 December 2026 the user chose to fix the snapshot operation proof in the
+    adapter, with an operation marker in the template description, and not
+    to record a deviation. Option E here would record a deviation for the
+    same cause.
 - **Problem:**
   - A one-shot sandbox can go to sleep after the access read. The first
     exec of the call then wakes it, a fresh boot can lose its processes,
@@ -177,12 +183,6 @@
   on the branch `calummoore/agent37-sandbox-provider-jnf8`. `main` holds
   them in the squash commit `8b80191` (#31).
 - **Related:**
-  - `plans/follow-ups/agent37-snapshot-recovery-lacks-operation-proof.md`:
-    the same cause. The Agent37 adapter predates two contract rules of the
-    InstaBox branch: the one-shot wake rule here and the snapshot operation
-    proof there. The fixes do not depend on each other. If the user defers
-    one of them with a documented deviation, the same choice should apply
-    to the other.
   - `plans/follow-ups/agent37-one-shot-deadline-contract.md`: a weaker link,
     the same shared contract section on one-shot lifetimes, which Agent37
     already departs from. If the user chooses E here, write the exception in
