@@ -293,6 +293,15 @@ def scrub_credentials():
         make_file(path, b'private-placeholder', workload)
         expect_output(clean_workload(paths), 49)
         path.unlink()
+    ssh = workload_home / '.ssh'
+    make_file(ssh / 'id_rsa', b'private-placeholder', workload)
+    ssh.chmod(0)
+    expect_output(clean_workload(paths), 49)
+    ssh.chmod(0o755)
+    (ssh / 'id_rsa').unlink()
+    ssh.rmdir()
+    make_file(ssh, b'not-a-directory', workload)
+    expect_output(clean_workload(paths), 0, b'__SANDBOX_IMAGE_QUIESCED__')
     for name in ('GIT_ASKPASS', 'SSH_ASKPASS', 'SSH_AUTH_SOCK',
                  'AWS_ACCESS_KEY_ID', 'GOOGLE_APPLICATION_CREDENTIALS'):
         with probe(workload, 'other-workload', env={name: 'private-placeholder'}) as child:
@@ -334,7 +343,9 @@ def credential_links():
     target.write_bytes(b'private-placeholder')
     link.unlink()
     link.symlink_to(target)
-    expect_output(image_helper(*command, prefix=prefix), 0, b'__SANDBOX_IMAGE_QUIESCED__')
+    # The workload cannot reach this target, so it cannot prove the credential absent.
+    # Preparation fails closed and keeps both the link and the target.
+    expect_output(image_helper(*command, prefix=prefix), 49)
     assert link.readlink() == target
     assert target.read_bytes() == b'private-placeholder'
 

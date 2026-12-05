@@ -78,8 +78,11 @@ def image_clean_workload(workload, temporary_dirs):
                 if info is not None and info.st_uid == workload.pw_uid:
                     image_remove_entry(directory, name, info)
     for name in IMAGE_CREDENTIAL_FILES:
-        if os.path.exists(os.path.join(workload.pw_dir, name)):
-            raise ValueError()
+        try:
+            os.stat(os.path.join(workload.pw_dir, name))
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        raise ValueError()
     image_cache_cleanup(workload.pw_dir)
 
 
