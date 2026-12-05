@@ -82,6 +82,8 @@ pub(crate) struct RuntimeState {
     pub(crate) ended: Arc<Notify>,
     pub(crate) terminated: Arc<Notify>,
     pub(crate) cleaned: Arc<Notify>,
+    /// Signals after the fake handles any request.
+    pub(crate) handled: Arc<Notify>,
 }
 
 impl Default for RuntimeState {
@@ -110,6 +112,7 @@ impl Default for RuntimeState {
             ended: Arc::new(Notify::new()),
             terminated: Arc::new(Notify::new()),
             cleaned: Arc::new(Notify::new()),
+            handled: Arc::new(Notify::new()),
         }
     }
 }

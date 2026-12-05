@@ -6,6 +6,7 @@ use super::support::{
     fixture::Fixture,
     image_phases::PhaseReply,
     image_routes::ENTRIES,
+    settle::runtime_until,
     snapshots::CAPTURED_SNAPSHOT_ID,
     state::MACHINE_ID,
     terminal_fixture::{TerminalFixture, command},
@@ -42,6 +43,7 @@ async fn instabox_adapter_satisfies_the_shared_conformance_harness() {
     )
     .await;
     assert!(matches!(result, Ok(())), "{result:?}");
+    runtime_until(&fixture, |runtime| runtime.active_attempts() == 0).await;
 
     assert_eq!(fixture.machine_count(), 1);
     assert_eq!(fixture.machine(MACHINE_ID), original);

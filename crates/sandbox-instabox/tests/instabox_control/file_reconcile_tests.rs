@@ -3,7 +3,10 @@
 use sandbox_interface::{Error, FILE_TRANSFER_MAX_BYTES, ResourceKind, SandboxFiles};
 use sandbox_runtime_assets::trusted_runtime::exit_codes;
 
-use super::{file_tests::write, support::fixture::Fixture};
+use super::{
+    file_tests::write,
+    support::{fixture::Fixture, settle::cleans},
+};
 
 #[tokio::test]
 async fn definitive_writer_exits_use_resolved_reconciliation_and_keep_their_typed_error() {
@@ -45,6 +48,7 @@ async fn definitive_writer_exits_use_resolved_reconciliation_and_keep_their_type
             ),
             "exit code {code}"
         );
+        cleans(&fixture, 1).await;
         fixture.runtime(|state| {
             assert_eq!(
                 state.actions,
@@ -79,6 +83,7 @@ async fn unknown_writer_exit_uses_reconcile_and_accepts_only_a_proven_commit_or_
         } else {
             assert!(matches!(result, Err(Error::BackendUnavailable { .. })));
         }
+        cleans(&fixture, 1).await;
         fixture.runtime(|state| {
             assert_eq!(
                 state.actions,
@@ -129,6 +134,7 @@ async fn failed_cleanup_does_not_hide_a_definitive_writer_rejection() {
             .await,
         Err(Error::FileNotRegular)
     ));
+    cleans(&fixture, 1).await;
     fixture.runtime(|state| {
         assert_eq!(
             state.actions,
@@ -178,6 +184,7 @@ async fn provider_refusal_before_writer_start_keeps_its_error_even_when_cleanup_
             ),
             "{refusal:?}: {result:?}"
         );
+        cleans(&fixture, 1).await;
         fixture.runtime(|state| {
             assert_eq!(
                 state.actions,

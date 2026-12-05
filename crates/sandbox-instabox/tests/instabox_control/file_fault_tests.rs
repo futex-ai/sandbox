@@ -8,6 +8,7 @@ use super::{
     support::{
         file_state::{DownloadFault, ExportFault, UploadFault},
         fixture::Fixture,
+        settle::cleans,
         state::MACHINE_ID,
     },
 };
@@ -44,6 +45,7 @@ async fn upload_failure(fault: UploadFault) {
         .write_file(write(vec![0; 768 * 1024 + 1]))
         .await;
     assert!(matches!(result, Err(Error::BackendUnavailable { .. })));
+    cleans(&fixture, 1).await;
     fixture.runtime(|state| {
         assert_eq!(state.actions, ["bootstrap", "reconcile-resolved", "clean"]);
         assert_eq!(state.active_attempts(), 0);
@@ -86,6 +88,7 @@ async fn assembly_failure_cleans_the_attempt_before_any_atomic_write() {
         .write_file(write(b"contents".to_vec()))
         .await;
     assert!(matches!(result, Err(Error::BackendUnavailable { .. })));
+    cleans(&fixture, 1).await;
     fixture.runtime(|state| {
         assert_eq!(
             state.actions,
@@ -114,6 +117,7 @@ async fn download_failure(fault: DownloadFault) {
         fixture.backend().read_file(read(7, 0)).await,
         Err(Error::BackendUnavailable { .. })
     ));
+    cleans(&fixture, 1).await;
     fixture.runtime(|state| {
         assert_eq!(state.actions, ["bootstrap", "read", "clean"]);
         assert_eq!(state.active_attempts(), 0);
@@ -163,6 +167,7 @@ async fn invalid_export_identity_or_chunk_size_fails_before_any_native_download(
                 .iter()
                 .all(|row| !row.path.contains("/files/content"))
         );
+        cleans(&fixture, 1).await;
         assert_eq!(
             fixture.runtime(|state| state.actions.clone()),
             ["bootstrap", "read", "clean"]
@@ -207,6 +212,7 @@ async fn helper_read_exit_codes_keep_typed_errors_and_clean_the_attempt() {
             ),
             "exit code {code}"
         );
+        cleans(&fixture, 1).await;
         assert_eq!(
             fixture.runtime(|state| state.actions.clone()),
             ["bootstrap", "read", "clean"]

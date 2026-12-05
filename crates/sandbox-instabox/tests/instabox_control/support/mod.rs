@@ -18,6 +18,7 @@ pub(crate) mod runtime_frames;
 pub(crate) mod runtime_routes;
 pub(crate) mod runtime_state;
 pub(crate) mod screen_replies;
+pub(crate) mod settle;
 pub(crate) mod snapshots;
 pub(crate) mod state;
 pub(crate) mod terminal_fixture;

@@ -14,7 +14,7 @@ use super::{
     validation,
 };
 
-/// Reads a bounded file range and cleans the private export after the attempt.
+/// Reads a bounded file range and cleans the private export after the result.
 pub(crate) async fn read(
     backend: &InstaboxSandboxBackend,
     request: BackendReadFileRequest,
@@ -39,8 +39,8 @@ pub(crate) async fn read(
             unavailable,
         )
         .await;
-        let _ = attempt.cleanup("clean").await;
         let _ = finished.send(result);
+        let _ = attempt.cleanup("clean").await;
     });
     match result.await {
         Ok(result) => result,

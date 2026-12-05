@@ -59,6 +59,7 @@ impl Fixture {
                                 let delay = runtime_routes::exec_reply_delay(&state.runtime, &request);
                                 let reply = routes::handle(&mut state, &request);
                                 state.requests.push(request);
+                                state.runtime.handled.notify_one();
                                 let hold = if matches!(&reply.body, wire::Body::Streaming { .. }) {
                                     state.runtime.stream_headers_hold.take()
                                 } else {

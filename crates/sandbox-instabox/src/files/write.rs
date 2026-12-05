@@ -28,7 +28,7 @@ use super::{
 
 const MAX_INLINE_BYTES: usize = MAX_STDIN_BYTES / 4 * 3;
 
-/// Replaces a regular file and reconciles any uncertain writer result.
+/// Replaces a regular file, reconciles any uncertain writer result, and cleans after the result.
 pub(crate) async fn write(
     backend: &InstaboxSandboxBackend,
     request: BackendWriteFileRequest,
@@ -45,12 +45,30 @@ pub(crate) async fn write(
     let unavailable = backend.runtime_unavailable();
     let (finished, result) = oneshot::channel();
     let _worker = tokio::spawn(async move {
-        let result = replace(&attempt, &request.bytes, &finished, unavailable).await;
-        let _ = finished.send(result);
+        let settled = replace(&attempt, &request.bytes, &finished, unavailable).await;
+        let _ = finished.send(settled.result);
+        if settled.clean {
+            let _ = attempt.cleanup("clean").await;
+        }
     });
     match result.await {
         Ok(result) => result,
         Err(_) => Err(Error::FileWriteUnconfirmed),
+    }
+}
+
+/// A settled write result and whether its private staging still needs a clean.
+struct Settled {
+    result: Result<()>,
+    clean: bool,
+}
+
+impl Settled {
+    fn clean(result: Result<()>) -> Self {
+        Self {
+            result,
+            clean: true,
+        }
     }
 }
 
@@ -59,23 +77,23 @@ async fn replace(
     bytes: &[u8],
     finished: &oneshot::Sender<Result<()>>,
     unavailable: Error,
-) -> Result<()> {
+) -> Settled {
     if !assemble(attempt, bytes, finished).await {
-        resolved_cleanup(attempt).await;
-        return Err(unavailable);
+        resolve(attempt).await;
+        return Settled::clean(Err(unavailable));
     }
     let Ok(writer) = attempt.prepare_action("write") else {
-        resolved_cleanup(attempt).await;
-        return Err(unavailable);
+        resolve(attempt).await;
+        return Settled::clean(Err(unavailable));
     };
     if finished.is_closed() {
-        resolved_cleanup(attempt).await;
-        return Err(unavailable);
+        resolve(attempt).await;
+        return Settled::clean(Err(unavailable));
     }
     let written = match attempt.run_prepared(writer).await {
         Err(StepError::Failed(error::Error::ExecRefused(cause))) => {
-            resolved_cleanup(attempt).await;
-            return Err(match *cause {
+            resolve(attempt).await;
+            return Settled::clean(Err(match *cause {
                 error::Error::NotFound => Error::NotFound {
                     resource: ResourceKind::Sandbox,
                 },
@@ -83,20 +101,19 @@ async fn replace(
                     Error::internal_with(*cause, "InstaBox writer exec")
                 }
                 _ => unavailable,
-            });
+            }));
         }
         result => result,
     };
     if written.as_ref().is_ok_and(ExecResult::succeeded) {
-        let _ = attempt.cleanup("clean").await;
-        return Ok(());
+        return Settled::clean(Ok(()));
     }
     if let Some(code) = precommit(written) {
-        return if resolved_cleanup(attempt).await {
+        return Settled::clean(if resolve(attempt).await {
             Ok(())
         } else {
             Err(rejected(code, unavailable))
-        };
+        });
     }
     reconcile(attempt, unavailable).await
 }
@@ -141,9 +158,8 @@ fn precommit(result: StepResult<ExecResult>) -> Option<i32> {
         })
 }
 
-async fn resolved_cleanup(attempt: &Attempt) -> bool {
+async fn resolve(attempt: &Attempt) -> bool {
     let reconciled = attempt.cleanup("reconcile-resolved").await;
-    let _ = attempt.cleanup("clean").await;
     reconciled.as_ref().is_ok_and(committed)
 }
 
@@ -151,18 +167,19 @@ fn committed(output: &ExecResult) -> bool {
     output.quiet_exit() && output.exit_code == exit_codes::WRITE_COMMITTED
 }
 
-async fn reconcile(attempt: &Attempt, unavailable: Error) -> Result<()> {
+async fn reconcile(attempt: &Attempt, unavailable: Error) -> Settled {
     if let Ok(output) = attempt.cleanup("reconcile").await {
         if committed(&output) {
-            let _ = attempt.cleanup("clean").await;
-            return Ok(());
+            return Settled::clean(Ok(()));
         }
         if output.succeeded() {
-            let _ = attempt.cleanup("clean").await;
-            return Err(unavailable);
+            return Settled::clean(Err(unavailable));
         }
     }
-    Err(Error::FileWriteUnconfirmed)
+    Settled {
+        result: Err(Error::FileWriteUnconfirmed),
+        clean: false,
+    }
 }
 
 fn rejected(code: i32, unavailable: Error) -> Error {

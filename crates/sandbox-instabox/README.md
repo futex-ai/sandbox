@@ -147,7 +147,10 @@ InstaBox reason for each.
   same rules as `sandbox-boat`. The root is `/` or an absolute path, and the
   path is relative. Neither can have an empty, `.`, or `..` part or a NUL
   byte, and each has at most 4,096 bytes. A payload or a read range has at
-  most 256 MiB. Each file call has a 300-second budget.
+  most 256 MiB. A read, and a write that its writer confirms, return within
+  300 seconds. Any other write can return up to 5 seconds after that window,
+  and so can a file call whose preparation fails. The cleanup of private
+  staging runs after the result and has its own 5 seconds.
 - A write of at most 786,432 bytes (768 KiB) sends its payload inline as base64
   on exec stdin. That is the largest payload whose base64 fits the 1 MiB stdin
   limit of InstaBox exec. A larger write uploads chunks of at most 4 MiB with
@@ -627,7 +630,7 @@ The suite does not cover these cases:
 - `src/transport/request.rs` validates routes and derives the delete confirmation.
 - `src/transport/runtime.rs` defines `InstaboxRuntimeTransport` and sends bounded exec and SSE exec requests with no replay. `src/transport/runtime_files.rs` transfers private staging chunks and verifies each acknowledgment and length.
 - `tests/instabox_control/mod.rs` runs the HTTP contracts and the shared probes.
-- `tests/instabox_control/runtime_process_tests.rs` and `file_tests.rs` run the shared process and file probes. The other `runtime_*` and `file_*` test files cover runtime access, wake evidence, faults, timing, and reconciliation.
+- `tests/instabox_control/runtime_process_tests.rs` and `file_tests.rs` run the shared process and file probes. The other `runtime_*` and `file_*` test files cover runtime access, wake evidence, faults, timing, reconciliation, and a result that does not wait for its staging cleanup.
 - `tests/instabox_control/terminal_lifecycle_tests.rs` runs the shared terminal probe and tests create, recovery, the launch, and restored cleanup.
 - The other `tests/instabox_control/terminal_*_tests.rs` files test the machine gate, input bounds and delivery, output waits, failed capture, cancellation, record checks, and timing.
 - `tests/instabox_control/complete_conformance_tests.rs` runs the complete shared backend harness, which holds the shared image probe, with the backend for every capability of the harness, and checks one restored-terminal cleanup on each restore and the terminal identity read, input, and output read on the ordinary source.
