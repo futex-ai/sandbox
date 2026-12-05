@@ -4,6 +4,7 @@ members = [
     "crates/sandbox-e2b",
     "crates/sandbox-boat",
     "crates/sandbox-instabox",
+    "crates/sandbox-agent37",
     "crates/sandbox-runtime-assets",
     "xtask",
 ]
@@ -20,5 +21,6 @@ internal-error = { version = "0.1.0", git = "https://github.com/futex-ai/interna
 sandbox-e2b = { version = "0.2.0", path = "crates/sandbox-e2b" }
 sandbox-boat = { version = "0.2.0", path = "crates/sandbox-boat" }
 sandbox-instabox = { version = "0.2.0", path = "crates/sandbox-instabox" }
+sandbox-agent37 = { version = "0.2.0", path = "crates/sandbox-agent37" }
 sandbox-interface = { version = "0.2.0", path = "crates/sandbox-interface" }
 sandbox-runtime-assets = { path = "crates/sandbox-runtime-assets" }

@@ -37,6 +37,10 @@ pub(crate) enum Error {
     SmokeInstaboxConfig {
         source: sandbox_instabox::InstaboxAdapterError,
     },
+    #[error("[xtask/smoke] Agent37 construction failed: {source}")]
+    SmokeAgent37 {
+        source: sandbox_agent37::Agent37AdapterError,
+    },
     #[error("[xtask/smoke] interface value or E2B backend construction failed: {source}")]
     SmokeBackend { source: sandbox_interface::Error },
     #[error("[xtask/review] failed to start `{command}` during {stage}: {source}")]

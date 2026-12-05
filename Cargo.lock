@@ -1420,6 +1420,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "sandbox-agent37"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "chrono",
+ "futures-util",
+ "rcgen",
+ "reqwest",
+ "sandbox-interface",
+ "sandbox-runtime-assets",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "unimock",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "sandbox-boat"
 version = "0.2.0"
 dependencies = [
@@ -2322,6 +2346,7 @@ name = "xtask"
 version = "0.2.0"
 dependencies = [
  "clap",
+ "sandbox-agent37",
  "sandbox-boat",
  "sandbox-e2b",
  "sandbox-instabox",

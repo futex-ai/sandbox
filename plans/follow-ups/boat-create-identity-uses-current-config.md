@@ -164,6 +164,10 @@
     the same network label in `identity.rs` and the same recovery code in
     `lifecycle.rs`. Its option C adds a policy read to recovery. Option B
     here keeps the network label check. The changes do not conflict.
+  - `plans/follow-ups/shared-create-identity-builder.md`: the shared rule
+    and builder for this class. If it lands first, option B here uses the
+    shared builder instead of a private one. Neither item waits for the
+    other.
 - **Recommendation:** B. It follows the identity list of the contract,
   matches E2B recovery, and removes the special cases for values that change
   after create.

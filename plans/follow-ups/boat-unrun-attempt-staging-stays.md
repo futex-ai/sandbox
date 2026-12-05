@@ -6,7 +6,10 @@
 - **Added:** 2026-11-30, from the lane branch
   `calummoore/boat-parity-terminals-b25n`, PR #22, review finding 12 of round
   3 and its finding check of 2026-11-29. The lane merged into
-  `calummoore/boat-adapter-capability-parity-v3l7`.
+  `calummoore/boat-adapter-capability-parity-v3l7`. On 2026-12-02 the branch
+  `calummoore/agent37-sandbox-provider-jnf8` added the Agent37 facts, and on
+  2026-12-03 its review round 2 added the cleanup that a wake refusal
+  blocks.
 - **Location:** `crates/sandbox-boat/src/runtime/configured/terminals.rs:108`,
   `crates/sandbox-boat/src/runtime/configured/terminals.rs:140`,
   `crates/sandbox-boat/src/trusted_runtime/attempt.rs:170`,
@@ -14,7 +17,10 @@
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/abandon.py:47`,
   `crates/sandbox-boat/src/process/launch.rs:64`,
   `crates/sandbox-boat/src/process/cleanup.rs:12`,
-  `crates/sandbox-boat/src/files/read.rs:44`, `docs/boat-runtime.md:169-174`.
+  `crates/sandbox-boat/src/files/read.rs:44`, `docs/boat-runtime.md:169-174`,
+  `crates/sandbox-agent37/src/runtime/terminal.rs:76-91`,
+  `crates/sandbox-agent37/src/runtime/attempt.rs:208-259`,
+  `crates/sandbox-agent37/src/process/reader.rs:97-115`.
 - **Reason:** The case is rare, and the fix adds a trusted deletion path to
   the shared bootstrap, outside the terminal work.
 
@@ -137,8 +143,44 @@
     bytes and the process bundles. They hold caller data, so this item grades Medium.
   - The review of 2026-11-29 recommended B. The finding check changed the
     recommendation to D.
+  - The Agent37 adapter has the same class. It runs a copy of the same
+    bootstrap and abandon helpers (`crates/sandbox-agent37/src/trusted_runtime/`).
+    - Its terminal launch hands cleanup to the supervisor before it sends the
+      start (`crates/sandbox-agent37/src/runtime/terminal.rs:76-91`). So after
+      a start error, the launch bundle stays in private controller staging
+      until the instance is deleted. The bundle holds the working directory
+      and the terminal identity.
+    - Process and terminal attempts run the abandon helper when their call
+      ends or their `Attempt` drops, with a 2-second budget
+      (`crates/sandbox-agent37/src/runtime/attempt.rs:208-259`). File
+      attempts disarm that abandon
+      (`crates/sandbox-agent37/src/runtime/file.rs:86`) and run their own
+      `clean` step with a 25-second budget instead, also when the attempt
+      drops (`file.rs:28`, `:232-236`, `:239-252`). When the cleanup exec
+      fails, the staging stays too. For terminal input, that staging holds
+      the input bytes.
+    - Since commit `a52a943` of 2026-12-03, after an exec answer that shows
+      that the instance is not running, a call that must not wake the
+      instance sends its abandon exec only after a new control read shows
+      `running` (`crates/sandbox-agent37/src/transport/exec.rs:137-141`).
+      While the instance sleeps, the staging of an attempt whose supervisor
+      never started stays, with the caller's argv, cwd, and environment.
+      `docs/agent37-adapter.md`, section "Processes And Files", states this
+      case.
+    - A process run that cannot prove that its supervisor stopped hands
+      cleanup to the supervisor. So does a run whose abandon exec that rule
+      blocks after its launch may have been sent
+      (`crates/sandbox-agent37/src/process/reader.rs:97-115`).
+    - `docs/agent37-adapter.md`, section "Image Preparation, Terminals, And
+      Screens", states the terminal cases.
+    - Option D, built in the shared bootstrap and abandon helpers, also
+      covers Agent37 after
+      `plans/follow-ups/agent37-copied-trusted-runtime.md` replaces its copy.
 - **Problem:** Staging that no live attempt owns stays on the sandbox disk
-  until the sandbox is deleted. This covers five cases:
+  until the sandbox is deleted. For example, the Boat terminal launch
+  disarms its cleanup guard before the start (`terminals.rs:108`), and a
+  refused or lost start returns through the catch-all arm with no cleanup
+  (`terminals.rs:126`). This covers five cases:
   - the bundle of a terminal launch that never ran
   - the caller's terminal input bytes
   - a process bundle with argv, cwd, and environment
@@ -270,6 +312,9 @@
   write that exits 0, and for a reconciliation that exits 0 or 51
   (`files.py:124-152`).
 - **Related:**
+  - `plans/follow-ups/agent37-copied-trusted-runtime.md`: the Agent37 copy
+    of the bootstrap and abandon helpers gets option D only through that
+    swap. Neither item waits for the other.
   - `plans/follow-ups/boat-resize-cleanup-misses-helper-group.md`: the same
     attempt lifecycle in `attempt.rs` and `process/cleanup.rs`. Its option B
     changes the `release` command. Neither item waits for the other.
@@ -360,6 +405,18 @@
     the same typed refusal. Build one typed refusal for that item, this
     item, and `boat-refused-writer-reports-unconfirmed.md`. Neither item
     waits for the other.
+  - `plans/follow-ups/agent37-process-results-wait-for-cleanup.md`: the
+    Agent37 process reader. Its option B moves the delegation path that the
+    Agent37 facts here cite (`reader.rs:97-115`) into a cleanup worker.
+    Neither item waits for the other.
+  - `plans/follow-ups/agent37-exec-slot-limits-reset.md`: the same Agent37
+    code, the attempt cleanup (`attempt.rs:208-259`) and the delegated hold
+    (`reader.rs:97-115`). That item keeps the supervisor slot of these
+    paths. Neither item waits for the other.
+  - `plans/follow-ups/agent37-exec-delivery-evidence-opt-in.md`: its option
+    B lets the Agent37 terminal launch remove a launch bundle that no send
+    delivered, one of the Agent37 cases here. Neither item waits for the
+    other.
 - **Recommendation:** D. It covers every attempt kind that a stop can
   strand, not only detached starts.
 - **Action:** fix after merge, apply D, because the case is rare and the

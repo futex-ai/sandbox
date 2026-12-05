@@ -185,6 +185,11 @@
   empty-value, and symlink drifts in Boat. Commit `ab7a58c` of 2026-11-29
   added a test that pins the workload identity of these Boat file steps.
 - **Related:**
+  - `plans/follow-ups/copied-helper-defects-found-by-agent37.md`: the same
+    credential rule. The Boat, Agent37, and E2B checks miss a credential
+    file below a directory that the workload cannot read, because
+    `os.path.exists` and `test -e` report it as absent. Make that fix in the
+    shared rule. Neither item waits for the other.
   - `plans/follow-ups/image-scrub-file-steps-undocumented.md`: the same
     rules. That item decides where the docs state them, and its option B is
     option C here. If the user chooses that doc rule, make both changes in

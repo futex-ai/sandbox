@@ -383,6 +383,11 @@
     (`fixture.py:79-84`), and option C here can move `check` (`:8-33`) to
     the product launcher. Whichever change lands second keeps the other.
     Neither item waits for the other.
+  - `plans/follow-ups/agent37-offline-tests-skip-sent-commands.md`: the same
+    class in the Agent37 tests. Its fake server answers commands by helper
+    name, and its real-account tests build their own inputs. An offline
+    executor for one adapter could serve both. Neither item waits for the
+    other.
 - **Recommendation:** D. It removes the duplicate launcher and proves the
   product command once, for every trusted helper.
 - **Action:** fix after merge, apply D, because the problem is in launcher

@@ -6,8 +6,10 @@
 - **Added:** 2026-11-30, from the lane branch
   `calummoore/boat-parity-terminals-b25n`, PR #22, review finding 11 of round
   3 and its finding check of 2026-11-29. The lane merged into
-  `calummoore/boat-adapter-capability-parity-v3l7`. Updated 2026-12-04, from
-  branch `calummoore/instabox-terminals-4o56`: this item took in the item
+  `calummoore/boat-adapter-capability-parity-v3l7`. On 2026-12-02 the branch
+  `calummoore/agent37-sandbox-provider-jnf8` added the Agent37 facts.
+  Updated 2026-12-04, from branch `calummoore/instabox-terminals-4o56`: this
+  item took in the item
   `boat-terminal-read-cleanup-delays-export`, a problem outside the scope
   that the finding check of finding 2 of review round 1 of that branch
   found, because option C here fixes both. Its option A is now part of
@@ -37,7 +39,9 @@
   (`terminal_provider_absence_during_identity_is_not_record_absence`),
   `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:180-204`
   (`terminal_identity`, the read form),
-  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:79-102`.
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:79-102`,
+  `crates/sandbox-agent37/src/backend/terminal_output.rs:92-178`,
+  `crates/sandbox-agent37/src/runtime/helpers/terminal_action.py:15-66`.
 - **Reason:** The fix changes the Boat read path outside the branches that
   found these problems, and the private helper protocol keeps it as cheap
   later.
@@ -175,6 +179,26 @@
     - Boat sends no argument today. Its runner `Attempt::run` adds an
       argument only for `terminal-input`
       (`crates/sandbox-boat/src/trusted_runtime/attempt.rs:131-146`).
+  - The Agent37 adapter runs a copy of the same helpers
+    (`crates/sandbox-agent37/src/trusted_runtime/`), and its read has the same
+    split. Each poll runs the identity action and then a separate `read`
+    export (`crates/sandbox-agent37/src/backend/terminal_output.rs:92-131`,
+    `:140-178`).
+    - Its export answers a missing transcript with `NotFound { Terminal }`
+      (`terminal_output.rs:168`), which is option A below. So the false
+      `Ready` does not occur on Agent37, but one poll still reads two storage
+      states.
+    - A root wrapper runs each collected Agent37 terminal action
+      (`crates/sandbox-agent37/src/runtime/helpers/terminal_action.py`). For
+      init, identity, input, and close, it takes the shared storage lock
+      within the remote budget of the call (`:15-24`, `:41-44`). When that
+      wait ends, it exits 85, which the adapter reports as
+      `BackendUnavailable`
+      (`crates/sandbox-agent37/src/runtime/terminal_action.rs:44-49`).
+    - Restored cleanup has no such wait, so its 2-second lock timeout still
+      exits 49, and the adapter reports an internal error.
+      `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md`
+      owns the shared fix of that lock timeout.
 - **Problem:**
   - Restored cleanup can remove the storage between the two helper calls of
     one poll. A zero-wait read then returns `Ok` with the state `Ready` and
@@ -401,6 +425,18 @@
     read form of option C here also exits 49 on a lock timeout. Whichever
     change lands second maps the new lock-timeout code in the Boat read-form
     path. Neither item waits for the other.
+  - `plans/follow-ups/agent37-copied-trusted-runtime.md`: the Agent37 copy
+    of these helpers gets a shared fix only through that swap. Option C here
+    also changes the Agent37 read in `terminal_output.rs`, and the distinct
+    lock-timeout code of
+    `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md` lets
+    the Agent37 wrapper drop its own lock wait. Neither item waits for the
+    other.
+  - `plans/follow-ups/copied-helper-defects-found-by-agent37.md`: it lists
+    the lock-timeout exit code among the defects of the Agent37 copy. Since
+    4 December 2026,
+    `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md` owns
+    that fix.
   - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same
     storage lock. Restored cleanup holds it while it runs the drive steps, so
     a concurrent read can wait the whole 2 seconds of its lock wait and then

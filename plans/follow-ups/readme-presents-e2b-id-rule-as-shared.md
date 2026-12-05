@@ -82,11 +82,16 @@
   `docs/sandbox-contract.md`, and commit `9658361` moved it to
   `docs/sandbox-transport-safety.md:26-27`. That item names commit
   `c007311`, which is on another branch, not on `main`.
-- **Related:** `plans/follow-ups/docs-hold-history-and-provider-rule.md`: the
-  same cause, the E2B DNS-label ID rule in a provider-neutral doc. Its option
-  A deletes the E2B sentence, now at `docs/sandbox-transport-safety.md:26-27`.
-  Options B and C here rely only on the general rule and the E2B adapter
-  doc, which stay. Make both changes in one branch.
+- **Related:**
+  - `plans/follow-ups/docs-hold-history-and-provider-rule.md`: the same
+    cause, the E2B DNS-label ID rule in a provider-neutral doc. Its option A
+    deletes the E2B sentence, now at `docs/sandbox-transport-safety.md:26-27`.
+    Options B and C here rely only on the general rule and the E2B adapter
+    doc, which stay. Make both changes in one branch.
+  - `plans/follow-ups/shared-deletion-proof-rule.md`: its option A adds a
+    deletion rule to the same paragraph of
+    `docs/sandbox-transport-safety.md`, lines 24-29. The changes do not
+    conflict. Neither item waits for the other.
 - **Recommendation:** B. It fixes this sentence, and it gives the other envd
   sentences of the paragraph one home in the E2B crate README.
 - **Action:** fix after merge, apply B, because the sentence is unchanged from

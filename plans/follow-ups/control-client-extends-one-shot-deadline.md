@@ -215,6 +215,10 @@
     treated as usable while it runs. One shared rule does not fit, because
     `docs/e2b-adapter.md:105-106` keeps an older E2B sandbox without
     lifetime metadata resumable. Neither item waits for the other.
+  - `plans/follow-ups/shared-create-identity-builder.md`: its option C
+    replaces the request part of `sandbox_metadata::for_create`, which also
+    writes the lifetime marker that this item needs. That option must keep
+    the marker. Neither item waits for the other.
 - **Recommendation:** A, because provider detail stays correct across process
   restarts and custom metadata prefixes, without making safety depend on
   caller-supplied metadata.
