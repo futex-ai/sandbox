@@ -6,15 +6,17 @@ use crate::{Error, Result};
 
 /// Provider-neutral lifetime policy selected when a sandbox is created.
 ///
-/// A one-shot sandbox never pauses and is not resumable. Its consumer is
-/// expected to destroy it after the bounded work completes; the provider
-/// destroys it when `max_lifetime` expires if the consumer does not.
+/// An adapter never pauses, resumes, or wakes a one-shot sandbox. A provider
+/// may suspend one for host reasons and wake it on use when its processes
+/// and original deadline stay in place.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum SandboxLifetime {
     /// Pause after the configured idle timeout and allow an explicit resume.
     #[default]
     IdleAutoPause,
-    /// Stay running until explicitly destroyed or the provider timeout expires.
+    /// Ends at explicit destruction or the original provider deadline.
+    ///
+    /// The consumer should destroy the sandbox when its work completes.
     OneShot {
         /// Positive whole-second timeout representable as `u32` seconds.
         max_lifetime: Duration,

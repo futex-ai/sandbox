@@ -4,16 +4,16 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use sandbox_interface::{
-    BackendStreamProcessRequest, Error, IMAGE_COMMAND_OUTPUT_MAX_BYTES, ImageCommandFailure,
-    PROCESS_RUN_MAX_ARGV_BYTES, ProcessStreamEvent, ProcessStreamOutcome, ProviderRef, Result,
+    BackendStreamProcessRequest, Error, IMAGE_COMMAND_OUTPUT_MAX_BYTES, PROCESS_RUN_MAX_ARGV_BYTES,
+    ProcessStreamEvent, ProcessStreamOutcome, ProviderRef, Result,
 };
+use sandbox_runtime_assets::trusted_runtime::image;
 
 use crate::process;
 
 use super::{configured::BoatSandboxBackend, mapping};
 
 const IMAGE_COMMAND_TIMEOUT: Duration = Duration::from_secs(300);
-const CAPTURE: &str = include_str!("../trusted_runtime/helpers/image_capture.py");
 
 enum ImagePhase {
     Setup,
@@ -59,7 +59,7 @@ impl ImagePhaseRequest {
             "-I".to_owned(),
             "-S".to_owned(),
             "-c".to_owned(),
-            CAPTURE.to_owned(),
+            image::CAPTURE_SOURCE.to_owned(),
             IMAGE_COMMAND_OUTPUT_MAX_BYTES.to_string(),
         ];
         let prefix = "set -eu\n";
@@ -100,15 +100,18 @@ pub(super) async fn run(backend: &BoatSandboxBackend, phase: ImagePhaseRequest) 
     while let Some(event) = events.next().await {
         match event {
             ProcessStreamEvent::Started { .. } => {}
-            ProcessStreamEvent::Stdout(bytes) if bytes.iter().all(|&byte| byte == 0) => {
-                reported_bytes += bytes.len();
+            ProcessStreamEvent::Stdout(bytes) => {
+                let Some(count) = image::capture_bytes(&bytes) else {
+                    break;
+                };
+                reported_bytes += count;
             }
             ProcessStreamEvent::Stderr(bytes) => status.extend(bytes),
             ProcessStreamEvent::Exited { exit_code, exited } => {
                 helper_succeeded = exited && exit_code == 0;
             }
             ProcessStreamEvent::Outcome(ProcessStreamOutcome::Completed) if helper_succeeded => {
-                let Ok(code) = serde_json::from_slice::<i16>(&status) else {
+                let Some(code) = image::capture_status(&status) else {
                     break;
                 };
                 return phase.finish(reported_bytes, Some(code));
@@ -124,23 +127,17 @@ pub(super) async fn run(backend: &BoatSandboxBackend, phase: ImagePhaseRequest) 
 
 impl ImagePhase {
     fn finish(self, reported_bytes: usize, code: Option<i16>) -> Result<()> {
-        if code == Some(0) {
+        let Some(command) = image::capture_failure(reported_bytes, code) else {
             return Ok(());
-        }
-        let command = Some(ImageCommandFailure {
-            exit_code: code.map(|code| i32::from(code).abs()),
-            exited: code.is_some_and(|code| code >= 0),
-            output_bytes: reported_bytes.min(IMAGE_COMMAND_OUTPUT_MAX_BYTES),
-            output_truncated: reported_bytes > IMAGE_COMMAND_OUTPUT_MAX_BYTES,
-        });
+        };
         Err(match self {
             Self::Setup => Error::ImageSetupFailed {
-                command,
+                command: Some(command),
                 retained_sandbox: None,
             },
             Self::Verify(index) => Error::ImageVerificationFailed {
                 index,
-                command,
+                command: Some(command),
                 retained_sandbox: None,
             },
         })

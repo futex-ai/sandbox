@@ -28,7 +28,7 @@
     caller must use recovery, never a second create.
 - **Background:**
   - Every adapter create sends `noEnv: true`, `monitoring: false`, the
-    selected size, and labels, at `docs/boat-adapter.md:60-69`. A one-shot
+    selected size, and labels, at `docs/boat-adapter.md:63-72`. A one-shot
     create also sends `snapshots: false`.
   - Only an `IdleAutoPause` create reads the sandbox back, at
     `backend/lifecycle.rs:24-29`. A one-shot create returns after the create
@@ -60,7 +60,7 @@
   - The same file says that `monitoring: false` turns monitoring off. The
     account setting "monitoring off" refuses `monitoring: true` with 409
     `monitoring_off_for_account`. No account setting turns monitoring on.
-  - `docs/boat-adapter.md:130-131` says: "Monitoring off prevents retained
+  - `docs/boat-adapter.md:133-134` says: "Monitoring off prevents retained
     command/output history, process inventory, and resource samples."
     `docs/sandbox-contract.md:61` says: "An accepted resource request must
     not silently receive less capacity."
@@ -69,9 +69,10 @@
     "because missing safety evidence never passes a check".
   - After an uncertain create, the contract allows only recover-only
     inventory reads, at `docs/sandbox-contract.md:189-190`.
-  - `docs/boat-adapter.md` has 250 lines, the target of the `documentation`
-    skill of `futex-ai/skills`. A change that makes a doc longer than the
-    target splits it into linked pages in the same change.
+  - The `documentation` skill of `futex-ai/skills` sets a target of about
+    250 lines for each doc. A change that makes a doc longer than the target
+    splits it into linked pages in the same change. Measure the doc with
+    `wc -l docs/boat-adapter.md`.
 - **Problem:** Each one-shot create confirms `snapshots: false` and
   `monitoring: false` without evidence, because Boat's real reply omits both
   fields. It also confirms the size and the labels when the reply omits
@@ -94,8 +95,8 @@
   - **B.** Adopt one adapter-wide rule: a missing or null Boat field never
     confirms a safety setting, unless Boat documents what a missing value
     means. Effort: Medium.
-    - Record the rule in `docs/boat-adapter.md`, and split that doc,
-      because it is at the length target. The rule extends the rule that
+    - Record the rule in `docs/boat-adapter.md`. Split that doc if it then
+      passes the length target. The rule extends the rule that
       `docs/boat-runtime.md:212-216` states for image sources.
     - Apply it in the create reply, the follow-up read, and recovery. A
       one-shot create then needs the read-back of A, because the reply
@@ -107,7 +108,7 @@
   - **C.** Keep the code. Record in `docs/boat-adapter.md` that a one-shot
     create relies on Boat's documented create semantics for each setting
     that the reply omits. List the fields that each response must show.
-    Cost: a new stated trust rule, and a split of that doc. The gap stays if
+    Cost: a new stated trust rule. The gap stays if
     Boat changes its semantics. It needs the user, because it adds a
     requirement. Effort: Medium.
 - **Left out:**
@@ -124,7 +125,13 @@
 - **Previous examples:** The design call of 2026-11-28 for image sources
   refuses a missing or null `holdsCreatorLogins`, at
   `docs/boat-runtime.md:212-216`. Commit `58a6a3a` of 2026-11-28 added the
-  shared matcher and kept the presence rules of the create reply.
+  shared matcher and kept the presence rules of the create reply. The
+  InstaBox adapter had the same cause for its one-shot settings. It now
+  reports a one-shot machine as `Failed` unless InstaBox reports a
+  `deleteAt` within the maximum lifetime plus 60 seconds, a null
+  `autoSuspendAfterSeconds`, and `maxRunMinutes: -1`
+  (`crates/sandbox-instabox/src/backend/mapping.rs:100-119`). Its create
+  keeps the `Creating` result and sends no extra read.
 - **Related:**
   - `plans/follow-ups/boat-deletion-replies-accept-json-arrays.md`: the same
     decoder, `payload::decode` in `control/payload.rs`, which reads the
@@ -146,6 +153,10 @@
     response shows the policy. Under option B here, the network mode is one
     more safety setting that needs evidence, as option C there reads it.
     Answer the two items together.
+  - `plans/follow-ups/adapter-docs-omit-size-selection-rules.md`: the same
+    Boat create list in `docs/boat-adapter.md:63-72`. That item adds the
+    resource-amount rule next to "The selected provider size.". The changes
+    do not conflict.
 - **Recommendation:** B. Every setting that the adapter promises then has a
   response that shows it, as the rule for image sources already requires.
 - **Action:** ask the user, because each option adds a new failure after

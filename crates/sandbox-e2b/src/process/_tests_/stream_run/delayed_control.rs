@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use crate::error::Result;
 use crate::{
     ControlCreateSandbox, ControlSandbox, ControlSandboxAccess, ControlSandboxReadAccess,
-    ControlSnapshot, E2bControlApi, SandboxMetadata,
+    ControlSnapshot, E2bControlApi, SandboxMetadata, SnapshotNameFilter,
 };
 
 pub(super) struct DelayedControl {
@@ -62,17 +62,23 @@ impl E2bControlApi for DelayedControl {
         self.inner.create_snapshot(sandbox_id, name).await
     }
 
-    async fn list_snapshots(&self, sandbox_id: &str, name: &str) -> Result<Vec<ControlSnapshot>> {
-        self.inner.list_snapshots(sandbox_id, name).await
+    async fn list_snapshots(
+        &self,
+        sandbox_id: &str,
+        filter: SnapshotNameFilter<'_>,
+    ) -> Result<Vec<ControlSnapshot>> {
+        self.inner.list_snapshots(sandbox_id, filter).await
     }
 
     async fn get_snapshot(
         &self,
         sandbox_id: &str,
-        name: &str,
+        filter: SnapshotNameFilter<'_>,
         snapshot_id: &str,
     ) -> Result<ControlSnapshot> {
-        self.inner.get_snapshot(sandbox_id, name, snapshot_id).await
+        self.inner
+            .get_snapshot(sandbox_id, filter, snapshot_id)
+            .await
     }
 
     async fn delete_snapshot(&self, snapshot_id: &str) -> Result<()> {

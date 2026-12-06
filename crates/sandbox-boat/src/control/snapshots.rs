@@ -1,4 +1,6 @@
-//! Exact-name saved snapshots without sandbox deletion assumptions.
+//! Saved snapshot inventory and exact-name mutations.
+
+use serde::Deserialize;
 
 use crate::{
     error::{Error, Result},
@@ -13,6 +15,37 @@ use super::{
     payload::{self, SaveEnvelope, SavedDeleted, SnapshotEnvelope},
     types::{BoatSaveSnapshot, BoatSavedSnapshot},
 };
+
+#[derive(Deserialize)]
+struct SnapshotListEnvelope {
+    ok: bool,
+    #[serde(rename = "type")]
+    kind: String,
+    snapshots: Vec<BoatSavedSnapshot>,
+}
+
+pub(super) async fn list(
+    client: &ReqwestBoatControlApi,
+    name_prefix: &str,
+) -> Result<Vec<BoatSavedSnapshot>> {
+    let response = client
+        .transport
+        .send(BoatHttpRequest {
+            method: BoatHttpMethod::Get,
+            route: BoatRoute::SavedSnapshotList(name_prefix.to_owned()),
+            body: None,
+            idempotency_key: None,
+        })
+        .await?;
+    if response.status != 200 {
+        return Err(acknowledgment::read_status(response.status));
+    }
+    let envelope: SnapshotListEnvelope = payload::decode(&response.body)?;
+    if !envelope.ok || envelope.kind != "snapshot.saved.list" {
+        return Err(Error::InvalidResponse);
+    }
+    Ok(envelope.snapshots)
+}
 
 pub(super) async fn get(client: &ReqwestBoatControlApi, name: &str) -> Result<BoatSavedSnapshot> {
     let response = client

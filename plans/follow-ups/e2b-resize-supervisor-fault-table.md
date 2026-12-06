@@ -30,8 +30,8 @@
     helper's process group and reaped the helper.
   - The adapter returns `BackendUnavailable` for a proven failure. Every
     other outcome returns `ScreenViewportResizeUnconfirmed`, so the caller
-    keeps its session fence. The section "Files, Processes, Terminals, And
-    Screens" of `docs/e2b-adapter.md` states this rule.
+    keeps its session fence. The section "Screens" of
+    `docs/e2b-terminals-images-and-screens.md` states this rule.
   - An error that the script does not catch makes Python exit with status 1.
     The adapter then returns `ScreenViewportResizeUnconfirmed`, which is
     correct.
@@ -105,6 +105,13 @@
   - `plans/follow-ups/e2b-resize-deadline-starts-before-start.md`: the same
     Linux test can hold its regression test. Neither item waits for the
     other.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same E2B
+    script. That item moves E2B onto the shared resize supervisor, which
+    turns an exception into exit 1. If it lands first, the tests here run
+    the shared script. Neither item waits for the other.
+  - `plans/follow-ups/e2b-resize-late-exit-cleanup-test.md`: the same test
+    file, `crates/sandbox-e2b/tests/screen_resize_deadline.rs`. Both items
+    add fault prologues to it. Neither item waits for the other.
 - **Recommendation:** B. It runs the real script for each call that can
   fail, so a handler that proves a fault cannot pass the tests.
 - **Action:** ask the user, because it is a test for the class, which needs

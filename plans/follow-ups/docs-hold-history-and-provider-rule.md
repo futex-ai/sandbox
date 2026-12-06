@@ -41,16 +41,16 @@
     says: "For E2B, a sandbox ID must fit the lowercase DNS label used for
     envd." Lines 3-5 say that the contract describes the boundary between a
     trusted consumer and "any concrete sandbox provider".
-  - `docs/e2b-adapter.md:142-145` already holds the E2B rule with its detail.
+  - `docs/e2b-adapter.md:147-150` already holds the E2B rule with its detail.
     A returned sandbox ID is a lowercase DNS-label fragment of at most 57
     bytes. Then the port prefix and the ID fit E2B's 63-byte envd label.
   - The general rule stays in the contract at lines 196-197: creation and
     inventory "must also reject returned identities that their later
     provider routes cannot use". Commit `c007311` of 2026-09-22 added the E2B
     sentence.
-  - `docs/sandbox-contract.md` has 428 lines. The same skill says: "When you
-    touch a doc that passes the target, split it into linked pages in the
-    same change." The target is about 250 lines.
+  - The same skill says: "When you touch a doc that passes the target, split
+    it into linked pages in the same change." The target is about 250 lines.
+    Measure each doc with `wc -l`, for example `wc -l docs/sandbox-contract.md`.
 - **Problem:** Three passages describe code that no longer exists, with the
   words "former", "removed", and "no longer". One sentence of the
   provider-neutral contract states an E2B rule that the adapter doc already
@@ -89,11 +89,11 @@
     branch.
   - `plans/follow-ups/readme-presents-e2b-id-rule-as-shared.md`: the same
     cause, the E2B DNS-label ID rule in a provider-neutral doc, here in
-    `README.md:99-100`. Commit `9658361` moved the E2B sentence that option A
+    `README.md:100-101`. Commit `9658361` moved the E2B sentence that option A
     here deletes from `docs/sandbox-contract.md:197-198` to
     `docs/sandbox-transport-safety.md:26-27`. The options of that item rely
     only on the general rule at `docs/sandbox-transport-safety.md:25-26` and
-    on `docs/e2b-adapter.md:143-145`, which stay. Make both changes in one
+    on `docs/e2b-adapter.md:148-150`, which stay. Make both changes in one
     branch.
   - `plans/follow-ups/shared-deletion-proof-rule.md`: its option A adds a
     deletion rule to the same paragraph of

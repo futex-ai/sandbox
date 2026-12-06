@@ -35,6 +35,7 @@ mod screen_resize_supervisor_tests;
 mod screen_resize_tests;
 mod screen_stack_tests;
 mod shared_snapshot_tests;
+mod snapshot_recovery_tests;
 mod snapshot_tests;
 mod support;
 mod terminal_capture_tests;

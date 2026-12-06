@@ -19,7 +19,7 @@ use super::{
     types::{
         AutoResumeBody, ConnectBody, ControlCreateSandbox, ControlSandbox, ControlSandboxAccess,
         ControlSandboxReadAccess, ControlSnapshot, CreateSandboxBody, NetworkBody, PauseBody,
-        SandboxAccessBody, SandboxMetadata, SnapshotBody, SnapshotInfoBody,
+        SandboxAccessBody, SandboxMetadata, SnapshotBody, SnapshotInfoBody, SnapshotNameFilter,
     },
 };
 
@@ -196,7 +196,9 @@ impl E2bControlApi for ReqwestE2bControlApi {
                 true,
             )
             .await?;
-        if !valid_provider_identity(&response.snapshot_id) {
+        if !valid_provider_identity(&response.snapshot_id)
+            || !pagination::snapshot_has_name(&response, SnapshotNameFilter::Exact(name))
+        {
             return Err(Error::DeliveryAmbiguous);
         }
         Ok(ControlSnapshot {
@@ -204,17 +206,21 @@ impl E2bControlApi for ReqwestE2bControlApi {
         })
     }
 
-    async fn list_snapshots(&self, sandbox_id: &str, name: &str) -> Result<Vec<ControlSnapshot>> {
-        pagination::list_snapshots(self, sandbox_id, name).await
+    async fn list_snapshots(
+        &self,
+        sandbox_id: &str,
+        filter: SnapshotNameFilter<'_>,
+    ) -> Result<Vec<ControlSnapshot>> {
+        pagination::list_snapshots(self, sandbox_id, filter).await
     }
 
     async fn get_snapshot(
         &self,
         sandbox_id: &str,
-        name: &str,
+        filter: SnapshotNameFilter<'_>,
         snapshot_id: &str,
     ) -> Result<ControlSnapshot> {
-        let rows = self.list_snapshots(sandbox_id, name).await?;
+        let rows = self.list_snapshots(sandbox_id, filter).await?;
         rows.into_iter()
             .find(|snapshot| snapshot.snapshot_id == snapshot_id)
             .ok_or(Error::NotFound)

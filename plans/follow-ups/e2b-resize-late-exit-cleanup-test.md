@@ -29,11 +29,12 @@
     helper leaves running on purpose continues. The user chose this on
     2026-11-24, when option C of the deleted item
     `plans/follow-ups/e2b-resize-cleanup-confirmation.md` was not applied.
+    That item is still on `main` at commit `5d856db`.
   - When the supervisor sees the exit only at or after the cutoff, it kills
     the helper's group, reaps the helper, and exits with status 124. The
     adapter then returns `BackendUnavailable`. Commit `8f9a785` chose this
-    rule. The section "Files, Processes, Terminals, And Screens" of
-    `docs/e2b-adapter.md` states it.
+    rule. The section "Screens" of
+    `docs/e2b-terminals-images-and-screens.md` states it.
   - The Linux test `crates/sandbox-e2b/tests/screen_resize_deadline.rs`
     runs the real script with `/usr/bin/python3`. Since 2026-11-25 its
     shared child fixture shows that the child survives an exit that the
@@ -56,6 +57,8 @@
     exist. Effort: Medium.
   - **B.** Keep the current tests. The check stays without a test.
     Effort: Small.
+  - The options keep the letters of their source item, so they are not in
+    effort order.
 - **Left out:** A unit test with a mocked status, because it never runs the
   script. A live E2B test, because it needs credentials and the local
   script reproduces the case. A text check of the script, because it cannot
@@ -74,6 +77,14 @@
     `plans/follow-ups/e2b-resize-deadline-starts-before-start.md`: the same
     supervisor and the same Linux test, which can hold their regression
     tests. Neither item waits for the other.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same E2B
+    script. That item moves E2B onto the shared resize supervisor. If it
+    lands first, the test here runs the shared script. Neither item waits for
+    the other.
+  - `plans/follow-ups/e2b-resize-without-deadline-confirmation.md`: a
+    weaker link. Under its option C, every resize runs the supervisor, so
+    the test here also covers a resize without a deadline. Neither item
+    waits for the other.
 - **Recommendation:** A. It pins the documented cleanup rule with one row
   and the existing fixture.
 - **Action:** fix after merge, apply A, because the branch that found it

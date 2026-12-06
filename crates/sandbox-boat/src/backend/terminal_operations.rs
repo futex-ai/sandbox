@@ -6,18 +6,17 @@ use sandbox_interface::{
     BackendInputRequest, Error, ProviderRef, ResourceKind, Result, TERMINAL_INPUT_MAX_BYTES,
     TerminalState,
 };
+use sandbox_runtime_assets::trusted_runtime::{
+    exit_codes, layout::DRIVE_PATHS, manifest::Manifest, staged::StagedPayload,
+};
 use tokio::time::Instant;
 
-use crate::{
-    runtime::configured::{BoatTrustedRuntime, terminals::TERMINAL_STORAGE},
-    trusted_runtime::{manifest::Manifest, staged::StagedPayload},
-};
+use crate::runtime::configured::BoatTrustedRuntime;
 
 use super::{
     access_gate::ReservePolicy,
     configured::BoatSandboxBackend,
-    terminal_identity::TerminalIdentity,
-    terminal_record,
+    terminal_identity, terminal_record,
     terminals::{COMMAND_BUDGET, access, tag_prefix},
 };
 
@@ -30,7 +29,7 @@ pub(super) async fn write(
             limit: TERMINAL_INPUT_MAX_BYTES,
         });
     }
-    let identity = TerminalIdentity::parse(&request.terminal_provider_ref)?;
+    let identity = terminal_identity::parse(&request.terminal_provider_ref)?;
     let completion = Instant::now() + COMMAND_BUDGET;
     let access = access(
         backend,
@@ -49,9 +48,8 @@ pub(super) async fn write(
     access
         .input(
             Manifest::TerminalInput {
-                storage: TERMINAL_STORAGE,
-                terminal_id: identity.terminal_id,
-                expected: identity.selector,
+                terminal_id: record.identity.terminal_id,
+                expected: record.identity.selector,
                 tag_prefix: prefix.to_owned(),
                 payload: StagedPayload::new(&request.input),
             },
@@ -66,14 +64,13 @@ pub(super) async fn close(
     sandbox: ProviderRef,
     reference: ProviderRef,
 ) -> Result<()> {
-    let identity = TerminalIdentity::parse(&reference)?;
+    let identity = terminal_identity::parse(&reference)?;
     let completion = Instant::now() + COMMAND_BUDGET;
     let access = access(backend, &sandbox, completion, ReservePolicy::Idle).await?;
     let output = access
         .helper(
             "terminal-close",
             Manifest::TerminalClose {
-                storage: TERMINAL_STORAGE,
                 terminal_id: identity.terminal_id,
                 expected: identity.selector,
                 tag_prefix: tag_prefix(backend).to_owned(),
@@ -84,7 +81,8 @@ pub(super) async fn close(
     if BoatTrustedRuntime::helper_succeeded(&output) {
         return Ok(());
     }
-    if output.normal && output.stdout.is_empty() && output.exit_code == Some(44) {
+    if output.normal && output.stdout.is_empty() && output.exit_code == Some(exit_codes::NOT_FOUND)
+    {
         return Err(Error::NotFound {
             resource: ResourceKind::Terminal,
         });
@@ -104,9 +102,7 @@ pub(super) async fn clean_restored(
         .helper(
             "terminal-restore-cleanup",
             Manifest::TerminalRestoreCleanup {
-                storage: TERMINAL_STORAGE,
-                drive_directory: "/tmp/sandbox-drive",
-                drive_mount: "/drives/me",
+                drive: DRIVE_PATHS,
                 tag_prefix: tag_prefix(backend).to_owned(),
             },
             completion,

@@ -5,7 +5,7 @@ adapters. The workspace keeps application code dependent on a provider-neutral
 interface while composition roots choose a concrete provider.
 
 ```text
-application -> sandbox-interface <- sandbox-e2b / sandbox-boat / sandbox-agent37
+application -> sandbox-interface <- sandbox-e2b / sandbox-boat / sandbox-instabox / sandbox-agent37
 ```
 
 ## Workspace
@@ -15,6 +15,7 @@ application -> sandbox-interface <- sandbox-e2b / sandbox-boat / sandbox-agent37
 | [`sandbox-interface`](crates/sandbox-interface/README.md) | Stable IDs, data types, errors, service and capability traits, mocks, and supported capability conformance probes. |
 | [`sandbox-e2b`](crates/sandbox-e2b/README.md) | The first concrete backend, implemented with E2B control and envd APIs. |
 | [`sandbox-boat`](crates/sandbox-boat/README.md) | Boat lifecycle, resumable lifecycle, saved snapshots, image preparation, processes, files, terminals, port ingress, screens, and account capacity over verified HTTPS. |
+| [`sandbox-instabox`](crates/sandbox-instabox/README.md) | The InstaBox adapter over the InstaBox control API. The [InstaBox adapter contract](docs/instabox-adapter.md) states its requirements. |
 | [`sandbox-agent37`](crates/sandbox-agent37/README.md) | Agent37 lifecycle, resumable lifecycle, saved snapshots, image preparation, processes, files, terminals, port ingress, and screens over verified HTTPS and named exec. |
 | [`sandbox-runtime-assets`](crates/sandbox-runtime-assets/README.md) | Internal trusted file-writer and reconciliation assets shared by adapters. |
 | [`xtask`](xtask/README.md) | Repeatable formatting, linting, test, smoke, file-length, and review commands. |
@@ -33,9 +34,13 @@ Consumers receive explicit `Arc<dyn Capability>` dependencies.
 `SandboxRegistry` resolves each capability by stable backend ID and returns
 `None` for an optional unsupported capability.
 Sandbox create requests carry their runtime-or-browser consumer class and typed
-lifetime through provider metadata. Interactive sandboxes keep idle auto-pause;
-bounded one-shot sandboxes remain running until explicit destroy or their
-provider timeout and are never resumed. Shared durations accept six hours.
+lifetime through provider metadata. Interactive sandboxes keep idle auto-pause.
+A bounded one-shot sandbox ends at explicit destruction or at its original
+provider deadline. An adapter never pauses, resumes, or wakes it. A provider
+may suspend it for host reasons and wake it on use only when its processes and
+its original deadline stay. The
+[lifetime rules](docs/sandbox-contract.md#sandbox-lifetimes) state the
+requirements. Shared durations accept six hours.
 E2B keeps its 3,600-second maximum. Boat accepts one-shot lifetimes through
 30 days, preserves six-hour requests, and reports typed trial refusals.
 Agent37 accepts one-shot lifetimes through 86,400 seconds, and the adapter
@@ -74,6 +79,7 @@ Trusted helpers perform final descriptor-bound file operations. Managed inventor
 returns recognized metadata and leaves missing or malformed values unknown.
 Creates can select a provider size or minimum vCPU, memory, and disk amounts.
 Absent selection keeps existing profile behavior. E2B rejects explicit sizing.
+InstaBox rejects every resource-amount selection.
 Optional account capacity reports eligible sizes and exact hourly prices.
 It reserves no capacity. The create result decides whether a start succeeded.
 Typed start refusals distinguish temporary, plan-size, billing, and trial
@@ -83,22 +89,24 @@ IP, CIDR, and DNS destinations. E2B supports the IP and CIDR forms, rejects DNS
 policies before provider access, preserves private and deployment deny ranges,
 and refuses to recover a sandbox created with a different policy. Its public
 control client independently revalidates typed allow destinations before
-transport. Boat and Agent37 accept only `Open` and reject every allowlist
-before provider access.
+transport. Boat, InstaBox, and Agent37 accept only `Open` and reject every
+allowlist before provider access.
 Image consumers also own the durable phase transitions: source creation,
 one-shot preparation, snapshot dispatch, recover-only retries, and final source
 cleanup are separate backend calls so eventual consistency cannot silently
-duplicate provider work. When capture pauses the source, as on E2B, the source
-remains paused while snapshot recovery finds no completed result or more than
-one candidate; it reconnects only after the adapter proves exactly one
-completed snapshot. The Boat and Agent37 adapters do not pause the source for
-capture.
+duplicate provider work. An adapter sends no connect for the source while
+snapshot recovery finds no completed result or more than one candidate; it
+connects only after it proves exactly one completed snapshot. A caller must
+not rely on a paused source during recovery. E2B pauses the source only for
+its checkpoint and resumes it when the checkpoint ends, and a checkpoint that
+fails for a reason that E2B cannot retry kills the source. The Boat, InstaBox,
+and Agent37 adapters do not pause the source for capture.
 Snapshot probes in the shared conformance harness accept immediate or
 asynchronous completion. Independent lifecycle, one-shot, process, file, and
 snapshot probes need only their supported capability. The standalone snapshot
 probe accepts a caller-owned capture-enabled source and never destroys it.
 The complete harness receives explicit `BackendConformance` references. E2B,
-Boat, and Agent37 run it offline.
+Boat, InstaBox, and Agent37 run it offline.
 The harness retains every sandbox and snapshot create
 request before dispatch,
 proves each returned identity through bounded one-second-paced recovery, and
@@ -185,6 +193,19 @@ mode, and syncs the file and directory before success. Attempts with no possible
 live writer discard their resolved fence, while uncertain writers keep it. The
 interactive shell runs as an explicitly configured non-root account.
 
+The
+[InstaBox adapter contract](docs/instabox-adapter.md), the
+[InstaBox runtime contract](docs/instabox-runtime.md), and the
+[InstaBox terminals, images, and screens](docs/instabox-terminals-images-and-screens.md)
+page state its requirements for the same ten capabilities that Boat
+implements. Under that contract, InstaBox one-shot lifetimes accept 60 to
+86,400 seconds on paid plans. Caller work runs as a restricted workload
+account, because the InstaBox login user has passwordless sudo. InstaBox port
+ingress returns a `__Host-instabox_port_auth` cookie credential. The
+[remaining InstaBox gaps](docs/instabox-adapter.md#remaining-gaps) are the
+egress allowlist, size selection by resource amounts, a pause that is sure to
+keep memory, and one-shot port ingress.
+
 ## Developer Setup
 
 The repository pins Rust 1.95.0 and installs `rustfmt` and Clippy through
@@ -207,12 +228,12 @@ cargo xtask rust-file-length-lint --all
 cargo xtask smoke-test
 ```
 
-None of these commands contacts Agent37, Boat, or E2B. Agent37 and Boat
-integration tests use a local TLS fake server with the production HTTPS
-clients. GitHub Actions runs the same deterministic
-checks without provider secrets. Without `--all`, the file-length command
-checks branch, staged, unstaged, and untracked Rust files; `cargo xtask check`
-and the explicit `--all` form audit the complete workspace.
+None of these commands contacts Agent37, Boat, E2B, or InstaBox. Agent37,
+Boat, and InstaBox integration tests use a local TLS fake server with the
+production HTTPS clients. GitHub Actions runs the same deterministic checks
+without provider secrets. Without `--all`, the file-length command checks
+branch, staged, unstaged, and untracked Rust files. `cargo xtask check` and
+the explicit `--all` form audit the complete workspace.
 
 ## Optional Live E2B Tests
 
@@ -235,6 +256,31 @@ cleanup even after an operation fails. Every sandbox and snapshot request is
 stored in cleanup state before dispatch; uncertain or eventually consistent
 creation uses recover-only polling, and a returned sandbox is tracked before
 later initialization can fail.
+
+## Optional Live InstaBox Tests
+
+The `live-instabox` feature compiles the InstaBox live tests. Each live test
+is also ignored. A live run can cost money. The first command runs every live
+test except the screen test, one at a time. The second command runs the
+screen test:
+
+```bash
+INSTABOX_API_KEY=... cargo test --locked -p sandbox-instabox \
+  --features live-instabox --test live_instabox -- --ignored --nocapture \
+  --test-threads=1 --skip live_instabox_saved_screen_snapshot_starts_and_resizes
+
+INSTABOX_API_KEY=... INSTABOX_SCREEN_SNAPSHOT=... cargo test --locked \
+  -p sandbox-instabox --features live-instabox --test live_instabox \
+  live_instabox_saved_screen_snapshot_starts_and_resizes -- --ignored --nocapture
+```
+
+Both commands need `INSTABOX_API_KEY`. The screen command also needs
+`INSTABOX_SCREEN_SNAPSHOT`, the ID of a screen-capable saved snapshot.
+`INSTABOX_API_BASE` and `INSTABOX_TEMPLATE` can replace the default API origin
+and template. The
+[`sandbox-instabox` README](crates/sandbox-instabox/README.md#development)
+gives the settings, what the suite covers and creates, the cleanup, and what
+the suite does not cover.
 
 ## Optional Live Agent37 Tests
 
@@ -290,9 +336,14 @@ copy application orchestration or provider template infrastructure.
   protocol.
 - [`docs/e2b-adapter.md`](docs/e2b-adapter.md) documents adapter guarantees and
   configuration.
+  [`docs/e2b-files-and-processes.md`](docs/e2b-files-and-processes.md) and
+  [`docs/e2b-terminals-images-and-screens.md`](docs/e2b-terminals-images-and-screens.md)
+  hold its runtime guarantees.
 - [`crates/sandbox-boat/README.md`](crates/sandbox-boat/README.md) documents the
   supported Boat capabilities, trusted runtime, and construction.
 - [`docs/boat-adapter.md`](docs/boat-adapter.md) defines Boat's adapter contract.
+  [`docs/boat-capacity-and-refusals.md`](docs/boat-capacity-and-refusals.md)
+  defines Boat's account capacity and start refusals.
 - [`docs/boat-runtime.md`](docs/boat-runtime.md) defines Boat's process, file,
   port-ingress, stop-and-resume, terminal, image, and screen requirements.
 - [`crates/sandbox-agent37/README.md`](crates/sandbox-agent37/README.md)
@@ -302,5 +353,14 @@ copy application orchestration or provider template infrastructure.
   adapter contract.
 - [`docs/process-diagnostics.md`](docs/process-diagnostics.md) separates exact
   sensitive process data from metadata-only diagnostics.
+- [`docs/instabox-adapter.md`](docs/instabox-adapter.md) defines the InstaBox
+  adapter contract.
+  [`docs/instabox-capacity-and-refusals.md`](docs/instabox-capacity-and-refusals.md)
+  defines InstaBox's account capacity and start refusals.
+- [`docs/instabox-runtime.md`](docs/instabox-runtime.md) defines InstaBox's
+  workload boundary and its suspend, process, file, and port-ingress
+  requirements.
+  [`docs/instabox-terminals-images-and-screens.md`](docs/instabox-terminals-images-and-screens.md)
+  defines its terminal, image, and screen requirements.
 - [`docs/juno-adoption.md`](docs/juno-adoption.md) describes the separate
   consumer cutover.

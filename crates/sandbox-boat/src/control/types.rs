@@ -206,7 +206,7 @@ pub enum BoatSandboxState {
 pub struct BoatSaveSnapshot {
     /// Caller-owned capture-enabled source.
     pub sandbox_id: String,
-    /// Stable unique correlation name owned by this operation.
+    /// Stable provider name derived from the capture operation.
     pub name: String,
 }
 

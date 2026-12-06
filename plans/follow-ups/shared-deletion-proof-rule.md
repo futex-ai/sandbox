@@ -144,6 +144,10 @@
     Boat `404` is one shared answer that names no resource. A fix there
     decides what a Boat delete `404` proves, so it must keep the deletion
     rule here. Neither item waits for the other.
+  - `plans/follow-ups/agent37-snapshot-delete-races-new-revision.md`: a
+    weaker link, the same Agent37 delete function. Its option C, a
+    conditional delete, would change the delete answer that the rule here
+    covers. Neither item waits for the other.
 - **Recommendation:** A. One shared sentence sets the proof for every
   adapter. Only Boat needs a code change, which its own item holds.
 - **Action:** ask the user, because A adds a requirement to the shared

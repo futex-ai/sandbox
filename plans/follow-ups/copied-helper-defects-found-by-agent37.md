@@ -141,10 +141,25 @@
     image keeps the key.
     - Agent37 guard: none. Image preparation runs the copied quiesce step
       unchanged (`src/backend/image_scrub.rs:25-40`).
-    - Boat runs the same check
-      (`crates/sandbox-boat/src/trusted_runtime/helpers/image_scrub.py:80-82`).
-      E2B has the same gap, because `test ! -e` passes for an unreadable
-      parent (`crates/sandbox-e2b/src/backend/image_realization.rs:66-68`).
+    - The shared helper that Boat and InstaBox run is fixed. The branch
+      `calummoore/instabox-sandbox-provider-egfl` fixed it on 5 December
+      2026, with the option that the user chose that day
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py:80-85`).
+      The shared check calls `os.stat` as the workload, and it follows
+      symlinks. It counts a credential path as absent only after
+      `FileNotFoundError` or `NotADirectoryError`. Every other error, such
+      as "permission denied", fails image preparation, and Boat and
+      InstaBox report `ImageScrubFailed`. The fixture cases
+      `scrub_credentials` and `credential_links` in
+      `crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py`
+      cover the rule.
+    - Only the Agent37 copy and E2B keep the gap. This item owns the gap of
+      the Agent37 copy, which gets the fix through the swap of
+      `plans/follow-ups/agent37-copied-trusted-runtime.md`. E2B has the
+      same gap, because `test ! -e` passes for an unreadable parent
+      (`crates/sandbox-e2b/src/backend/image_realization.rs:66-68`).
+      `plans/follow-ups/image-scrub-rules-copied-per-provider.md` owns the
+      E2B gap. So the shared Python rule is now stricter than the E2B rule.
   - **The capture helper keeps all output for a zero limit.**
     `image_capture.py:17-21` runs `del tail[:-limit]`. For a limit of 0, that
     deletes nothing, so the helper keeps every byte and reports one count
@@ -177,7 +192,8 @@
       `data` field. So an array line needs a fault of the trusted
       supervisor.
   - Four more defects of the copy already have their own items. Each item
-    names Boat's copy, which has the same code. The Agent37 facts are here:
+    records the same defect in the shared helpers that Boat and InstaBox
+    run. The Agent37 facts are here:
     - The storage-lock timeout exits 49 like a record fault:
       `plans/follow-ups/boat-terminal-read-splits-identity-and-transcript.md`.
       The Agent37 root wrapper waits for the shared lock within its budget

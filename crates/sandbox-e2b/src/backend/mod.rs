@@ -105,6 +105,10 @@ mod image_cache_cleanup_tests;
 mod managed_sandbox_tests;
 
 #[cfg(test)]
+#[path = "_tests_/snapshot_completion_tests.rs"]
+mod snapshot_completion_tests;
+
+#[cfg(test)]
 #[path = "_tests_/snapshot_delete_tests.rs"]
 mod snapshot_delete_tests;
 

@@ -10,7 +10,7 @@
   added options C and D, and recommended B with A in one change.
 - **Location:** `crates/sandbox-boat/tests/boat_control/terminal_input_tests.rs:242-258`,
   `crates/sandbox-e2b/src/backend/_tests_/terminal_exit_operations_tests.rs:25-59`,
-  `crates/sandbox-boat/src/backend/terminal_operations.rs:28-32`,
+  `crates/sandbox-boat/src/backend/terminal_operations.rs:27-31`,
   `crates/sandbox-e2b/src/backend/terminal_operations.rs:52-56`,
   `crates/sandbox-interface/src/constants.rs:31-32`.
 - **Reason:** The source branch used both review fix rounds, so even the
@@ -41,12 +41,12 @@
   - The constant is `TERMINAL_INPUT_MAX_BYTES = 4 * 1024 * 1024`
     (`crates/sandbox-interface/src/constants.rs:31-32`).
   - Boat checks `request.input.len() > TERMINAL_INPUT_MAX_BYTES`
-    (`crates/sandbox-boat/src/backend/terminal_operations.rs:28-32`). E2B has
+    (`crates/sandbox-boat/src/backend/terminal_operations.rs:27-31`). E2B has
     its own copy of the check
     (`crates/sandbox-e2b/src/backend/terminal_operations.rs:52-56`). Both
     return `InputTooLarge { limit: TERMINAL_INPUT_MAX_BYTES }`.
   - Boat also has a compile-time check that the limit fits one protected
-    chunk (`crates/sandbox-boat/src/runtime/configured/terminals.rs:25`). Its
+    chunk (`crates/sandbox-boat/src/runtime/configured/terminals.rs:26`). Its
     runtime client refuses an upload above 4 MiB
     (`crates/sandbox-boat/src/runtime/client.rs:128`).
   - The Boat test `terminal_input_size_bound_is_checked_before_provider_access`
@@ -57,7 +57,7 @@
     (`terminal_exit_operations_tests.rs:25-59`) does the same through a mock
     that records sandbox access.
   - Only `terminal_input_delivers_and_acknowledges_the_full_limit`
-    (`crates/sandbox-boat/tests/trusted_runtime/terminal_input_tests.rs:31-39`)
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_input_tests.rs:31-39`)
     delivers exactly 4 MiB. It calls the trusted helper directly with its own
     literal `INPUT_LIMIT` (`:9`), so it bypasses the adapter check.
   - `valid_sandbox_profile_name` (`constants.rs:12-23`) is a shared validator
@@ -146,6 +146,16 @@
   - `plans/follow-ups/boat-terminal-harness-uses-wall-time.md`: the Boat
     accept case of option A runs in that terminal harness. It adds one case
     to the check of that item's option C. Neither item waits for the other.
+  - `plans/follow-ups/instabox-process-budget-start-untested.md`: a weaker
+    link, the same function, `exercise_backend`. Option C here adds the
+    input boundary to its terminal steps, and option C of that item adds a
+    budget-start case. The changes do not conflict, and neither item waits
+    for the other.
+  - `plans/follow-ups/conformance-harness-holds-private-checks.md`: a weaker
+    link, the same function, `exercise_backend`. Option C here adds the input
+    boundary to its terminal steps, and options B and C there regroup it.
+    Whichever change lands second keeps the cases of the other. Neither item
+    waits for the other.
 - **Recommendation:** B, with A in the same change.
   - The source branch used both review fix rounds, so A no longer lands
     before B.

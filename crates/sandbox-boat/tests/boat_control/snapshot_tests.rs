@@ -6,9 +6,11 @@ use sandbox_boat::{
 };
 use sandbox_interface::{
     BackendInspectSnapshotRequest, BackendSnapshot, BackendSnapshotCreateOutcome,
-    BackendSnapshotRecovery, Error, ProviderRef, SandboxLifecycle, SandboxSnapshots, SnapshotState,
+    BackendSnapshotRecovery, Error, OperationId, ProviderRef, SandboxLifecycle, SandboxSnapshots,
+    SnapshotState,
 };
 use serde_json::json;
+use uuid::Uuid;
 
 use super::support::{
     fixture::Fixture,
@@ -16,11 +18,17 @@ use super::support::{
     state::{self, CAPTURE_SOURCE},
 };
 
+const OPERATION: OperationId =
+    OperationId::from_uuid(Uuid::from_u128(0x01234567_89ab_cdef_0123_456789abcdef));
+const OWNED_SNAPSHOT: &str = "7a7e1453317902420dfdc4e2-0123456789abcdef0123456789abcdef";
+const AMBIGUOUS_SNAPSHOT: &str = "7e2cec589a5e65d829bbbc35-0123456789abcdef0123456789abcdef";
+
 #[tokio::test]
 async fn saving_is_pending_ready_is_recovered_and_restore_keeps_disposable_settings() {
     let fixture = Fixture::start().await;
     fixture.state.lock().unwrap().snapshot_status = "saving".to_owned();
-    let request = requests::snapshot("owned-capture");
+    let mut request = requests::snapshot("owned-capture");
+    request.operation_id = OPERATION;
     assert_eq!(
         fixture
             .backend
@@ -54,7 +62,7 @@ async fn saving_is_pending_ready_is_recovered_and_restore_keeps_disposable_setti
         .lock()
         .unwrap()
         .snapshots
-        .get_mut("owned-capture")
+        .get_mut(OWNED_SNAPSHOT)
         .unwrap()["status"] = "ready".into();
     let recovered = fixture
         .backend
@@ -65,7 +73,7 @@ async fn saving_is_pending_ready_is_recovered_and_restore_keeps_disposable_setti
         panic!("expected recovered snapshot, got {recovered:?}");
     };
     assert_eq!(snapshot.state, SnapshotState::Ready);
-    assert_eq!(snapshot.provider_ref.as_str(), "owned-capture");
+    assert_eq!(snapshot.provider_ref.as_str(), OWNED_SNAPSHOT);
     assert_eq!(
         fixture
             .backend
@@ -100,8 +108,11 @@ async fn saving_is_pending_ready_is_recovered_and_restore_keeps_disposable_setti
         .find(|call| call.method == "POST" && call.path == "/api/v1/sandboxes")
         .unwrap()
         .body;
-    assert_eq!(payload["from"], "owned-capture");
-    assert_eq!(payload["labels"]["sandbox.from"], "saved:owned-capture");
+    assert_eq!(payload["from"], OWNED_SNAPSHOT);
+    assert_eq!(
+        payload["labels"]["sandbox.from"],
+        format!("saved:{OWNED_SNAPSHOT}")
+    );
     assert_eq!(payload["noEnv"], true);
     assert_eq!(payload["snapshots"], false);
     assert_eq!(payload["monitoring"], false);
@@ -137,10 +148,44 @@ async fn saving_is_pending_ready_is_recovered_and_restore_keeps_disposable_setti
 }
 
 #[tokio::test]
+async fn inspection_accepts_a_legacy_name_for_the_recorded_source() {
+    let fixture = Fixture::start().await;
+    let name = "legacy-capture";
+    fixture.state.lock().unwrap().snapshots.insert(
+        name.to_owned(),
+        json!({"name": name, "status": "ready", "sourceSandboxId": CAPTURE_SOURCE}),
+    );
+    let mut request = BackendInspectSnapshotRequest {
+        provider_ref: ProviderRef::new(name),
+        source_provider_ref: ProviderRef::new(CAPTURE_SOURCE),
+        correlation_name: name.to_owned(),
+    };
+    let result = fixture.backend.inspect_snapshot(request.clone()).await;
+    assert!(
+        matches!(result, Ok(ref snapshot) if snapshot.provider_ref.as_str() == name
+        && snapshot.state == SnapshotState::Ready),
+        "{result:?}"
+    );
+
+    request.source_provider_ref = ProviderRef::new("bx_33333333");
+    let result = fixture.backend.inspect_snapshot(request).await;
+    assert!(
+        matches!(
+            result,
+            Err(Error::SnapshotReconciliationRequired {
+                retained_sandbox: None
+            })
+        ),
+        "{result:?}"
+    );
+}
+
+#[tokio::test]
 async fn ambiguous_saved_capture_recovers_by_exact_name_without_another_post() {
     let fixture = Fixture::start().await;
     fixture.state.lock().unwrap().save_reply = Some(state::error(503, "upstream_error"));
-    let request = requests::snapshot("ambiguous-capture");
+    let mut request = requests::snapshot("ambiguous-capture");
+    request.operation_id = OPERATION;
     assert_eq!(
         fixture
             .backend
@@ -156,7 +201,7 @@ async fn ambiguous_saved_capture_recovers_by_exact_name_without_another_post() {
             .await
             .unwrap(),
         BackendSnapshotRecovery::Recovered(BackendSnapshot {
-            provider_ref: ProviderRef::new("ambiguous-capture"),
+            provider_ref: ProviderRef::new(AMBIGUOUS_SNAPSHOT),
             state: SnapshotState::Ready
         })
     );
@@ -202,84 +247,5 @@ async fn disposable_sources_cannot_be_captured_by_adapter_or_provider_fixture() 
             .filter(|call| call.method == "POST" && call.path == "/api/v1/saved-snapshots")
             .count(),
         1
-    );
-}
-
-#[tokio::test]
-async fn existing_name_wrong_source_and_failed_save_preserve_identity_without_post() {
-    let fixture = Fixture::start().await;
-    fixture.state.lock().unwrap().snapshots.insert(
-        "collision".to_owned(),
-        json!({"name":"collision","status":"ready","sourceSandboxId":"bx_33333333"}),
-    );
-    let request = requests::snapshot("collision");
-    assert!(matches!(
-        fixture.backend.create_snapshot(request.clone()).await,
-        Err(Error::SnapshotReconciliationRequired { .. })
-    ));
-    assert_eq!(
-        fixture
-            .backend
-            .recover_snapshot_create(request.clone())
-            .await
-            .unwrap(),
-        BackendSnapshotRecovery::ReconciliationRequired
-    );
-    fixture
-        .state
-        .lock()
-        .unwrap()
-        .snapshots
-        .get_mut("collision")
-        .unwrap()["sourceSandboxId"] = CAPTURE_SOURCE.into();
-    fixture
-        .state
-        .lock()
-        .unwrap()
-        .snapshots
-        .get_mut("collision")
-        .unwrap()["status"] = "failed".into();
-    assert_eq!(
-        fixture
-            .backend
-            .recover_snapshot_create(request.clone())
-            .await
-            .unwrap(),
-        BackendSnapshotRecovery::Recovered(BackendSnapshot {
-            provider_ref: ProviderRef::new("collision"),
-            state: SnapshotState::Failed,
-        })
-    );
-    let inspected = fixture
-        .backend
-        .inspect_snapshot(BackendInspectSnapshotRequest {
-            provider_ref: ProviderRef::new("collision"),
-            source_provider_ref: request.source_provider_ref.clone(),
-            correlation_name: "collision".to_owned(),
-        })
-        .await
-        .unwrap();
-    assert_eq!(inspected.state, SnapshotState::Failed);
-    let mut before = request;
-    before.before.snapshots = vec![ProviderRef::new("collision")];
-    assert_eq!(
-        fixture
-            .backend
-            .recover_snapshot_create(before)
-            .await
-            .unwrap(),
-        BackendSnapshotRecovery::ReconciliationRequired
-    );
-    assert_eq!(
-        fixture
-            .captured()
-            .iter()
-            .filter(|call| call.method == "POST")
-            .count(),
-        0
-    );
-    assert_eq!(
-        fixture.state.lock().unwrap().snapshots["collision"]["status"],
-        "failed"
     );
 }

@@ -1,6 +1,9 @@
 //! Source validation and exact snapshot identity checks.
 
-use sandbox_interface::{BackendSnapshot, Error, ProviderRef, Result, SnapshotState};
+use sandbox_interface::{
+    BackendCreateSnapshotRequest, BackendSnapshot, Error, OperationId, ProviderRef, Result,
+    SnapshotState,
+};
 
 use crate::{
     config::canonical,
@@ -12,6 +15,7 @@ use crate::{
 use super::Agent37SandboxBackend;
 
 const CORRELATION_MAX_BYTES: usize = 256;
+const OPERATION_PREFIX: &str = "operation=";
 
 /// Identifies one snapshot capture without exposing its description in diagnostics.
 pub(super) struct SnapshotIdentity {
@@ -19,12 +23,17 @@ pub(super) struct SnapshotIdentity {
     pub(super) source: InstanceId,
     /// Bare workspace template name.
     pub(super) name: SnapshotName,
-    /// Exact source and correlation text stored on the template.
-    pub(super) description: String,
+    /// Exact source and correlation text that follows the operation in the description.
+    subject: String,
+    /// Capture operation that a matching template must record, when the request names one.
+    operation: Option<OperationId>,
 }
 
 impl Agent37SandboxBackend {
     /// Validates the source and correlation before constructing any provider request.
+    ///
+    /// The identity accepts a template of any operation, because inventory,
+    /// inspection, and deletion requests carry no operation ID.
     pub(super) fn snapshot_identity(
         &self,
         source: &ProviderRef,
@@ -39,12 +48,24 @@ impl Agent37SandboxBackend {
             });
         }
         let name = SnapshotName::derive(&self.config, &source, correlation);
-        let description = format!("source={} correlation={correlation}", source.as_str());
+        let subject = format!("source={} correlation={correlation}", source.as_str());
         Ok(SnapshotIdentity {
             source,
             name,
-            description,
+            subject,
+            operation: None,
         })
+    }
+
+    /// Validates a capture request and requires templates to record its exact operation.
+    pub(super) fn capture_identity(
+        &self,
+        request: &BackendCreateSnapshotRequest,
+    ) -> Result<SnapshotIdentity> {
+        let mut identity =
+            self.snapshot_identity(&request.source_provider_ref, &request.correlation_name)?;
+        identity.operation = Some(request.operation_id);
+        Ok(identity)
     }
 
     /// Checks whether a template read proves the requested snapshot identity.
@@ -56,8 +77,9 @@ impl Agent37SandboxBackend {
         let Some((source, correlation)) = template
             .description
             .as_deref()
-            .and_then(|description| description.strip_prefix("source="))
-            .and_then(|description| description.split_once(" correlation="))
+            .and_then(split_description)
+            .and_then(|(_, subject)| subject.strip_prefix("source="))
+            .and_then(|subject| subject.split_once(" correlation="))
         else {
             return false;
         };
@@ -69,11 +91,23 @@ impl Agent37SandboxBackend {
 }
 
 impl SnapshotIdentity {
-    /// Matches the three inventory identity fields.
+    /// Returns the exact description that a capture of this operation stores.
+    pub(super) fn description(&self, operation: OperationId) -> String {
+        format!("{OPERATION_PREFIX}{operation} {}", self.subject)
+    }
+
+    /// Matches the name, the scope, and the operation, source, and correlation fields.
     pub(super) fn matches(&self, template: &Template) -> bool {
         template.name == self.name.as_str()
             && matches!(template.scope, TemplateScope::Workspace { .. })
-            && template.description.as_deref() == Some(self.description.as_str())
+            && template
+                .description
+                .as_deref()
+                .and_then(split_description)
+                .is_some_and(|(operation, subject)| {
+                    subject == self.subject
+                        && self.operation.is_none_or(|expected| expected == operation)
+                })
     }
 
     /// Uses the identity from a capture acknowledgment only at revision one.
@@ -112,4 +146,15 @@ impl SnapshotIdentity {
         }
         self.captured(template)
     }
+}
+
+/// Splits a description into its canonical operation ID and the text that follows it.
+///
+/// A description without a leading canonical operation ID proves no capture.
+fn split_description(description: &str) -> Option<(OperationId, &str)> {
+    let (text, subject) = description
+        .strip_prefix(OPERATION_PREFIX)?
+        .split_once(' ')?;
+    let operation: OperationId = text.parse().ok()?;
+    (operation.to_string() == text).then_some((operation, subject))
 }

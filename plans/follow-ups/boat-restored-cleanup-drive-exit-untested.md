@@ -8,9 +8,9 @@
   scope that the finding check of review finding 9 of round 2 found on
   2026-11-28. The lane merged into
   `calummoore/boat-adapter-capability-parity-v3l7`.
-- **Location:** `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_cleanup.py:57`,
-  `crates/sandbox-boat/tests/trusted_runtime/terminal_restore.py:40`,
-  `crates/sandbox-boat/tests/trusted_runtime/terminal_restore_tests.rs:18`.
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_cleanup.py:57`,
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_restore.py:40`,
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_restore_tests.rs:18`.
 - **Reason:** The diff that the review covered did not change the drive
   helper stop, so the branch left its missing test for a later change.
 
@@ -30,7 +30,7 @@
   - The rule is E2B's: "Both image scrub and restored-terminal cleanup also
     stop inherited `sandbox-drive-*` credential helpers with bounded
     TERM/KILL polling and fail unless their exit is confirmed"
-    (`docs/e2b-adapter.md:430-432`). Boat applies it "as on E2B"
+    (`docs/e2b-terminals-images-and-screens.md:92-94`). Boat applies it "as on E2B"
     (`docs/boat-runtime.md:200-202`).
   - The real-UID script `terminal_restore.py` runs restored cleanup in a
     mount and PID namespace. Its normal run makes the drive helper ignore
@@ -68,7 +68,7 @@
       outer `timeout` of `namespace_python`.
   - **B.** Keep a real drive-helper fixture alive after KILL with ptrace, as
     the image case `scrub_survivor` does
-    (`crates/sandbox-boat/tests/trusted_runtime/image_process_fixture.py:228-249`).
+    (`crates/sandbox-runtime-assets/tests/trusted_runtime/image_process_fixture.py:244-265`).
     No fake tool is needed. Effort: Medium.
     - Cost: ptrace in the namespace fixture. The test must release the
       traced process on every path, or it leaves a stopped process behind.
@@ -88,10 +88,26 @@
 - **Previous examples:** The image scrub already tests its unconfirmed exit
   with `scrub_survivor`. Commit `1e20825` of 2026-11-28 added the
   `pgrep_failure` case for the drive removal order.
-- **Related:** `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the
-  same code. That item replaces `pkill` and `pgrep` in restored cleanup with
-  the shared pidfd stop. If it lands first, use C. Otherwise apply A now and
-  move the case to the shared stop with that item.
+- **Related:**
+  - `plans/follow-ups/boat-drive-helper-stop-not-shared.md`: the same code.
+    That item replaces `pkill` and `pgrep` in restored cleanup with the
+    shared pidfd stop. If it lands first, use C. Otherwise apply A now and
+    move the case to the shared stop with that item.
+  - `plans/follow-ups/boat-tests-skip-product-helper-launcher.md`: a weaker
+    link, the same test file. The new case of option A here runs through
+    `run_restore_fixture` in
+    `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_restore_tests.rs`.
+    Option C of that item replaces the copied supervisor launch form of that
+    function (`terminal_restore_tests.rs:38-39`). The changes do not
+    conflict.
+  - `plans/follow-ups/terminal-lock-timeout-reads-as-invalid-record.md`: the
+    same exception. The storage-lock wait and the drive-helper stop both
+    raise a plain `TimeoutError`
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_storage.py:55`,
+    `terminal_cleanup.py:58`). That item gives
+    only the lock timeout a new exit code, so the drive-helper stop keeps
+    exit 49, which the case of option A here checks. Neither item waits for
+    the other.
 - **Recommendation:** A. It proves the exit confirmation with one Small case
   that reuses the existing wrapper pattern.
 - **Action:** fix after merge, apply A, because the drive helper stop is

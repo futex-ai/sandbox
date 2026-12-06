@@ -156,6 +156,9 @@
     result. Neither item waits for the other.
   - `plans/follow-ups/agent37-adapter-doc-split.md`: options A and C edit
     the doc that it splits. Do the split first, or in the same change.
+  - `plans/follow-ups/agent37-exec-wake-deleted-sandbox.md`: a weaker link,
+    the same `ExecTarget` and send loop. Its option A adds a read before a
+    resend. The changes do not conflict. Neither item waits for the other.
 - **Recommendation:** C, with the rule of A for a run that ends before its
   release. One owned value then keeps the slot and the limits for as long
   as a supervisor can run.

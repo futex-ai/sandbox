@@ -83,7 +83,8 @@
     `terminal_storage.py` stay private there. For example, `command.rs:9`
     holds `LOADER` as a private constant.
   - Decision 2 also asked to record the open defects that the copy inherits.
-    These items on this branch name Boat's copy, which has the same code:
+    These items record the same defects in the shared helpers of
+    `sandbox-runtime-assets`, which Boat and InstaBox run:
     - `plans/follow-ups/boat-unrun-attempt-staging-stays.md`
     - `plans/follow-ups/boat-close-wait-misses-final-sync.md`
     - `plans/follow-ups/boat-capture-completion-can-report-failed.md`
@@ -172,14 +173,23 @@
     after this swap. Neither item waits for the other.
   - `plans/follow-ups/shared-recorder-shell-start-failures.md`: its fix
     changes the shared recorder, and it reaches Agent37 through this swap.
-  - `plans/follow-ups/resize-deadline-test-flaky.md`: the copied resize
-    deadline fixture already has the fix that the Boat copy lacks. The swap
-    deletes the Agent37 copy of that test. Neither item waits for the other.
+  - `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/image_scrub.py`:
+    since 5 December 2026, its credential-file check refuses a credential
+    path that the workload cannot reach. It counts a path as absent only
+    after `FileNotFoundError` or `NotADirectoryError`. The Agent37 copy
+    keeps the old `os.path.exists` check, and
+    `plans/follow-ups/copied-helper-defects-found-by-agent37.md` records
+    that gap. This swap brings the fix, and so the new refusal, to Agent37
+    image preparation.
   - `plans/follow-ups/agent37-offline-tests-skip-sent-commands.md`: its
     option C builds an offline executor on the harness of
     `tests/trusted_runtime/`, which option B here partly deletes, and it
     uses `RESIZE_PROCESS_SOURCE`, whose include option B moves. Neither item
     waits for the other.
+  - `plans/follow-ups/boat-terminal-storage-initialized-twice.md`: the Agent37
+    copy also runs `terminal-init` before `terminal-identity`. When this item
+    moves Agent37 to the shared helpers, option B there also removes that
+    call. Neither item waits for the other.
 - **Recommendation:** B. It ends the drift and keeps every Agent37 wrapper.
 - **Action:** fix after merge, apply B, because the shared helpers must reach
   `main` before the swap can import them.

@@ -57,6 +57,8 @@ pub trait BoatControlApi: Send + Sync {
     async fn delete_sandbox(&self, id: &str) -> Result<()>;
     /// Reads one exact saved-snapshot name.
     async fn get_snapshot(&self, name: &str) -> Result<BoatSavedSnapshot>;
+    /// Lists saved snapshots by literal name prefix in provider order.
+    async fn list_snapshots(&self, name_prefix: &str) -> Result<Vec<BoatSavedSnapshot>>;
     /// Dispatches one saved-snapshot capture.
     async fn save_snapshot(&self, request: BoatSaveSnapshot) -> Result<BoatSavedSnapshot>;
     /// Removes a saved snapshot with its dedicated acknowledgment.

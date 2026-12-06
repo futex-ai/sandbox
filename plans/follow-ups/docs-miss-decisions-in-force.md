@@ -1,16 +1,16 @@
 # Docs miss sixteen decisions in force
 
-- **Severity:** Medium. **Effort:** Large. **Confidence:** High. **Harder later:** No.
+- **Severity:** Medium. **Effort:** Medium. **Confidence:** High. **Harder later:** No.
 - **Kind:** Fix after merge.
 - **Category:** Docs or spec.
 - **Added:** 2026-11-04, from the branch `conductor/agents-md-sandbox`. That
   branch deleted the eight completed plans that recorded these decisions.
 - **Location:** `docs/sandbox-contract.md` at lines 123-127, 150-151,
   188-191, 211-212, 234, 245-246, 259-261, 335-338, 394-397, and 409-410.
-  `docs/e2b-adapter.md` at lines 24-27 and 145-147.
-  `docs/process-diagnostics.md:34-36`. `crates/sandbox-e2b/README.md:340-344`.
-- **Reason:** A design call of 2026-11-04 kept doc splits out of the branch
-  that deleted the plans, and this fix needs them.
+  `docs/e2b-adapter.md` at lines 29-32 and 152-153.
+  `docs/process-diagnostics.md:34-36`. `crates/sandbox-e2b/README.md:355-359`.
+- **Reason:** The fix changes Rust doc comments, so it needs its own branch
+  with the full `cargo xtask check` gate.
 
 - **Terms:**
   - **Decision in force:** a recorded choice that still applies, which the
@@ -29,8 +29,13 @@
     each one. No entry needs a new user decision.
   - `docs/sandbox-contract.md:88-92` already holds one more candidate: an
     adapter rejects a policy variant that it cannot apply. Do not add it.
-  - Line numbers are from the day that this item was added. Each entry also
-    quotes the text at its home, so that a split does not hide the place.
+  - Line numbers in `docs/sandbox-contract.md` and
+    `crates/sandbox-interface/README.md` are from the day that this item was
+    added, and `plans/follow-ups/follow-ups-cite-pre-split-contract.md` lists
+    them as stale. The lines of each **Record** are in the deleted plan at the
+    commit of its permalink. The other line numbers were checked on
+    4 December 2026. Each entry also quotes the text at its home, so that a
+    moved line does not hide the place.
   - A stalled kill cannot delay the stream outcome.
     - Home: `docs/sandbox-contract.md`, section "Bounds And Failure Safety",
       the streaming paragraph. Replace the sentence at lines 259-261 that
@@ -99,6 +104,23 @@
       ingestion path beside the cursor-based read API."
     - Record: `plans/harden-sandbox-and-terminal-create-recovery.md`, lines
       303-314. Commit `b832b25` recorded and applied it on 2026-09-22.
+    - The trusted terminal helpers that Boat runs follow this decision. Close
+      asks the supervisor to stop, and the recorder drains the PTY within its
+      drain window. At the window end, the recorder makes one nonblocking PTY
+      read, `terminal_pty_chunk`, the same read that capture uses
+      (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_pty.py:83-92`,
+      `:127-131`). A read that finds data leaves capture unconfirmed, so the
+      terminal reports `Failed`. Since 1 December 2026, `FIONREAD` and
+      `terminal_pty_empty` are gone from the helpers.
+    - The test
+      `terminal_capture_reports_failed_when_output_remains_at_the_drain_cutoff`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_capture_tests.rs:76-96`)
+      and its hook `expire_drain_on_pty_read`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_recorder_faults.py:102-132`)
+      freeze the recorder clock and advance it at a PTY read after a natural
+      shell exit. The hook also makes `FIONREAD` report 0 in the recorder
+      (`terminal_recorder_faults.py:125-128`), so a return to a `FIONREAD`
+      check fails that test.
     - <https://github.com/futex-ai/sandbox/blob/6f4b0e540703ca5657a3bd28dd917a4263cdd0c0/plans/harden-sandbox-and-terminal-create-recovery.md?plain=1#L303-L314>
   - A returned routing domain is ignored, not compared.
     - Home: `docs/sandbox-contract.md`, section "Bounds And Failure Safety".
@@ -165,7 +187,7 @@
     - <https://github.com/futex-ai/sandbox/blob/6f4b0e540703ca5657a3bd28dd917a4263cdd0c0/plans/stream-process-runs.md?plain=1#L352-L377>
   - Explicit modes for test roots instead of a umask, in a crate README.
     - Home: `crates/sandbox-e2b/README.md`, section "Development". Add it
-      after the paragraph about `private_tempdir` at lines 340-344.
+      after the paragraph about `private_tempdir` at lines 355-359.
     - Text: "Do not set a umask in `cargo xtask check` instead. Do not
       document a umask requirement either. Explicit modes keep plain
       `cargo test` passing and keep the helper safety checks unchanged."
@@ -176,7 +198,7 @@
   - Plain strings that the adapter validates.
     - Home: `docs/e2b-adapter.md`, section "Transport And Reconciliation".
       Add it after "an unusable inventory row is retryable provider
-      unavailability." at lines 146-147.
+      unavailability." at lines 152-153.
     - Text: "Provider IDs, snapshot names, and credentials stay plain strings
       in the public API of the E2B control client. The adapter validates them
       at the boundary. Validated wrapper types were rejected, because they
@@ -187,7 +209,7 @@
     - <https://github.com/futex-ai/sandbox/blob/6f4b0e540703ca5657a3bd28dd917a4263cdd0c0/plans/extract-sandbox-interface-and-e2b.md?plain=1#L769-L923>
   - The control client stays public.
     - Home: `docs/e2b-adapter.md`, section "Configuration". Add it after
-      "before building the authenticated transport." at lines 26-27.
+      "before building the authenticated transport." at lines 31-32.
     - Text: "The control client stays public. A private constructor was
       rejected. The public constructor repeats the checks instead, so that
       every construction path is safe."
@@ -233,14 +255,13 @@
   deleted, so that agents keep it and do not propose its rejected
   alternative again?
 - **Options:**
-  - **A.** Add each entry above to its home with its text. Effort: Large.
-    - Split `docs/e2b-adapter.md` into linked pages of about 250 lines or
-      less, as the `documentation` skill requires. The doc passes that
-      target. Its section "Files, Processes, Terminals, And Screens" passes
-      the target alone, so that section needs its own split.
-    - Measure the doc with `wc -l docs/e2b-adapter.md`. Measure the section
-      with
-      `awk '/^## /{s=($0=="## Files, Processes, Terminals, And Screens")} s' docs/e2b-adapter.md | wc -l`.
+  - **A.** Add each entry above to its home with its text. Effort: Medium.
+    - The E2B doc is already split into linked pages:
+      `docs/e2b-adapter.md`, `docs/e2b-files-and-processes.md`, and
+      `docs/e2b-terminals-images-and-screens.md`. Keep each page at about
+      250 lines or less, as the `documentation` skill requires, and split a
+      page that passes that target. Measure a page with `wc -l`, for example
+      `wc -l docs/e2b-adapter.md`.
     - The same skill requires a second move in each protocol doc that the
       change touches. The change moves out function names, private type
       names, internal call order, and descriptions of mechanics. Entry points
@@ -251,44 +272,48 @@
       - `docs/sandbox-contract.md:228-230` gives an internal call order.
       - `docs/sandbox-contract.md:243-261` describes the mechanics of the
         provider reader, its staging, and its batches.
-      - `docs/e2b-adapter.md:24` names `ReqwestE2bControlApi::new`, and line
-        316 names `ConnectProcessTransport::stream_process`.
+      - `docs/e2b-adapter.md:29` names `ReqwestE2bControlApi::new`, and
+        `docs/e2b-files-and-processes.md:132` names
+        `ConnectProcessTransport::stream_process`.
       - `docs/process-diagnostics.md:33` names the private type
         `StreamSettings`.
     - The moved mechanics change Rust doc comments, so the change is not
       docs-only. Run the full `cargo xtask check` gate.
-    - The split moves lines. Update the line citations of the three docs in
-      the other items under `plans/follow-ups/`. Update the doc names at
-      `AGENTS.md:9-10`, `:98-99`, and `:102` when a page gets a new name.
-      Find each link with
-      `grep -rn "sandbox-contract.md\|e2b-adapter.md\|process-diagnostics.md" --include=*.md .`.
+    - The change moves lines. Update the line citations of each changed doc
+      in the other items under `plans/follow-ups/`. `AGENTS.md:10-13`,
+      `:107-109`, and `:112` name the protocol docs, the adapter pages by
+      family, such as `docs/e2b-*.md`. Update them when a page gets a name
+      that they do not cover. Find each link with
+      `grep -rn "sandbox-contract.md\|e2b-[a-z-]*\.md\|process-diagnostics.md" --include=*.md .`.
   - **B.** Add only the two requirements, and leave the fourteen rejected
     alternatives at the permalinks. The split and the code-name move then
     apply only to `docs/sandbox-contract.md`. Agents can still propose the
     rejected alternatives. Effort: Medium.
-  - **C.** Do A, but before the split, make the adapter doc state only E2B
-    behaviour, as the first paragraph of "Processes And Files" in `docs/boat-runtime.md` does. Effort: Large.
-    - Replace each passage of `docs/e2b-adapter.md` that restates a shared
+  - **C.** Do A, but first make the E2B pages state only E2B behaviour, as
+    the first paragraph of "Processes And Files" in `docs/boat-runtime.md`
+    does. Effort: Large.
+    - Replace each passage of the E2B pages that restates a shared
       capability page with one summary sentence and a link to that page.
-    - Example: the passage that starts "Inspection and output reads share
-      one record-aware resolver" restates the rules of
+    - Example: the passage of `docs/e2b-terminals-images-and-screens.md`
+      that starts "Inspection and output reads share one record-aware
+      resolver" restates the rules of
       `docs/sandbox-terminal-screen-contract.md`, mainly lines 58-69. It adds
       only the three-second termination window and the ten-second
       identity-read limit.
-    - Example: the passage that starts "Regular-file reads use a
-      descriptor-relative helper" restates `docs/sandbox-file-safety.md:8-42`.
+    - Example: the passage of `docs/e2b-files-and-processes.md` that starts
+      "Regular-file reads use a descriptor-relative helper" restates
+      `docs/sandbox-file-safety.md:8-42`.
     - Keep every E2B value, path, name, and decision, for example the
       three-second termination window and the write-fence path.
-    - Then split each page that still passes the target, by capability.
     - Risk: each removal needs a check that the shared page states the rule
       at least as strictly. A wrong removal drops a guarantee.
-    - Limited to the long section, C is Medium, but the restated transport
-      rules then stay.
+    - Limited to the two runtime pages, C is Medium, but the restated
+      transport rules of `docs/e2b-adapter.md` then stay.
 - **Left out:**
   - Only three approaches are real, because the `documentation` skill fixes
     the home of a decision in force. A and B differ in how many entries
-    move. C differs from A only in how the adapter doc reaches the length
-    target.
+    move. C differs from A only in that it also removes the E2B text that
+    restates the shared capability pages.
   - Change nothing. The two requirements and every reason then stay only at
     the permalinks, so the goal fails.
   - Write one separate file that lists all decisions. The `documentation`
@@ -308,36 +333,54 @@
   same day. The merge commit `fa11e0e` of 2026-09-23 dropped the `f010faf`
   version.
 - **Related:**
+  - `plans/follow-ups/image-contract-omits-source-state-after-capture.md`:
+    the same text. Its option B rewrites step 4 of Durable Image Phases in
+    `docs/sandbox-image-contract.md`, where the decision "The backend
+    reconnects the snapshot source itself" goes. That step now says that the
+    adapter sends one connect after proof, and that the connect does not
+    resume the source, so write the decision in those words. Make one edit
+    of step 4 for both. Neither item waits for the other.
   - `plans/follow-ups/docs-hold-history-and-provider-rule.md`: both change
     `docs/sandbox-contract.md`. This item owns the split and the move of code
     names, so do both in one branch.
   - `plans/follow-ups/file-read-results-debug-prints-bytes.md`: both change
     `docs/sandbox-contract.md`. The first change that lands splits it.
   - `plans/follow-ups/control-client-extends-one-shot-deadline.md`: both
-    change `docs/e2b-adapter.md`. The first change that lands splits it.
+    change `docs/e2b-adapter.md`. The edits do not conflict.
   - `plans/follow-ups/follow-ups-cite-pre-split-contract.md`: the same
     cause. Many citations of this item still point to the contract before
     its split. Refresh them before or with this item.
   - `plans/follow-ups/e2b-image-preparation-outlives-timeout.md`: its option
-    A changes `docs/e2b-adapter.md`. The first change that lands splits it.
+    A changes `docs/e2b-files-and-processes.md`. The edits do not conflict.
   - `plans/follow-ups/image-scrub-file-steps-undocumented.md`: its option A
-    changes `docs/e2b-adapter.md`. The first change that lands splits it.
+    changes `docs/e2b-terminals-images-and-screens.md`. The edits do not
+    conflict.
   - `plans/follow-ups/e2b-image-commands-skip-early-validation.md`: its
-    option B changes `docs/e2b-adapter.md:421-423`. The first change that
-    lands splits that doc.
+    option B changes `docs/e2b-terminals-images-and-screens.md:80-82`. The
+    edits do not conflict.
   - `plans/follow-ups/e2b-live-command-needs-screen-template.md`: the same
     file, `crates/sandbox-e2b/README.md`. This item adds a sentence after the
-    `private_tempdir` paragraph, which is now at lines 340-344, directly
+    `private_tempdir` paragraph, which is now at lines 355-359, directly
     before the live commands that that item changes. Make both changes in
     one branch, or rebase the second one.
-  - `plans/follow-ups/boat-close-wait-misses-final-sync.md` and
-    `plans/follow-ups/boat-recorder-end-check-misses-staged-output.md`: both
-    copy the close decision of 22 September 2026. Its only record is the
-    entry "Close keeps the identity record instead of draining the
-    transcript" here. When this item adds the decision to the docs, those
-    items can cite it there. Neither item waits for this one.
+  - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: it copies the
+    close decision of 22 September 2026. Its only record is the entry "Close
+    keeps the identity record instead of draining the transcript" here. When
+    this item adds the decision to the docs, that item can cite it there.
+    No other follow-up item copies that decision. That item does not wait for
+    this one.
+  - `plans/follow-ups/adapter-docs-omit-size-selection-rules.md`: its option
+    A changes `docs/e2b-adapter.md:213-216`. The edits do not conflict.
+  - `plans/follow-ups/instabox-process-result-waits-for-cleanup.md`,
+    `plans/follow-ups/boat-process-result-waits-for-cleanup.md`, and
+    `plans/follow-ups/e2b-collected-run-waits-for-kill.md`: the same cause.
+    The InstaBox and Boat streams hold their result until the cleanup ends,
+    and the E2B collected run holds it until its kill ends, against the
+    first entry here. Their fixes publish the result first, and the doc fix
+    here states the rule. No item waits for another.
 - **Recommendation:** A, because only the deleted plans hold these reasons
   now, and the `documentation` skill puts each decision in force next to its
   requirement. C best protects the docs.
-- **Action:** fix after merge, apply A, because a design call of 2026-11-04
-  kept the doc splits out of the branch that deleted the plans.
+- **Action:** fix after merge, apply A, because a recorded decision chose
+  each entry, and a design call of 2026-11-04 kept this fix out of the branch
+  that deleted the plans.

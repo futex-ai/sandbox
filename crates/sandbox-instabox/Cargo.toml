@@ -1,0 +1,42 @@
+[package]
+name = "sandbox-instabox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[features]
+live-instabox = []
+
+[[test]]
+name = "instabox_control"
+path = "tests/instabox_control/mod.rs"
+
+[[test]]
+name = "live_instabox"
+path = "tests/live_instabox.rs"
+required-features = ["live-instabox"]
+
+[dependencies]
+sandbox-interface.workspace = true
+sandbox-runtime-assets.workspace = true
+internal-error.workspace = true
+async-trait = "0.1.92"
+base64 = "0.23.1"
+chrono = "0.4.45"
+futures-core = "0.3.34"
+futures-util = "0.3.34"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "rt", "sync", "time"] }
+unimock = "0.6.8"
+url = "2.5.8"
+uuid = { version = "1.29.0", features = ["v4"] }
+percent-encoding = "2.3.2"
+
+[dev-dependencies]
+rcgen = "0.14.10"
+tokio = { version = "1.54.1", features = ["macros", "rt", "sync", "time", "net", "io-util", "test-util"] }
+tokio-rustls = "0.26.6"

@@ -13,7 +13,7 @@
   `crates/sandbox-e2b/src/control/client.rs:256-261`,
   `crates/sandbox-e2b/src/control/request.rs:45`,
   `crates/sandbox-e2b/src/control/request.rs:49-52`,
-  `crates/sandbox-e2b/src/control/types.rs:176-180`.
+  `crates/sandbox-e2b/src/control/types.rs:192-196`.
 - **Reason:** The plan that found this problem on 2026-09-22 left the choice
   of the fix to a maintainer, and nobody has chosen yet.
 
@@ -38,7 +38,7 @@
     pause, or any other access operation must not move its destruction
     deadline beyond the original `max_lifetime`." Lines 213-214 say:
     "one-shot sandboxes retain their original destruction deadline."
-  - The adapter promise. `docs/e2b-adapter.md:100-104` says that the concrete
+  - The adapter promise. `docs/e2b-adapter.md:105-109` says that the concrete
     control client reads sandbox detail before connect or pause. For a
     running one-shot sandbox, "it never sends connect, resume, pause, or
     timeout updates". `crates/sandbox-e2b/README.md:79-82` and the trait docs
@@ -110,7 +110,7 @@
     is only extended". The file is at
     <https://github.com/e2b-dev/E2B/blob/451a696c62d9a2fa764d523f2b1c1c7eb10e9708/spec/openapi.yml>.
   - The repository decodes only `autoResume`. `SandboxLifecycleBody` at
-    `types.rs:176-180` has no `onTimeout` field. `read_access` at
+    `types.rs:192-196` has no `onTimeout` field. `read_access` at
     `client.rs:237-239` returns `Unavailable` when the detail has no
     `lifecycle`.
   - Tests. No test covers the direct client from create to connect or pause.
@@ -154,11 +154,12 @@
     - Add regressions from create to connect and from create to pause, for
       both public paths. Add `lifecycle` with `onTimeout` to the test details
       that rely on the marker.
-    - Update `docs/e2b-adapter.md:100-104`, `crates/sandbox-e2b/README.md:79-82`,
-      and the trait docs at `api.rs:28-43`. `docs/e2b-adapter.md` has 493
-      lines. The `documentation` skill from `futex-ai/skills` says: "When you
-      touch a doc that passes the target, split it into linked pages in the
-      same change." The target is about 250 lines.
+    - Update `docs/e2b-adapter.md:105-109`, `crates/sandbox-e2b/README.md:79-82`,
+      and the trait docs at `api.rs:28-43`. Measure the doc with
+      `wc -l docs/e2b-adapter.md`. The `documentation` skill from
+      `futex-ai/skills` says: "When you touch a doc that passes the target,
+      split it into linked pages in the same change." The target is about
+      250 lines.
     - A also fixes sandboxes that already exist without the marker, and it
       fixes the reverse case.
     - Risk: a sandbox that another tool created with `autoPause: false` also
@@ -178,7 +179,7 @@
     from E2B, or it writes and trusts its own marker. Each other approach
     below fails the goal or breaks a requirement that stays.
   - Make the direct client crate-private. It removes a public API that
-    `docs/e2b-adapter.md:24-31` documents. A decision of 2026-09-22, in
+    `docs/e2b-adapter.md:29-36` documents. A decision of 2026-09-22, in
     commit `dcebe8a`, kept the client public. That decision made the public
     constructor repeat the safety checks instead.
   - Add a one-shot guard to the backend. It fixes only path two, because a
@@ -198,7 +199,7 @@
   constructor repeat the configuration checks of the backend.
 - **Related:**
   - `plans/follow-ups/docs-miss-decisions-in-force.md`. Both change
-    `docs/e2b-adapter.md`, so the first change that lands splits that doc.
+    `docs/e2b-adapter.md`. The edits do not conflict.
     That item also adds the sentence that the control client stays public,
     which supports the first approach under **Left out**.
   - `plans/follow-ups/boat-control-create-lifetime-from-labels.md`: the same
@@ -209,10 +210,21 @@
     connect path. Its option A adds a connect before each preparation phase,
     and each connect extends a one-shot source without the marker. Fix this
     item first or in the same branch.
+  - `plans/follow-ups/instabox-unknown-lifetime-stays-usable.md`: the same
+    cause in InstaBox, where a machine whose labels give no lifetime is
+    treated as usable while it runs. One shared rule does not fit, because
+    `docs/e2b-adapter.md:105-106` keeps an older E2B sandbox without
+    lifetime metadata resumable. Neither item waits for the other.
   - `plans/follow-ups/shared-create-identity-builder.md`: its option C
     replaces the request part of `sandbox_metadata::for_create`, which also
     writes the lifetime marker that this item needs. That option must keep
     the marker. Neither item waits for the other.
+  - `plans/follow-ups/e2b-capture-pauses-one-shot-source.md`: the same file,
+    `client.rs`, and the same classification. That item adds a one-shot check
+    to the E2B snapshot route, which decides "one-shot" from the lifetime
+    marker, as pause does. Option A here classifies from `lifecycle.onTimeout`
+    instead. Build that check on this classification if it lands first.
+    Neither item waits for the other.
 - **Recommendation:** A, because provider detail stays correct across process
   restarts and custom metadata prefixes, without making safety depend on
   caller-supplied metadata.

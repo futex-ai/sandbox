@@ -94,15 +94,36 @@ uses the non-mutating detail response; paused one-shot sandboxes are not resumed
 and their original timeout is never extended. Because detail does not return a
 private-traffic token, one-shot port ingress fails safely. Create and recover
 validate the same profile and network-policy rules before any control request.
+
 Snapshot creation and recovery require a nonempty source sandbox and
 correlation name before an authenticated request. Bounded, cursor-safe snapshot
 inventory rejects an empty or dot-segment identity as provider unavailability;
 an accepted snapshot
 create with such an unusable identity remains delivery-ambiguous. Snapshot
 inspection also rejects a response whose ID differs from the requested ID.
-Snapshot capture keeps its source paused while recovery finds no new snapshot
-or more than one candidate. The adapter reconnects the source only after create
-returns one completed snapshot or recovery proves exactly one new candidate.
+Each capture gives its snapshot an alias derived from the correlation name and
+the operation ID. A create reply completes the capture only when its names
+hold that exact alias and the `before` inventory does not list its snapshot.
+Otherwise the create is delivery-ambiguous, and recovery decides. Inventory
+returns the snapshots of the source whose alias has the form of the
+correlation. Recovery adopts exactly one snapshot with the alias of its
+operation that the `before` inventory does not list. E2B pauses the source only
+for its checkpoint and resumes it when the checkpoint ends, so the source runs
+after a completed or uncertain capture. A checkpoint that fails for a reason
+that E2B cannot retry kills the source. When recovery finds no such snapshot,
+more than one, or one that `before` lists, the adapter sends no connect for the
+source. It
+connects the source only after a completed create or an adopted snapshot, and
+never for a snapshot that `before` lists. That connect refreshes the idle
+timeout of a running persistent source. It resumes a source that E2B paused
+for idleness during recovery.
+
+Earlier adapter versions used the correlation name itself as the alias.
+Inspection also accepts a snapshot of the source with that alias. Recovery
+looks only for the alias of its own operation, so a capture that an earlier
+version dispatched stays in progress after an upgrade, and the adapter sends
+no connect for its source. Finish each capture before you upgrade the adapter.
+
 Terminal identities combine an E2B PID with the consumer terminal ID; start
 and inventory responses reject PID zero before exposing a process. Reads
 verify both identity values,
@@ -263,10 +284,10 @@ or destroys a provider resource. Every staged input path and size is checked
 before the adapter connects or writes the first file. Consumers dispatch
 source and snapshot creates once, use only their recovery methods after each
 dispatch starts, and persist preparation's measured size before snapshot
-dispatch. Empty recovery inventory stays in progress and keeps the source
-paused instead of reconnecting it, replaying preparation, or allocating another
-resource. Multiple candidates likewise keep the source paused for
-reconciliation. Before measuring a prepared source, configured image processes
+dispatch. Empty recovery inventory stays in progress and does not connect the
+source, replay preparation, or allocate another resource. Multiple candidates
+likewise need reconciliation and send no connect. Before measuring a prepared
+source, configured image processes
 must exit after bounded TERM/KILL
 escalation. Size traversal or I/O failure returns `ImageSizeUnavailable`
 instead of accepting a partial total. The size-measurement command authenticates
@@ -298,7 +319,7 @@ accepts only the exact version, width, and height response with no extra fields.
 A resize with a deadline, which bounded initialization uses, runs the helper
 under a trusted supervisor on the template's `/usr/bin/python3`. The adapter
 reserves cleanup time within that one absolute deadline. The resize rule in
-[E2B adapter guarantees](../../docs/e2b-adapter.md#files-processes-terminals-and-screens)
+[E2B screen requirements](../../docs/e2b-terminals-images-and-screens.md#screens)
 says which results prove that the helper ended and when callers must retain
 their session fence. Compatible custom template publication belongs to the
 external template release project, not this crate.
@@ -392,5 +413,7 @@ deletable snapshot handle.
 
 - [Sandbox contract](../../docs/sandbox-contract.md)
 - [E2B adapter guarantees](../../docs/e2b-adapter.md)
+- [E2B files and processes](../../docs/e2b-files-and-processes.md)
+- [E2B terminals, images, and screens](../../docs/e2b-terminals-images-and-screens.md)
 - [Process data and diagnostics](../../docs/process-diagnostics.md)
 - [E2B snapshot documentation](https://e2b.dev/docs/sandbox/snapshots)

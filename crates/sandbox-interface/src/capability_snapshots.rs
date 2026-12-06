@@ -20,17 +20,21 @@ pub trait SandboxSnapshots: Send + Sync {
     ) -> Result<BackendSnapshotInventory>;
     /// Dispatches snapshot creation once after the caller records dispatch intent.
     ///
-    /// Once invocation starts, retries must call `recover_snapshot_create`
-    /// with this exact request instead of redispatching it.
+    /// A [`BackendSnapshotCreateOutcome::Refused`] proves that this request
+    /// made no snapshot. End the request without calling recovery.
+    ///
+    /// To resolve a pending or uncertain dispatch, call
+    /// [`Self::recover_snapshot_create`] with the exact request.
     async fn create_snapshot(
         &self,
         request: BackendCreateSnapshotRequest,
     ) -> Result<BackendSnapshotCreateOutcome>;
     /// Reconciles ambiguous snapshot creation without replaying it.
     ///
-    /// A provider that pauses the source during capture must keep it paused for
-    /// `InProgress` or `ReconciliationRequired` and may reconnect only after
-    /// proving one completed snapshot.
+    /// An adapter sends no connect for the source for `InProgress` or
+    /// `ReconciliationRequired`, and may connect only after it proves one
+    /// completed snapshot. The source need not stay paused during recovery: a
+    /// provider can resume it when its capture ends.
     async fn recover_snapshot_create(
         &self,
         request: BackendCreateSnapshotRequest,

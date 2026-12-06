@@ -9,6 +9,7 @@ use sandbox_interface::{
 
 use crate::{
     control::{DeleteTarget, InstanceStatus},
+    error::Error as AdapterError,
     snapshot_name::SnapshotName,
     transport::InstanceId,
 };
@@ -38,8 +39,7 @@ impl SandboxSnapshots for Agent37SandboxBackend {
         &self,
         request: BackendCreateSnapshotRequest,
     ) -> Result<BackendSnapshotCreateOutcome> {
-        let identity =
-            self.snapshot_identity(&request.source_provider_ref, &request.correlation_name)?;
+        let identity = self.capture_identity(&request)?;
         if !request.before.snapshots.is_empty() {
             return Err(reconciliation_required());
         }
@@ -50,27 +50,28 @@ impl SandboxSnapshots for Agent37SandboxBackend {
             return Ok(BackendSnapshotCreateOutcome::DeliveryAmbiguous);
         }
         self.check_capture_source(&identity.source).await?;
+        let description = identity.description(request.operation_id);
         let result = self
             .control
-            .capture_snapshot(&identity.source, &identity.name, &identity.description)
+            .capture_snapshot(&identity.source, &identity.name, &description)
             .await;
-        Ok(
-            match result
-                .ok()
-                .and_then(|template| identity.captured(&template))
-            {
+        Ok(match result {
+            Ok(template) => match identity.captured(&template) {
                 Some(snapshot) => BackendSnapshotCreateOutcome::Created(snapshot),
                 None => BackendSnapshotCreateOutcome::DeliveryAmbiguous,
             },
-        )
+            Err(AdapterError::CaptureRefused { refusal }) => {
+                BackendSnapshotCreateOutcome::Refused(refusal)
+            }
+            Err(_) => BackendSnapshotCreateOutcome::DeliveryAmbiguous,
+        })
     }
 
     async fn recover_snapshot_create(
         &self,
         request: BackendCreateSnapshotRequest,
     ) -> Result<BackendSnapshotRecovery> {
-        let identity =
-            self.snapshot_identity(&request.source_provider_ref, &request.correlation_name)?;
+        let identity = self.capture_identity(&request)?;
         if !request.before.snapshots.is_empty() {
             return Ok(BackendSnapshotRecovery::ReconciliationRequired);
         }

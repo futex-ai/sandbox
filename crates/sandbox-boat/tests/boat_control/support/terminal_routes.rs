@@ -87,7 +87,7 @@ pub(super) fn handle(
     let attempt = suffix.next()?;
     let manifest = state.bundles[attempt]["manifest"].clone();
     assert_eq!(manifest["operation"], action.replace('-', "_"));
-    assert_eq!(manifest["storage"], STORAGE);
+    assert!(manifest.get("storage").is_none());
     state.actions.push(action.to_owned());
     Some(match action {
         "terminal-init" => state

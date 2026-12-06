@@ -5,7 +5,8 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use reqwest::{StatusCode, header::HeaderValue};
 use sandbox_interface::{
-    BillingRefusalReason, SandboxStartRefusal, SandboxStartRetry, TemporaryStartRefusalReason,
+    BillingRefusalReason, SandboxStartRefusal, SandboxStartRetry, SnapshotCaptureRefusal,
+    TemporaryStartRefusalReason,
 };
 use serde::{Deserialize, de::IgnoredAny};
 
@@ -27,7 +28,7 @@ pub(crate) enum Code {
     InvalidRequest,
     /// The instance is suspended.
     InstanceSuspended,
-    /// The account has insufficient balance to start the instance.
+    /// The account has insufficient balance to start an instance or save a snapshot.
     InsufficientBalance,
     /// The account reached its instance limit.
     InstanceLimitReached,
@@ -113,6 +114,18 @@ pub(super) fn start_failure(
             reason,
             retry: retry_timing(response.retry_after.as_ref()),
         },
+    }
+}
+
+/// Converts the one capture answer that proves no template was created.
+pub(super) fn capture_failure(response: &Response) -> Error {
+    match (response.status, control_code(response)) {
+        (StatusCode::PAYMENT_REQUIRED, Some(Code::InsufficientBalance)) => Error::CaptureRefused {
+            refusal: SnapshotCaptureRefusal::Billing {
+                reason: BillingRefusalReason::BillingRequired,
+            },
+        },
+        _ => Error::Unavailable,
     }
 }
 

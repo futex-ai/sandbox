@@ -6,7 +6,21 @@ def mount_tmpfs(path):
                    check=True, capture_output=True, timeout=10)
 
 
-def retained_size(root, disk, expected):
+def independent_du_size(path):
+    measured = subprocess.run(['/usr/bin/du', '-sbx', '--', path], check=True,
+                              capture_output=True, timeout=10, env={'LC_ALL': 'C'})
+    total, separator, name = measured.stdout.partition(b'\t')
+    assert not measured.stderr and separator and total.isdigit()
+    assert name == os.fsencode(path) + b'\n'
+    return int(total)
+
+
+def retained_size(root, disk, content):
+    # GNU du before coreutils 9 also counts directory sizes, so du gives the expected size.
+    expected = independent_du_size(root)
+    if case != 'same-filesystem':
+        expected += independent_du_size(disk)
+    assert expected >= content
     expect_output(image_helper('image_measure_retained', root, disk),
                   0, f'__SANDBOX_IMAGE_SIZE__={expected}'.encode('ascii'))
 

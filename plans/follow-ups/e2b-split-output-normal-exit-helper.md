@@ -82,7 +82,8 @@
     - Each such resize also starts `/usr/bin/python3`.
     - The expected command in
       `crates/sandbox-e2b/src/backend/_tests_/screen_stack/resize_tests.rs`,
-      the crate README, and `docs/e2b-adapter.md` change.
+      the crate README, and `docs/e2b-terminals-images-and-screens.md`
+      change.
     - It changes results on `origin/main`, so it needs the user's decision.
       `plans/follow-ups/e2b-resize-without-deadline-confirmation.md` asks
       that question.
@@ -111,6 +112,35 @@
     same file, `crates/sandbox-e2b/src/backend/screen_resize.rs`. Their
     fixes do not change the status match at `screen_resize.rs:144`, so the
     fixes do not conflict.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same status
+    match (`screen_resize.rs:144-149`). That item moves E2B onto the shared
+    resize codec, whose `classify` takes the normal exit status as
+    `normal_exit`. The method of option B here can give that value. Neither
+    item waits for the other.
+  - `plans/follow-ups/instabox-exec-result-exit-code-public.md`: the same
+    class in InstaBox. Its callers read the raw exit code of an exec result
+    next to their own checks for a confirmed exit. Its option C matches
+    option C here. The adapters have separate types, so the fixes are
+    separate. Neither item waits for the other.
+  - `plans/follow-ups/e2b-capability-decoder-accepts-arrays.md`: the same
+    function, `detect_capabilities` in
+    `crates/sandbox-e2b/src/backend/screen_stack.rs`. Its options replace
+    the decode (`screen_stack.rs:80`) that runs after the `succeeded` check
+    (`:121`, called at `:77`), and option B here changes that check.
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
+  - `plans/follow-ups/e2b-collected-run-waits-for-kill.md`: a weaker link,
+    the same function, `collect_split`. Option C here stores one completion
+    value where the collector sets `exited` and `exit_code` today
+    (`split_run.rs:84-88`), and option A there moves the kill after the
+    result. The changes do not conflict. Neither item waits for the other.
+  - `plans/follow-ups/screen-discovery-fallback-not-shared.md`: a weaker
+    link, the same E2B function, `detect_capabilities`. Option B here
+    changes its success check, and option B there moves its run result,
+    success check, and fallback into one shared operation, after the answer
+    of `plans/follow-ups/e2b-capability-decoder-accepts-arrays.md`.
+    Whichever change lands second keeps the other. Neither item waits for
+    the other.
 - **Recommendation:** B. It gives the rule one home with a small change, and
   it keeps every result. C best protects the code, but it changes a public
   type on `origin/main`.

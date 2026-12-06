@@ -106,7 +106,7 @@ Profiles select a default published Boat size. Explicit sizing can select a
 published name or minimum vCPU, memory, and disk amounts. Resource selection
 chooses the smallest published size that meets all amounts, using explicit
 decimal or binary units. Create performs no inventory or capacity preflight.
-Account capacity filters the [published catalogue](../../docs/boat-adapter.md#account-capacity-and-refusals)
+Account capacity filters the [published catalogue](../../docs/boat-capacity-and-refusals.md#account-capacity)
 through `/limits`. The catalogue was checked on 4 November 2026.
 Capacity is advisory. An eligible unknown machine type fails explicitly.
 Definitive start refusals preserve typed temporary, plan, billing, and trial
@@ -151,14 +151,28 @@ budgets. See [Stop And Resume](../../docs/boat-runtime.md#stop-and-resume).
 
 ### Saved Snapshots And Deletion
 
-Saved snapshots use their own exact names. Give each capture operation a unique
-durable correlation name. Capture requires a source with snapshots enabled in
-the same Boat account: an `IdleAutoPause` sandbox or a separately prepared
-caller-owned source. One-shot adapter creates cannot be captured. Existing
-names are not overwritten. Recovery checks the source and name. `saving`
-remains pending. Only `ready` confirms a successful capture. A known failed
-capture retains its name and `Failed` state so cleanup can delete it. The
-caller retains ownership of the source.
+The adapter derives each saved-snapshot name from the correlation name and the
+operation ID of the capture. That name is the proof of creation that the
+[snapshot contract](../../docs/sandbox-image-contract.md#snapshot-identity-and-sources)
+requires. The adapter accepts any nonempty correlation name, because only
+names derived from it reach Boat. Capture requires a source with snapshots
+enabled in the same Boat account: an `IdleAutoPause` sandbox or a separately
+prepared caller-owned source. One-shot adapter creates cannot be captured. A
+nonempty `before` inventory or an existing derived name blocks capture with
+`SnapshotReconciliationRequired`, so capture never replaces a saved snapshot.
+Inventory finds the saved snapshots of a correlation by name prefix and
+returns only those of the requested source. Recovery requires reconciliation
+when the `before` inventory is not empty. Otherwise it reads only the name of
+its own operation and checks the source. `saving` remains pending. Only
+`ready` confirms a successful capture. A known failed capture retains its name
+and `Failed` state so cleanup can delete it. The caller retains ownership of
+the source.
+
+Earlier adapter versions saved each snapshot under the correlation name
+itself. Inspection also accepts such a name when the snapshot belongs to the
+requested source. Recovery looks only for the derived name, so a capture that
+an earlier version dispatched stays in progress after an upgrade. Finish each
+capture before you upgrade the adapter.
 
 Sandbox deletion derives `X-Ascii-Confirm-Delete` from its own target ID.
 Each scoped DELETE includes that exact ID, including repeated requests until a
@@ -326,6 +340,7 @@ outside the workload.
 cargo build -p sandbox-boat
 cargo test -p sandbox-boat
 cargo test -p sandbox-boat --test trusted_runtime
+cargo test -p sandbox-runtime-assets --test trusted_runtime
 cargo clippy -p sandbox-boat --all-targets -- -D warnings
 cargo xtask smoke-test
 ```
@@ -333,7 +348,11 @@ cargo xtask smoke-test
 The API integration tests use production HTTPS clients and a local TLS server.
 On that fake server, they run the complete conformance harness and the shared
 lifecycle, one-shot, snapshot, process, file, resumable, terminal,
-port-ingress, and screen probes. Trusted helper integrations use disposable
+port-ingress, and screen probes. The two `trusted_runtime` targets run
+real-account tests. The Boat target tests the Boat image token helper on real
+controller startup files. It includes the fixture modules of
+`sandbox-runtime-assets` through `#[path]`. The `sandbox-runtime-assets` target
+tests the shared trusted helpers that Boat runs. Both targets use disposable
 local directories, passwordless sudo, and distinct real controller and workload
 UIDs. They change no system account. Missing local isolation support fails the
 test. Default and all-feature test runs need no provider key and contact no
@@ -367,13 +386,16 @@ every live test cleans up what it creates.
 - `src/backend/resumable.rs` and `src/backend/resumable_stop.rs` implement resume and pause.
 - `src/backend/ingress.rs` registers and confirms private ports.
 - `src/backend/terminals.rs` creates, recovers, and inspects terminals.
+- `src/backend/terminal_identity.rs` encodes and parses durable Boat terminal references.
 - `src/backend/images.rs` and `src/backend/image_scrub.rs` prepare, scrub, and measure image sources.
-- `src/backend/screens.rs` runs the screen helper and confirms resizes.
+- `src/backend/screens.rs` runs the screen helper and proves completion over Boat before checking the shared resize outcome.
 - `src/runtime/configured.rs` implements process, file, and trusted-helper orchestration.
 - `src/runtime/client.rs` decodes documented command and private-staging envelopes.
 - `src/process/reader.rs` enforces framing, arrival timing, bounded queues, and cleanup.
-- `src/trusted_runtime/helpers/` owns isolated bootstrap, the process and terminal supervisors, image helpers, and file staging.
-- `sandbox-runtime-assets` owns the shared atomic writer and reconciler.
+- `src/trusted_runtime/attempt.rs` bootstraps each helper attempt, uploads its bundle, and runs the shared trusted commands over Boat.
+- `src/trusted_runtime/layout.rs` holds the fixed Boat `RuntimeLayout` for the shared helpers.
+- `src/trusted_runtime/helpers/image_token.py` removes `ASCII_TOKEN` from the startup files of the controller.
+- `sandbox-runtime-assets` owns the shared trusted helpers, their wire codecs, and the atomic writer and reconciler.
 - `src/control/api.rs` defines the typed, injectable control boundary.
 - `src/transport/http.rs` enforces HTTPS, credentials, and response budgets.
 - `src/transport/request.rs` validates routes and derives sandbox deletion confirmation.
@@ -385,6 +407,7 @@ every live test cleans up what it creates.
 
 - [Boat adapter contract](../../docs/boat-adapter.md).
 - [Boat runtime contract](../../docs/boat-runtime.md).
+- [Boat capacity and refusal contract](../../docs/boat-capacity-and-refusals.md).
 - [Shared sandbox contract](../../docs/sandbox-contract.md).
 - [Terminals and screens](../../docs/sandbox-terminal-screen-contract.md).
 - [Snapshots and image preparation](../../docs/sandbox-image-contract.md).

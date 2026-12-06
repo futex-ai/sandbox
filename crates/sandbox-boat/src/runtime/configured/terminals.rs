@@ -4,6 +4,9 @@ use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use sandbox_interface::{Error, ProviderRef, ResourceKind, Result, TERMINAL_INPUT_MAX_BYTES};
+use sandbox_runtime_assets::trusted_runtime::{
+    exit_codes, manifest::Manifest, staged::CHUNK_BYTES,
+};
 use tokio::time::{Instant, timeout_at};
 
 use crate::{
@@ -13,8 +16,6 @@ use crate::{
     trusted_runtime::{
         attempt::{AbandonAttempt, Attempt},
         budget::{StepError, StepResult},
-        manifest::Manifest,
-        staged::CHUNK_BYTES,
     },
 };
 
@@ -24,8 +25,6 @@ mod transcript;
 
 const _: () = assert!(TERMINAL_INPUT_MAX_BYTES <= CHUNK_BYTES);
 
-/// Root storage owned by the terminal supervisor.
-pub(crate) const TERMINAL_STORAGE: &str = "/var/lib/sandbox-boat/terminals";
 /// Time reserved for the provider to terminate a helper and remove staging.
 pub(crate) const TERMINATION_RESERVE: Duration = Duration::from_secs(3);
 
@@ -158,14 +157,17 @@ impl TerminalAccess {
         self.clean(&attempt, &mut staging, completion).await;
         match input {
             Ok(Ok(output)) if output.normal => match (output.exit_code, output.stdout.as_str()) {
-                (Some(0), "{}\n") => Ok(()),
-                (Some(44), "") => Err(Error::NotFound {
+                (Some(0), exit_codes::TERMINAL_INPUT_ACK) => Ok(()),
+                (Some(exit_codes::NOT_FOUND), "") => Err(Error::NotFound {
                     resource: ResourceKind::Terminal,
                 }),
-                (Some(46 | 49), "") => {
+                (Some(exit_codes::NOT_REGULAR | exit_codes::FAILED), "") => {
                     Err(Error::internal_message("Boat terminal input was refused"))
                 }
-                (Some(51 | 53), "") => Err(self.unavailable()),
+                (
+                    Some(exit_codes::STAGED_PAYLOAD_INVALID | exit_codes::TERMINAL_INPUT_EXPIRED),
+                    "",
+                ) => Err(self.unavailable()),
                 _ => Err(Error::DeliveryUnknown),
             },
             _ => Err(Error::DeliveryUnknown),

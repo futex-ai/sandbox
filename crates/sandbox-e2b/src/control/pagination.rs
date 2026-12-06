@@ -12,6 +12,7 @@ use super::{
     http::Method,
     types::{
         ControlSandbox, ControlSnapshot, ListedSandboxBody, SandboxMetadata, SnapshotInfoBody,
+        SnapshotNameFilter,
     },
 };
 
@@ -51,9 +52,18 @@ pub(super) async fn list_sandboxes(
 pub(super) async fn list_snapshots(
     client: &ReqwestE2bControlApi,
     sandbox_id: &str,
-    name: &str,
+    filter: SnapshotNameFilter<'_>,
 ) -> Result<Vec<ControlSnapshot>> {
-    if sandbox_id.is_empty() || name.is_empty() {
+    let valid_filter = match filter {
+        SnapshotNameFilter::Exact(name) | SnapshotNameFilter::CorrelationPrefix(name) => {
+            !name.is_empty()
+        }
+        SnapshotNameFilter::Inspection {
+            correlation_prefix,
+            legacy_alias,
+        } => !correlation_prefix.is_empty() && !legacy_alias.is_empty(),
+    };
+    if sandbox_id.is_empty() || !valid_filter {
         return Err(Error::InvalidRequest);
     }
     let mut pagination = Pagination::default();
@@ -73,7 +83,7 @@ pub(super) async fn list_snapshots(
             if !valid_provider_identity(&row.snapshot_id) {
                 return Err(Error::Unavailable);
             }
-            if snapshot_has_name(&row, name) {
+            if snapshot_has_name(&row, filter) {
                 result.push(ControlSnapshot {
                     snapshot_id: row.snapshot_id,
                 });
@@ -112,12 +122,32 @@ impl Pagination {
     }
 }
 
-fn snapshot_has_name(snapshot: &SnapshotInfoBody, expected: &str) -> bool {
+/// Tests whether a returned snapshot name has an alias that matches the filter.
+pub(super) fn snapshot_has_name(
+    snapshot: &SnapshotInfoBody,
+    filter: SnapshotNameFilter<'_>,
+) -> bool {
     snapshot.names.iter().any(|name| {
-        let leaf = match name.rsplit('/').next() {
-            Some(leaf) => leaf,
-            None => name,
-        };
-        leaf.split(':').next() == Some(expected)
+        let leaf = name
+            .rsplit_once('/')
+            .map_or(name.as_str(), |(_, leaf)| leaf);
+        let alias = leaf.split_once(':').map_or(leaf, |(alias, _)| alias);
+        match filter {
+            SnapshotNameFilter::Exact(expected) => alias == expected,
+            SnapshotNameFilter::CorrelationPrefix(prefix) => matches_correlation(alias, prefix),
+            SnapshotNameFilter::Inspection {
+                correlation_prefix,
+                legacy_alias,
+            } => alias == legacy_alias || matches_correlation(alias, correlation_prefix),
+        }
+    })
+}
+
+fn matches_correlation(alias: &str, prefix: &str) -> bool {
+    alias.strip_prefix(prefix).is_some_and(|operation| {
+        operation.len() == 32
+            && operation
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     })
 }

@@ -10,10 +10,10 @@
   full-disk case, added options C and D, and recommended D. D keeps lookups
   read-only, so the trade-off of the review does not apply. On 2026-12-02 the
   branch `calummoore/agent37-sandbox-provider-jnf8` added the Agent37 facts.
-- **Location:** `crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py:98-119`,
-  `crates/sandbox-boat/src/trusted_runtime/helpers/terminal_identity.py:54-66`,
+- **Location:** `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal.py:98-119`,
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_identity.py:54-66`,
   `docs/boat-runtime.md:177-196`,
-  `crates/sandbox-boat/tests/trusted_runtime/terminal_capture_tests.rs:119`,
+  `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_capture_tests.rs:141`,
   `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal.py:98-119`,
   `crates/sandbox-agent37/src/trusted_runtime/helpers/terminal_identity.py:54-66`.
 - **Reason:** The source branch used both review fix rounds, and a false
@@ -22,7 +22,7 @@
 - **Terms:**
   - **Supervisor:** the root Python process that owns the PTY, the
     transcript, and the control socket of one Boat terminal
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal.py`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal.py`).
   - **Transcript:** the root-owned file `<terminal ID>.log` under
     `/var/lib/sandbox-boat/terminals` that keeps the terminal output.
   - **Capture entry:** the root-owned file `<terminal ID>.capture.json`
@@ -33,7 +33,7 @@
     makes to the pending entry before it replaces the entry
     (`terminal_identity.py:50-51`).
   - **Identity helper:** the trusted action `terminal-identity`
-    (`crates/sandbox-boat/src/trusted_runtime/helpers/terminal_control.py:165-172`).
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_control.py:180-204`).
     Inspection, output reads, and input use it to resolve a terminal to
     `ready`, `exited`, or `failed`.
 - **Background:**
@@ -50,6 +50,27 @@
   - The third fix round of 1 December 2026 added a condition. The supervisor
     also needs the completion result of the recorder before it marks the
     entry complete (`docs/boat-runtime.md:185-191`).
+  - Since 1 December 2026, the recorder uses one nonblocking PTY read,
+    `terminal_pty_chunk`, for capture and for the end of the drain window
+    (`crates/sandbox-runtime-assets/src/trusted_runtime/helpers/terminal_pty.py:83-92`,
+    `:127-131`). `FIONREAD` and `terminal_pty_empty` are gone from the
+    helpers. A read that finds data at the window end leaves capture
+    unconfirmed, so the terminal reports `Failed`.
+    - The test
+      `terminal_capture_reports_failed_when_output_remains_at_the_drain_cutoff`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_capture_tests.rs:76-96`)
+      and its hook `expire_drain_on_pty_read`
+      (`crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_recorder_faults.py:102-132`)
+      freeze the recorder clock and advance it at a PTY read after a natural
+      shell exit. The hook also makes `FIONREAD` report 0 in the recorder
+      (`terminal_recorder_faults.py:125-128`), so a return to a `FIONREAD`
+      check fails that test.
+    - That read decides only when the recorder sends the completion result.
+      This item decides how the supervisor publishes the complete mark after
+      the result and the transcript sync, so the read does not change the
+      options here.
+    - The test checks the word `pending` at `terminal_capture_tests.rs:95`.
+      Option D counts that place.
   - The transcript worker `terminal_record_transcript` syncs the transcript
     (`terminal.py:93`), and then it requires the completion result
     (`:94-95`). `terminal_supervise` starts that worker (`:190-191`), waits
@@ -69,7 +90,7 @@
     only for a process that exited on the same boot. On the same boot, the
     replaced entry stays visible without the directory sync.
   - The completion steps copy the publication of the identity record
-    (`terminal_publish_record`, `terminal_storage.py:97-112`). The identity
+    (`terminal_publish_record`, `terminal_storage.py:106-121`). The identity
     record needs them, because it must survive a reboot. After a reboot, the
     identity helper ignores the capture entry and reports `Exited`.
   - `docs/boat-runtime.md:191-192` says that the supervisor "syncs a complete
@@ -80,12 +101,19 @@
     its supervisor exits with a pending, missing, or mismatched entry. So by
     that text, a matching complete entry already gives `Exited`.
   - The tests cover a directory sync error
-    (`terminal_capture_tests.rs:118-134`) and a kill before completion
-    (`:136-155`). The real-UID script
-    `crates/sandbox-boat/tests/trusted_runtime/terminal_transcript_failure.py`
+    (`terminal_capture_tests.rs:140-156`) and a kill before completion
+    (`:158-177`). The real-UID script
+    `crates/sandbox-runtime-assets/tests/trusted_runtime/terminal_transcript_failure.py`
     mounts a 64 KiB tmpfs to force `ENOSPC` on the transcript.
+  - The real-UID tests run their fixtures with the host `/usr/bin/python3`.
+    `crates/sandbox-runtime-assets/README.md:241` sets Python 3.10 as their
+    minimum, so a new test must keep to Python 3.10.
+    `terminal_transcript_failure.py:17` already uses `fcntl.F_GETPIPE_SZ`, a
+    Python 3.10 constant. CI runs the gate on `ubuntu-22.04`, whose
+    `/usr/bin/python3` is 3.10, so the gate fails a test that needs a newer
+    Python.
   - Each helper call sends the helper sources of the adapter build in its
-    bundle (`crates/sandbox-boat/src/trusted_runtime/manifest.rs:96-146`).
+    bundle (`crates/sandbox-runtime-assets/src/trusted_runtime/manifest.rs:143-204`).
     A supervisor keeps the code that it started with. So a newer identity
     helper can read an entry that an older supervisor completed.
   - The Agent37 adapter runs a copy of the same helpers with the same
@@ -120,12 +148,12 @@
     then remove the pending link. Effort: Medium.
     - B adds storage work to each lookup.
     - The identity helper takes the storage lock in shared mode
-      (`terminal_storage.py:44`, `:56`, `terminal_control.py:166`). So two
+      (`terminal_storage.py:48`, `:60`, `terminal_control.py:183`). So two
       lookups can repair one entry at the same time.
     - The lookup that loses the `unlink` race gets `FileNotFoundError`.
-      `terminal_dispatch` turns it into exit 44 (`terminal_control.py:205-206`).
+      `terminal_dispatch` turns it into exit 44 (`terminal_control.py:237-238`).
       The adapter reads exit 44 as no record and reports `NotFound`
-      (`crates/sandbox-boat/src/backend/terminal_record.rs:41-43`, `:72`).
+      (`crates/sandbox-boat/src/backend/terminal_record.rs:32-34`, `:62`).
     - So B needs the exclusive lock, or an `unlink` that tolerates the race.
       This adds to its cost.
     - B cannot recover a completion that fails before the replace, for
@@ -152,14 +180,14 @@
     - Keep the complete payload byte for byte. If the state words must have
       equal length, change the pending word. An entry that an older
       supervisor completed then still reads as complete.
-    - Six test places check or write the word `pending`, all under
-      `crates/sandbox-boat/tests/trusted_runtime/`:
-      `terminal_capture_tests.rs:73`, `:131`, and `:154`,
-      `terminal_supervisor_tests.rs:65`, `terminal_identity_tests.rs:185`,
+    - Seven test places check or write the word `pending`, all under
+      `crates/sandbox-runtime-assets/tests/trusted_runtime/`:
+      `terminal_capture_tests.rs:73`, `:95`, `:153`, and `:176`,
+      `terminal_supervisor_tests.rs:65`, `terminal_identity_tests.rs:189`,
       and `terminal_transcript_failure.py:56`. A new pending word changes
       them. The close case of
-      `plans/follow-ups/boat-stall-tests-race-and-skip-close.md` adds a
-      seventh place if it lands first.
+      `plans/follow-ups/boat-stall-tests-race-and-skip-close.md` adds an
+      eighth place if it lands first.
     - Sync the entry. If that sync fails, rewrite the entry to pending.
     - Remove the temporary file, the hard link, the rename, the directory
       sync, and the pending-link check of the reader.
@@ -199,8 +227,8 @@
   replace.
 - **Previous examples:** Commit `dc77117` of 2026-11-28 on the source branch
   fixed another Boat marker publication window. `write_at` in
-  `crates/sandbox-boat/src/trusted_runtime/helpers/common.py` now fills and
-  syncs a private file before it exposes the final name.
+  `crates/sandbox-runtime-assets/src/trusted_runtime/helpers/common.py` now
+  fills and syncs a private file before it exposes the final name.
 - **Related:**
   - `plans/follow-ups/agent37-copied-trusted-runtime.md` and
     `plans/follow-ups/copied-helper-defects-found-by-agent37.md`: the Agent37
@@ -211,11 +239,6 @@
     that reuses the identity functions of `terminal_identity.py`. That helper
     must use `terminal_capture_complete` as this item changes it. Neither
     item waits for the other.
-  - `plans/follow-ups/boat-recorder-end-check-misses-staged-output.md`: the
-    same completion path. That item decides when the recorder may send the
-    completion result. This item decides how the supervisor publishes the
-    complete mark after the result and the transcript sync. The options do
-    not conflict, and neither item waits for the other.
   - `plans/follow-ups/boat-close-wait-misses-final-sync.md`: the same code.
     After a close, the two syncs of `terminal_finish_capture` delay the
     supervisor exit that close waits for. Option D here replaces them with
@@ -225,6 +248,19 @@
     file, `terminal_capture_tests.rs`. Its close case checks for the word
     `pending`, so option D here must change that place too if the close case
     lands first. Neither item waits for the other.
+  - `plans/follow-ups/instabox-terminal-read-waits-on-missing-transcript.md`:
+    a weaker link, the same capture rule. Its option D ends a terminal whose
+    transcript is gone without a complete capture, so that
+    `terminal_report_state` reports `failed`. Options C and D here change
+    `terminal_capture_complete`, and D also changes the complete mark
+    (`terminal_identity.py:54-73`, `terminal.py:98-119`). Whichever change lands
+    second keeps the rule that a supervisor that ends on the same boot
+    without a complete mark reports `failed`. Neither item waits for the
+    other.
+  - `plans/follow-ups/shared-recorder-shell-start-failures.md`: the same
+    function, `terminal_report_state`. Its option C would make it report
+    `Failed` for a shell that never started. Whichever change lands second
+    keeps the other. Neither item waits for the other.
 - **Recommendation:** D. It removes the second publication step that makes
   the window. It also removes the new file that a full disk can block after
   the transcript is stored. C is the direct fix if a later branch splits the

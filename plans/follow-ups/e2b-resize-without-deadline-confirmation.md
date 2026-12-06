@@ -37,7 +37,8 @@
     helper's process group.
   - In that mode, a proven failure returns `BackendUnavailable`. Every other
     outcome returns `ScreenViewportResizeUnconfirmed`. This includes a signal
-    end of the supervisor. `docs/e2b-adapter.md` states this rule.
+    end of the supervisor. The section "Screens" of
+    `docs/e2b-terminals-images-and-screens.md` states this rule.
   - Without a deadline, the adapter runs the helper directly through envd,
     with a 15-second transport deadline. A normal exit with status zero and
     the exact acknowledgment gives success.
@@ -57,8 +58,10 @@
     while a child of the helper can still run. The adapter returns
     `BackendUnavailable`, and the caller releases its fence.
   - The transport itself sends `SIGKILL` to the helper's PID only at its own
-    deadline. Then `run_split` fails, so that case returns
-    `ScreenViewportResizeUnconfirmed`.
+    deadline. At that deadline, `run_split` returns `Ok` with no exit code
+    (`crates/sandbox-e2b/src/process/split_run.rs:62`, `:106-110`). Resize
+    then takes the last arm (`screen_resize.rs:148`), not the error arm at
+    `:142`, and it returns `ScreenViewportResizeUnconfirmed`.
   - A resize with a deadline had the same gap until 2026-11-24. The decision
     of that day named only that mode, so the fix did not change this mode.
 - **Problem:** A resize without a deadline reports a signal end of the
@@ -70,30 +73,49 @@
   resize without a deadline as a proven failure?
 - **Options:**
   - **A.** Accept the gap. Keep the current results, and record the gap as
-    accepted in the resize paragraph of `docs/e2b-adapter.md`. Effort: Small.
+    accepted in the resize paragraph of
+    `docs/e2b-terminals-images-and-screens.md`. Effort: Small.
   - **B.** Map a signal end, `exited: false`, of a resize without a deadline
     to `ScreenViewportResizeUnconfirmed`. Effort: Small.
     - Keep a normal non-zero exit as `BackendUnavailable`.
     - Change the expected result of
       `resize_rejects_acknowledgment_from_a_signalled_helper` to
       `ScreenViewportResizeUnconfirmed`.
-    - Update the resize paragraph of `docs/e2b-adapter.md`.
+    - Update the resize paragraph of
+      `docs/e2b-terminals-images-and-screens.md`.
     - A hung helper still gives `ScreenViewportResizeUnconfirmed`. Resize
       keeps two modes with two status rules.
-  - **C.** Run every resize under the supervisor. Use the 15-second budget
-    when the request has no deadline. One status table then covers both
-    modes. Effort: Medium.
+  - **C.** Run every resize under the supervisor. Without a deadline, use
+    the budgets of Boat and InstaBox: a 15-second total, with 12 seconds for
+    the helper. One status table then covers both modes. Effort: Medium.
+    - Today the direct helper runs under a 15-second transport deadline
+      (`MAX_EXECUTION`, `crates/sandbox-e2b/src/backend/screen_resize.rs:15`
+      and `:185`). C keeps that 15-second total. The supervisor needs the
+      3-second termination allowance (`:16`) inside it, so the helper gets
+      12 seconds, 3 seconds less than today.
+    - C does not keep the 15-second helper budget with an 18-second total.
+      That choice makes a resize without a deadline 3 seconds longer than
+      today. It also keeps E2B apart from Boat and InstaBox, which give a
+      resize without a deadline 15 seconds in total with 12 for the helper
+      (`crates/sandbox-boat/src/backend/screens.rs:137-174` and
+      `crates/sandbox-instabox/src/backend/screens.rs:98-111`). So one
+      shared budget rule could not serve the three adapters, as
+      `plans/follow-ups/resize-deadline-cap-untested.md` proposes.
+    - The total is part of the answer to C. The item already waits for the
+      user for C, so the user can still choose the 18-second total.
     - The command of a resize without a deadline changes. The test
       `resize_forwards_and_requires_the_exact_acknowledgment` at
-      `resize_tests.rs:16` expects the direct helper command today.
+      `resize_tests.rs:16` expects the direct helper command today. Its
+      15-second transport deadline (`:26`) stays.
     - Two results change. A hung helper gives `BackendUnavailable` after the
       group kill, not `ScreenViewportResizeUnconfirmed`. An outside kill of
       the started process gives `ScreenViewportResizeUnconfirmed`, not
       `BackendUnavailable`.
     - Each resize starts `/usr/bin/python3`. The trusted file, terminal, and
       image helpers already need it, so the template needs nothing new.
-    - Update the resize paragraph of `docs/e2b-adapter.md` and the screen
-      paragraph of `crates/sandbox-e2b/README.md`.
+    - Update the resize paragraph of
+      `docs/e2b-terminals-images-and-screens.md` and the screen paragraph of
+      `crates/sandbox-e2b/README.md`.
 - **Left out:**
   - Use envd's end-of-file wait as the evidence. envd skips that wait after
     its own `SendSignal`.
@@ -122,9 +144,36 @@
   - `plans/follow-ups/e2b-resize-group-stop-waits-for-helper-only.md`: the
     same class of false proof for a resize with a deadline. With C, its
     option C covers both modes.
-- **Recommendation:** C. It gives every resize one rule, so only the three
-  supervisor outcomes prove that the helper ended. B is the smallest safe
-  step: one match arm and one test change remove the false proof, without a
-  new command or a Python start.
+  - `plans/follow-ups/e2b-resize-supervisor-not-shared.md`: the same E2B
+    code. That item moves E2B onto the shared resize module, which has no
+    path without a deadline. Its move must keep or decide the path that this
+    item covers. Neither item waits for the other.
+  - `plans/follow-ups/e2b-resize-late-exit-cleanup-test.md`: a weaker
+    link. Under option C here, every resize runs the supervisor, so the test
+    of that item also covers a resize without a deadline. Neither item waits
+    for the other.
+  - `plans/follow-ups/backend-unavailable-doc-names-only-outage.md`: a
+    weaker link. Its option A rewrites the doc comment of
+    `BackendUnavailable` to name each cause, and options B and C here change
+    which resize results return it. A general comment covers each answer,
+    so neither item waits for the other.
+  - `plans/follow-ups/resize-deadline-cap-untested.md`: the same E2B budget
+    rule. Its option B moves the deadline cap of Boat, E2B, and InstaBox
+    into one function of the shared resize module, and E2B uses it only for
+    a resize with a deadline. Option C here takes the 15-second total of
+    Boat and InstaBox, so E2B can then use that function in both modes.
+    Neither item waits for the other.
+  - `plans/follow-ups/e2b-collected-run-waits-for-kill.md`: the same kill of
+    the split collection (`split_run.rs:106-108`), which **Background** here
+    cites as the evidence for the result of a resize without a deadline that
+    reaches its transport deadline. Option A there sends that kill after the
+    result. The result stays `ScreenViewportResizeUnconfirmed`, but that
+    evidence must then say that the kill follows the result. Neither item
+    waits for the other.
+- **Recommendation:** C, with the 15-second total. It gives every resize one
+  rule, so only the three supervisor outcomes prove that the helper ended,
+  and it keeps the 15-second limit of a resize without a deadline. B is the
+  smallest safe step: one match arm and one test change remove the false
+  proof, without a new command or a Python start.
 - **Action:** ask the user, because every option except A changes the
   expected result of a test on `origin/main`, which is live functionality.

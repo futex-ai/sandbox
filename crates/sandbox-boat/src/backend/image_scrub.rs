@@ -1,33 +1,33 @@
 //! Trusted Boat image scrub and measurement under one gated call budget.
 
-use std::time::Duration;
+use std::{sync::LazyLock, time::Duration};
 
-use base64::{Engine, engine::general_purpose::STANDARD};
 use sandbox_interface::{Error, ProviderRef, Result};
+use sandbox_runtime_assets::trusted_runtime::{
+    image::{self, Step},
+    layout::DRIVE_PATHS,
+};
 use tokio::time::{Instant, timeout_at};
 
-use crate::runtime::configured::TrustedHelperCommand;
+use crate::{runtime::configured::TrustedHelperCommand, trusted_runtime::layout::LAYOUT};
 
 use super::configured::BoatSandboxBackend;
 
-const CONTROLLER: &str = "user";
-const LOADER: &str = include_str!("../trusted_runtime/helpers/image_loader.py");
 const SCRUB_TIMEOUT: Duration = Duration::from_secs(300);
-const SIZE_PREFIX: &str = "__SANDBOX_IMAGE_SIZE__=";
+
+const TOKEN_SOURCE: &str = include_str!("../trusted_runtime/helpers/image_token.py");
+const TOKEN: Step = Step {
+    entry: "image_token_entry",
+    acknowledgment: "__SANDBOX_IMAGE_TOKEN_REMOVED__",
+};
 
 impl BoatSandboxBackend {
     /// The source sent to the image loader and exercised by the real-UID fixtures.
     #[doc(hidden)]
-    pub const IMAGE_HELPER_SOURCE: &str = concat!(
-        include_str!("../trusted_runtime/helpers/image_accounts.py"),
-        include_str!("../trusted_runtime/helpers/image_paths.py"),
-        include_str!("../trusted_runtime/helpers/image_processes.py"),
-        include_str!("../trusted_runtime/helpers/image_scrub.py"),
-        include_str!("../trusted_runtime/helpers/image_cache_cleanup.py"),
-        include_str!("../trusted_runtime/helpers/image_token.py"),
-        include_str!("../trusted_runtime/helpers/image_staging.py"),
-        include_str!("../trusted_runtime/helpers/image_measure.py"),
-    );
+    pub fn image_helper_source() -> &'static str {
+        static SOURCE: LazyLock<String> = LazyLock::new(|| image::helper_source(TOKEN_SOURCE));
+        SOURCE.as_str()
+    }
 }
 
 /// Scrubs and measures the source under a shared deadline for all gated calls.
@@ -36,47 +36,36 @@ pub(super) async fn scrub_and_measure(
     source: &ProviderRef,
 ) -> Result<u64> {
     let deadline = Instant::now() + SCRUB_TIMEOUT;
+    let layout = LAYOUT.parameters();
+    let controller = layout.controller;
     let workload = backend.config.workload_user();
     let conventions = backend.config.runtime_conventions();
     let scrub_arguments = [
-        CONTROLLER,
+        controller,
         workload,
         conventions.image_helper_process_name(),
         conventions.image_agent_process_name(),
+        DRIVE_PATHS.mount,
+        DRIVE_PATHS.directory,
     ];
-    let workload_arguments = [CONTROLLER, workload];
-    let controller_arguments = [CONTROLLER];
+    let workload_arguments = [controller, workload];
+    let controller_arguments = [controller];
+    let staging_arguments = [controller, layout.staging_root, layout.state_root];
     let steps = [
-        (
-            "image_scrub_entry",
-            scrub_arguments.as_slice(),
-            "__SANDBOX_IMAGE_SCRUBBED__",
-        ),
-        (
-            "image_quiesce_entry",
-            &workload_arguments,
-            "__SANDBOX_IMAGE_QUIESCED__",
-        ),
-        (
-            "image_token_entry",
-            &controller_arguments,
-            "__SANDBOX_IMAGE_TOKEN_REMOVED__",
-        ),
-        (
-            "image_staging_entry",
-            &controller_arguments,
-            "__SANDBOX_IMAGE_STAGING_CLEANED__",
-        ),
+        (image::SCRUB, scrub_arguments.as_slice()),
+        (image::QUIESCE, &workload_arguments),
+        (TOKEN, &controller_arguments),
+        (image::STAGING, &staging_arguments),
     ];
-    for (entry, arguments, acknowledgment) in steps {
-        let command = root_command(entry, arguments);
+    for (step, arguments) in steps {
+        let command = root_command(step.entry, arguments);
         let stdout =
             run_helper(backend, source, deadline, command, Error::ImageScrubFailed).await?;
-        if stdout != acknowledgment {
+        if stdout != step.acknowledgment {
             return Err(Error::ImageScrubFailed);
         }
     }
-    let command = root_command("image_measure", &[]);
+    let command = root_command(image::MEASURE, &[]);
     let output = run_helper(
         backend,
         source,
@@ -85,21 +74,15 @@ pub(super) async fn scrub_and_measure(
         Error::ImageSizeUnavailable,
     )
     .await?;
-    parse_size(&output)
+    image::parse_size(&output).ok_or(Error::ImageSizeUnavailable)
 }
 
 fn root_command(entry: &str, arguments: &[&str]) -> TrustedHelperCommand {
-    let loader = STANDARD.encode(LOADER);
-    let source = STANDARD.encode(BoatSandboxBackend::IMAGE_HELPER_SOURCE);
-    let mut command = format!(
-        "/usr/bin/sudo -n /usr/bin/env -i /usr/bin/python3 -I -S \
-         -c 'import base64;exec(base64.b64decode(\"{loader}\"))' {source} {entry}"
-    );
-    for argument in arguments {
-        command.push(' ');
-        command.push_str(&STANDARD.encode(argument));
-    }
-    TrustedHelperCommand::new(command)
+    TrustedHelperCommand::new(image::root_command(
+        BoatSandboxBackend::image_helper_source(),
+        entry,
+        arguments,
+    ))
 }
 
 async fn run_helper(
@@ -123,14 +106,6 @@ async fn run_helper(
         Ok(Err(Error::BackendUnavailable { .. })) | Ok(Ok(_)) | Err(_) => Err(failure),
         Ok(Err(error)) => Err(error),
     }
-}
-
-fn parse_size(stdout: &str) -> Result<u64> {
-    stdout
-        .strip_prefix(SIZE_PREFIX)
-        .filter(|total| !total.starts_with('0') && total.bytes().all(|byte| byte.is_ascii_digit()))
-        .and_then(|total| total.parse().ok())
-        .ok_or(Error::ImageSizeUnavailable)
 }
 
 #[cfg(test)]

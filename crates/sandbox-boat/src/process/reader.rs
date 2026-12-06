@@ -2,6 +2,7 @@
 
 use futures_util::StreamExt;
 use sandbox_interface::{ProcessStreamEvent, ProcessStreamOutcome};
+use sandbox_runtime_assets::trusted_runtime::lines::Lines;
 use tokio::{
     sync::{mpsc::Sender, watch},
     time::Instant,
@@ -18,7 +19,6 @@ use crate::{
 use super::{
     framing::Decoder,
     launch::LaunchLease,
-    lines::Lines,
     settings::{Counts, Observation, Settings},
     wait::Boundary,
 };
