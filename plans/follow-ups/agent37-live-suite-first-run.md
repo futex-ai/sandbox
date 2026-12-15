@@ -102,11 +102,10 @@
     Keep `--test-threads=1`, so that each test stays within the workspace
     memory limit.
   - Run the suite on each instance type that a deployment profile uses. The
-    screen test runs on `AGENT37_TYPE` when it is set, and on `vm` only when
-    it is not set
-    (`crates/sandbox-agent37/tests/live_agent37/support.rs:101-110`).
-    A screen needs `vm` or `performance`, so add the `--skip` above to each
-    run with `AGENT37_TYPE=default`.
+    screen test runs on `AGENT37_TYPE`, and on `default` when it is not set
+    (`crates/sandbox-agent37/tests/live_agent37/support.rs:96-108`). A live
+    check on 15 December 2026 ran Xvfb, x11vnc, and Xtigervnc with a resize
+    on `default`, so run the screen test on `default` too.
   - Settle each of the 16 facts above. Remove each confirmed fact from the
     doc list. Record each failed fact as a follow-up item with its evidence.
   - Measure the time of a collected process run, a file read, and a terminal
@@ -122,8 +121,9 @@
   exec of an instance with open terminals, or leave a managed token usable.
 - **Needs:** an Agent37 API key of a workspace with balance, a deployment
   template that meets the template requirements, including `/bin/bash`,
-  `/usr/bin/pkill`, and `/usr/bin/pgrep`, a screen-capable template on a `vm`
-  profile, and approval to spend money on the run.
+  `/usr/bin/pkill`, and `/usr/bin/pgrep`, a screen-capable template, and
+  approval to spend money on the run. The org now has an `agent37` secret,
+  and its workspace has a balance (15 December 2026).
 - **Done when:**
   - The live suite has run once on each used instance type. Each test passed,
     or its failure has a follow-up item.

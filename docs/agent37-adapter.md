@@ -117,10 +117,25 @@ own that mount.
 
 `default` is a gVisor container with its own user-space kernel, so caller
 code does not reach the host kernel. `vm` is a KVM machine at 2.5 times the
-compute rate. A profile that needs a screen, or a kernel feature that gVisor
-lacks, uses `vm`. `performance` is a `vm` with dedicated cores at 4 times the
-rate. On every type, caller code can use only rootless Docker, because
-bootstrap refuses a workload account in the `docker` group.
+compute rate. A profile that needs a kernel feature that gVisor lacks uses
+`vm`. `performance` is a `vm` with dedicated cores at 4 times the rate. On
+every type, caller code can use only rootless Docker, because bootstrap
+refuses a workload account in the `docker` group.
+
+A screen profile can use any type. A live check on 15 December 2026 ran a
+screen stack on `default`, as a non-root account, from `agent37-base`:
+
+- Xvfb started with the `MIT-SHM` and `RANDR` extensions, and a root window
+  capture worked.
+- x11vnc served the display on a loopback port, answered `RFB 003.008`, and
+  stayed up across two connections.
+- Xtigervnc changed its screen size with `xrandr --fb` to a larger and a
+  smaller size. Xvfb keeps the size that it started with, so a helper that
+  reports dynamic resize needs an X server such as Xtigervnc.
+
+`default` shares CPU with other instances, so Agent37 recommends `vm` for long
+or CPU-heavy desktop sessions. The live screen test, with a deployment screen
+helper, has not run on any type yet.
 
 The template belongs to the deployment and meets these requirements:
 
@@ -933,7 +948,7 @@ with a configuration error and never passes silently.
 | Snapshots | One workspace template for each snapshot, billed for storage until deleted. Capture does not pause the source and accepts a one-shot sandbox. A restore keeps the type and region of its source. | E2B pauses the source for capture. Boat captures only sources with snapshots on. |
 | Image sources | No creator-login check. | Boat refuses a source that holds creator logins. |
 | Terminals | Input travels masked in exec chunks, with a private key for each input. A read returns at most 256 KiB. Restored cleanup unmounts and removes no drive path. Every terminal needs its identity record. | Boat moves input and transcripts in native file chunks. E2B keeps legacy terminals without a record. Restored cleanup on both unmounts `/drives/me` and removes `/tmp/sandbox-drive`. |
-| Screens | A screen-capable deployment template on a `vm` profile. After the release, only the resize supervisor stops a late helper. A resize with a caller deadline must not wake the instance, as [the wake rule](#pause-resume-and-wakes) says. | E2B stops the helper's group from the adapter when the budget ends. Boat starts screens from a saved snapshot. |
+| Screens | A screen-capable deployment template on a profile of any type. After the release, only the resize supervisor stops a late helper. A resize with a caller deadline must not wake the instance, as [the wake rule](#pause-resume-and-wakes) says. | E2B stops the helper's group from the adapter when the budget ends. Boat starts screens from a saved snapshot. |
 | Account capacity | A gap, because Agent37 publishes monthly rates. | Boat reports exact hourly prices. E2B offers no capacity. |
 | Egress | `Open` only. Agent37's `network` field stays unused. | E2B supports IP and CIDR allowlists. Boat supports `Open` only. |
 | Data retention | Deleted instance data stays in backups for seven days. Named exec results, file chunks included, stay for five minutes. A negative balance force-sleeps every instance. | Boat runs with monitoring off. |
