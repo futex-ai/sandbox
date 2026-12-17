@@ -52,7 +52,7 @@ pub(super) struct LiveCase {
     pub(super) control: LiveControl,
     /// Unique deployment that replaces the shared probes' default deployment.
     pub(super) deployment: String,
-    /// Profile used for tests other than screens.
+    /// Instance type of every live profile, the screen profile included.
     pub(super) instance_type: Agent37InstanceType,
     /// Region used for all profiles.
     pub(super) region: Agent37Region,
@@ -93,20 +93,17 @@ impl LiveCase {
                 ));
             }
         };
+        let instance_type = instance_type.unwrap_or_default();
         let mut profiles = BTreeMap::from([(
             PROFILE.to_owned(),
-            live_profile(template, instance_type.unwrap_or_default(), region)
+            live_profile(template, instance_type, region)
                 .stage("configure AGENT37_TEMPLATE and its type and region")?,
         )]);
         if let Some(template) = screen_template {
             profiles.insert(
                 SCREEN_PROFILE.to_owned(),
-                live_profile(
-                    template,
-                    instance_type.unwrap_or(Agent37InstanceType::Vm),
-                    region,
-                )
-                .stage("configure AGENT37_SCREEN_TEMPLATE and its type and region")?,
+                live_profile(template, instance_type, region)
+                    .stage("configure AGENT37_SCREEN_TEMPLATE and its type and region")?,
             );
         }
 
@@ -129,7 +126,7 @@ impl LiveCase {
             backend,
             control,
             deployment,
-            instance_type: instance_type.unwrap_or_default(),
+            instance_type,
             region,
             conventions,
             sandboxes: Mutex::default(),
