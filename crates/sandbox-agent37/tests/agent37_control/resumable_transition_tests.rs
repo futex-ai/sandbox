@@ -17,6 +17,7 @@ use super::{
 pub(super) const ID: &str = "/v1/instances/box0000001";
 pub(super) const SLEEP: &str = "/v1/instances/box0000001/sleep";
 pub(super) const START: &str = "/v1/instances/box0000001/start";
+pub(super) const EXEC: &str = "/v1/instances/box0000001/exec";
 
 #[tokio::test]
 async fn pause_confirms_sleep_and_leaves_sleeping_or_stopped_instances_untouched() {
@@ -92,10 +93,17 @@ async fn ambiguous_power_replies_wait_and_retry_only_from_the_observed_source_st
         fixture.server.reply(read(source));
         fixture.server.reply(ack(200, goal));
         fixture.server.reply(read(goal));
+        let resume = route == START;
+        if resume {
+            activity(&fixture);
+        }
         let result = change(&fixture, route).await;
         assert_eq!(result.unwrap(), sandbox(state), "{route}");
         let mut routes = [("GET", ID), ("POST", route)].repeat(4);
         routes.push(("GET", ID));
+        if resume {
+            routes.extend(ACTIVITY);
+        }
         assert_requests(&fixture, &routes);
         assert_eq!(fixture.pacer.waits(), [Duration::from_secs(2); 3]);
 
@@ -103,15 +111,22 @@ async fn ambiguous_power_replies_wait_and_retry_only_from_the_observed_source_st
         fixture.server.reply(read(source));
         fixture.server.reply(Reply::error(409, "try_again"));
         fixture.server.reply(read(goal));
+        if resume {
+            activity(&fixture);
+        }
         let result = change(&fixture, route).await;
         assert_eq!(result.unwrap(), sandbox(state), "{route}");
-        assert_requests(&fixture, &[("GET", ID), ("POST", route), ("GET", ID)]);
+        let mut routes = vec![("GET", ID), ("POST", route), ("GET", ID)];
+        if resume {
+            routes.extend(ACTIVITY);
+        }
+        assert_requests(&fixture, &routes);
         assert_eq!(fixture.pacer.waits(), [Duration::from_secs(2)]);
     }
 }
 
 #[tokio::test]
-async fn resume_reads_until_ready_after_start_and_only_reads_running_instances() {
+async fn resume_reads_until_ready_after_start_and_restarts_the_idle_timer() {
     for (source, status, pending) in [("sleeping", 200, 0), ("stopped", 202, 2)] {
         let fixture = Fixture::start().await;
         fixture.server.reply(read(source));
@@ -123,6 +138,7 @@ async fn resume_reads_until_ready_after_start_and_only_reads_running_instances()
             fixture.server.reply(read("starting"));
         }
         fixture.server.reply(read("running"));
+        activity(&fixture);
         let resumed = fixture
             .backend
             .resume_sandbox(provider_ref())
@@ -131,20 +147,60 @@ async fn resume_reads_until_ready_after_start_and_only_reads_running_instances()
         assert_eq!(resumed, sandbox(SandboxState::Ready), "{source}");
         let mut routes = vec![("GET", ID), ("POST", START)];
         routes.extend(vec![("GET", ID); pending + 1]);
+        routes.extend(ACTIVITY);
         assert_requests(&fixture, &routes);
         assert_eq!(fixture.pacer.waits(), vec![Duration::from_secs(2); pending]);
     }
 
     let fixture = Fixture::start().await;
     fixture.server.reply(read("running"));
+    activity(&fixture);
     let resumed = fixture
         .backend
         .resume_sandbox(provider_ref())
         .await
         .unwrap();
     assert_eq!(resumed, sandbox(SandboxState::Ready));
-    assert_requests(&fixture, &[("GET", ID)]);
+    assert_requests(&fixture, &[("GET", ID), ("GET", ID), ("POST", EXEC)]);
     assert!(fixture.pacer.waits().is_empty());
+    let exec = fixture.server.requests().pop().unwrap();
+    assert_eq!(exec.body["command"], "true");
+    assert_eq!(exec.body.get("user"), None);
+    assert_eq!(exec.body.get("background"), None);
+}
+
+#[tokio::test]
+async fn a_failed_activity_exec_makes_a_resume_unavailable() {
+    for reply in [
+        Reply::json(
+            200,
+            json!({"exit_code": 1, "stdout": "", "stderr": "", "truncated": false}),
+        ),
+        Reply::json(
+            200,
+            json!({"exit_code": 0, "stdout": "", "stderr": "noise", "truncated": false}),
+        ),
+    ] {
+        let fixture = Fixture::start().await;
+        fixture.server.reply(read("running"));
+        fixture.server.reply(read("running"));
+        fixture.server.reply(reply);
+        let result = fixture.backend.resume_sandbox(provider_ref()).await;
+        assert_unavailable(&result.unwrap_err());
+        assert_requests(&fixture, &[("GET", ID), ("GET", ID), ("POST", EXEC)]);
+    }
+}
+
+/// The reads and the exec of the activity that ends each resume.
+const ACTIVITY: [(&str, &str); 2] = [("GET", ID), ("POST", EXEC)];
+
+/// Scripts the read and the empty exec that restart the idle timer after a resume.
+pub(super) fn activity(fixture: &Fixture) {
+    fixture.server.reply(read("running"));
+    fixture.server.reply(Reply::json(
+        200,
+        json!({"exit_code": 0, "stdout": "", "stderr": "", "truncated": false}),
+    ));
 }
 
 /// Runs the operation for the expected mutation path.
