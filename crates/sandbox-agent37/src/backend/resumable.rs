@@ -7,7 +7,7 @@ use sandbox_interface::{
     BackendSandbox, Error, ProviderRef, Result, SandboxLifetime, SandboxResumableLifecycle,
     SandboxState,
 };
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout};
 
 use crate::{
     control::{
@@ -19,6 +19,7 @@ use crate::{
         PowerOutcome,
     },
     error::Error as AdapterError,
+    transport::exec::ExecUser,
 };
 
 use super::{Agent37SandboxBackend, mapping};
@@ -26,6 +27,7 @@ use super::{Agent37SandboxBackend, mapping};
 const POWER_TIMEOUT: Duration = Duration::from_secs(300);
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const MAX_WAITS: usize = 150;
+const ACTIVITY_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[async_trait]
 impl SandboxResumableLifecycle for Agent37SandboxBackend {
@@ -88,6 +90,9 @@ impl Agent37SandboxBackend {
             }
             match power_step(action, instance.status, state)? {
                 PowerStep::Settled => {
+                    if action == PowerAction::Start {
+                        self.mark_active(&provider_ref).await?;
+                    }
                     return Ok(BackendSandbox {
                         provider_ref,
                         state,
@@ -105,6 +110,32 @@ impl Agent37SandboxBackend {
             }
             self.pacer.wait(POLL_INTERVAL).await;
             waits += 1;
+        }
+    }
+}
+
+impl Agent37SandboxBackend {
+    /// Restarts the idle timer of a running instance with one empty controller exec, because
+    /// Agent37 counts only exec calls and instance URL traffic as activity.
+    async fn mark_active(&self, provider_ref: &ProviderRef) -> Result<()> {
+        let deadline = Instant::now() + ACTIVITY_TIMEOUT;
+        let Some(access) = self.running_access(provider_ref, deadline).await? else {
+            return Err(self.failure(AdapterError::Unavailable));
+        };
+        let output = self.result(
+            self.exec
+                .run(
+                    &access.target,
+                    "true",
+                    ExecUser::Controller,
+                    access.deadline,
+                )
+                .await,
+        )?;
+        if output.empty_success() {
+            Ok(())
+        } else {
+            Err(self.failure(AdapterError::Unavailable))
         }
     }
 }

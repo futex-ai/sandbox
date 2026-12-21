@@ -13,6 +13,8 @@ use super::{
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Action {
+    /// The empty exec that restarts the idle timer after a resume.
+    Activity,
     Controller,
     Bootstrap,
     /// Checks ownership of a requested ingress port.
@@ -56,7 +58,8 @@ pub(super) fn handle(
     assert!(request.raw_body.len() <= 1_000_000);
     let user = request.body.get("user").and_then(Value::as_str);
     match action {
-        Action::Controller
+        Action::Activity
+        | Action::Controller
         | Action::Upload
         | Action::FileUpload
         | Action::Terminal(TerminalAction::InputKey | TerminalAction::StageInput) => {
@@ -132,7 +135,7 @@ fn apply(state: &mut RuntimeState, instance: &str, action: Action, args: &[Strin
             r#"{"home":"/home/node","resize_clock":{"boot_id":"c0ae97b1-2368-4221-acc8-829be57e4a42","boot_nanoseconds":1000000}}"#,
         ),
         Action::Controller => finished(0, r#"{"home":"/home/node"}"#),
-        Action::Bootstrap | Action::PortGuard => finished(0, ""),
+        Action::Activity | Action::Bootstrap | Action::PortGuard => finished(0, ""),
         Action::Upload => {
             let attempt = args[0].rsplit('/').next().unwrap();
             let staged = state.attempts.entry(attempt.to_owned()).or_default();
@@ -228,6 +231,9 @@ pub(super) fn digest(bytes: &[u8]) -> String {
 }
 
 fn parse(command: &str) -> (Action, Vec<String>) {
+    if command == "true" {
+        return (Action::Activity, Vec::new());
+    }
     let (source, args) = python_invocation(command).unwrap();
     if let Some((action, inner)) = terminal_routes::wrapped_action(&source, &args) {
         return (Action::Terminal(action), inner);

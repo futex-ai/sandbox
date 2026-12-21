@@ -379,7 +379,11 @@ An `IdleAutoPause` create sends `auto_sleep: true`, the configured idle
 timeout, and `auto_delete_seconds: null`. Agent37 counts only exec calls and
 data on the instance URLs as activity. A `background: true` command and an
 API read do not count. So background work does not keep a sandbox awake. A
-sleep freezes it, and a wake that boots fresh ends it.
+sleep freezes it, and a wake that boots fresh ends it. Each successful resume
+of an `IdleAutoPause` instance restarts the idle timer, as
+[Pause, Resume, And Wakes](#pause-resume-and-wakes) says. So a consumer keeps
+a sandbox awake with a resume before each idle timeout ends, as on E2B, whose
+resume sets a new timeout.
 
 `OneShot` accepts at most 86,400 seconds, Agent37's largest idle timeout. A
 longer lifetime fails before dispatch with `InvalidSeconds`. The deadline is
@@ -440,6 +444,14 @@ follow one rule:
 - Every other state returns `SandboxStateConflict`.
 - Pause refuses a one-shot sandbox, or a lifetime that the adapter cannot
   read, with `BackendUnavailable` before any mutation, as on Boat.
+- After a resume of an `IdleAutoPause` instance settles on `running`, also
+  when the first read already showed `running`, the adapter reads the
+  instance again and sends one exec of `true` as the default user. The exec
+  is the activity that restarts the idle timer, because a start or a read
+  does not count. The read must show `running`, so this exec never wakes the
+  instance. The step has a budget of 60 seconds. A failed read, a refused
+  exec, or an exec that does not exit 0 with empty output returns its error
+  or `BackendUnavailable`. The caller can resume again.
 - Resume only reads a one-shot sandbox. A running one succeeds, and any other
   state is a conflict. Resume and runtime calls refuse a lifetime that the
   adapter cannot read with `SandboxStateConflict { state: Failed }`.

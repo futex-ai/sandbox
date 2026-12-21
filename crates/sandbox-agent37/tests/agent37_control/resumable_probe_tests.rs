@@ -23,6 +23,7 @@ async fn shared_resumable_probe_cleans_up_both_lifetimes() {
             ("POST", INSTANCES),
             ("POST", "/v1/instances/box0000001/sleep"),
             ("POST", "/v1/instances/box0000001/start"),
+            ("POST", "/v1/instances/box0000001/exec"),
             ("POST", INSTANCES),
             ("DELETE", "/v1/instances/box0000002"),
             ("DELETE", "/v1/instances/box0000001"),
@@ -32,7 +33,11 @@ async fn shared_resumable_probe_cleans_up_both_lifetimes() {
         .iter()
         .filter(|call| call.method == "POST" && call.path != INSTANCES)
     {
-        assert_eq!(call.body, Value::Null);
+        if call.path.ends_with("/exec") {
+            assert_eq!(call.body["command"], "true");
+        } else {
+            assert_eq!(call.body, Value::Null);
+        }
     }
     assert!(fixture.pacer.waits().is_empty());
 }

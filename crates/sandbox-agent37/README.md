@@ -172,7 +172,8 @@ when a check fails.
   verify the caller's digest. An unresolved write returns
   `FileWriteUnconfirmed`.
 - Pause sleeps an `IdleAutoPause` instance, and resume starts it. Each waits
-  at most 300 seconds.
+  at most 300 seconds. Each successful resume then sends one exec of `true`
+  to a running instance, so that the idle timer starts again.
 - Snapshots are workspace templates, pinned at revision 1. Capture does not
   pause the source. Deletion removes only a template whose identity and
   single revision the adapter proves.
