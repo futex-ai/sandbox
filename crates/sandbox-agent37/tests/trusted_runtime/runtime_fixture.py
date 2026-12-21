@@ -118,6 +118,7 @@ def listeners(root, controller, workload):
         (socket.AF_INET, socket.SOCK_DGRAM, ('0.0.0.0', 0)),
         (socket.AF_INET6, socket.SOCK_STREAM, ('::', 0)),
         (socket.AF_UNIX, socket.SOCK_STREAM, '\0runtime-fixture'),
+        (socket.AF_UNIX, socket.SOCK_STREAM, '\0agent37-init'),
         (socket.AF_UNIX, socket.SOCK_DGRAM, '\0runtime-datagram'),
         (socket.AF_UNIX, socket.SOCK_STREAM, str(root / 'visible socket')),
         (socket.AF_INET, socket.SOCK_STREAM, ('0.0.0.0', 22022)),
@@ -174,6 +175,31 @@ sys.stdin.read()
         assert result() == 0
         process.communicate(timeout=10)
         assert process.returncode == 0
+
+
+def platform_listeners(root, _controller, _workload):
+    helpers = library(ACCOUNTS, LISTENERS)
+    root_ids = (0, 0, 0, 0)
+
+    def task(name, executable):
+        path = root / name
+        path.mkdir()
+        (path / 'exe').symlink_to(executable)
+        return str(path)
+
+    init = task('init', '/.agent37/bin/agent37-init')
+    sshd = task('sshd', '/.agent37/bin/sshd')
+    other = task('other', '/usr/bin/python3')
+    is_init, is_ssh = helpers['is_platform_init'], helpers['is_ssh']
+    assert is_init({(0, root_ids, init)}, 'unix', b'@agent37-init')
+    assert not is_init({(0, root_ids, init)}, 'unix', b'@agent37-init-other')
+    assert not is_init({(0, root_ids, init)}, 'tcp', b'@agent37-init')
+    assert not is_init({(0, root_ids, init), (0, root_ids, other)}, 'unix', b'@agent37-init')
+    assert not is_init({(0, (1000,) * 4, init)}, 'unix', b'@agent37-init')
+    assert not is_init({(1000, root_ids, init)}, 'unix', b'@agent37-init')
+    assert is_ssh({(0, root_ids, sshd)}, 'tcp', 22022, 0)
+    assert not is_ssh({(0, root_ids, sshd)}, 'tcp', 22, 0)
+    assert not is_ssh({(0, root_ids, other)}, 'tcp', 22022, 0)
 
 
 def unix_listener_table(_root, _controller, _workload):
@@ -262,12 +288,14 @@ def bootstrap(root, controller, workload):
         return run(CHECKS, controller.pw_name, workload.pw_name, state, workspace, deadline)
 
     assert final_checks()[0] == 63
+    os.chown(workspace, controller.pw_uid, controller.pw_gid)
     libc = ctypes.CDLL(None, use_errno=True)
     path = os.fsencode(workspace)
     assert libc.mount(path, path, None, 4096, None) == 0, ctypes.get_errno()
     try:
         result = run(PREFLIGHT, *args)
         assert result == (0, b'', b''), ('mounted workspace preflight', result)
+        assert workspace.stat().st_uid == 0, 'preflight left the controller owning the workspace'
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
             listener.bind(('127.0.0.1', 0))
             listener.listen()
