@@ -22,6 +22,27 @@ def release_workspace(workspace, controller):
         os.close(fd)
 
 
+def first_process(proc='/proc'):
+    # A vm instance runs the root Agent37 init as PID 1 and the template entrypoint as its oldest
+    # child. Every other type runs the entrypoint as PID 1.
+    init = os.readlink(f'{proc}/1/exe')
+    if init != '/.agent37/bin/agent37-vm-guest' or proc_uids(1) != (0, 0, 0, 0):
+        return 1
+    children = []
+    for pid in os.listdir(proc):
+        if not pid.isdecimal() or pid == '1':
+            continue
+        try:
+            fields = read_proc(f'{proc}/{pid}/stat', 4096).rsplit(b')', 1)[1].split()
+            if int(fields[1]) == 1 and not os.readlink(f'{proc}/{pid}/exe').startswith('/.agent37/'):
+                children.append((int(fields[19]), int(pid)))
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    if not children:
+        raise ValueError()
+    return min(children)[1]
+
+
 def preflight(controller, home, workload, state, workspace, inert):
     if os.getresuid() != (0, 0, 0) or sys.version_info < (3, 10):
         raise ValueError()
@@ -36,7 +57,7 @@ def preflight(controller, home, workload, state, workspace, inert):
     else:
         restricted_sudo(workload)
     check_exec_tokens(inert)
-    inert_tokens(read_proc('/proc/1/environ', 1024 * 1024).split(b'\0'), inert.encode())
+    inert_tokens(read_proc(f'/proc/{first_process()}/environ', 1024 * 1024).split(b'\0'), inert.encode())
     workspace_mount(workspace, home, state)
     release_workspace(workspace, account)
 

@@ -102,6 +102,11 @@ fn listener_guard_accepts_only_the_root_agent37_init_socket_and_ssh_server() {
 }
 
 #[test]
+fn preflight_reads_the_entrypoint_environment_behind_the_vm_init() {
+    probe("vm_first_process");
+}
+
+#[test]
 fn listener_guard_rejects_ambiguous_unix_listener_rows() {
     probe("unix_listener_table");
 }

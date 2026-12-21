@@ -202,6 +202,46 @@ def platform_listeners(root, _controller, _workload):
     assert not is_ssh({(0, root_ids, other)}, 'tcp', 22022, 0)
 
 
+def vm_first_process(root, _controller, _workload):
+    helpers = library(PREFLIGHT)
+    first_process = helpers['first_process']
+    helpers['proc_uids'] = lambda pid: (0, 0, 0, 0)
+
+    def process(table, pid, executable, parent, start):
+        path = table / str(pid)
+        path.mkdir()
+        (path / 'exe').symlink_to(executable)
+        fields = ['S', str(parent)] + ['0'] * 17 + [str(start)]
+        (path / 'stat').write_bytes(f'{pid} (x) y) '.encode() + ' '.join(fields).encode())
+
+    gvisor = root / 'gvisor'
+    gvisor.mkdir()
+    process(gvisor, 1, '/usr/bin/sleep', 0, 1)
+    assert first_process(str(gvisor)) == 1
+    vm = root / 'vm'
+    vm.mkdir()
+    process(vm, 1, '/.agent37/bin/agent37-vm-guest', 0, 1)
+    process(vm, 104, '/.agent37/bin/sshd', 1, 5)
+    process(vm, 108, '/usr/bin/sleep', 1, 9)
+    process(vm, 222, '/usr/bin/timeout', 1, 400)
+    process(vm, 300, '/usr/bin/sleep', 108, 7)
+    (vm / 'self').mkdir()
+    assert first_process(str(vm)) == 108
+    helpers['proc_uids'] = lambda pid: (1000,) * 4
+    assert first_process(str(vm)) == 1
+    helpers['proc_uids'] = lambda pid: (0, 0, 0, 0)
+    empty = root / 'empty'
+    empty.mkdir()
+    process(empty, 1, '/.agent37/bin/agent37-vm-guest', 0, 1)
+    process(empty, 104, '/.agent37/bin/sshd', 1, 5)
+    try:
+        first_process(str(empty))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('a vm without an entrypoint must fail')
+
+
 def unix_listener_table(_root, _controller, _workload):
     helpers = library(ACCOUNTS, LISTENERS)
     read_proc = helpers['read_proc']
