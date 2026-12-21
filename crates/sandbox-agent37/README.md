@@ -125,8 +125,10 @@ controller account, and no non-root account can use `sudo`. It has
 `/usr/bin/sudo`, and the GNU coreutils `/usr/bin/env`, `/usr/bin/du`, and
 `/usr/bin/timeout`. Terminals also need `/bin/bash`, which the workload
 account can start, and `/usr/bin/pkill` and `/usr/bin/pgrep`. It runs no
-platform service. Only a root `sshd` on TCP port 22022 may listen, and no
-process holds a listening or datagram Unix socket, also a private one. A
+platform service of its own. Only the platform's root `sshd` on TCP port
+22022 and root `agent37-init` on the abstract socket `@agent37-init` may
+listen, and no other process holds a listening or datagram Unix socket, also
+a private one. A
 screen template also has the screen helper at the configured path.
 
 Bootstrap also requires the data disk as a separate mount at the profile

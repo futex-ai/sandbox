@@ -11,6 +11,17 @@ def restricted_sudo(name):
         raise SystemExit(PRIVILEGES_REFUSED)
 
 
+def release_workspace(workspace, controller):
+    # Agent37 gives a fresh data disk to the default user, the controller. Root takes the mount
+    # root back before the copied bootstrap, which accepts only root or the workload as owner.
+    fd = open_directory(workspace, checked_ancestors=True)
+    try:
+        if os.fstat(fd).st_uid == controller.pw_uid:
+            os.fchown(fd, 0, 0)
+    finally:
+        os.close(fd)
+
+
 def preflight(controller, home, workload, state, workspace, inert):
     if os.getresuid() != (0, 0, 0) or sys.version_info < (3, 10):
         raise ValueError()
@@ -27,6 +38,7 @@ def preflight(controller, home, workload, state, workspace, inert):
     check_exec_tokens(inert)
     inert_tokens(read_proc('/proc/1/environ', 1024 * 1024).split(b'\0'), inert.encode())
     workspace_mount(workspace, home, state)
+    release_workspace(workspace, account)
 
 
 if __name__ == '__main__':

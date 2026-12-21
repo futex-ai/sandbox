@@ -112,8 +112,11 @@ any request:
 
 The neutral defaults are type `default`, region `us`, and `mount_path`
 `/workspace`. So caller data lives on the billed disk, not on the shared
-10 GB operating-system layer. A root bootstrap step makes the workload account
-own that mount.
+10 GB operating-system layer. Agent37 gives a fresh data disk to the default
+user, the controller. The root preflight takes the mount root back to root,
+and a later root bootstrap step makes the workload account own it. The
+change touches only the mount root. A live run on 21 December 2026 showed the
+controller as the owner of a fresh `/workspace` on `default`.
 
 `default` is a gVisor container with its own user-space kernel, so caller
 code does not reach the host kernel. `vm` is a KVM machine at 2.5 times the
@@ -154,10 +157,11 @@ The template belongs to the deployment and meets these requirements:
   other account can write.
 - Its first process runs for the life of the instance, as Agent37 requires
   for an image that serves no port.
-- No process listens on a TCP or UDP port or holds a listening or datagram
-  Unix socket, also a socket that the workload cannot reach. The SSH server
-  is the only exception: a root `/usr/sbin/sshd` or `/usr/bin/sshd` on TCP
-  port 22022.
+- No process of the template listens on a TCP or UDP port or holds a
+  listening or datagram Unix socket, also a socket that the workload cannot
+  reach. The platform processes are the only exceptions: the root SSH server
+  on TCP port 22022, and the root `/.agent37/bin/agent37-init` on the
+  abstract Unix socket `@agent37-init`.
 - A screen template also has the screen helper at the configured path.
 
 `agent37-base` and the agent templates serve "a shell in the container" on
@@ -188,8 +192,14 @@ Each trusted bootstrap refuses runtime work in these cases:
 - The root listener guard finds a foreign socket: a TCP or UDP listener, or
   a listening or datagram Unix socket, abstract or pathname, that a process
   of another account holds. It refuses such a socket also when the workload
-  cannot reach it. It has two exceptions. One is the root SSH server on TCP
-  port 22022. The other is an adapter terminal socket: every holder is root,
+  cannot reach it. It has three exceptions. One is the root SSH server on TCP
+  port 22022, from `/usr/sbin/sshd`, `/usr/bin/sshd` or
+  `/.agent37/bin/sshd`. One is the abstract Unix socket `@agent37-init`
+  when every holder is a root `/.agent37/bin/agent37-init`. Agent37 serves
+  exec on it. A live run on 21 December 2026 showed that the workload can
+  connect to it, and that `agent37-init run` from the workload runs the
+  command as the workload, not as root. The last is an adapter terminal
+  socket: every holder is root,
   the bind path names a descriptor of the holder, that descriptor of each
   holder is the private terminal directory of the trusted state, and that
   directory holds the socket as a root socket with one link.
@@ -984,10 +994,12 @@ helper system call, or the data disk mount fails.
 5. Exec accepts a `command` of 96 KiB, and 512 KB is at least 512,000 bytes.
 6. A `vm` instance reads `type: "vm"`. The instance object page lists only
    `default` and `performance`.
-7. Every instance type runs its SSH server as root from `/usr/sbin/sshd` or
-   `/usr/bin/sshd`. No instance type runs another listener or Unix socket of
-   its own, also one that the workload cannot reach. Otherwise the listener
-   guard refuses all work on that type.
+7. Every instance type runs its SSH server as root from `/usr/sbin/sshd`,
+   `/usr/bin/sshd` or `/.agent37/bin/sshd`, and its init as root from
+   `/.agent37/bin/agent37-init` on `@agent37-init`. No instance type runs
+   another listener or Unix socket of its own, also one that the workload
+   cannot reach. Otherwise the listener guard refuses all work on that type.
+   A live run on 21 December 2026 confirmed this on `default` only.
 8. An embed link host has the form `{id}-{port}-{40 hex}`, is bound to its
    port, and needs no other credential. On each active custom domain,
    `domain_urls` holds the same host label.

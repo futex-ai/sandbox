@@ -91,9 +91,7 @@ def socket_owners(inodes):
     return result
 
 
-def is_ssh(owners, kind, port, uid):
-    if not kind.startswith('tcp') or port != 22022 or uid != 0:
-        return False
+def root_executable(owners, executables):
     for sock_uid, uids, task in owners:
         if sock_uid != 0 or uids != (0, 0, 0, 0):
             return False
@@ -101,9 +99,21 @@ def is_ssh(owners, kind, port, uid):
             executable = os.readlink(task + '/exe')
         except (FileNotFoundError, ProcessLookupError):
             return False
-        if executable not in ('/usr/sbin/sshd', '/usr/bin/sshd'):
+        if executable not in executables:
             return False
     return True
+
+
+def is_ssh(owners, kind, port, uid):
+    if not kind.startswith('tcp') or port != 22022 or uid != 0:
+        return False
+    return root_executable(owners, ('/usr/sbin/sshd', '/usr/bin/sshd', '/.agent37/bin/sshd'))
+
+
+def is_platform_init(owners, kind, location):
+    # Agent37's init serves exec on this abstract socket and runs each client as its peer.
+    return (kind == 'unix' and location == b'@agent37-init'
+            and root_executable(owners, ('/.agent37/bin/agent37-init',)))
 
 
 def is_terminal_socket(owners, location, state):
@@ -144,6 +154,8 @@ def guard_listeners(workload, state):
                 for sock_uid, uids, _ in owners[inode]):
             continue
         if is_ssh(owners[inode], kind, location, uid):
+            continue
+        if is_platform_init(owners[inode], kind, location):
             continue
         if kind == 'unix' and is_terminal_socket(owners[inode], location, state):
             continue

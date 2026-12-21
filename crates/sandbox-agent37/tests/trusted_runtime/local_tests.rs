@@ -97,6 +97,11 @@ fn listener_guard_refuses_foreign_socket_aliases_and_accepts_workload_listeners(
 }
 
 #[test]
+fn listener_guard_accepts_only_the_root_agent37_init_socket_and_ssh_server() {
+    probe("platform_listeners");
+}
+
+#[test]
 fn listener_guard_rejects_ambiguous_unix_listener_rows() {
     probe("unix_listener_table");
 }
