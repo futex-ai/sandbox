@@ -233,7 +233,13 @@ file and its directory. Another rejected alternative is a refusal of every
 table change also when the workload account exists, which refuses work when
 a listener closes during the check.
 
-The docs say that the entrypoint is PID 1 and that no init system runs.
+The docs say that the entrypoint is PID 1 and that no init system runs. This
+is true on `default`. A live run on 21 December 2026 showed that a `vm`
+instance runs the root Agent37 init `/.agent37/bin/agent37-vm-guest` as PID 1,
+with no token values in its environment. The entrypoint is its oldest child
+outside `/.agent37/`, and it holds the instance environment. So the token check
+of the first process reads PID 1 on every type except `vm`, and on `vm` it
+reads that child. It fails when a `vm` instance has no such child.
 Agent37 said that systemd runs today on a `vm` instance with the entrypoint
 `unshare --pid --fork --mount-proc /lib/systemd/systemd`. Agent37 also said
 that until native boot ships, `systemctl` runs over exec with the prefix
